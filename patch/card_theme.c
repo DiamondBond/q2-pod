@@ -26,7 +26,7 @@ static struct card_theme {
     unsigned accent, bg, try_at, tones[5], col[C_N], icon_tint, home_mark_color, sel_text,
         panel_col[QS_COL_N];
     unsigned list[CT_ACCENTS];
-    int battery, store, caps, home_mark, listed, raw, raised;
+    int battery, store, caps, home_mark, listed, raw, raised, album_header;
     char name[CT_NAME], names[CT_ACCENTS][CT_ACCENT_NAME];
     unsigned char round[3], stock_switch, no_arrows, album_px, menu_backdrop, keep_icons, bar_lock;
     int panel_style; /* 1 + PAGES_*, 0 follows the base */
@@ -161,6 +161,7 @@ static int card_theme_parse(char *text, unsigned n) {
         if (line(q, "list mark none")) ct.no_arrows = 1;
         /* nothing to inset without art columns, so nothing for load to count */
         if (themes[st.theme].art_x && line(q, "album art inset")) ct.album_px = 44;
+        if (themes[st.theme].art_x && line(q, "album header")) ct.album_header = 1;
         if (line(q, "backdrop menus")) ct.menu_backdrop = 1;
         if (line(q, "icon color"))
             ct.icon_tint = 1;
@@ -218,7 +219,7 @@ static void drop(int all) {
     memset(ct.round, 0, sizeof ct.round);
     memset(ct.col, 0, sizeof ct.col);
     memset(ct.panel_col, 0, sizeof ct.panel_col);
-    ct.raised = 0;
+    ct.raised = ct.album_header = 0;
     if (all) {
         ct.battery = ct.store = alt_page = 0;
         theme_blur_load(0, 0);
@@ -401,7 +402,7 @@ static void load_pair(const char *text, const char *id) {
 }
 
 static int panel_used(void) {
-    if (ct.panel_style || ct.raised) return 1;
+    if (ct.panel_style || ct.raised || ct.album_header) return 1;
     for (int k = 0; k < QS_COL_N; ++k)
         if (ct.panel_col[k]) return 1;
     return 0;
@@ -622,6 +623,7 @@ int card_theme_round(int *x, int *y) {
 /* Layout stays with the pick when Light Mode switches palettes. */
 int card_theme_no_arrows(void) { return ct.no_arrows; }
 int card_theme_album_px(void) { return ct.album_px; }
+int card_theme_album_header(void) { return ct.album_header; }
 int card_theme_menu_backdrop(void) { return ct.menu_backdrop; }
 /* Home's selection mark (HOME_MARK_*). */
 int card_theme_home_mark(void) {

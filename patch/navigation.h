@@ -781,6 +781,12 @@ const stops_t *card_theme_sep(const stops_t *own);
 int card_theme_stock_switch(void);
 int card_theme_no_arrows(void);
 int card_theme_album_px(void);
+#define ALBUM_HEADER_H 94
+int card_theme_album_header(void);
+int one_album(void);
+int album_header(widget_t *win, widget_t *action);
+void album_number(widget_t *button, void *r, unsigned i);
+int ringnav_art_header(char *buf, unsigned size, const char *fmt, const char *album);
 int inset_album_px(widget_t *image);
 int card_theme_knob(const scheme_t *S, const char *name, unsigned tint[2]);
 int card_theme_muted(unsigned *color);

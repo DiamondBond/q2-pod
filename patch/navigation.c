@@ -2856,8 +2856,12 @@ static void action_row(widget_t *view) {
     int h = geom_val(V_ACTION_ROW), n = widget_count_children(view);
     if (n < 2 || I(widget_get_child(view, 0), W_H) == h) return;
     widget_t *label = widget_get_child(view, 0), *play = widget_get_child(view, 1);
-    widget_move_resize(label, geom_val(V_TEXT_X), 0, 280, h);
-    theme_font(label, ROLE_TITLE, FONT_ROW);
+    int heading = card_theme_album_header() && I(view, W_Y) == ALBUM_HEADER_H;
+    widget_move_resize(label, heading ? 30 : geom_val(V_TEXT_X), 0, 280, h);
+    if (heading)
+        font_as(label, FONT_BOLD, 20, ROLE_TITLE, FONT_ROW);
+    else
+        theme_font(label, ROLE_TITLE, FONT_ROW);
     widget_use_style(play, "default");
     widget_move_resize(play, 0, 0, 300, h);
     if (n < 3) return; /* Recently Added and the like have no Sort */

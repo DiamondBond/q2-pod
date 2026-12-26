@@ -566,6 +566,10 @@ void bar_title_sync(widget_t *win) {
         t = bar_title_of(win, &st.title_lbl);
         /* a page may have Songs' action bar: only a set with action_row looks */
         if (geom_val(V_ACTION_ROW)) st.action_view = widget_lookup(win, "view_navbar_allplay", 0);
+        if (st.action_view && card_theme_album_header() && album_header(win, st.action_view)) {
+            t = tr("Album");
+            st.title_lbl = (void *)0;
+        }
         if (st.title_lbl) widget_on(st.title_lbl, EVT_DESTROY, title_gone, st.title_lbl);
     } else {
         if (!st.title_lbl) return;

@@ -304,7 +304,6 @@ int coverflow_letter_first(int i, unsigned *letter);
 unsigned coverflow_group(int i);
 int coverflow_letter_next(widget_t *w, int from, int dir, int n, unsigned *letter);
 int lettered(widget_t *w);
-const char *cover_artist(void *r);
 void drop_albums(void);
 void *staged(int (*query)(void *), void *arg, int *count);
 int albums(void *album);

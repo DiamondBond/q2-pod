@@ -1369,12 +1369,21 @@ def test_a_pair_set_aside_stays_away_when_light_mode_changes(fw, card, st, schem
     assert PICK not in card.files and paper_ink(fw, scheme_at) not in ((0x121212, 0xedeeff), (0xf4ecd8, 0x112233))
 
 
-@pytest.mark.parametrize('line', [b'list mark none', b'album art inset', b'playing lock centred', b'icon #ffcc88', b'icon mono', b'home mark dot', b'home mark none'])
+@pytest.mark.parametrize('line', [b'list mark none', b'album art inset', b'album header', b'playing lock centred', b'icon #ffcc88', b'icon mono', b'home mark dot', b'home mark none'])
 def test_a_line_that_shows_makes_the_file_count_its_starts(fw, card, line):
     """Such a file changes what a start draws, so one that never finishes is set aside after two like any other."""
     card.files[DST] = theme_file(line)
     start(fw, THEME=INDEX['compact'])
     assert card.files[TRY] == b'1' and fw.fn('card_theme_on', C.c_int)() == 1
+
+
+@pytest.mark.parametrize('base, line, enabled', [
+    ('compact', b'album header', True), ('compact', b'album header extra', False),
+    ('compact', b'album art inset', False), ('classic-light', b'album header', False)])
+def test_album_header_is_an_independent_compact_option(fw, card, base, line, enabled):
+    card.files[DST] = theme_file(line, b'controls raised')
+    start(fw, THEME=INDEX[base])
+    assert fw.fn('card_theme_album_header', C.c_int)() == enabled
 
 
 @pytest.mark.parametrize('base, line, inset', [

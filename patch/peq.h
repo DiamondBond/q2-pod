@@ -545,6 +545,7 @@ int center_press(unsigned *timer, unsigned *at, int (*single)(const void *), int
 int config_value(const char *section, const char *key, int n,
                  int def); /* theme_engine.c: a config.ini decimal */
 int image_show(widget_t *img, const char *url, unsigned *size);
+const char *cover_artist(void *r);
 int album_cmp(void *a, void *b), folder_cmp(void *a, void *b);
 int track_cmp(void *a, void *b, int folder);
 int spoken(const char *path);         /* library_pages.c: under Podcasts or Audiobooks, or an M4B */
