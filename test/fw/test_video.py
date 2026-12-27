@@ -1052,6 +1052,20 @@ def test_mono_audio_turned_on_mid_stream_applies_by_the_next_hundredth_chunk(q2)
     assert q2.written[:cut] == sound[:cut] and q2.written[cut:] == mix(sound[cut:], 1, 0)
 
 
+@pytest.mark.parametrize('path', [MONO, SWAP])
+@pytest.mark.parametrize('data', [b'', b'\1', b'\1\0\0'])
+def test_a_flag_file_cut_short_is_never_mapped_and_a_whole_one_after_it_is(q2, path, data):
+    """Reading a page past a file's end is a SIGBUS: the sound would stop. demo's own is renamed into place whole."""
+    sound = pcm(512 * 300)
+    q2.files[path] = data
+    q2.real_writer = True
+    q2.stdin(sound.tobytes(), hook=lambda i: i == 150 and q2.files.update({path: struct.pack('<i', 1)}))
+    assert sink(q2, JACK, 'h100') == 0
+    cut = 200 * 512 * 2  # the next look
+    assert q2.written[:cut] == sound[:cut] and q2.written[cut:] == mix(sound[cut:], path == MONO, path == SWAP)
+    assert len(q2.v.calls('fw_mmap')) == 1
+
+
 def test_mono_audio_turned_off_applies_from_the_next_chunk(q2):
     sound = pcm(512 * 20)
     q2.files[MONO] = struct.pack('<i', 1)

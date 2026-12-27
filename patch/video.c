@@ -158,11 +158,14 @@ static long long now_ms(void) {
     return (long long)t.sec * 1000 + t.nsec / 1000000;
 }
 
-/* The flag file at path mapped, or 0 while it doesn't exist. */
+/* The flag file at path mapped, or 0 while it doesn't exist or isn't whole: demo renames a whole
+ * one into place, but any app may write /tmp, and reading an empty file's page is a SIGBUS. */
 static volatile int *flag_at(const char *path) {
-    int fd = open(path, 0); /* O_RDONLY */
+    int fd = open(path, 0), value; /* O_RDONLY */
     if (fd < 0) return 0;
-    void *p = mmap(0, sizeof(int), 1, 1, fd, 0); /* PROT_READ, MAP_SHARED */
+    void *p = (void *)-1;
+    if (read(fd, &value, sizeof value) == sizeof value)
+        p = mmap(0, sizeof(int), 1, 1, fd, 0); /* PROT_READ, MAP_SHARED */
     close(fd);
     return p != (void *)-1 ? p : 0;
 }
