@@ -2205,4 +2205,4 @@ def test_the_guide_names_every_host_the_code_asks():
     asked = set(re.findall(r'https?://([\w.-]+)', '\n'.join(code.values()))) - {'127.0.0.1'}  # the Q2 itself
     section = (host.ROOT/'docs/manual/guide.html').read_text().split('<h2 id="online">')[1].split('<h2')[0]
     assert set(re.findall(r'<code>([\w.-]+)</code>', section)) == asked
-    assert sorted(name for name, c in code.items() if 'curl_easy_init()' in c) == ['scrobble.c', 'tidal.c']
+    assert sorted(name for name, c in code.items() for _ in re.findall(r'curl_easy_init\(\)', c)) == ['scrobble.c', 'tidal.c']
