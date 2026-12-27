@@ -2803,6 +2803,8 @@ static void got(void) {
             app()->launched = app()->hold = app()->wifi_hold = 0;
             app()->wifi_off = app()->wifi | app()->bt;
             navigator_back();
+        } else if (pg.edit && !np && !player) { /* the box stays over its rows, asked again after */
+            l->live = 1, l->hash = 0, pg.again = now;
         } else if (ok && l == top() && l->state == K_READY && l->live)
             keep_sel(), fetch(l); /* a live level stays shown, asked again now: no Loading… page */
         else
