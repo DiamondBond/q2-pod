@@ -65,6 +65,7 @@ def libc(u, address, size, _):
     elif n == 'clock_gettime': w(a(1), clock[0] // 10**9, clock[0] % 10**9)
     elif n == 'fopen': result = 0  # no saved EQ: the defaults, bypass
     elif n == 'open': result = 5 if cstr(a(0)) == b'/tmp/q2xfade' else -1
+    elif n == 'lseek64': result = 4; u.reg_write(UC_MIPS_REG_V1, 0)  # its end: demo's one int, whole
     elif n == 'mmap64': result = flag
     elif n == 'close': pass
     elif n in ('sinf', 'cosf'): ret_f(getattr(math, n[:3])(f12s()))
