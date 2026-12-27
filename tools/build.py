@@ -432,6 +432,10 @@ BOOT_HOOK = (b'    /release/bin/demo &\n', f'''    (
         # Every register in the kernel log when a signal ends demo or a helper (show_regs), where a fault otherwise
         # leaves its address, epc and ra alone; the crash log keeps the log's end (docs/boot.md#apps-that-take-over-the-device)
         echo 1 > /proc/sys/kernel/print-fatal-signals
+        # A card app without root can leave a link in /tmp, where root opens files by fixed names: there a link is
+        # followed only by its own user, or by all when it is root's, and no program can give a second name to a
+        # file it may not write (docs/boot.md#apps-that-take-over-the-device)
+        for v in symlinks hardlinks; do echo 1 > /proc/sys/fs/protected_$v; done
         # Card writes go out early and in small amounts, so a download doesn't hold up the playing song's reads
         # (docs/boot.md#apps-that-take-over-the-device)
         for v in dirty_background_bytes=2097152 dirty_bytes=8388608 watermark_boost_factor=0; do
