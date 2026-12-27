@@ -528,6 +528,53 @@ static void attack(int width) {
     stop();
 }
 
+/* Reverse a slide twice. The very first dry sample must come from the
+ * current input, even when the read continues past the end of the slide. */
+static void reverse_delay(int hz, int extra) {
+    track(hz, mode(ROOM_X));
+    quiet();
+    *feed = 0;
+    assert(play(hz/100, 0) == hz/100);
+    *feed = mode(ROOM_X);
+    assert(play(hz/400, 0) == hz/400);
+    *feed = 0;
+    int left = hz/50 - hz/100 + hz/400;
+    while (left > 509) {
+        assert(play(509, 0) == 509);
+        left -= 509;
+    }
+    memset(pcm, 0, sizeof pcm);
+    float *dry = pcm + 2*(left-1);
+    dry[0] = .25f;
+    dry[1] = -.125f;
+    stereo_run(d, pcm, left + extra, 0);
+    assert(!d->room && dry[0] == .25f && dry[1] == -.125f);
+    for (int i = 2; i < 2*(extra+1); ++i) assert(!dry[i]);
+    stop();
+}
+
+/* The incoming room takes over before a new choice can play.
+ * Follow the actual handover in both directions, including via dry. */
+static void reverse_room(int from, int via_dry) {
+    track(48000, mode(from));
+    quiet();
+    slow = via_dry;
+    changing(1 - from);
+    *feed = mode(from);
+    assert(play(377, 0) == 377 && d->incoming);
+    struct surround *x = from == ROOM_X ? d->room : d->incoming;
+    int n = via_dry ? d->room->wet : rate/50 - d->incoming->wet;
+    int wet = from == ROOM_X ? n : via_dry ? 0 : rate/50 - n;
+    assert(fabsf(x->guard.mix - (float)wet / (rate/50)) < 1e-6f);
+    assert(play(n + 17, 0) == n + 17 && !d->incoming);
+    if (from == ROOM_CLASSIC) {
+        float mix = via_dry ? 17.0f / (rate/50) : 1;
+        assert(fabsf(d->room->guard.mix - mix) < 1e-6f);
+    }
+    slow = 0;
+    stop();
+}
+
 static void effects(void) {
     peq_preset p;
     peq_default(&p);
@@ -578,6 +625,14 @@ int main(void) {
     intersample();
     attack(0);
     attack((18 << WIDTH_SHIFT) | WIDTH_SMART);
+    for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) {
+        reverse_delay(rates[i], 0);
+        reverse_delay(rates[i], 521);
+    }
+    for (int via_dry = 0; via_dry <= 1; ++via_dry) {
+        reverse_room(ROOM_X, via_dry);
+        reverse_room(ROOM_CLASSIC, via_dry);
+    }
     effects();
     track(48000, mode(ROOM_COUNT)); /* obsolete room ID */
     quiet();

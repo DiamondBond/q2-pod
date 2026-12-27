@@ -898,7 +898,8 @@ static void select_room(stereo_dsp *d, int on, int fade) {
 /* Choose the same room for the input detector and the convolution, even
  * when the loader finishes during this read. A failed load changes neither. */
 attack_guard *room_begin(stereo_dsp *d, int on) {
-    select_room(d, on, d->feed.rate / 50);
+    int fade = d->feed.rate / 50;
+    select_room(d, on, fade);
     struct surround *s = d->room;
     if (!s) return 0;
     if (!d->started) {
@@ -908,8 +909,33 @@ attack_guard *room_begin(stereo_dsp *d, int on) {
         }
         reset_room(s, d->feed.rate, 0);
     }
-    if (s->key % ROOM_COUNT != ROOM_X) s = d->incoming;
-    return s ? &s->guard : 0;
+    struct surround *x = s->key % ROOM_COUNT == ROOM_X ? s : d->incoming;
+    if (!x) return 0;
+    attack_guard *g = &x->guard;
+    if (on && !d->incoming && s->wet == fade) {
+        g->fade = 0;
+        return g;
+    }
+    /* The input delay runs a read ahead of surround_run. Follow the same
+     * wet frames as anticipate, even if X retires halfway through the read.
+     * A room handover can run opposite to a slide to or from Off. */
+    g->fade = fade;
+    g->scale = 1.0f / fade;
+    g->rise = on ? s->wet : fade;
+    g->fall = on ? -1 : s->wet;
+    if (d->through_dry) {
+        if (x == s)
+            g->fall = s->wet;
+        else
+            g->rise = -s->wet; /* X starts after the last dry frame */
+    } else if (d->incoming) {
+        if (x == s) {
+            int left = fade - d->incoming->wet;
+            if (on || left < g->fall) g->fall = left;
+        } else if (x->wet < g->rise)
+            g->rise = x->wet;
+    }
+    return g;
 }
 
 /* Take the wet and dry signals from the same input. During the 20 ms switch the dry

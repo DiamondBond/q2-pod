@@ -407,7 +407,8 @@ typedef struct {
  * at the room rate, up to 16 at 384 kHz. */
 enum { ATTACK_RING = 512, ATTACK_AHEAD = 20 };
 typedef struct {
-    stereo_ramp timing;
+    int fade, rise, fall; /* room fade in frames, rising and falling limits on X's weight */
+    float scale, mix;
     float audio[ATTACK_RING][2], high;
     unsigned at;
     int hold;

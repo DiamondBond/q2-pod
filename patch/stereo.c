@@ -312,7 +312,14 @@ static inline float attack_frame(attack_guard *g, float *a, int step, float foll
         if (prior > g->high) g->high = prior;
         if (g->high < 1e-6f) g->high = 0;
     }
-    float mix = advance(&g->timing);
+    if (g->fade) {
+        if (g->rise < g->fade) ++g->rise;
+        if (g->fall > 0) --g->fall;
+        int wet = g->rise;
+        if (g->fall >= 0 && g->fall < wet) wet = g->fall;
+        g->mix = wet <= 0 ? 0 : wet == g->fade ? 1 : wet * g->scale;
+    }
+    float mix = g->mix;
     /* Prime for the first millisecond of a live 20 ms switch. */
     if (mix < 1) mix = mix > .05f ? (mix - .05f) / .95f : 0;
     for (int i = 0; i < 2; ++i) {
@@ -334,7 +341,7 @@ static inline float attack_lift(stereo_dsp *d, attack_guard *g, float high, floa
         --g->hold;
     if (g->hold >= d->feed.rate / 200) return lift;
     float remaining = g->hold * (5 * d->follow);
-    return lift * (1 - g->timing.mix * (1 - remaining));
+    return lift * (1 - g->mix * (1 - remaining));
 }
 
 /* Detect a hit on the input. Plain width only cuts, so it can follow the lift.
@@ -384,10 +391,7 @@ static void output(stereo_dsp *d, float *a, unsigned frames, int level, float *d
     int room = level == FEED_SURROUND;
     attack_guard *guard = d->room || (room && !d->unavailable) ? room_begin(d, room) : 0;
     int fade = d->started ? d->feed.rate / 50 : 0;
-    if (guard) {
-        int use = room && (!d->incoming || d->selection == ROOM_X);
-        if (use != guard->timing.choice) slide(&guard->timing, use, use, fade);
-    }
+    if (guard && !guard->fade) guard->mix = 1;
     width_focus *lead = &d->history.focus;
     int focus = r->choice && guard && d->selection == ROOM_X;
     if (focus != lead->trim.choice) {
