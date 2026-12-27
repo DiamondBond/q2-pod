@@ -34,11 +34,19 @@ static void dev_group(const char *dev, unsigned gid) {
 }
 
 /* Root's alone: stock's Wi-Fi passwords (wifi_connect.sh keeps that one 600 at each save as well:
- * tools/build.py WPA_HOOK), its Tidal and Baidu logins, and q2remote's key.
- * ponytail: set at each non-root start, so a Tidal or Baidu login while an app runs leaves that
- * file 644 until the next one. */
+ * tools/build.py WPA_HOOK), its Tidal and Baidu logins, and q2remote's key. */
 static const char *const secrets[] = { "/mnt/data/wpa_supplicant.conf", "/mnt/data/tidal.conf",
                                        "/mnt/data/baidu_token.conf", "/mnt/data/q2remote.key" };
+
+/* Each secret others can read is made root's: at a non-root start, and while such an app runs
+ * (addon.c poll_one), as stock writes a new Tidal or Baidu login 644. One that is 600 already is
+ * left alone, as a chmod writes the flash, and so is one not there yet. */
+void app_secrets(void) {
+    unsigned st[36]; /* o32 struct stat: st_mode is word 5 */
+    for (unsigned i = 0; i < sizeof secrets / sizeof *secrets; ++i)
+        if (!__xstat(3, secrets[i], st) && st[5] & 077)
+            cf_syscall(SYS_CHMOD, (long)secrets[i], 0600, 0);
+}
 
 /* Whether the card is mounted for APP_UID, so an app can drop root and still write it. */
 int app_card(void) {
@@ -50,8 +58,7 @@ int app_card(void) {
  * Fails closed: a drop that doesn't take ends the child, so nothing runs as root by mistake. */
 void app_user(void) {
     static const unsigned groups[] = { GID_VIDEO, GID_AUDIO };
-    for (unsigned i = 0; i < sizeof secrets / sizeof *secrets; ++i)
-        cf_syscall(SYS_CHMOD, (long)secrets[i], 0600, 0); /* one not there yet is left */
+    app_secrets();
     dev_group("/dev/fb0", GID_VIDEO);
     dev_group("/dev/shanling_dac", GID_AUDIO);
     /* etc/mdev.conf's root:audio rules for these name snd/, which a rule with a / may never match

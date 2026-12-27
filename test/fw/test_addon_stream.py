@@ -1318,6 +1318,32 @@ def test_a_running_app_s_eq_request_is_answered_in_its_poll(fw):
     assert world.written[b'/tmp/q2-eq.tmp'] == b's2 ok\ndsp width=100 smart=off dynamics=off crossfeed=off surround=off\n'
 
 
+@pytest.mark.parametrize('root', [0, 1])
+def test_a_login_made_while_an_app_without_root_runs_is_soon_root_s_alone(fw, root):
+    """Stock writes a new Tidal login 644. The app's poll sets it to 600 once, and looks at it alone after that. An app
+    with root reads it anyway, so its polls look at nothing."""
+    world, a = running(fw)
+    a.root = root
+    login, modes, made = b'/mnt/data/tidal.conf', {}, []
+    was = World.mode
+    world.mode = lambda name: modes.get(name) or was(world, name)
+
+    def syscall(nr, path, mode, *_):
+        made.append((nr, C.string_at(path), mode))
+        modes[C.string_at(path)] = 0o100000 | mode
+        return 0
+    fw.mock('cf_syscall', syscall)
+    addon_poll(fw, world)
+    assert not made  # none is there
+    world.files[login] = b'token'
+    for _ in range(3):
+        addon_poll(fw, world)
+    assert made == ([] if root else [(4015, login, 0o600)])
+    modes.clear()  # a new login, a new file
+    addon_poll(fw, world)
+    assert len(made) == 2 * (not root)
+
+
 def test_polls_are_paced(fw):
     world = World(fw)
     a = ap(fw).a[0]

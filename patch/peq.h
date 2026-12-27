@@ -55,6 +55,7 @@ int cf_syscall(int nr, long a, long b, long c);
  * system() as APP_UID */
 int app_card(void);
 void app_user(void);
+void app_secrets(void);
 void app_system(const char *cmd);
 void app_own(const char *path);
 #ifdef canvas_set_fill_color
