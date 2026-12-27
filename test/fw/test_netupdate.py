@@ -1132,6 +1132,33 @@ def test_a_part_longer_than_the_release_is_started_again(fw):
     assert state == NU_DONE and net.froms == [0, 0, 0] and card.files[TAR] == BODY
 
 
+@pytest.mark.parametrize('held', [0, 70000])
+def test_a_tar_that_runs_past_the_release_s_size_stops_there(fw, held):
+    """No Content-Length need say so: the bytes the release has are all the card is given. One carried on may not be the
+    range asked for, so that starts again once."""
+    card = slot(fw, {TAR: b'old', PART: BODY[:held]} if held else {TAR: b'old'})
+    state, net, _ = update(fw, card=card, asset=(0, 200, None, BODY * 8), api=(0, 200, None, tar_json()))
+    assert state == NU_BAD and net.froms == ([0, 0, held, 0] if held else [0, 0, 0]) and len(card.written[PART]) <= len(BODY)
+    assert card.files[TAR] == b'old' and PART not in card.files
+
+
+@pytest.mark.parametrize('held', [0, 70000])
+@pytest.mark.parametrize('more, state', [(0, NU_DONE), (1, NU_BAD)])
+def test_the_last_byte_of_a_release_is_taken_and_no_other(fw, more, state, held):
+    card = slot(fw, {PART: BODY[:held]} if held else {})
+    got, net, _ = update(fw, card=card, asset=(0, 200, None, BODY + b'x' * more), api=(0, 200, None, tar_json()))
+    assert got == state and (card.files.get(TAR) == BODY) == (not more)
+    assert net.froms[2:] == ([held, 0] if held and more else [held])
+
+
+def test_a_release_s_record_past_a_megabyte_stops_there(fw):
+    card = slot(fw)
+    state, net, _ = update(fw, card=card, api=(0, 200, None, tar_json() + b' ' * (4 << 20)))
+    assert state == NU_NET and net.urls == [LATEST, API + NEWER] and len(card.written[NU_JSON]) <= 1 << 20
+    state, net, _ = update(fw, card=card, api=(0, 200, None, tar_json().ljust((1 << 20) - 1)))
+    assert state == NU_DONE
+
+
 def test_a_part_of_another_release_is_found_damaged_and_the_next_press_starts_again(fw):
     card = slot(fw, {TAR: b'old', PART: b'x' * 70000})
     state, net, _ = update(fw, card=card)
@@ -1274,11 +1301,11 @@ def test_a_part_the_card_cant_give_back_is_a_card_error(fw):
     assert state == NU_CARD and card.files[TAR] == b'old' and PART not in card.files and not card.of('rename')
 
 
-def fetch(fw, url=b'https://x', tag_size=64, file=None, start=0):
+def fetch(fw, url=b'https://x', tag_size=64, file=None, start=0, limit=1 << 20):
     tag, code = block(fw, size=tag_size), C.c_long(0)
     xfer = (C.c_int * 2)()
-    fn = fw.fn('netupdate__fetch_on', C.c_int, C.c_void_p, C.c_char_p, C.c_void_p, C.c_void_p, C.c_uint, C.POINTER(C.c_long), C.c_void_p, C.c_long)
-    err = fn(None, url, file, tag if not file else None, 0 if file else tag_size, C.byref(code), xfer, start)
+    fn = fw.fn('netupdate__fetch_on', C.c_int, C.c_void_p, C.c_char_p, C.c_void_p, C.c_void_p, C.c_uint, C.c_long, C.POINTER(C.c_long), C.c_void_p, C.c_long)
+    err = fn(None, url, file, tag if not file else None, limit if file else tag_size, 0 if file else 30, C.byref(code), xfer, start)
     return err, C.string_at(tag), code.value
 
 
@@ -1290,9 +1317,11 @@ def test_a_header_fetch_sends_no_body_and_keeps_the_tag(fw):
 
 
 def test_a_download_follows_redirects_to_its_file_and_verifies(fw):
-    net = Net(fw, {b'https': (0, 200, None)})
-    assert fetch(fw, file=7)[0] == 0
-    assert net.opts[52] == 1 and net.opts[10001] == 7 and net.opts[64] == 1 and net.opts[81] == 2
+    net, wrote = Net(fw, {b'https': (0, 200, None, b'eight by')}), []
+    fw.mock('fw_fwrite', lambda p, size, n, f, *_: wrote.append((C.string_at(p, size * n), f)) or n)
+    assert fetch(fw, file=7, limit=8)[0] == 0 and wrote == [(b'ei', 7), (b'gh', 7), (b't ', 7), (b'by', 7)]
+    assert fetch(fw, file=7, limit=7)[0] == 23 and len(wrote) == 7  # the piece that would pass it isn't written
+    assert net.opts[52] == 1 and net.opts[64] == 1 and net.opts[81] == 2
     assert net.opts[78] == 15 and 13 not in net.opts  # no TIMEOUT: an update.tar takes as long as it takes
     assert (net.opts[19], net.opts[20]) == (1024, 30)  # LOW_SPEED_LIMIT, LOW_SPEED_TIME: one that stalls ends
 
@@ -1356,8 +1385,8 @@ class Hung:
 
 
 def head(fw, xfer):
-    fn = fw.fn('netupdate__fetch_on', C.c_int, C.c_void_p, C.c_char_p, C.c_void_p, C.c_void_p, C.c_uint, C.POINTER(C.c_long), C.c_void_p, C.c_long)
-    return fn(None, b'https://x', None, block(fw, size=64), 64, C.byref(C.c_long(0)), xfer, 0)
+    fn = fw.fn('netupdate__fetch_on', C.c_int, C.c_void_p, C.c_char_p, C.c_void_p, C.c_void_p, C.c_uint, C.c_long, C.POINTER(C.c_long), C.c_void_p, C.c_long)
+    return fn(None, b'https://x', None, block(fw, size=64), 64, 30, C.byref(C.c_long(0)), xfer, 0)
 
 
 def test_a_cancel_ends_a_header_request_that_hangs_at_once(fw):
@@ -3222,6 +3251,52 @@ def test_an_install_asks_for_the_list_then_the_release_and_its_zip(fw):
     assert s.run() == 0 and s.toasts == ['Foo is ready in Streaming'] and card.files[FOO_APP] == FOO['.foo/q2-foo']
     assert [u.split(b'/')[2] for u in net.urls] == [b'raw.githubusercontent.com', b'api.github.com', b'h']
     assert card.files[SOURCES] == b'me/q2-foo Foo\n' and s.labels() == ['Installed']  # the page's list is the check's to change
+
+
+def test_an_app_zip_that_runs_past_its_release_s_size_stops_a_megabyte_over(fw):
+    """The megabyte is for GitHub's error pages, which say more than a zip of a few KB: a 404 and a 503 of one still do."""
+    card = Disk(fw, {SOURCES: b'me/q2-foo Foo\n'})
+    whole = app_zip(FOO)
+    net = store_net(fw, zip=(0, 200, None, whole + bytes(8 << 20)))
+    s = Store(fw, card, wifi=0)
+    s.online_click()
+    assert s.run() == 0 and s.toasts == ['The download is not a usable app'] and FOO_APP not in card.files
+    part = [k for k in card.written if k.endswith(b'.part')]
+    assert len(part) == 1 and len(card.written[part[0]]) <= len(whole) + (1 << 20)
+    assert not [k for k in card.files if b'staging' in k]
+    for code, said in ((404, 'No update for this build'), (503, 'GitHub is busy, try later')):
+        net.replies[b'https://h/'] = (0, code, None, b'<html>' * 50000)
+        s.online_click()
+        assert s.run() == 0 and s.toasts[-1] == said
+
+
+@pytest.mark.parametrize('level, sets', [(1, 1), (5, 17)])
+def test_a_theme_zip_stops_a_megabyte_past_what_it_may_unpack_to(fw, level, sets):
+    """Its list line gives no size, so its limits do: one theme's megabyte, or a collection's 17."""
+    s = theme_store(fw, {CHALK: theme_txt(b'1')}, listed=b'chalk  2  %d  Chalk\n' % level, zip_=bytes(sets + 9 << 20))
+    s.online_click(1)
+    assert s.run() == 0 and s.toasts[-1] == 'The download is not a usable app' and s.labels() == ['Update']
+    part, = [k for k in s.card.written if k.endswith(b'.part')]
+    assert len(s.card.written[part]) <= sets + 1 << 20 and s.card.files[CHALK] == theme_txt(b'1')
+
+
+def test_a_theme_as_large_as_one_may_be_still_installs(fw):
+    """A picture that doesn't compress, just inside the megabyte a theme may unpack to."""
+    bar = random.Random(6).randbytes((1 << 20) - 1000)
+    s = theme_store(fw, zip_=theme_zip(files={'Q2Pod/themes/chalk/theme.txt': theme_txt(), 'Q2Pod/themes/chalk/bar.png': bar}))
+    s.online_click(1)
+    assert s.run() == 0 and s.toasts[-1] == 'Chalk is ready in Appearance'
+    assert s.card.files[b'/mnt/mmc/.q2/themes/chalk/bar.png'] == bar
+
+
+def test_a_list_past_a_megabyte_stops_there_and_the_card_s_stays(fw):
+    card = Disk(fw, {SOURCES: b'me/q2-foo Foo\n'})
+    net = store_net(fw, listed=b'me/q2-bar Bar\n' + b'#' * (4 << 20))
+    s = Store(fw, card)
+    s.click(0)  # ask for the opening check's result
+    assert s.run() == 0 and s.toasts == ["Can't reach GitHub"] and s.labels() == ['Install']
+    assert net.urls == [LIST_URL] and card.files[SOURCES] == b'me/q2-foo Foo\n'
+    assert all(len(v) <= 1 << 20 for v in card.written.values())
 
 
 def test_an_install_cancelled_while_it_asks_for_the_list_installs_nothing(fw):
