@@ -1310,6 +1310,11 @@ WEB = {
     ('"上传文件失败 \\"" + file.name + "\\" to \\"" + _path', '"Can\'t upload \\"" + file.name + "\\" to \\"" + data.formData.path'),
     ('"没有权限添加内容到\\""', '"Not allowed to add to \\""'), ('"新建文件夹"', '"New Folder"'),
     ('"没有权限移动内容到此目录 - \\""', '"Not allowed to move to \\""'), ('"当前已是顶级目录"', '"Already at the top folder"'),
+    # the breadcrumb: a folder's name is text there, as the listing's templates ({%=, which escapes) have it
+    ("""'<li data-path="' + subpath + '"><a style="cursor:pointer">' + components[i] + '</a></li>'""",
+     """'<li data-path="' + tmpl.encode(subpath) + '"><a style="cursor:pointer">' + tmpl.encode(components[i]) + '</a></li>'"""),
+    ("""'<li class="active">' + components[components.length - 1] + '</li>'""",
+     """'<li class="active">' + tmpl.encode(components[components.length - 1]) + '</li>'"""),
     ('//去掉后面的/', '// drop the trailing /'), ('//得到上一级目录，/结束', '// the parent folder, ending in /')],
   'usr/share/web/js/jquery.fileupload.js': [
     # q2cgi saves the multipart filename as sent. encodeURI turns spaces into literal %20 on the card.

@@ -2,6 +2,8 @@
 import ctypes
 import gc
 import hashlib
+import html
+import html.parser
 import io
 from mmap import mmap
 import pathlib
@@ -508,6 +510,44 @@ def test_patch_web(path):
 def test_patch_web_index_blanks_a_framed_page():
     out = build.patch_web('usr/share/web/index.html', ''.join(old for old, _ in build.WEB['usr/share/web/index.html']).encode()).decode()
     assert '<meta charset="utf-8"><script>if(top!==self){stop();document.documentElement.remove()}</script>' in out
+
+
+NAMES = ['Music', 'R&B', 'A&amp;B', '<b>x</b>', '<img src=x>', '"Heroes" (1977)', "it's", '\'"><i>', '中文 ё 🎧', '100% &lt;']
+
+
+class Crumbs(html.parser.HTMLParser):
+    """The breadcrumb as a browser reads it: its tags, each folder's data-path, and each text."""
+    def __init__(self, text):
+        super().__init__()
+        self.tags, self.paths, self.texts = [], [], []
+        self.feed(text)
+        self.close()
+
+    def handle_starttag(self, tag, attrs):
+        self.tags.append(tag)
+        self.paths += [v for k, v in attrs if k == 'data-path']
+
+    def handle_data(self, data):
+        self.texts.append(data)
+
+
+def joined(line, names):
+    """What a line of index.js that joins strings with + makes: names holds its variables' values."""
+    out = ''
+    for part in line.split(' + '):
+        encoded = re.fullmatch(r'tmpl\.encode\((.+)\)', part)  # blueimp's, which escapes < > & " and '
+        out += part[1:-1] if part[0] == "'" == part[-1] else html.escape(names[encoded[1]]) if encoded else names[part]
+    return out
+
+
+@pytest.mark.parametrize('name', NAMES)
+def test_a_folder_s_name_is_text_in_the_transfer_page_s_breadcrumb(name):
+    """Whatever a folder is called, its name shows as it is, its link holds its path, and it adds no element to the page."""
+    link, last = (new for old, new in build.WEB['usr/share/web/js/index.js'] if old.startswith("'<li ") and 'components' in old)
+    crumbs = Crumbs(joined(link, {'subpath': '/Top/', 'components[i]': 'Top'}) + joined(link, {'subpath': f'/Top/{name}/', 'components[i]': name})
+                    + joined(last, {'components[components.length - 1]': name}))
+    assert crumbs.tags == ['li', 'a', 'li', 'a', 'li']
+    assert crumbs.paths == ['/Top/', f'/Top/{name}/'] and crumbs.texts == ['Top', name, name]
 
 
 def test_patch_web_replaces_every_occurrence(monkeypatch):
