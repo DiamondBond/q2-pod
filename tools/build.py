@@ -2122,9 +2122,21 @@ LOGO_HOOK = (b'   \tdisplay_logo /release/assets/default/raw/images/xx/logo.jpg\
         l=/{LOGO}
         cfg=/mnt/data/config.ini
         pick=/mnt/data/q2pod-theme.pick
+        bg=
+        if [ -f "$pick" ] && grep -q '^THEME_ID=.' "$cfg" 2>/dev/null; then
+            if grep -qx 'boot dark[[:space:]]*' "$pick"; then
+                bg=000000
+            elif [ ! -s "$pick.pair" ]; then
+                # One palette fixes the page. Match card_theme.c's background and page_half.
+                bg=$(awk '{{ sub(/\r$/, "") }}
+                    /^color bg #[0-9a-fA-F]+$/ && length($0) == 16 {{ bg=substr($0,11) }}
+                    END {{ print bg }}' "$pick")
+            fi
+        fi
         light=0
-        if [ -f "$pick" ] && grep -qx 'boot dark[[:space:]]*' "$pick" && grep -q '^THEME_ID=.' "$cfg" 2>/dev/null; then
-            light=0
+        if [ -n "$bg" ]; then
+            c=$((0x$bg))
+            light=$(( (c >> 16)*299 + ((c >> 8) & 255)*587 + (c & 255)*114 >= 125000 ))
         elif grep -qx LIGHT=1 "$cfg" 2>/dev/null; then
             light=1
         elif grep -qx LIGHT=2 "$cfg" 2>/dev/null; then

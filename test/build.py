@@ -439,6 +439,25 @@ def logo_check():
         pick.write_bytes(b'q2theme 1\r\nboot dark\r\nend\r\n')
         config.write_text('[IPOD]\nTHEME_ID=night\nLIGHT=2\nLIGHTFROM=0\nLIGHTUNTIL=2359\n')
         assert at('1200') == str(dark)
+        # A standalone half can outlive its partner's move to a combined download.
+        pick.write_bytes(b'q2theme 1\r\npair day\r\ncolor bg #1C1c1E\r\nend\r\n')
+        assert at('1200') == str(dark)
+        config.write_text('[IPOD]\nTHEME_ID=night\nLIGHT=1\n')
+        assert shown() == str(dark)
+        pair = tmp/'q2pod-theme.pick.pair'
+        pair.write_text('q2theme 1\npair night\ncolor bg #fafafa\nend\n')
+        assert shown() == str(light)
+        pick.write_text('q2theme 1\nbundle night\ncolor bg #101010\nend\n')
+        pair.write_text('q2theme 1\nbundle night\ncolor bg #fafafa\nend\n')
+        assert shown() == str(light)
+        pair.unlink()
+        config.write_text('[IPOD]\nLIGHT=1\n')
+        assert shown() == str(light)  # a reset left a copy without a selected theme
+        config.write_text('[IPOD]\nTHEME_ID=day\nLIGHT=0\n')
+        pick.write_text('q2theme 1\ncolor bg #000000\ncolor bg #7d7d7d\ncolor bg #123\nend\n')
+        assert shown() == str(light)  # last well-formed background, exactly at the light threshold
+        pick.write_text('q2theme 1\ncolor bg #ffffff\nboot dark\nend\n')
+        assert shown() == str(dark)
         pick.unlink()
         config.write_text('[IPOD]\nLIGHT=0\nBACKLIGHT=1\n')
         assert shown() == str(dark)

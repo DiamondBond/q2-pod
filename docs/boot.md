@@ -4,7 +4,7 @@ Use [Startup Screen](#startup-screen) to pick a picture or a short video for pow
 
 | What       | Where                                                                                                                                                 |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Default    | `/mnt/data/boot-logo.jpg` when present, else under Light Mode `logo-light.jpg`, else `/release/assets/default/raw/images/xx/logo.jpg` (320x375 JPEGs) |
+| Default    | `/mnt/data/boot-logo.jpg` if present, else `/release/assets/default/raw/images/xx/logo.jpg` or its [light version](#light-mode) (320x375 JPEGs)       |
 | Drawn by   | `/usr/bin/display_logo` (libjpeg, writes `/dev/fb0`)                                                                                                  |
 | Started by | `/etc/init.d/S11logo_display_shell`, as soon as `/dev/fb0` exists                                                                                     |
 
@@ -94,6 +94,8 @@ Flash `/tmp/q2-logo/update.tar` the normal way: copy it to the root of the micro
 ### Light Mode
 
 On Q2 Pod 2.0.5 and later, a selected card theme can request the dark built-in splash with `boot dark` in `theme.txt`. The boot script reads the installed copy before the card mounts. This leaves Light Mode and its Auto schedule unchanged. A custom boot logo still takes priority.
+
+From 2.1.4, if the selected theme has only one palette, the built-in splash follows its page colour. This includes an older dark or light download whose matching theme now ships both modes together. An explicit `boot dark` still wins. With both palettes installed or no page colour, the splash follows the saved Light Mode setting.
 
 The default logo also ships `assets/boot-logo-light.jpg`, the same logo inverted (dark lettering on white), as `release/assets/default/raw/images/xx/logo-light.jpg`. While `/mnt/data/config.ini` has `LIGHT=1`, or `LIGHT=2` and the clock in the saved time zone is between `LIGHTFROM` (inclusive) and `LIGHTUNTIL` (exclusive), by default 07:00 to 19:00 ([Light Mode](ipod.md#light-mode)), the splash hook shows it instead of the built-in one, so a power-on after turning Light Mode on or off matches it. A card logo still wins, and a build with a custom `--logo` ships no light twin and shows its logo in both modes. The boot shell has no `TZ` (only the player sets it, [Clock](internals.md#clock)) and the RTC holds UTC, so for `LIGHT=2` the hook sets `TZ` from `SYSSET TIMEZONE`, the same index and names as the player (`TIMEZONES` in `tools/build.py`); a missing or unknown index reads as the player's does, index 22, Shanghai (`config_init`). ponytail: the hour is only as right as the RTC, so a clock that was never set can pick the other logo, until it is set. To regenerate it from the default:
 
