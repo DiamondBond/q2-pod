@@ -41,6 +41,7 @@
   - In Classic, holding **Play/Pause** with the wheel keyboard open no longer plays or pauses when you let go. With **Key Tone** on, the wheel also clicks when it moves from a Search list to the next tab.
   - Card games’ menus stay readable with a grey **Custom** accent in Light Mode.
   - If the Q2 can’t save an accent, album sort, Home Shortcut or Crossfade option, it says so and keeps your old choice.
+  - **Run Setup Again** asks to restart when you pick another built-in theme over an installed one, as **Appearance → Theme** does. It kept part of the installed theme on screen.
 - **2.1.1**:
   - **Updating from 2.0.5 or earlier?** Read the [card backup and Vault instructions](https://diamondbond.github.io/q2-pod/guide/#update) before updating. If you use Vault, install [Vault v0.5](https://github.com/js-surya/q2-vault/releases/tag/q2-v0.5) or later first to keep your saved logins.
   - **Playback**

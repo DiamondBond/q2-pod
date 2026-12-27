@@ -2170,6 +2170,19 @@ def test_a_built_in_or_card_theme_ends_the_pick_with_a_restart(fw, st, row, answ
     assert len(fw.calls('stock_reboot_trampoline')) == (answer == 10) and card.files[STUDIO_COPY] == STUDIO_THEME
 
 
+@pytest.mark.parametrize('answer', [0, 10])
+def test_setups_theme_screen_ends_the_pick_with_a_restart_too(fw, st, answer):
+    """Run Setup Again under an installed theme: Minimal, a live switch from Modern otherwise. The theme's base, the row
+    Setup opens on, goes on and keeps it."""
+    card, _, _ = picked(fw)
+    prompts, setup = Prompts(fw, answer, st), fw.fn('theme_setup', C.c_int, C.c_int)
+    assert setup(MODERN) and prompts.seen == [] and PICK in card.files
+    assert setup(MINIMAL) == (answer == 10)
+    assert [p[3] for p in prompts.seen] == ['Restart to apply?'] and (PICK in card.files) == (not answer)
+    assert st('theme').value == MODERN and writes(fw)[:1] == ([('THEME', MINIMAL)] if answer else [])
+    assert len(fw.calls('stock_reboot_trampoline')) == (answer == 10)
+
+
 def test_a_restart_for_another_setting_keeps_the_pick(fw, st):
     card, _, _ = picked(fw)
     Prompts(fw, 10, st)
