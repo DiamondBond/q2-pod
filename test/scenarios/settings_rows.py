@@ -105,8 +105,9 @@ assert click(0)==[]
 m.nodes[m.slider]['value']=53; assert press(m.slider,O['EVT_VALUE_CHANGING'])==[] and texts()[0]=='Resume Songs: 55 min'
 assert press(m.top,O['EVT_DESTROY'])==[(55,*R)] and texts()[0]=='Resume Songs: 55 min'; passed()
 # Crossfade's row opens it with its switch: Off or XF_MIN..XF_MAX s. Every change is live; the close
-# saves the keys that changed.
-m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',stock_rows=13)
+# saves the keys that changed. Off hides Smooth Crossfade without clearing its switch.
+m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',{'XFADESMOOTH':'1'},stock_rows=13)
+assert not m.nodes[rows[1]]['visible']
 m.stack=[m.top]; m.nodes[m.wm]=dict(type='window_manager',name='',children=m.stack,visible=1)
 assert click(0)==[] and m.nodes[m.title]['text']=='Crossfade' and m.nodes[m.vol]['text']=='Off'
 X=lambda on,sec: [(on,'Q2POD','XFADE'),(sec,'Q2POD','XFADESEC')]
@@ -114,11 +115,15 @@ X=lambda on,sec: [(on,'Q2POD','XFADE'),(sec,'Q2POD','XFADESEC')]
 # here, so the byte is set as it would set it), and later turns on save nothing more.
 m.byte(O['MCL_GAPLESS'],0)
 m.nodes[m.slider]['value']=7; assert press(m.slider,O['EVT_VALUE_CHANGING'])==[(1,'PLAYSET','GAPLESS')] and m.nodes[m.vol]['text']=='7 s'
+assert m.nodes[rows[1]]['visible'] and switch_image(m,rows[1])=='switch_on'
 assert [c[1] for c in m.calls if c[0]=='mclSetGaplessMode']==[1]; m.byte(O['MCL_GAPLESS'],1)
 m.nodes[m.slider]['value']=9; assert press(m.slider,O['EVT_VALUE_CHANGING'])==[] and press(m.slider,O['EVT_VALUE_CHANGED'])==[]
 assert texts()[0]=='Crossfade: 9 s' and press(m.switch)==[] and m.nodes[m.vol]['text']=='Off'
+assert not m.nodes[rows[1]]['visible']
 assert press(m.add)==[] and turn()==[] and m.nodes[m.vol]['text']=='2 s'  # up from Off is XF_MIN, 1 s
+assert m.nodes[rows[1]]['visible'] and switch_image(m,rows[1])=='switch_on'
 m.nodes[m.slider]['value']=0; assert press(m.slider,O['EVT_VALUE_CHANGING'])==[] and m.nodes[m.vol]['text']=='Off'
+assert not m.nodes[rows[1]]['visible']
 assert press(m.top,O['EVT_DESTROY'])==[(2,'Q2POD','XFADESEC')]  # Off as it opened: only the length is new
 passed()
 # Night Shift (nightshift.c): after Smart Awake on Display; Q2POD NIGHTSHIFT and NIGHTK, 3400K unless a hundred in 2000-5000.

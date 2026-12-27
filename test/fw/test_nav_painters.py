@@ -2370,17 +2370,19 @@ def icon(item):
     return next((c.props.get('image') for c in item.walk() if c.kind == 'image' and c.box[0] < 72), None)
 
 
-def test_playback_orders_its_rows_and_ends_on_library_and_folders(fw):
-    ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset')
+@pytest.mark.parametrize('crossfade', [0, 1])
+def test_playback_orders_its_rows_and_ends_on_library_and_folders(fw, crossfade):
+    ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset', XFADE=str(crossfade).encode())
     playset(fw, ui, view)
     fw.fn('ringnav_audioset', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
     rows = view.children
     assert [r.name or ui.text(label_of(r)).split(': ')[0] for r in rows] == [
         's3', 's2', 's7', 'Crossfade', 'Smooth Crossfade', 'Resume & Skip', 'Volume', 'Channels', 'Audio Output', 'Library & Folders']
     assert all('list_into' in [c.props.get('image') for c in r.walk()] for r in rows[3:4] + rows[5:])
-    assert switch(rows[4]) == 'switch_off'
-    click(ui, rows[4])
-    assert switch(rows[4]) == 'switch_on' and settings.written == [('XFADESMOOTH', 1)]
+    assert rows[4].visible == bool(crossfade) and switch(rows[4]) == 'switch_off'
+    if crossfade:
+        click(ui, rows[4])
+        assert switch(rows[4]) == 'switch_on' and settings.written == [('XFADESMOOTH', 1)]
 
 
 @pytest.mark.parametrize('crossfade', [0, 1])

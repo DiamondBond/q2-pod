@@ -68,6 +68,7 @@ static void row_text(widget_t *label) {
     char t[96];
     tk_snprintf(t, sizeof t, tr("Crossfade: %d s"), xf.seconds);
     widget_set_text_utf8(label, xf.on ? t : tr("Crossfade: Off"));
+    show_smooth_crossfade(xf.on);
 }
 
 /* Playback's row (settings.c ringnav_audioset makes it): the label, named for refresh(). */

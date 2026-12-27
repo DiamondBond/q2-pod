@@ -2,10 +2,10 @@
 from q2emu import *
 
 # Stock V1.39's buttons keep their ids. Each group reopens playset_page and leaves the next open on Playback.
-m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',stock_rows=13)
-assert texts()==['Crossfade: Off','Smooth Crossfade','Resume & Skip','Volume','Channels','Audio Output','Library & Folders']
+m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',{'XFADE':'1'},stock_rows=13)
+assert texts()==['Crossfade: 5 s','Smooth Crossfade','Resume & Skip','Volume','Channels','Audio Output','Library & Folders']
 assert icons==['playset_gapless','playset_gapless','playset_memplay','playset_maxvol','playset_balance','playset_noplay','playset_folderjump']
-assert click(1)==[(1,'Q2POD','XFADESMOOTH')] and switch_image(m,rows[1])=='switch_on'
+assert m.nodes[rows[1]]['visible'] and click(1)==[(1,'Q2POD','XFADESMOOTH')] and switch_image(m,rows[1])=='switch_on'
 for i in range(2,7):
     assert m.handler(m.nodes[rows[i]]['children'][0],O['EVT_CLICK'])==(payload_syms['playset_open'],i-1)
     assert click(i)==[] and m.opened[-1]==('playset/playset_page',None) and m.get(payload_syms['playset_sub'])==0

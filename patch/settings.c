@@ -754,6 +754,8 @@ static void show_setting(widget_t *label, int on) {
     list_row_show(item, on);
 }
 
+void show_smooth_crossfade(int on) { show_setting(sg.pod_label[POD_XFADE_SMOOTH], on); }
+
 /* For a theme that names it, on or off. Plain Split Home already fills the pane. */
 static void show_full_cover(void) {
     show_setting(sg.pod_label[POD_FULL_COVER],
@@ -1236,8 +1238,9 @@ int ringnav_audioset(widget_t *win, void *ctx) {
     if (sub == PLAY_MAIN) {
         static const unsigned char order[] = { 1, 0, 2 }; /* Play Mode, EQ, Gapless */
         reorder(view, order, sizeof order);
-        xfade_row(list_row_into(view, "playset_gapless", xfade_open, (void *)XFADE_LENGTH));
+        widget_t *fade = list_row_into(view, "playset_gapless", xfade_open, (void *)XFADE_LENGTH);
         pod_row(view, POD_XFADE_SMOOTH, "playset_gapless");
+        xfade_row(fade);
         xfade_gapless_row(view);
         for (int i = PLAY_RESUME; i <= PLAY_LIBRARY; ++i)
             widget_set_text_utf8(list_row_into(view, groups[i].icon, playset_open, (void *)(long)i),
