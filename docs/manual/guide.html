@@ -46,7 +46,7 @@ a.web { color: #2a7fcf; }
 .toc { page: toc; break-before: page; }
 .toc h1 { font: 600 22pt "Open Sans", sans-serif; margin: 0 0 0.3in; color: #1d1d1f; }
 .toc ol { list-style: none; margin: 0; padding: 0 0 0 0.45in; }
-.toc li { display: flex; position: relative; line-height: 1.2; font-size: 9.2pt; }
+.toc li { display: flex; position: relative; line-height: 1.15; font-size: 9.2pt; }
 .toc li .t { flex: 1; }
 .toc li .n { width: 0.4in; text-align: right; flex: none; color: #555; }
 .toc li.chap { margin-top: 0.07in; font-size: 11pt; color: #2a7fcf; break-after: avoid; }
@@ -246,6 +246,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li><a class="t" href="#tags-sorting">Tags &amp; Sorting</a><span class="n">{{p:tags-sorting}}</span></li>
     <li><a class="t" href="#lock">Lock Screen</a><span class="n">{{p:lock}}</span></li>
     <li><a class="t" href="#lock-settings">Lock Screen settings</a><span class="n">{{p:lock-settings}}</span></li>
+    <li><a class="t" href="#online">What the Q2 sends, and when</a><span class="n">{{p:online}}</span></li>
 
     <li class="chap" data-n="10"><a class="t" href="#c10">Updates, Apps and Rockbox</a><span class="n">{{p:c10}}</span></li>
     <li><a class="t" href="#update">Update Q2 Pod</a><span class="n">{{p:update}}</span></li>
@@ -1410,7 +1411,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
 
   <div class="sec">
   <h2 id="system-settings">System settings</h2>
-  <p>Open <b>Wireless</b> for Wi-Fi and <a href="#bt">Bluetooth</a>. In <b>Network Services</b> you can transfer files, turn on <a href="#dlna">DLNA</a>, set up <a href="#airplay">AirPlay</a> or link a <a href="#scrobble">scrobbling account</a>.</p>
+  <p>Open <b>Wireless</b> for Wi-Fi and <a href="#bt">Bluetooth</a>. In <b>Network Services</b> you can transfer files, turn on <a href="#dlna">DLNA</a>, set up <a href="#airplay">AirPlay</a> or link a <a href="#scrobble">scrobbling account</a>. See <a href="#online">what the Q2 sends, and when</a>.</p>
   <p>Choose <a href="#display">Display</a> for brightness and screen time, or <a href="#appearance">Appearance</a> for themes and layout. <a href="#settings-controls">Controls</a> sets up the wheel and buttons. <a href="#powerset">Power</a> includes timers and charging.</p>
   <p>In <b>Date &amp; Time</b>, <b>Automatic Time Set</b> gets the time from Wi-Fi. You can also select <b>Set Time Manually</b> and <b>Time Zone Selection</b>. <b>24-Hour</b> sets the clock in the status bar and on the lock screen to 24-hour time.</p>
   <p>For a different language, install <b>Languages</b> from the <a href="#apps">App Store</a> and choose your language in <b>System settings → Language</b>. The Q2 restarts. If new menus appear in English after a firmware update, update <b>Languages</b> in the App Store and restart the Q2. Remove the app for English. Some Chinese, Japanese and Korean characters show as empty spaces until you install <b>Languages</b>.</p>
@@ -1728,6 +1729,25 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   </table>
   <p>At a Glance shows a large clock, the weekday and date, and the battery percent. While a song plays, it also shows the cover, the title, artist and album, the times and the position in the queue (“1 of 20”). It follows the theme’s colours and fonts, and <b>Light Mode</b>.</p>
   <p>Select a picture in the grid at the end of the page. You can use the Shanling picture, six built-in wallpapers (Aurora, Sunrise, Graphite, Tide, Ember and Black), or a maximum of 5 of your own PNG or JPG files (375 × 320 fits). Put them in a <code>lockscreenimage</code> folder at the card’s root.</p>
+  </div>
+
+  <div class="sec">
+  <h2 id="online">What the Q2 sends, and when</h2>
+  <p>If you turn Wi-Fi off, the Q2 sends nothing to the internet. With Wi-Fi on, the first three functions below work by themselves. The others wait until you select them.</p>
+  <table class="three">
+    <thead><tr><th>Function</th><th>When</th><th>What it sends, and where</th></tr></thead>
+    <tbody>
+      <tr><td><a href="#update">Update Notifications</a></td><td>By itself, after a start and then once a day, or an hour after a check that failed. On by default.</td><td>A request for the number of the newest version, to <code>github.com</code>. Nothing about you or your music.</td></tr>
+      <tr><td>Automatic Uploads</td><td>By itself, one to three hours after you listen. Off by default. <b>Smart Wi-Fi</b> can turn Wi-Fi on for it.</td><td>Your login and the artist, title, album and time of each listen, to <code>ws.audioscrobbler.com</code> (Last.fm) or <code>api.listenbrainz.org</code>. <a href="#scrobble">Link Last.fm and Upload Scrobbles</a> use them when you select them.</td></tr>
+      <tr><td>Automatic Time Set</td><td>By itself, when Wi-Fi connects. On by default.</td><td>Shanling’s function: a request for the time, to a public time server.</td></tr>
+      <tr><td><a href="#lyrics">Download Cover &amp; Lyrics, Download Album Lyrics</a></td><td>When you select it.</td><td>For lyrics, the title and artist, to <code>lrclib.net</code>. For covers, the artist and the album or title, to <code>musicbrainz.org</code>, <code>coverartarchive.org</code> and <code>itunes.apple.com</code>. Then Shanling’s search sends the title and artist to Kugou, NetEase and, if it needs more covers, Baidu.</td></tr>
+      <tr><td><a href="#apps">App Store</a>, Network update</td><td>When you open or select it.</td><td>Requests for the lists, the newest version of each app that you installed, and the downloads, to <code>github.com</code>, <code>api.github.com</code> and <code>raw.githubusercontent.com</code>.</td></tr>
+      <tr><td>Link Last.fm</td><td>When you scan its code.</td><td>Your phone opens <code>www.last.fm</code>, where you approve the Q2.</td></tr>
+    </tbody>
+  </table>
+  <p>TIDAL, radio stations and card apps connect to their own services. TIDAL can also connect when the Q2 starts, to continue its queue. Q2 Pod’s connections check the server’s certificate. Shanling’s cover search, cover downloads, TIDAL and radio stations do not. <b>Private Session</b> keeps your listens out of uploads. It does not cover a search that you start.</p>
+  <h3>What other devices can reach</h3>
+  <p><b>DLNA</b>, the <b>AirPlay</b> receiver and <b>SyncLink</b> are off by default. While one is on, a device on the same network can play music on the Q2 or control it. While <b>Wi-Fi File Transfer</b> is on, all devices on the same network can read, add and delete files on the card without a password. Use it on a network that you trust.</p>
   </div>
 </section>
 
