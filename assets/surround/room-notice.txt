@@ -78,6 +78,13 @@ On the same date Q2 Pod reduced the remaining stereo difference by
 Fade this cut in from 80 to 105 ms and out from 658 to 678 ms. The
 centre and the first 80 ms are unchanged by this step.
 
+On 2026-12-28 Q2 Pod also balanced the early reflections of centred
+sounds. In the centre response, reduce the difference between the two
+ears by 20% from 600 to 3500 Hz, with cosine transitions to 300 and
+5000 Hz. Fade in from 15 to 18 ms after the direct sound and out from
+77 to 80 ms. Keep the sum at the ears and the two responses to the
+stereo difference unchanged.
+
 Reproduction
 From the repository root, with NumPy 2.5.4, SciPy 1.18.1 and h5py 3.16.0,
 run the command below with the path to the SOFA file. The generator

@@ -9,7 +9,7 @@
   - If a track appears twice in the queue, removing one copy from a card app keeps **Play Next** on the copy you picked. Removing the one you picked cancels that choice.
   - **Export Settings** now saves **Smooth Crossfade**, **Listening Room**, **Show Action Covers** and each theme’s **Blur**, **Popup Blur**, **Full Cover** and **Blurred Background** choices.
   - **Import Playlists** keeps your existing playlist if the Q2 hits an error while reading or converting its replacement. Other files still import.
-  - **DSE X** has gentler reflections. They ease down until they’re 1.5 dB quieter. Lower notes leave less sound between beats. The first 15 ms of each sound are unchanged.
+  - **DSE X** balances early reflections between the ears to keep a centred voice steadier. Reflections ease down until they’re 1.5 dB quieter. Lower notes leave less sound between beats. The first 15 ms of each sound are unchanged.
   - Each **Listening Room** remembers Stereo Width, Smart Width and Dynamics. DSE X starts at 115%, On and Low. DSE 1.0 starts with your settings from before Surround. Turning Surround off or pausing it brings those settings back.
   - In **DSE X**, **Smart Width** eases back the widening around a lead voice or instrument near the centre. It holds that adjustment when the same note resumes after a short pause. Reflections in the vocal range also fade sooner.
   - In **Prism**, **Now Playing** shows the cover without an outline. The More, play mode and heart buttons have smoother edges.

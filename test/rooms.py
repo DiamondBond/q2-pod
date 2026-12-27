@@ -181,6 +181,14 @@ def check(process, old=None):
         def side_bands(x):
             return bands(x, ((500, 3500), (4000, 17500)))
 
+        # A centred input. Check the ear difference against the sum in
+        # the adjusted interval, with the treble above the cut as a control.
+        start = peaks[0] + (15*rate + 999)//1000
+        left, right = (b[start:late, :2] + b[start:late, 2:]).T
+        ranges = ((600, 3500), (5000, 12000))
+        voice_db, treble_db = 10 * np.log10(bands(left-right, ranges) / bands(left+right, ranges))
+        assert -.2 < voice_db < -.05 and .6 < treble_db < .7
+
         early = slice(peaks[0] + (45*rate + 999)//1000, late)
         mids, highs = 10 * np.log10(side_bands(room[early]) / side_bands(classic[early]))
         assert -.4 < mids < .6 and .2 < highs < 1.2

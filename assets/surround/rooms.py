@@ -284,6 +284,10 @@ def trim_decay(h, rate):
     # Leave the hit alone. Shorten the lower-mid reflections between bass notes.
     centre, side = np.hsplit(mid_side(h), 2)
     body = reduction(centre, (300, 480, 950, 1350), (1 - gain(-.65)) * window(t, 80, 115, 658, 678))
+    # Bring the ears 20% closer for a centred lead. Keep their sum and
+    # the response to the stereo difference intact.
+    body += reduction(centre - centre.mean(axis=1, keepdims=True), (300, 600, 3500, 5000),
+                      .2 * window(t, 15, 18, 77, 80))
     spread = reduction(side, (300, 500, 1500, 2300), (1 - gain(-2.4)) * window(t, 50, 80, 658, 678))
     # Leave more space for a centred lead when the backing is already spread out.
     spread += reduction(side - spread, (1500, 1850, 3350, 4000),
