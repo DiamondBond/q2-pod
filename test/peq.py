@@ -1465,7 +1465,8 @@ def player_check(tmp):
     binary = tmp/'player_test'
     sources = [ROOT/'patch/peq_player.c', ROOT/'patch/peq.c', ROOT/'patch/crossfeed.c', ROOT/'patch/stereo.c',
                ROOT/'patch/surround.c', ROOT/'patch/night_listening.c', tmp/'player_test.c']
-    subprocess.run(['cc', '-m32', '-DPEQ_HOST', f'-DPEQ_ROOT="{root}"', '-Dcalloc=test_calloc',
+    # Both 32-bit player builds return four-float vectors in surround.c.
+    subprocess.run(['cc', '-m32', '-msse2', '-DPEQ_HOST', f'-DPEQ_ROOT="{root}"', '-Dcalloc=test_calloc',
                     '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-I', str(ROOT/'patch'),
                     *map(str, sources), '-Wl,--wrap=clock_gettime', '-Wl,--wrap=free', '-lm', '-o', str(binary)], check=True)
     subprocess.run([str(binary)], check=True)
@@ -1481,7 +1482,7 @@ def room_player_check(tmp):
         (root/'etc'/wav.name).write_bytes(wav.read_bytes())
     binary = tmp/'room_test'
     sources = [ROOT/'patch'/name for name in ('peq_player.c', 'peq.c', 'crossfeed.c', 'stereo.c', 'night_listening.c')]
-    subprocess.run(['cc', '-m32', '-DPEQ_HOST', f'-DPEQ_ROOT="{root}"', '-O2',
+    subprocess.run(['cc', '-m32', '-msse2', '-DPEQ_HOST', f'-DPEQ_ROOT="{root}"', '-O2',
                     '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-I', ROOT/'patch',
                     *sources, '-xc', HERE/'host_c/peq_rooms.inc', '-pthread', '-lm', '-o', binary], check=True)
     subprocess.run([binary], check=True, timeout=30)
