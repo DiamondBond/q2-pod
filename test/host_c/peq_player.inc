@@ -1430,10 +1430,10 @@ static void mix_peak_check(void) {
 }
 /* A fade of ms over a track of the given seconds: the hold's tail comes out in order, and the next track's first
  * ms mix it in at equal power. */
-static void fade_check(float *buf, unsigned ms, unsigned seconds, int rate) {
+static void fade_check(float *buf, unsigned ms, unsigned seconds, int rate, int curve) {
     af_instance a, b;
     int length = peq_length;
-    xfade_view(ms);
+    xfade_view(ms | curve);
     peq_length = seconds;
     /* Outgoing: untouched until the hold window (2 x fade + 2 s before the end), then half of each
      * block until the fade's length is held; what comes out is the track in order, nothing skipped. */
@@ -1441,6 +1441,8 @@ static void fade_check(float *buf, unsigned ms, unsigned seconds, int rate) {
     unsigned n = 0, out = 0, held, m = 0, mixed = 0, hold = (seconds - 2 * ms / 1000 - 2) * rate;
     while (n < seconds * rate) {
         unsigned k = block(&a, buf, 1024, &n, 1, rate);
+        /* Changing the curve after the first held block is for the next fade. */
+        if (k < 1024 && n - 1024 == out) xfade_view(ms | (curve ^ XF_SMOOTH));
         if (n <= hold) assert(k == 1024);
         for (unsigned i = 0; i < k; ++i) assert(buf[2 * i] == (float)out++);
     }
@@ -1448,7 +1450,7 @@ static void fade_check(float *buf, unsigned ms, unsigned seconds, int rate) {
     assert(held == (rate == 48000 ? ms * 48 : 720896)); /* 3.75 s at 192 kHz: what fits */
     a.uninit(&a);
     /* Incoming: its first fade mixed with the held tail, equal power (ch 1: 1 out, 0 in, so the
-     * tail's cos), the tail's frames in order; then the track alone. Every frame comes out. */
+     * tail's gain), the tail's frames in order; then the track alone. Every frame comes out. */
     track(&b, rate);
     xfade_view(0); /* disabling the next fade must still finish the already held tail */
     while (m < held + rate) { /* the held tail, and a second of the track alone */
@@ -1457,8 +1459,14 @@ static void fade_check(float *buf, unsigned ms, unsigned seconds, int rate) {
         for (unsigned i = 0; i < k; ++i, ++mixed) {
             if (mixed < held) {
                 float p = (mixed + 0.5f) / held * 1.5707963f;
-                assert(fabsf(buf[2 * i + 1] - cosf(p)) < 1e-5f);
-                assert(fabsf(buf[2 * i] - ((start + i) * sinf(p) + (out + mixed) * cosf(p))) < rate / 96000.0f);
+                float in = sinf(p), tail = cosf(p);
+                if (curve) {
+                    double power = sin(p) * sin(p);
+                    power = power * power * (3 - 2 * power);
+                    in = sqrt(power), tail = sqrt(1 - power);
+                }
+                assert(fabsf(buf[2 * i + 1] - tail) < 1e-5f);
+                assert(fabsf(buf[2 * i] - ((start + i) * in + (out + mixed) * tail)) < rate / 96000.0f);
             } else
                 assert(buf[2 * i] == (float)(start + i) && buf[2 * i + 1] == 0);
         }
@@ -1503,10 +1511,11 @@ static void crossfade_check(void) {
     static float buf[2 * 1024];
     af_instance a, b;
     unlink(PEQ_ACTIVE); /* the defaults: bypass, so the filter leaves samples exact */
-    fade_check(buf, 1000, 10, 48000);
+    fade_check(buf, 1000, 10, 48000, 0);
+    fade_check(buf, 1000, 10, 48000, XF_SMOOTH);
     /* A 12 s fade holds 26 s of the track: more than the ring's 786,432 frames, so its head and reads wrap. */
-    fade_check(buf, 12000, 60, 48000);
-    fade_check(buf, 5000, 30, 192000);
+    fade_check(buf, 12000, 60, 48000, 0);
+    fade_check(buf, 5000, 30, 192000, 0);
     mono_fade_check(buf, 1);
     mono_fade_check(buf, 2);
     unsigned n = 0, out = 0, held, m = 0, mixed = 0;

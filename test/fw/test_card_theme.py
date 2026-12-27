@@ -1370,7 +1370,43 @@ def test_a_bundle_merges_one_variant_over_both_palettes_and_shares_its_files(fw,
     assert not fw.calls('stock_reboot_trampoline')
 
 
+def test_a_bundle_switches_the_text_tiles_icons_and_home_mark_without_the_card(fw, picks, st, scheme_at):
+    picks.files.update(MODES)
+    picks.files[THEME_DIR + 'dark/theme.txt'] += b'color text #edeeff\npanel tile #304050\nicon #ffcc88\nhome mark dot #ff8800\n'
+    picks.files[THEME_DIR + 'light/theme.txt'] += b'\r\ncolor text #112233\r\npanel tile #ddeeff\r\nicon #123456\r\nhome mark chevron #654321\r\n'
+    assert pick_copy(fw) == INDEX['compact']
+    picks.files = {p: b for p, b in picks.files.items() if not p.startswith('/mnt/mmc/')}
+    start(fw, THEME=INDEX['compact'], THEME_ID='slate', LIGHT=0)
+    for light in (0, 1, 0):
+        st('light').value = light
+        fw.fn('card_theme_light', None)()
+        assert paper_ink(fw, scheme_at)[1] == (0x112233 if light else 0xedeeff)
+        assert fw.fn('panel_color', C.c_uint, C.c_int, C.c_uint)(1, 0) == (0xddeeff if light else 0x304050)
+        assert fw.fn('card_theme_icon_tint', C.c_uint)() == (0x1123456 if light else 0x1ffcc88)
+        assert fw.fn('card_theme_home_mark_color', C.c_uint)() == (0x1654321 if light else 0x1ff8800)
+
+
+@pytest.mark.parametrize('line', [b'name Other', b'version 5', b'author Other', b'boot light', b'bundle slate',
+                                  b'variant-id plain', b'color bg #ffffff', b'color bg #000000'])
+def test_a_variant_cannot_change_a_bundles_identity_or_turn_both_modes_into_one(fw, picks, line):
+    picks.files.update(MODES)
+    picks.files[THEME_DIR + 'variants/wine/theme.txt'] += b'\n' + line
+    assert pick_copy(fw, b'wine') == -1 and copies(picks) == EARLIER and not staged(picks)
+
+
+@pytest.mark.parametrize('extra', [b'bundle slate', b'boot light', b'pair ink'])
+def test_a_bundle_has_one_declaration_and_no_separate_partner_or_boot_mode(fw, picks, extra):
+    picks.files.update(MODES)
+    picks.files[THEME_DIR + 'theme.txt'] = BUNDLE.replace(b'end\n', extra + b'\nend\n')
+    assert pick_copy(fw) == -1 and copies(picks) == EARLIER and not staged(picks)
+
+
+DAY = MODES[THEME_DIR + 'light/theme.txt']
+
+
 @pytest.mark.parametrize('bad', [None, b'', b'color bg #000000', b'color bg #ffffff\nbase modern',
+                                 DAY + b'color bg #eeeeee', DAY + b'controls raised', DAY + b'panel tile #12345',
+                                 b'color bg #ffffff\naccent #336699 Blue', DAY + b'accent #335522 Leaf',
                                  b'color bg #ffffff\naccent #336699 Sky\naccent #883344 Wine', b'x' * 16385])
 def test_a_bad_second_mode_cannot_publish_the_first(fw, picks, bad):
     picks.files.update(MODES | {PAIR: b'old light', PAIR + '.bar.png': b'old bar'})

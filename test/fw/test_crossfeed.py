@@ -5,7 +5,7 @@ import ctypes as C
 
 import pytest
 
-from conftest import Config
+from conftest import Config, POD, pod_value
 from test_crossfade import Shared
 from test_headset import BLUETOOTH, HEADPHONE, USB, Player
 
@@ -60,6 +60,23 @@ def test_smart_width_and_dynamics_stay_on_when_surround_leaves_the_jack(fw, choi
         player.now += 500
         fw.fn('headset_eq_poll', None)()
         assert shared['/tmp/q2crossfeed'] == (2 << 9) | 256 | (17 << 3) | room
+
+
+def test_a_refused_room_change_keeps_the_live_mix_and_a_retry_updates_the_same_word(fw):
+    shared = Shared(fw)
+    Config(fw, SURROUND=b'1', DSEXROOM=b'0', STEREOWIDTH=b'16', WIDTHMODE=b'1', DYNAMICS=b'2')
+    fw.mock('mclGetOutputWay', lambda *_: BLUETOOTH)
+    fw.fn('crossfeed_sync', None)()
+    mapped = shared.files['/tmp/q2crossfeed']
+    classic = (2 << 9) | 256 | (17 << 3) | 4
+    assert mapped.value == classic
+    step = fw.fn('channel_step', C.c_int, C.c_int)
+    fw.mock('write_int_config', lambda *_: -1)
+    assert not step(POD['POD_ROOM'])
+    assert pod_value(fw, 'POD_ROOM') == 0 and mapped.value == classic
+    fw.mock('write_int_config', lambda *_: 0)
+    assert step(POD['POD_ROOM']) and mapped.value == classic | (1 << 11)
+    assert step(POD['POD_ROOM']) and mapped.value == classic
 
 
 @pytest.mark.parametrize('width, dynamics, word', [(5, 0, 0), (5, 1, 512), (4, 0, 5 << 3), (5, 3, 0)])

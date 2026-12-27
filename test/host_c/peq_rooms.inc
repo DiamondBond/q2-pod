@@ -2,6 +2,8 @@
  * Keep a read in flight across clicks and make the CPU budget deterministic. */
 #include "peq.h"
 #include <assert.h>
+#include <errno.h>
+#include <pthread.h>
 #include <stdatomic.h>
 
 char *peq_mpctx;
@@ -14,7 +16,7 @@ int hci_id(int number) { return 1; }
 static _Thread_local int playing;
 enum { AT_OPEN = 1, AT_CLEANUP };
 static atomic_int hold, waiting, opens, live, fail;
-static int slow;
+static int slow, fail_start;
 static long long timer(void) {
     static long long t;
     return t += slow ? 50000000 : 1;
@@ -54,7 +56,9 @@ static void checked_free(void *p) {
 #define calloc checked_calloc
 #define free checked_free
 #include "surround.c"
+#define pthread_create(...) (fail_start ? EAGAIN : pthread_create(__VA_ARGS__))
 #include "room_loader.c"
+#undef pthread_create
 #undef free
 #undef calloc
 #undef open
@@ -123,6 +127,24 @@ static void settled(int id) {
     assert(!"room did not settle");
 }
 
+/* Without a worker the room prepared at open still plays and closes.
+ * The next track can start the worker and honour a live change. */
+static void loader_start(void) {
+    fail_start = 1;
+    track(48000, mode(0));
+    quiet();
+    *feed = mode(1);
+    assert(play(2048, .2f) == 2048 && d->room && d->room->key == room_key(rate, 0));
+    assert(!d->incoming && d->request == room_key(rate, 1));
+    stop();
+    fail_start = 0;
+    track(48000, mode(0));
+    quiet();
+    changing(1);
+    settled(1);
+    stop();
+}
+
 static void switches(int hz) {
     track(hz, mode(0));
     assert(d->room && d->room->key == room_key(hz, 0));
@@ -155,6 +177,22 @@ static void switches(int hz) {
     for (int i = 0; i < 5; ++i) assert(play(2048, 0) == 2048);
     assert(!d->room && !d->incoming && !d->request);
     quiet();
+    stop();
+}
+
+/* A seek cuts both tails. The listener may have reversed the switch or
+ * turned Surround off since the incoming room started to play. */
+static void seek_during_switch(int keep) {
+    track(48000, mode(0));
+    quiet();
+    struct surround *old = d->room;
+    changing(1);
+    *feed = keep ? mode(0) : 0;
+    sought = 1;
+    quiet();
+    sought = 0;
+    assert(d->room == (keep ? old : NULL) && !d->incoming && !d->request && !d->through_dry);
+    if (keep) settled(0);
     stop();
 }
 
@@ -197,6 +235,23 @@ static void overlap(int hz) {
     hold = 0;
     settled(1);
     stop();
+}
+
+/* Corrupt one WAVE field at a time in the private copy. The samples and
+ * their checksum are intact, so only the header can reject the file. */
+static void bad_headers(void) {
+    int fd = open(files[ROOM_X][1].path, O_RDWR);
+    assert(fd >= 0);
+    const int words[] = {1, 7, 9, 10, 11}; /* RIFF size, byte rate, fact tag, size and frames */
+    for (unsigned i = 0; i < sizeof words / sizeof *words; ++i) {
+        unsigned saved, bad = 0;
+        int offset = words[i] * 4;
+        assert(pread(fd, &saved, 4, offset) == 4);
+        assert(pwrite(fd, &bad, 4, offset) == 4);
+        assert(!room_prepare(room_key(48000, ROOM_X)) && !live);
+        assert(pwrite(fd, &saved, 4, offset) == 4);
+    }
+    assert(!close(fd));
 }
 
 static void failures(void) {
@@ -335,8 +390,12 @@ int main(void) {
     feed = flag(CROSSFEED_FILE);
     mono = flag(MONO_FILE);
     fade = flag(XFADE_FILE);
+    bad_headers();
+    loader_start();
     int rates[] = {44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000};
     for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) switches(rates[i]);
+    seek_during_switch(0);
+    seek_during_switch(1);
     rapid(0);
     rapid(1);
     overlap(44100);
@@ -349,6 +408,10 @@ int main(void) {
     track(48000, mode(ROOM_COUNT)); /* obsolete room ID */
     quiet();
     assert(!d->room && !d->request);
+    stop();
+    track(48000, 2 | ROOM_X << ROOM_SHIFT); /* a room bit on ordinary Crossfeed */
+    assert(play(1024, .5f) == 1024 && !d->feed.on && !d->room && !d->request);
+    for (int i = 0; i < 2048; ++i) assert(pcm[i] == .5f * ((i * 37 % 257) - 128) / 128);
     stop();
     track(32000, mode(1));
     quiet();
