@@ -1,5 +1,7 @@
 # Changelog
 
+- **2.1.3**:
+  - A damaged FLAC file that is mostly zeros no longer holds up **Update Library**.
 - **2.1.2**:
   - Added the **Diamond Sound Engine (DSE)** for headphones and IEMs. It joins **Realistic Surround**, **Smart Width** and **Dynamics** in one chain, with a neutral room and headroom for loud songs. **Realistic Surround** plays about 4 dB quieter, so turn the volume up a little. See the [white paper](https://diamondbond.github.io/q2-pod/dse/diamond-sound-engine.pdf).
   - **Appearance → Home Screen → Full Cover** fills the right side of Split Home with album art without changing Blur on Now Playing. The switch appears only on Split Home, in themes that support it, while **Blur** is on or the theme uses `material glass`. Each theme remembers your choice.
@@ -34,7 +36,6 @@
   - Deleting a song or using **Refresh Cover Flow** just after **Update Library** no longer leaves songs that you moved missing from your favourites.
   - Lyrics files of 64 KB or more show all their lines again.
   - Radio stations whose titles have accents show the artist and song instead of a blank line.
-  - A damaged FLAC file that is mostly zeros no longer holds up **Update Library**.
   - An audiobook or other long file goes back to where it stopped even after you pick a chapter in it. It started from the beginning and lost its place.
   - A server error at the start of a firmware or app download is tried again, instead of ending in **No update for this build**.
   - Turning **Wi-Fi** on while it is still switching off no longer leaves it dead.

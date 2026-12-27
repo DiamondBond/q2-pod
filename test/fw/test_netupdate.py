@@ -5576,8 +5576,9 @@ def test_a_theme_update_replaces_its_folder_whole(fw):
                                        ((0, 200, None, b'# chalk  2  1  Chalk\nslate  1  1  Slate\n'), 'No update for this build'),
                                        ((0, 200, None, b'chalk  2  %d  Chalk\nslate  1  1  Slate\n' % (THEME_LEVEL + 1)), 'No update for this build'),
                                        ((0, 200, None, b'# chalk  2  1  Chalk\n'), 'No update for this build'),
+                                       ((0, 200, None, b'chalk  2  %d  Chalk\n' % (THEME_LEVEL + 1)), 'No update for this build'),
                                        ((7, 0, None), "Can't reach GitHub"), ((0, 404, None, b'chalk  2  1  Chalk\n'), "Can't reach GitHub")],
-                         ids=['gone', 'commented out', 'past this firmware', 'none left', 'no reply', 'no list'])
+                         ids=['gone', 'commented out', 'past this firmware', 'none left', 'none left for this firmware', 'no reply', 'no list'])
 @pytest.mark.parametrize('installed', [False, True])
 def test_a_theme_withdrawn_since_the_cards_list_is_not_installed(fw, now, said, installed):
     """As an app's: the row is the card's list of days ago, and its zip is still there to be had."""
