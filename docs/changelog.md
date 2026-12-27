@@ -32,6 +32,7 @@
   - **Era → Play All** plays an album split over several disc folders once, not once for each disc. **Play All** there and on Cover Flow’s **All Albums** starts at the first song still on the card, instead of stopping at a missing one. Decades before 1900 show their full year.
   - Lyrics files of 64 KB or more show all their lines again.
   - Radio stations whose titles have accents show the artist and song instead of a blank line.
+  - An audiobook or other long file goes back to where it stopped even after you pick a chapter in it. It started from the beginning and lost its place.
   - A server error at the start of a firmware or app download is tried again, instead of ending in **No update for this build**.
   - Turning **Wi-Fi** on while it is still switching off no longer leaves it dead.
   - Wi-Fi Transfer: clicking a file name no longer opens a rename box that always failed.

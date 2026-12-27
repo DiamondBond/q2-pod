@@ -242,10 +242,8 @@ void resume_poll(void) {
     /* A file may have been replaced at the same path. Check even while waiting for Play,
      * as the reported length can settle after the saved place was read. */
     if (st.rs_pending < 0 || st.rs_pending >= total - RESUME_EDGE_S) st.rs_pending = 0;
-    if (st.ch_key == key)
-        st.rs_pending = 0;
-    else
-        st.ch_key = 0;
+    if (st.ch_key == key) st.rs_pending = 0;
+    st.ch_key = 0; /* once: a stop after the pick still comes back to its place */
     /* A listen: half the track or LISTEN_MAX_S heard, seeks and pauses aside; a repeat starts over.
      * It scrobbles then too, or with [SCROBBLE] PERCENT once that share of it is heard (of all but
      * its last 2 s, which a poll a second apart may not see). */
