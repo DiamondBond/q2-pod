@@ -110,6 +110,7 @@ figure img { display: block; max-width: 100%; height: auto; margin: 0 auto .4rem
   table:has(th:nth-child(3)) { display: block; }
   table:has(th:nth-child(3)) thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   table:has(th:nth-child(3)) :is(tbody,tr,td) { display: block; width: 100%; }
+  .three td:first-child { width: 100%; }
   table:has(th:nth-child(3)) td { border: none; padding: .3rem 0; }
   table:has(th:nth-child(3)) tr { border-bottom: 1px solid var(--line); padding: .6rem 0; }
   td[data-label]::before { content: attr(data-label); display: block; color: var(--muted); font-size: .875rem; font-weight: 500; }
