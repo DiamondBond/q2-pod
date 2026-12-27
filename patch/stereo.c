@@ -284,9 +284,22 @@ static inline float prediction_error(const attack_guard *g, unsigned at, int ste
 
 /* Keep the same delay with Dynamics off. The 30 steps used for detection
  * fit in the ring even at 384 kHz, including the just-written sample. */
-static inline void attack_frame(attack_guard *g, float *a, int step) {
+static inline float attack_frame(attack_guard *g, float *a, int step, float follow, int detect) {
     unsigned at = g->at, now = at - ATTACK_AHEAD * step;
     const float *c = g->audio[now & (ATTACK_RING - 1)];
+    float threshold = 0;
+    if (detect) {
+        /* Always follow the recent crest, even when there is no lift. */
+        threshold = 1.25f * g->high;
+        float prior = 0;
+        for (int i = 0; i < 2; ++i) {
+            float old = prediction_error(g, now - 3 * step, -step, i);
+            if (old > prior) prior = old;
+        }
+        g->high -= g->high * (.5f * follow);
+        if (prior > g->high) g->high = prior;
+        if (g->high < 1e-6f) g->high = 0;
+    }
     float mix = advance(&g->timing);
     /* Prime for the first millisecond of a live 20 ms switch. */
     if (mix < 1) mix = mix > .05f ? (mix - .05f) / .95f : 0;
@@ -295,11 +308,13 @@ static inline void attack_frame(attack_guard *g, float *a, int step) {
         a[i] = mix == 1 ? c[i] : a[i] + (c[i] - a[i]) * mix;
     }
     g->at = (at + 1) & (ATTACK_RING - 1);
+    return threshold;
 }
 
 /* A bass note can start or stop sharply, but will still follow the
  * curve on one side. Require a departure on both sides in the same ear. */
-static int attack_edge(const attack_guard *g, unsigned now, int step, float threshold, float body) {
+static int attack_edge(const attack_guard *g, int step, float threshold, float body) {
+    unsigned now = g->at - 1 - ATTACK_AHEAD * step;
     float high = 0;
     for (int i = 0; i < 2; ++i) {
         float p = prediction_error(g, now, -step, i);
@@ -319,22 +334,14 @@ static int attack_edge(const attack_guard *g, unsigned now, int step, float thre
     return high >= .8f * future;
 }
 
-/* Always follow the recent crest. Only look ahead when Dynamics actually
- * has a lift to spend. Hold the decision across zero crossings. */
-static inline float attack_lift(stereo_dsp *d, attack_guard *g, int step, float lift) {
-    unsigned now = g->at - 1 - ATTACK_AHEAD * step;
-    float threshold = 1.25f * g->high;
-    g->high -= g->high * (.5f * d->follow);
-    for (int i = 0; i < 2; ++i) {
-        float old = prediction_error(g, now - 3 * step, -step, i);
-        if (old > g->high) g->high = old;
-    }
-    if (g->high < 1e-6f) g->high = 0;
+/* Only look ahead when Dynamics can add lift. Hold the decision across zero crossings. */
+static inline float attack_lift(stereo_dsp *d, attack_guard *g, int step, float threshold,
+                                float lift) {
     if (!lift) {
         g->hold = 0;
         return 0;
     }
-    if (attack_edge(g, now, step, threshold, d->history.peak))
+    if (attack_edge(g, step, threshold, d->history.peak))
         g->hold = d->feed.rate / 40;
     else if (g->hold)
         --g->hold;
@@ -357,9 +364,9 @@ static void shape_run(stereo_dsp *d, float *a, unsigned frames, float *dry, atta
         }
         a[0] = sample(a[0]);
         a[1] = sample(a[1]);
-        if (guard) attack_frame(guard, a, step);
+        float threshold = guard ? attack_frame(guard, a, step, d->follow, 1) : 0;
         float lift = dynamics_lift(d, peak(a[0], a[1]), amount);
-        if (guard) lift = attack_lift(d, guard, step, lift);
+        if (guard) lift = attack_lift(d, guard, step, threshold, lift);
         if (ramp_on(&h->smart)) {
             /* Both width modes run during a switch between them. */
             if (ramp_on(&d->width)) widen(a, 1 - advance(&d->width), advance(&d->cross));
@@ -377,7 +384,7 @@ static void shape_run(stereo_dsp *d, float *a, unsigned frames, float *dry, atta
         }
     }
     if (guard)
-        for (float *p = a; p < a + 2 * frames; p += 2) attack_frame(guard, p, step);
+        for (float *p = a; p < a + 2 * frames; p += 2) attack_frame(guard, p, step, 0, 0);
     if (ramp_on(&d->width)) width_run(d, a, frames);
     if (ramp_on(&h->smart)) smart_run(d, a, frames, dry);
 }
