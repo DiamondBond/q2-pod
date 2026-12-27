@@ -3159,7 +3159,7 @@ def test_a_snapshot_path_is_at_most_1023(saved, path, kept):
     assert (QUEUE_FILE in saved.disk.files) == kept
 
 
-PLAIN = high_halves(3)
+PLAIN = high_halves(5)
 PLAIN_MAPPED = set()
 
 
@@ -3501,6 +3501,38 @@ def test_a_song_added_to_a_playlist_s_queue_names_no_playlist(saved, kind, want,
         saved.deques[saved.handle][:] = [*added, *(r for r in queue if r not in added)]
         saved.checkpoint()
         assert snapshot(saved.queue_file())['type'] == PLAYLIST | 8 << 16
+
+
+@pytest.mark.parametrize('advanced', [True, False])
+def test_a_song_added_to_a_playlist_s_queue_names_none_after_a_restart_either(saved, advanced):
+    """docs/internals.md: Delete takes it out of the queue alone. Its mark shares a word with the played one."""
+    playlist_queue(saved, 7, advanced)
+    add, library = ([plain_song(saved, b'/m/N/%d.flac' % i, 2 + i) for i in (1, 2)] for _ in range(2))
+    for row in add + library:
+        disc(row).value = 1
+    saved.deques[saved.library].extend(library)
+    queue_insert(saved.fw, saved, add, 1)
+    rows = saved.deques[saved.handle]
+    before = [(p, disc(r).value) for p, r in zip(paths(rows), rows)]
+    played = saved.s.seen[:saved.s.n] if advanced else []
+    assert sorted(p for p, d in before if d == -1) == [b'/m/N/1.flac', b'/m/N/2.flac']
+    for _ in range(2):  # the second from the rows the first gave
+        saved.checkpoint()
+        assert restore(saved) >= 0
+        rows = saved.deques[saved.handle]
+        assert [(p, disc(r).value) for p, r in zip(paths(rows), rows)] == before
+        assert (saved.s.seen[:saved.s.n] if advanced else []) == played
+
+
+@pytest.mark.parametrize('list_, seen', [(0, 2), (8, 4)])
+def test_a_row_mark_the_snapshot_can_t_hold_is_refused(saved, list_, seen):
+    playlist_queue(saved, 7)
+    saved.checkpoint()
+    data = bytearray(saved.queue_file())
+    struct.pack_into('<I', data, 13 * 4, PLAYLIST | list_ << 16)
+    struct.pack_into('<I', data, 56 + 18 * 4, seen)
+    saved.disk.files[QUEUE_FILE] = sealed(data)
+    assert restore(saved) == -7
 
 
 @pytest.mark.parametrize('populated', [False, True])

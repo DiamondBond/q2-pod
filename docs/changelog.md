@@ -28,6 +28,7 @@
   - Lock Screen: a blurred cover and the built-in wallpapers fade smoothly. They showed stripes that changed tint, most of all in greys.
   - On **Now Playing** in card themes that move the progress bar, such as After, a swipe across the page no longer changes the volume while the wheel shows it. Only the volume bar and its number respond to touch. The number takes the colour of the times, so it stays readable.
   - Going back with **Previous** to a song you set to play next no longer skips part of a shuffle.
+  - After a restart, deleting a song that you added to a playlist’s queue with **Play Next** or **Add to Queue** takes it out of the queue alone. If the playlist had the same song, it was deleted there too.
   - With Bluetooth headphones linked but the music on a jack or USB DAC, the headphones no longer pause it when they disconnect or when you take them off.
   - **Era → Play All** plays an album split over several disc folders once, not once for each disc. **Play All** there and on Cover Flow’s **All Albums** starts at the first song still on the card, instead of stopping at a missing one. Decades before 1900 show their full year.
   - Lyrics files of 64 KB or more show all their lines again.
