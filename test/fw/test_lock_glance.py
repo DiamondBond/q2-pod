@@ -909,6 +909,7 @@ def test_ticks_before_the_screen_went_dark_do_not_add_to_the_next_ones(fw, mcl, 
     """docs/internals.md: a pocket's nudges never add up."""
     g = Glance(fw, mcl, queue=1)
     fronted(fw)
+    Clock(fw, 5000)  # no second passes: the dark alone puts the knob back
     wheel(fw), wheel(fw)
     fw.var('g_backlight_status', C.c_ubyte).value = 0
     assert tick(fw) == RET_OK  # dark at once: the timer ends
