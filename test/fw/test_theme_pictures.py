@@ -447,6 +447,10 @@ def test_glass_over_a_blur_fills_no_corners_when_a_picture_is_under_the_cover(fw
     canvas = Canvas(fw)
     fw.fn('navigation__paint_cover', None, C.c_void_p, C.c_void_p)(cover, canvas.p)
     assert bool(canvas.fills) == (name is None)
+    # Only the blur shows around the corners. No rim crosses the art's straight edges.
+    for x, y, w, h, c in canvas.fills:
+        assert (x + w <= 13 or x >= 209 - 13) and (y + h <= 13 or y >= 209 - 13)
+        assert c | 0xff000000 == rgba(0x224488)
 
 
 def test_fullscreen_centred_picture_and_slide_reach_the_last_row(fw, card, st, world):

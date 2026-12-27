@@ -397,7 +397,34 @@ def test_quick_tiles_keep_their_bounds_and_use_the_selected_ink_only_while_on(fw
 
 
 def cell_ink(canvas, x, y):
-    return next(c for l, t, w, h, c in reversed(canvas.fills) if l <= x < l + w and t <= y < t + h)
+    return next(c for l, t, w, h, c in reversed(canvas.fills) if c >> 24 and l <= x < l + w and t <= y < t + h)
+
+
+@pytest.mark.parametrize('light', [0, 1])
+@pytest.mark.parametrize('name, image, height', [
+    ('img_more', '', 26), ('img_playmode', 'play_cycle', 42), ('img_fav', 'play_fav', 42)])
+def test_now_playing_buttons_have_an_even_edge_and_keep_their_fill(fw, card, st, world, light, name, image, height):
+    lines = GLASS + ((b'color bg #f2f4fa', b'color text #12151c') if light else ())
+    np = Np(fw, card, st, world, lines, files={}, first=False, LIGHT=light)
+    view = world.add(np.win, 'view_album')
+    mark = world.add(view, name, 'image', (0, 0, 50, 50), image=image)
+    fw.fn('np_marks_page', None, C.c_void_p)(np.win)
+    faces = []
+    for pressed in (0, 1):
+        world[mark].props['state_for_style'] = 'pressed' if pressed else 'normal'
+        canvas = Canvas(fw)
+        paint_bg(fw, view, canvas)
+        dx = 4 + pressed * (2 if height == 26 else 1)
+        dy = (50 - height) // 2 + pressed
+        assert bounds(canvas) == (dx, dy, 50 - dx, 50 - dy)
+        assert canvas.arts[0][1] == (15, 20, 20, 10)
+        edge = cell_ink(canvas, 25, dy)
+        assert edge == cell_ink(canvas, 25, 49 - dy) and 0 < edge >> 24 < 128
+        face = cell_ink(canvas, 25, 25)
+        assert cell_ink(canvas, 25, dy + 1) == face == cell_ink(canvas, 25, 48 - dy)
+        assert any(0 < c >> 24 < edge >> 24 for _, y, w, _, c in canvas.fills if y == dy and w == 1)
+        faces.append(face)
+    assert rgb_of(faces[0]) != rgb_of(faces[1])
 
 
 def test_slider_hint_and_balance_marks_follow_the_live_muted_colour(fw, card, st):

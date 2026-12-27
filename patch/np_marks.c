@@ -57,8 +57,8 @@ void np_marks_page(widget_t *win) {
 static rect_t glass_mark(widget_t *m, canvas_t *canvas, int h, int dy, int state) {
     rect_t box = { I(m, W_X) + (I(m, W_W) - 42) / 2, I(m, W_Y) + (I(m, W_H) - h) / 2 + dy, 42, h };
     unsigned face = state > 0 ? flat_on() : flat_rest[ipod_light()];
-    glass_button(canvas, &box, h / 2, face, state,
-                 glass_pressure(m, canvas, &box, state >= 0 && glass_down(m)));
+    glass_np_button(canvas, &box, face, state,
+                    glass_pressure(m, canvas, &box, state >= 0 && glass_down(m)));
     return box;
 }
 void np_marks(widget_t *w, canvas_t *canvas) {
