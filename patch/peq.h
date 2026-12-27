@@ -1190,7 +1190,7 @@ int stream_ipod(widget_t *art, widget_t *const text[4], widget_t *elapsed, widge
                 widget_t *bar, widget_t *heart);
 /* np_bar.c: Classic's times and bar fitted to a track sec long. Not in a paint. */
 void ipod_times(widget_t *elapsed, widget_t *remain, widget_t *bar, int sec);
-int ipod_bar(canvas_t *canvas, int x, int y, int bw, int on, int mark);
+int ipod_bar(canvas_t *canvas, int x, int y, int bw, int on, int mark, int blur);
 /* navigation.c's and clock.c's painters for Classic's info screen (lockscreen.c); colours are
  * final. */
 typedef struct {

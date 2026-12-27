@@ -384,7 +384,7 @@ static void stream_paint(const stream_page_t *n, widget_t *w, canvas_t *canvas, 
         int bw = ipod ? I(w, W_W) : SPOT_BAR_W, /* Classic's fitted to the track (ipod_times) */
             x = len ? (int)((ms >> 4) * (unsigned)bw / ((len >> 4) | 1)) : 0; /* 32-bit to 57 h */
         if (ipod) {
-            ipod_bar(canvas, 0, 0, bw, x, scrub);
+            ipod_bar(canvas, 0, 0, bw, x, scrub, 0);
         } else { /* Minimal's 4 px line, Modern's 8 px capsule: the view's height at most */
             int h = theme()->np_bar < SPOT_BAR_H ? theme()->np_bar : SPOT_BAR_H;
             fill_box(canvas, &(rect_t){ 0, 0, SPOT_BAR_W, h }, rgba(TRACK_COLOR, 255), h / 2);

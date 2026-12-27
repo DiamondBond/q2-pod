@@ -1746,7 +1746,7 @@ static void paint_cover(widget_t *w, canvas_t *canvas) {
     if (!w || !P(canvas, CANVAS_LCD)) return;
     if ((w == st.np_cover || w == st.stream_art) &&
         I(w, W_H) > I(w, W_W)) { /* Classic's room for a reflection */
-        coverflow_slant(w, canvas, scheme()->paper & 255);
+        coverflow_slant(w, canvas, w == st.np_cover ? playing_blur() : 0);
         return;
     }
     if (ipod_square_art()) return;

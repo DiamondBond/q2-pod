@@ -339,8 +339,7 @@ extern const char *const font_faces[];
 #define WHEEL_MAX_STEP 8  /* one more per this much spin, up to this many */
 #define MARQUEE_MS 50
 #define MARQUEE_PX 2
-extern void coverflow_slant(widget_t *w, canvas_t *canvas, unsigned paper),
-    coverflow_slant_close(void);
+extern void coverflow_slant(widget_t *w, canvas_t *canvas, void *blur), coverflow_slant_close(void);
 extern void visualizer_paint(widget_t *w, canvas_t *canvas), visualizer_attach(widget_t *win);
 extern widget_t *theme_view;
 int geom_with(const theme_t *T, int setting, int v, int chosen);
