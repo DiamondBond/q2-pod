@@ -933,6 +933,8 @@ def test_the_child_saves_only_the_bytes_that_passed_the_check(fw, fail):
         if name == '/proc/self/oom_score_adj':
             return -1
         calls.append((name, flags))
+        if name.endswith('.jpg'):  # the picture, ffmpeg's stdout: what follows is ffmpeg's start (test_media_user.py)
+            fw.mock('fw_close', lambda *_: 0)
         return -1 if fail == 'open' else 7
     fw.mock('fw_open', open_file)
     fw.mock('fw_write', lambda fd, b, n, *_: calls.append((fd, C.string_at(b, n))) or n - (fail == 'short write'))
@@ -947,7 +949,7 @@ def test_the_child_saves_only_the_bytes_that_passed_the_check(fw, fail):
     # child_exit is noreturn. Check the writes in the child and really exit.
     fw.mock('fw_execl', lambda *args: calls.append('first frame') or -1)
     if not fail:
-        expected.append('first frame')
+        expected += [(f'{BOOT_PICK}-a.jpg', 0x501), 'first frame']
     fw.mock('child_exit', lambda code, *_: os._exit(0 if calls == expected and code == (1 if fail else 127) else 1))
     start.pick(ui, page, 'wave.mp4')
     pytest.fail('the save child returned')

@@ -54,8 +54,15 @@ int app_card(void) {
     return !__xstat(3, "/mnt/mmc", st) && st[7] == APP_UID;
 }
 
-/* In a forked child, still root: the secrets and the screen set, then APP_UID and its groups.
- * Fails closed: a drop that doesn't take ends the child, so nothing runs as root by mistake. */
+/* A forked child's drop to APP_UID, in these groups alone. Fails closed: one that doesn't take ends
+ * the child, so nothing runs as root by mistake. */
+static void drop(int n, const unsigned *groups) {
+    if (cf_syscall(SYS_SETGROUPS, n, (long)groups, 0) || cf_syscall(SYS_SETGID, APP_UID, 0, 0) ||
+        cf_syscall(SYS_SETUID, APP_UID, 0, 0))
+        child_exit(126);
+}
+
+/* In a forked child, still root: the secrets and the screen set, then APP_UID and its groups. */
 void app_user(void) {
     static const unsigned groups[] = { GID_VIDEO, GID_AUDIO };
     app_secrets();
@@ -71,9 +78,17 @@ void app_user(void) {
             dev_group(node, GID_AUDIO);
         }
     if (d) closedir(d);
-    if (cf_syscall(SYS_SETGROUPS, 2, (long)groups, 0) || cf_syscall(SYS_SETGID, APP_UID, 0, 0) ||
-        cf_syscall(SYS_SETUID, APP_UID, 0, 0))
-        child_exit(126);
+    drop(2, groups);
+}
+
+/* In a forked child, before its ffmpeg reads a picture or a song: the first to go when memory runs
+ * out, none of demo's files, and APP_UID in no group, so a fault in one of ffmpeg's decoders can't
+ * change demo, the system or /mnt/data. It writes the card, a name of its own in /tmp, or an fd up
+ * to 2 opened before this. Root still, as the apps are, on a card not mounted for APP_UID. */
+void media_user(void) {
+    child_oom_first();
+    for (int fd = 3; fd < 1024; ++fd) close(fd);
+    if (app_card()) drop(0, 0);
 }
 
 /* system(cmd) as APP_UID (a card app's run): none of demo's files, waited for as

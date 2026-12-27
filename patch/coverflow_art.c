@@ -155,7 +155,7 @@ static int ff_run(const char *src, const char *dst, int w, int h, int *exited, u
     tk_snprintf(tmp, sizeof(tmp), "%s.ff", dst);
     int pid = *left >= 20 ? fork() : -1; /* less than a poll's: spent */
     if (!pid) {
-        child_oom_first(); /* its one picture can need tens of MB (#169) */
+        media_user();
         execl(ART_FFMPEG, ART_FFMPEG, "-nostdin", "-v", "quiet", "-xerror", "-i", src, "-frames:v",
               "1", "-vf", vf, "-pix_fmt", "yuvj420p", "-q:v", "3", "-f", "mjpeg", "-y", tmp,
               (char *)0);
