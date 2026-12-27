@@ -349,18 +349,39 @@ static void importing(void) {
     ringnav_wm_paint(wm);
 }
 
-/* Whether importing r's file loses nothing: importPlayList deletes the playlist of the same name
- * before it reads the file, so one that can't be read, or has no text (a write the power or a full
- * card cut short: empty, or NULs), would leave that playlist empty. A name no playlist has goes on
- * to stock whatever its file holds. */
+/* Skip a byte-order mark and blank lines. Stock takes UTF-16 in either byte order.
+ * A list deliberately saved with no songs still has its #EXTM3U header. */
+static int import_text(void *f) {
+    unsigned char b[512];
+    unsigned n = fread(b, 1, sizeof b, f), i = 0, step = 1;
+    int le = n >= 2 && b[0] == 0xff && b[1] == 0xfe;
+    if (le || (n >= 2 && b[0] == 0xfe && b[1] == 0xff))
+        i = step = 2;
+    else if (n >= 3 && !memcmp(b, "\xef\xbb\xbf", 3))
+        i = 3;
+    for (;;) {
+        if (ferror(f)) return 0;
+        for (; i + step <= n; i += step) {
+            unsigned c = b[i];
+            if (step == 2) c = le ? c | b[i + 1] << 8 : c << 8 | b[i + 1];
+            if (!c || c > ' ') return c != 0;
+        }
+        if (n < sizeof b) return 0;
+        i = 0, n = fread(b, 1, sizeof b, f);
+    }
+}
+
+/* importPlayList deletes the playlist of the same name before it reads the file. A name
+ * no playlist has goes on to stock whatever its file holds. */
 static int import_safe(void *r) {
     const char *path = r ? P(r, REC_PATH) : 0, *name = path ? strrchr(path, '/') : 0,
                *dot = name ? strrchr(name, '.') : 0;
     if (!dot || !playlist_titled(name + 1, (unsigned)(dot - name - 1))) return 1;
-    char first = 0;
     void *f = fopen(path, "rb");
-    if (f) fread(&first, 1, 1, f), fclose(f);
-    return first != 0;
+    if (!f) return 0;
+    int text = import_text(f);
+    fclose(f);
+    return text;
 }
 
 /* M3U_DIR_CALL: importPlayList's listing of LIB_DIR's playlists; while a card app's request

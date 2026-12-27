@@ -713,6 +713,19 @@ def test_a_file_with_nothing_to_import_leaves_its_playlist_alone(fw):
     assert own_import(fw, files, [name.rpartition('.')[0] for name in files]) == [*SAFE, 'Last.m3u']
 
 
+@pytest.mark.parametrize('encoding', ['utf-8', 'utf-8-sig', 'utf-16-le', 'utf-16-be'])
+def test_a_playlist_needs_more_than_a_byte_order_mark_or_blank_lines(fw, encoding):
+    mark = '\ufeff' if encoding.startswith('utf-16') else ''
+    files = {name: (mark + content).encode(encoding) for name, content in
+             [('Mark.m3u', ''), ('Blank.m3u', ' \t\r\n' * 300), ('Songs.m3u', '\r\n' * 300 + '\u6b4c.mp3'), ('Clear.m3u', '#EXTM3U\n')]}
+    assert own_import(fw, files, ['Mark', 'Blank', 'Songs', 'Clear']) == ['Songs.m3u', 'Clear.m3u']
+
+
+def test_a_read_error_after_the_header_leaves_the_playlist_alone(fw):
+    fw.mock('fw_ferror', lambda *_: 1)
+    assert own_import(fw, {'Gym.m3u': b'#EXTM3U\n'}, ['Gym']) == []
+
+
 def test_a_blank_file_named_as_no_playlist_is_goes_on_to_stock(fw):
     assert own_import(fw, BLANK, ['Empt', 'Empty2', 'nuls', 'x', 'Gone.m3u']) == list(BLANK)
 

@@ -10,7 +10,7 @@
   - If the song changes while you scrub on a streaming app’s **Now Playing**, the next song no longer jumps to the place you had reached. Starting a station also cancels the scrub.
   - The **DSP Panel** matches Quick Settings in every theme. A control lights up while its effect is active, and an outline follows the wheel.
   - A damaged FLAC file that is mostly zeros no longer holds up **Update Library**.
-  - **Import Playlists** no longer empties a playlist whose file on the card is empty or can’t be read.
+  - **Import Playlists** keeps a playlist if its file on the card is blank or can’t be read.
   - **Upload Scrobbles** keeps the listening log for another try if it can’t copy all the unsent listens.
 - **2.1.2**:
   - Added the **Diamond Sound Engine (DSE)** for headphones and IEMs. It joins **Realistic Surround**, **Smart Width** and **Dynamics** in one chain, with a neutral room and headroom for loud songs. **Realistic Surround** plays about 4 dB quieter, so turn the volume up a little. See the [white paper](https://diamondbond.github.io/q2-pod/dse/diamond-sound-engine.pdf).
