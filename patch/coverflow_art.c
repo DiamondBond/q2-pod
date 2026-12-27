@@ -173,11 +173,11 @@ int ff_thumb(const char *src, const char *dst, int w, int h, unsigned *left) {
 static unsigned be16(const unsigned char *p) { return p[0] << 8 | p[1]; }
 
 #define PICTURE_PNG 1
-#define PICTURE_JPEG 0xd8 /* a JPEG whose frame header wasn't found: its size is unknown */
+#define PICTURE_UNSIZED 0xd8 /* a JPEG with no frame header found, a PNG not begun by its IHDR */
 
 /* path's picture size in *w and *h, read from its header; 0 when it isn't a picture we know, else
- * PICTURE_PNG, a JPEG's frame marker (0xc2: progressive) or PICTURE_JPEG. A PNG's size past 16 bits
- * reads as 65536. Magic bytes as toolsGetPictureInfo tells them; the JPEG's frame header, and then
+ * PICTURE_PNG, a JPEG's frame marker (0xc2: progressive) or PICTURE_UNSIZED. PNG sizes past 16 bits
+ * read as 65536. Magic bytes as toolsGetPictureInfo tells them; the JPEG's frame header, and then
  * its first scan's, are looked for in its first 64 segments, a fill byte (0xff before a marker)
  * counting as one. *one is 1 for a JPEG libjpeg decodes in one pass, in colour: a SOF0 or SOF1
  * frame of more than one component, every one of them in its first scan. The walk ends, the size
@@ -192,12 +192,14 @@ static int picture_scan(const char *path, int *w, int *h, int *one) {
     void *f = fopen(path, "rb");
     int got = f && fread(b, 1, sizeof b, f) == sizeof b, kind = 0, parts = 0;
     *one = 0;
-    if (got && b[0] == 0x89 && b[1] == 'P' && !memcmp(b + 12, "IHDR", 4)) { /* its width, height */
-        kind = PICTURE_PNG;
-        *w = be16(b + 16) ? 65536 : (int)be16(b + 18);
-        *h = be16(b + 20) ? 65536 : (int)be16(b + 22);
+    if (got && b[0] == 0x89 && b[1] == 'P') {
+        kind = memcmp(b + 12, "IHDR", 4) ? PICTURE_UNSIZED : PICTURE_PNG;
+        if (kind == PICTURE_PNG) { /* its width, height */
+            *w = be16(b + 16) ? 65536 : (int)be16(b + 18);
+            *h = be16(b + 20) ? 65536 : (int)be16(b + 22);
+        }
     } else if (got && b[0] == 0xff && b[1] == 0xd8) {
-        kind = PICTURE_JPEG;
+        kind = PICTURE_UNSIZED;
         for (long at = 2, n = 0; n < 64 && !fseek(f, at, 0) && fread(b, 1, 10, f) == 10 &&
                                  b[0] == 0xff && b[1] >= 0xc0 && (b[1] < 0xd0 || b[1] > 0xd9);
              ++n, at += b[1] == 0xff ? 1 : 2 + be16(b + 2)) {
@@ -207,7 +209,7 @@ static int picture_scan(const char *path, int *w, int *h, int *one) {
                 break;
             }
             /* the frame header, SOF0 to SOF15: SOF2 is the Huffman progressive one */
-            if (kind == PICTURE_JPEG && b[1] >> 4 == 0xc && b[1] != 0xc4 && b[1] != 0xc8 &&
+            if (kind == PICTURE_UNSIZED && b[1] >> 4 == 0xc && b[1] != 0xc4 && b[1] != 0xc8 &&
                 b[1] != 0xcc)
                 kind = b[1], *h = (int)be16(b + 5), *w = (int)be16(b + 7), parts = b[9];
         }
@@ -226,13 +228,13 @@ int picture_size(const char *path, int *w, int *h) {
  * png_read_png before its own 1024 px test), a JPEG over 1024 px but one libjpeg decodes in one
  * pass in colour (picture_scan: libjpeg keeps full-size coefficient planes of any other at any
  * scale, and toolsGetExternCover's greyscale reader, 0x5cc6bc, decodes a one-component one
- * unscaled), and a JPEG it can't size, which may be one (GHSA-w54x-mvfw-c7v3).
+ * unscaled), and a PNG or a JPEG it can't size, which may be one (GHSA-w54x-mvfw-c7v3).
  * ponytail: ffmpeg 4.2 decodes no arithmetic or hierarchical frames, so such a JPEG over 1024 px
  * shows no art; a progressive cover ffmpeg's -xerror rejects (cut short) no longer falls back to
  * stock. */
 static int big_picture(const char *path) {
     int w = 0, h = 0, one, kind = picture_scan(path, &w, &h, &one);
-    return kind == PICTURE_JPEG || (kind && !one && (w > 1024 || h > 1024));
+    return kind == PICTURE_UNSIZED || (kind && !one && (w > 1024 || h > 1024));
 }
 
 /* stock's thumbnailer, under the lock every stock caller holds, else ffmpeg within *left (ff_reap);

@@ -2268,6 +2268,11 @@ def decoy(skipped):
     return b'\xff\xd8' + skipped + real + segment(0xfe, bytes(body)) + segment(0xda, bytes(10)) + bytes(64)
 
 
+def late(head):
+    """A PNG whose IHDR follows another chunk."""
+    return head[:8] + struct.pack('>I', 1) + b'quPd' + bytes(5) + head[8:]
+
+
 DRI, COM, APP14 = segment(0xdd, bytes(2)), segment(0xfe, b'made by hand'), segment(0xee, b'Adobe' + bytes(7))
 
 
@@ -2279,7 +2284,7 @@ DRI, COM, APP14 = segment(0xdd, bytes(2)), segment(0xfe, b'made by hand'), segme
     (jpeg(0xc0, 4000, 4000, scan=1), 1), (jpeg(0xc1, 16, 1025, scan=2), 1), (jpeg(0xc0, 1024, 1024, scan=1), 0),
     (jpeg(0xc0, 4000, 4000, parts=1), 1), (jpeg(0xc0, 1024, 1024, parts=1), 0), (jpeg(0xc0, 4000, 4000, parts=4), 0),
     (jpeg(0xc0, 4000, 4000, *[APP0] * 63), 1), (jpeg(0xc0, 4000, 4000, *[APP0] * 62), 0),
-    (png(4000, 4000).replace(b'IHDR', b'CgBI'), 0),
+    (late(png(4000, 4000)), 1), (late(png(16, 16)), 1),
     (jpeg(0xc2, 1024, 1024, APP0), 0), (jpeg(0xc0, 4000, 4000, APP0, EXIF), 0), (jpeg(0xc1, 4000, 4000), 0),
     (jpeg(0xc2, 3000, 3000, *[APP0] * 63), 1), (jpeg(0xc2, 3000, 3000, *[APP0] * 64), 1),
     (jpeg(0xc2, 3000, 3000, APP0, b'\xff'), 1), (jpeg(0xc0, 4000, 4000, b'\xff\xff', APP0, b'\xff'), 0),
@@ -2294,7 +2299,8 @@ def test_thumb_sends_a_picture_stock_would_decode_whole_to_ffmpeg(fw, head, big)
     (#216): those over 1024 px go to ffmpeg alone, whose child the kernel kills first, even one ffmpeg can't decode. A
     colour JPEG whose first scan holds every component decodes scaled in one pass, so it stays with stock, as does what
     thumb can't size (a cut-short PNG header, another type). A JPEG whose first scan isn't found in its first 64
-    segments counts as one read in passes.
+    segments counts as one read in passes. A PNG that doesn't begin with its header is one of unknown size too, and
+    goes to ffmpeg whatever the header says further on.
     Fill bytes before a marker are stepped over, and a JPEG whose frame header isn't found in its first 64 segments
     goes to ffmpeg, as it may be a big progressive one (GHSA-w54x-mvfw-c7v3). So does one with a marker that carries
     no length before its frame header: libjpeg steps over it, and a length read there led to a frame header of the
@@ -2311,7 +2317,7 @@ TAG, UNSIZED = b'/tmp/.tmp_picture', b'\xff\xd8' + bytes(64)
 
 @pytest.mark.parametrize('hook, src, head, refused', (
     ('png_thumb', TAG, png(4000, 4000), 1), ('png_thumb', TAG, png(1025, 16), 1), ('png_thumb', TAG, png(16, 1025), 1),
-    ('png_thumb', TAG, png(1024, 1024), 0), ('png_thumb', TAG, jpeg(0xc0, 4000, 4000), 0),
+    ('png_thumb', TAG, late(png(4000, 4000)), 1), ('png_thumb', TAG, png(1024, 1024), 0), ('png_thumb', TAG, jpeg(0xc0, 4000, 4000), 0),
     ('jpeg_thumb', TAG, jpeg(0xc2, 3000, 3000, APP0, EXIF), 1), ('jpeg_thumb', TAG, jpeg(0xc2, 16, 1025), 1),
     ('jpeg_thumb', TAG, UNSIZED, 1), ('jpeg_thumb', TAG, jpeg(0xc2, 1024, 1024), 0), ('jpeg_thumb', TAG, jpeg(0xc0, 4000, 4000), 0),
     ('png_thumb', b'/m/cover.png', png(4000, 4000), 0), ('jpeg_thumb', b'/m/cover.jpg', jpeg(0xc2, 3000, 3000), 0),
@@ -2338,7 +2344,8 @@ def probe(fw):
 @pytest.mark.parametrize('hook, n', (('picture_info', 6), ('picture_probe', 5)))
 @pytest.mark.parametrize('head, refused', (
     (png(1024, 1024), 0), (jpeg(0xc0, 4000, 4000, APP0, EXIF), 0), (jpeg(0xc2, 1024, 1024), 0),
-    (b'RIFF\0\0\0\0WEBPVP8 ' + bytes(16), 0), (png(4000, 4000), 1), (jpeg(0xc2, 3000, 3000, APP0, EXIF), 1), (UNSIZED, 1),
+    (b'RIFF\0\0\0\0WEBPVP8 ' + bytes(16), 0), (png(4000, 4000), 1), (late(png(4000, 4000)), 1),
+    (jpeg(0xc2, 3000, 3000, APP0, EXIF), 1), (UNSIZED, 1),
     (jpeg(0xc0, 4000, 4000, scan=1), 1), (jpeg(0xc0, 4000, 4000, parts=1), 1), (jpeg(0xca, 2000, 2000), 1)))
 def test_a_picture_stock_s_finder_reads_is_checked_before_stock_reads_it(fw, hook, n, head, refused):
     """toolsGetTidalPictureInfo reads the type and size of each picture toolsGetExternCover (a folder's images) and
