@@ -1,12 +1,14 @@
 """Measurements for the Diamond Sound Engine white paper. See the reproducibility appendix."""
 from concurrent.futures import ProcessPoolExecutor
-from itertools import product
+from itertools import product, zip_longest
+from multiprocessing import get_context
 from pathlib import Path
 import argparse
 import ctypes as C
 import hashlib
 import platform
 import subprocess
+import sys
 import tempfile
 
 import numpy as np
@@ -18,6 +20,9 @@ import reference as ref
 
 ROOT = Path(__file__).resolve().parents[2]
 ROOM = ROOT / 'assets/surround'
+sys.path.insert(0, str(ROOM))
+import mirror
+
 ORIGINAL = '123ed706f9fbb2f2e12f762fb84fa9492dfa9fc6:assets/surround/surround-48000.wav'
 DEMO = '72a93541884f06c1a935c144665b32db62f674d7:audio/side-street.flac'
 WIDTHS = [(p, True) for p in (100, 50, 80, 110, 120, 150)] + [(120, False), (150, False)]
@@ -160,7 +165,7 @@ def matrix(lib, demo, jobs):
     if jobs == 1:
         results = list(map(compare, tasks))
     else:
-        with ProcessPoolExecutor(max_workers=jobs) as pool:
+        with ProcessPoolExecutor(max_workers=jobs, mp_context=get_context('spawn')) as pool:
             results = list(pool.map(compare, tasks))
     error, peak, settled, ramp, tail, late = np.max(results, axis=0)
     print(f'{len(tasks) * len(SETTINGS)} comparisons, max abs error {error:.9g}, peak {peak:.9g}')
@@ -172,7 +177,7 @@ def matrix(lib, demo, jobs):
 
 
 def room_bands(paths):
-    """Figures 2 and 3. Use the same rectangular bands for both sets of responses."""
+    """Figures 2 and 3. Use the same rectangular bands for every room."""
     n = 262144
     f = np.fft.rfftfreq(n, 1/FS)
     h = np.fft.rfft(paths, n, axis=0)
@@ -214,6 +219,29 @@ def room_bands(paths):
               for hz in (2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500)]
     print('Centre from 2 to 12.5 kHz in dB', np.round(levels, 3), 'RMS', np.sqrt(np.mean(np.square(levels))))
     print('LL at frame 20', paths[20, 0])
+    return np.square(np.array(errors)[:, 1])
+
+
+def room_stages(original, paths):
+    """Repeat the offline corrections, rounding to the WAV format at each file boundary."""
+    ll, lr, rl, rr = original.T
+    d = (ll + rl - lr - rr) / 4
+    sos = signal.butter(2, 700, fs=FS, output='sos')
+    e = signal.sosfiltfilt(sos, np.pad(d, 3000), padtype=None)[3000:-3000]
+    w = 1 - mirror.fade(mirror.time_ms(original, FS), 20, 40)
+    aligned = (original - np.outer(w * e, [1, -1, 1, -1])).astype('f').astype(float)
+    fitted = mirror.mirror(aligned, FS).astype('f').astype(float)
+    eq = fitted
+    for hz, q, db in [(3000, 2, -1.4), (8500, 1.2, -1.5)]:
+        a = 10**(db/40)
+        angle = 2*np.pi*hz/FS
+        alpha, c = np.sin(angle)/(2*q), -2*np.cos(angle)
+        eq = signal.lfilter([1+alpha*a, c, 1-alpha*a], [1+alpha/a, c, 1-alpha/a], eq, axis=0)
+    print('Rebuilt vs supplied 48 kHz WAV, max abs error', np.max(abs(eq.astype('f') - paths)))
+    # Reversing LL, LR, RL, RR exchanges both speakers and both ears.
+    symmetric = (original + original[:, ::-1]) / 2
+    return {'Original': original, 'Aligned': aligned, 'Fitted': fitted, 'DSE': paths,
+            'Symmetric': symmetric}
 
 
 def figures():
@@ -244,7 +272,7 @@ def iacc(y):
     return np.mean(values)
 
 
-def width_table(original, paths, demo):
+def width_table(rooms, demo):
     n = 20 * FS
     f = np.fft.rfftfreq(n, 1/FS)
     z = np.fft.rfft(np.random.default_rng(3).standard_normal(n))
@@ -252,13 +280,79 @@ def width_table(original, paths, demo):
     z[(f < 60) | (f > 16000)] = 0
     mono = np.fft.irfft(z, n)
     noise = np.repeat((.05 * mono / mono.std())[:, None], 2, axis=1)
-    for name, x in [('mono noise', noise), ('demo', song(demo, FS).astype(float))]:
-        if len(x) != n:
-            raise ValueError('Expected 20 seconds at 48 kHz')
-        for width in (0, 100, 110, 120):
-            wide = ref.smart_width(x, FS, width) if width > 100 else x
-            y = ref.room(wide, FS, paths if width else original)
-            print(name, width or 'original', 'IACC', iacc(y))
+    music = song(demo, FS).astype(float)
+    if len(music) != n:
+        raise ValueError('Expected 20 seconds at 48 kHz')
+    for label, paths in rooms.items():
+        print(label, 'mono IACC', iacc(ref.room(noise, FS, paths)),
+              'demo IACC', iacc(ref.room(music, FS, paths)))
+    for width in (110, 120):
+        for label, x in [('mono noise', noise), ('demo', music)]:
+            wide = ref.smart_width(x, FS, width)
+            print(label, width, 'IACC', iacc(ref.room(wide, FS, rooms['DSE'])))
+
+
+def excerpt_iacc(path):
+    """Measure one local excerpt. Keep titles and audio out of the results."""
+    fmt = path.suffix.lower()[1:]
+    probe = subprocess.run(['ffprobe', '-v', 'error', '-f', fmt, '-select_streams', 'a:0',
+                            '-show_entries', 'stream=channels', '-of', 'csv=p=0', path], capture_output=True)
+    if probe.returncode or probe.stdout.strip().split(b',')[0] != b'2':
+        return None
+    audio = subprocess.run(['ffmpeg', '-v', 'error', '-xerror', '-f', fmt, '-i', path, '-ss', '30',
+                            '-t', '20', '-map', '0:a:0', '-ar', str(FS), '-f', 'f32le', '-'],
+                           capture_output=True)
+    if audio.returncode or len(audio.stdout) != 20 * FS * 2 * 4:
+        return None
+    x = np.frombuffer(audio.stdout, '<f4').reshape(-1, 2).astype(float)
+    if np.array_equal(x[:, 0], x[:, 1]):
+        return None
+    paths = ref.load_paths(FS)
+    values = [iacc(ref.room(x, FS, paths))]
+    for width in (110, 120):
+        values.append(iacc(ref.room(ref.smart_width(x, FS, width), FS, paths)))
+    if not np.isfinite(values).all():
+        raise ValueError('Undefined excerpt IACC')
+    return hashlib.sha256(audio.stdout).digest(), values
+
+
+def library_iacc(root, jobs):
+    """Shuffle folders and tracks, then sample folders in rotation until 32 distinct clips qualify."""
+    files = {}
+    for path in sorted(root.rglob('*')):
+        if (path.suffix.lower() in ('.flac', '.mp3') and not path.is_symlink()
+                and path.is_file() and path.stat().st_size >= 1_000_000):
+            files.setdefault(path.parent, []).append(path)
+    rng = np.random.default_rng(9)
+    groups = list(files.values())
+    rng.shuffle(groups)
+    for group in groups:
+        rng.shuffle(group)
+    sample = [p for row in zip_longest(*groups) for p in row if p is not None]
+    rows = {}
+    folders = set()
+    with ProcessPoolExecutor(max_workers=jobs, mp_context=get_context('spawn')) as pool:
+        while sample and len(rows) < 32:
+            count = 32 - len(rows)
+            for path, item in zip(sample, pool.map(excerpt_iacc, sample[:count])):
+                if item is not None:
+                    digest, values = item
+                    if digest not in rows:
+                        rows[digest] = values
+                        folders.add(path.parent)
+            sample = sample[count:]
+    if not rows:
+        raise ValueError('No eligible stereo excerpts')
+    values = np.array(list(rows.values()))
+    delta = values[:, 2] - values[:, 0]
+    print('Local excerpts from', len(folders), 'folders, sorted as in Figure 6')
+    np.savetxt(sys.stdout, np.column_stack([values, delta])[np.argsort(delta)],
+               delimiter=',', fmt='%.9f', comments='',
+               header='iacc_100,iacc_110,iacc_120,change_120_minus_100')
+    rounded = np.round(delta, 3)
+    print('Medians', np.median(values, axis=0), 'lower, unchanged, higher to 0.001',
+          sum(rounded < 0), sum(rounded == 0), sum(rounded > 0))
+    print('Paired change, min, quartiles and max', np.quantile(delta, [0, .25, .5, .75, 1]))
 
 
 def high_rates(run):
@@ -298,13 +392,24 @@ def shared_lift(run):
     stereo = y.reshape(-1, 2)
     mono = np.repeat(stereo[:, 1:], 2, axis=1)
     right = stereo * [0, 1]
+
+    def energy(out):
+        section = out.reshape(6, segment, 2)[:, :FS//100]
+        return np.sum(section**2)
+
     for name, x in [('centre', mono), ('right', right), ('independent', stereo)]:
-        energies = []
-        for p, d in [(100, 0), (120, 0), (100, 1), (120, 1)]:
-            out = run(x, width=p, dynamics=d, mode=4)
-            section = out.reshape(6, segment, 2)[:, :FS//100]
-            energies.append(np.sum(section**2))
-        print(name, 'lift (width, dynamics, both) dB', 10*np.log10(np.array(energies[1:])/energies[0]))
+        x = x.astype('f').astype(float)
+        base = energy(run(x, mode=4))
+        width = energy(run(x, width=120, mode=4))
+        dynamics = energy(run(x, dynamics=1, mode=4))
+        # Hold the detector, widening and room fixed. Vary only the post-width gain.
+        wide = ref.smart_width(x, FS, 120)
+        lifts = ref.attack_lift(x, FS, .2)
+        full = energy(run(wide * (1 + lifts[:, :1]), mode=4))
+        shared = energy(run(ref.share_lift(wide, lifts), mode=4))
+        player_gain = energy(run(x, width=120, dynamics=1, mode=4))
+        print(name, 'lift (width, dynamics, full, shared, player) dB',
+              10*np.log10(np.array([width, dynamics, full, shared, player_gain])/base))
 
 
 def engine_tests(run):
@@ -361,7 +466,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--demo', type=Path, help='local side-street.flac (default: Git history)')
     parser.add_argument('--original', type=Path, help='original 48 kHz response (default: Git history)')
-    parser.add_argument('--jobs', type=int, default=1, help='workers for the C/Python comparison')
+    parser.add_argument('--library', type=Path, help='also sample up to 32 local FLAC or MP3 excerpts')
+    parser.add_argument('--jobs', type=int, default=1, help='workers for the comparisons and local excerpts')
     parser.add_argument('--quick', action='store_true', help='skip the 768 C/Python comparisons')
     args = parser.parse_args()
     print(platform.machine(), platform.python_version(), np.__version__, scipy.__version__)
@@ -376,11 +482,18 @@ def main():
     original = np.frombuffer(original, '<f4', offset=56).reshape(-1, 4).astype(float)
     demo = local_file(args.demo, DEMO, '6f9f926c846dc82738efbf6bfe4617e514d493ea2bf6a8d7c52a634f2b670902')
     paths = ref.load_paths(FS)
-    for label, response in [('Original', original), ('DSE', paths)]:
+    rooms = room_stages(original, paths)
+    errors = {}
+    for label, response in rooms.items():
         print(label, '48 kHz')
-        room_bands(response)
+        errors[label] = room_bands(response)
+    reduction = errors['Original'] - errors['DSE']
+    print('Fraction of squared mirror error reduction at 1.25 and 1.6 kHz',
+          reduction[1:3].sum()/reduction.sum())
     figures()
-    width_table(original, paths, demo)
+    width_table(rooms, demo)
+    if args.library:
+        library_iacc(args.library, args.jobs)
     with tempfile.TemporaryDirectory() as tmp:
         lib = compile_player(Path(tmp))
         print('Base-rate room allocation (host bytes)', C.CDLL(str(lib)).room_bytes())
