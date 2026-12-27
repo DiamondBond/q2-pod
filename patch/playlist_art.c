@@ -300,7 +300,7 @@ static int tile(char (*cover)[540], unsigned k, const char *at, unsigned *left) 
     tk_snprintf(ff, sizeof ff, "%s.ff", named(tmp, at, ".tmp.jpg"));
     int exited, pid = *left >= 20 ? fork() : -1; /* none with its time spent: as a kill */
     if (!pid) {
-        child_oom_first();
+        media_user();
         execl(ART_FFMPEG, ART_FFMPEG, "-nostdin", "-v", "quiet", "-xerror", "-i", in[0], "-i",
               in[1], "-i", in[2], "-i", in[3], "-filter_complex", PL_TILE, "-frames:v", "1",
               "-pix_fmt", "yuvj420p", "-q:v", "3", "-f", "mjpeg", "-y", ff, (char *)0);

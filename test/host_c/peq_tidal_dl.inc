@@ -26,7 +26,7 @@
 #define REC_COVER 0
 #define fork() (-1) /* tag's ffmpeg: no remux here, the copy stays as downloaded */
 #define child_exit _exit
-#define child_oom_first() ((void)0)
+#define media_user() ((void)0)
 static int thumb(const char *s, const char *d, int w, int h) { return 0; }
 /* card apps' URL queues (app_urls_play, app_track): built here, not run */
 #define REC_NAME 0

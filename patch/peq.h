@@ -26,10 +26,7 @@ typedef struct {
 #include <signal.h>
 #define child_exit _exit
 #define chapter_kill kill
-static inline void child_oom_first(void) {
-    int fd = open("/proc/self/oom_score_adj", O_WRONLY);
-    if (fd >= 0) write(fd, "1000", 4), close(fd);
-}
+static inline void media_user(void) {} /* the device's processes only */
 static inline void crash_note(const char *path, const char *file, const char *log, unsigned every,
                               unsigned *n) {
     (void)path, (void)file, (void)log, (void)every, (void)n; /* the device's crash log only */
@@ -58,6 +55,7 @@ void app_user(void);
 void app_secrets(void);
 void app_system(const char *cmd);
 void app_own(const char *path);
+void media_user(void); /* the drop of a child about to run ffmpeg */
 #ifdef canvas_set_fill_color
 /* Light Mode: every colour the payload draws passes ui_ink (theme_engine.c) on its way to these
  * stock setters, as stock's own colours pass the style and image hooks. stock_* sets a colour read
