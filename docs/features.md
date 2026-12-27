@@ -3,11 +3,11 @@
 <table>
   <tr valign="top">
     <td width="200"><b>Interface</b></td>
-    <td>Home in a Split, Full or Carousel layout. Menus, Now Playing (regular, or Centred: full screen on a colour from the cover), Cover Flow you can swipe and six visualizers. Quick Settings with a swipe down from the top of the screen.</td>
+    <td>Home in a Split, Full or Carousel layout. Menus, Now Playing (regular, or Centred: full screen on a colour from the cover), Cover Flow you can swipe, with only your albums if you turn off Show Action Covers, and six visualizers. Quick Settings with a swipe down from the top of the screen.</td>
   </tr>
   <tr valign="top">
     <td><b>Display</b></td>
-    <td>Minimal, Modern, Classic and Classic Modern themes, accent colours, Light Mode with an Auto schedule, Rounded Corners, Night Shift for the evening, Smart Awake, and Show Sample Rate for the output rate (44.1k, DSD64) in the status bar.</td>
+    <td>Minimal, Modern, Classic and Classic Modern themes, accent colours, Light Mode with an Auto schedule, Rounded Corners, Night Shift for the evening, Smart Awake, and Show Sample Rate for the output rate (44.1k, DSD64) in the status bar. Blur puts the playing cover’s colours behind Split Home, Now Playing and the visualizer. In themes that support it, Full Cover fills the right side of Split Home with album art.</td>
   </tr>
   <tr valign="top">
     <td><b>Languages</b></td>
@@ -23,7 +23,7 @@
   </tr>
   <tr valign="top">
     <td><b>Fast library scan</b></td>
-    <td>The first Scan music now after updating to 2.1.1 reads every song to correct Japanese names. Later scans read only new or changed songs. Full scan reads them all again.</td>
+    <td>The first Scan music now after updating from 2.1.0 or earlier reads every song to correct Japanese names. Later scans read only new or changed songs. Full scan reads them all again.</td>
   </tr>
   <tr valign="top">
     <td><b>Ratings</b></td>
@@ -35,7 +35,7 @@
   </tr>
   <tr valign="top">
     <td><b>EQ</b></td>
-    <td>Simple has Low, Mid and High sliders with presets. Try the <a href="https://diamondbond.github.io/q2-pod/guide/#dsp">recommended DSP pipeline</a> for headphones or IEMs. Use the <a href="https://diamondbond.github.io/q2-pod/guide/#sound-shortcuts">DSP Panel</a> to compare effects without leaving the current screen. Hold Smart Width to adjust Stereo Width. You can <a href="https://diamondbond.github.io/q2-pod/guide/#eqgear">save output gain, Crossfeed, Realistic Surround, Stereo Width, Smart Width and Dynamics with an EQ preset</a>. Choose it in Simple → Presets to apply the curve and its saved settings together. Advanced is a parametric EQ with up to 30 bands, a live curve, Auto preamp and Balance. AutoEQ and Equalizer APO presets import from the card. Mono Audio mixes both channels or plays just the left or right in both ears. Swap L/R exchanges the channels.</td>
+    <td>Simple has Low, Mid and High sliders with presets. For headphones and IEMs, the <a href="dse/diamond-sound-engine.pdf">Diamond Sound Engine</a> joins Realistic Surround, Smart Width and Dynamics in one chain. Try the <a href="https://diamondbond.github.io/q2-pod/guide/#dsp">recommended DSP pipeline</a> for headphones or IEMs. Use the <a href="https://diamondbond.github.io/q2-pod/guide/#sound-shortcuts">DSP Panel</a> to compare effects without leaving the current screen. Hold Smart Width to adjust Stereo Width. You can <a href="https://diamondbond.github.io/q2-pod/guide/#eqgear">save output gain, Crossfeed, Realistic Surround, Stereo Width, Smart Width and Dynamics with an EQ preset</a>. Choose it in Simple → Presets to apply the curve and its saved settings together. Advanced is a parametric EQ with up to 30 bands, a live curve, Auto preamp and Balance. A limiter turns down peaks that a preset pushes past full volume. AutoEQ and Equalizer APO presets import from the card. Mono Audio mixes both channels or plays just the left or right in both ears. Swap L/R exchanges the channels.</td>
   </tr>
   <tr valign="top">
     <td><b>Lyrics and covers</b></td>
