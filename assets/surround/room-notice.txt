@@ -5,9 +5,10 @@ Realistic Surround by Joe0Bloggs. The files, processing credits and terms
 are unchanged. See surround-notice.txt and surround-license.txt.
 
 DSE X
-Q2 Pod modified the DSE 1.0 responses on 2026-12-27 to create room-x at
-44100 and 48000 Hz. These four-path WAVE files retain the GNU GPL version 2
-terms of the originals. See surround-license.txt. There is no warranty.
+Files modified by Q2 Pod on 2026-12-27 and 2026-12-28.
+The room-x files at 44100 and 48000 Hz use the DSE 1.0 responses.
+These four-path WAVE files retain the GNU GPL version 2 terms of the
+originals. See surround-license.txt. There is no warranty.
 
 Directional measurements
 Bill Gardner and Keith Martin, HRTF Measurements of a KEMAR Dummy-Head
@@ -66,20 +67,18 @@ Ease all four paths down together in the band of the new room
 reflections, with the same transitions. This reduction fades in from 15 to
 80 ms, reaches 1.5 dB and fades out from 658 to 678 ms.
 
-On 2026-12-28 Q2 Pod reduced lower-mid reflections in room-x.
 At each ear, reduce the stereo difference by 2.4 dB from 500 to 1500 Hz,
 with cosine transitions to 300 and 2300 Hz. Fade the cut in from 50 to
 80 ms. Reduce the centre by 0.65 dB from 480 to 950 Hz, with transitions
 to 300 and 1350 Hz. Fade this cut in from 80 to 115 ms. Fade both cuts
 out from 658 to 678 ms. The first 50 ms are unchanged by this step.
 
-On the same date Q2 Pod reduced the remaining stereo difference by
-1.5 dB from 1850 to 3350 Hz, with cosine transitions to 1500 and 4000 Hz.
+Reduce the remaining stereo difference by 1.5 dB from 1850 to 3350 Hz,
+with cosine transitions to 1500 and 4000 Hz.
 Fade this cut in from 80 to 105 ms and out from 658 to 678 ms. The
 centre and the first 80 ms are unchanged by this step.
 
-On 2026-12-28 Q2 Pod also balanced the early reflections of centred
-sounds. In the centre response, reduce the difference between the two
+In the centre response, reduce the difference between the two
 ears by 20% from 600 to 3500 Hz, with cosine transitions to 300 and
 5000 Hz. Fade in from 15 to 18 ms after the direct sound and out from
 77 to 80 ms. Keep the sum at the ears and the two responses to the
