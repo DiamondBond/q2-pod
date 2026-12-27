@@ -276,6 +276,7 @@ void crossfeed_sync(void) {
     int width = pod_value(POD_WIDTH);
     if (surround_active(level, mode)) level = FEED_SURROUND;
     if (level && !headset_headphones()) level = 0;
+    if (level == FEED_SURROUND) level |= pod_value(POD_ROOM) << ROOM_SHIFT;
     if (width != WIDTH_NORMAL) level |= (width + 1) << WIDTH_SHIFT;
     if (width_percent(width) > 100 && pod_value(POD_WIDTH_MODE)) level |= WIDTH_SMART;
     level |= pod_value(POD_DYNAMICS) << DYNAMICS_SHIFT;

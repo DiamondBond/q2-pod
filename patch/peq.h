@@ -227,14 +227,19 @@ unsigned long long now_ms_on(int clock);
 #define MONO_FILE PEQ_ROOT "/tmp/q2mono"
 #define SWAP_FILE PEQ_ROOT "/tmp/q2swap"
 /* The headphone effect in bits 0..2, width ID plus one in 3..7 (zero at 100%),
- * Smart widening in bit 8 and Dynamics above it. Zero leaves the chain idle. */
+ * Smart widening in bit 8, Dynamics in 9..10 and the listening room in bit 11
+ * only while Surround is active. Zero leaves the chain idle. */
 enum {
     FEED_SURROUND = 4,
     WIDTH_SHIFT = 3,
     WIDTH_MASK = 31,
     WIDTH_SMART = 1 << 8,
     DYNAMICS_SHIFT = 9,
-    DYNAMICS_LEVELS = 3
+    DYNAMICS_LEVELS = 3,
+    ROOM_SHIFT = 11,
+    ROOM_CLASSIC = 0,
+    ROOM_X,
+    ROOM_COUNT
 };
 #define CROSSFEED_FILE PEQ_ROOT "/tmp/q2crossfeed"
 /* Night Listening (night_listening.c, docs/internals.md#night-listening): demo writes an int, the
@@ -373,7 +378,7 @@ typedef struct {
 } stereo_output;
 unsigned xfeed_run(xfeed_dsp *d, float *audio, unsigned frames, int want, stereo_output *out);
 static inline void stereo_limit(xfeed_dsp *d, stereo_output *out, float *a, float dry, float bypass,
-                                int left) {
+                                int left, float ceiling) {
     if (out->dry)
         dry = *out->dry++;
     else if (out->smart)
@@ -383,8 +388,9 @@ static inline void stereo_limit(xfeed_dsp *d, stereo_output *out, float *a, floa
         --out->left;
     }
     float x = __builtin_fabsf(a[0]), y = __builtin_fabsf(a[1]), top = x > y ? x : y;
-    if (top <= 1 && !d->peak) return;
-    top *= 1 - out->cut, dry *= 1 - out->cut; /* full scale is what the volume leaves */
+    if (top <= ceiling && !d->peak) return;
+    float scale = (1 - out->cut) / ceiling; /* account for the volume after the filter */
+    top *= scale, dry *= scale;
     /* Fade an overload already on the dry input. Catch any added by the effects at once. */
     if (dry > 1 && bypass > 0 && __builtin_isfinite(dry)) top /= 1 + (dry - 1) * bypass;
     float gain = peak_gain(&d->peak, top, d->release, out->smart ? 0 : left);
@@ -406,11 +412,31 @@ typedef struct {
 typedef struct {
     xfeed_dsp feed;
     struct surround *room;
+    struct surround *incoming;
+    int selection, request, through_dry;
+    unsigned timed;
+    long long cost;
     int started, unavailable;
     stereo_ramp width, cross; /* cut from this channel and signed mix from the other */
     stereo_history history;
     float shelf, norm, follow, cut; /* cut: stereo_output's */
 } stereo_dsp;
+static inline int room_rate(int rate) {
+    while (rate > 48000 && !(rate & 1)) rate /= 2;
+    return rate == 44100 || rate == 48000 ? rate : 0;
+}
+/* A positive request identifies both the native PCM rate and the room. */
+static inline int room_key(int rate, int id) { return rate * ROOM_COUNT + id; }
+void room_setup(stereo_dsp *d, int continuing);
+struct surround *room_request(int key, int wait);
+struct surround *room_prepare(int key);
+void room_retire(struct surround *s);
+void room_cancel(stereo_dsp *d);
+static inline void stereo_discard(stereo_dsp *d) {
+    room_cancel(d);
+    room_retire(d->incoming);
+    room_retire(d->room);
+}
 static inline int ramp_on(const stereo_ramp *r) { return r->choice || r->left; }
 void stereo_reset(stereo_dsp *d, int rate);
 void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting);
@@ -690,6 +716,7 @@ enum {
     POD_POPUP_BLUR,
     POD_FULL_COVER,
     POD_XFADE_SMOOTH,
+    POD_ROOM,
     POD_COUNT
 };
 /* The original ten-percent choices keep their IDs in settings, backups and presets.

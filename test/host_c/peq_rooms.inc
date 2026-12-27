@@ -1,0 +1,358 @@
+/* The player's real filter, including negotiation and the loader.
+ * Keep a read in flight across clicks and make the CPU budget deterministic. */
+#include "peq.h"
+#include <assert.h>
+#include <stdatomic.h>
+
+char *peq_mpctx;
+double peq_pts;
+float peq_volume = 1;
+int peq_next_flag, peq_length = 10, sought;
+int peq_open(af_instance *af);
+int hci_id(int number) { return 1; }
+
+static _Thread_local int playing;
+enum { AT_OPEN = 1, AT_CLEANUP };
+static atomic_int hold, waiting, opens, live, fail;
+static int slow;
+static long long timer(void) {
+    static long long t;
+    return t += slow ? 50000000 : 1;
+}
+static void pause_loader(int at) {
+    if (hold == at && !waiting) {
+        waiting = 1;
+        while (hold) usleep(100);
+        waiting = 0;
+    }
+}
+static void wait_for_loader(void) {
+    for (int i = 0; i < 1000 && !waiting; ++i) usleep(1000);
+    assert(waiting);
+}
+static int checked_open(const char *path, int flags) {
+    assert(!playing);
+    ++opens;
+    pause_loader(AT_OPEN);
+    return open(path, flags);
+}
+static void *checked_calloc(size_t n, size_t size) {
+    assert(!playing);
+    if (atomic_exchange(&fail, 0)) return 0;
+    void *p = calloc(n, size);
+    assert(p);
+    ++live;
+    return p;
+}
+static void checked_free(void *p) {
+    if (!p) pause_loader(AT_CLEANUP);
+    if (p) --live;
+    free(p);
+}
+#define now_ns timer
+#define open checked_open
+#define calloc checked_calloc
+#define free checked_free
+#include "surround.c"
+#include "room_loader.c"
+#undef free
+#undef calloc
+#undef open
+#undef now_ns
+
+static af_instance af;
+static stereo_dsp *d;
+static int rate;
+static volatile int *feed, *mono, *fade;
+static float pcm[4096 * 2];
+
+static volatile int *flag(const char *path) {
+    int fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0600);
+    assert(fd >= 0 && !ftruncate(fd, 4));
+    void *p = mmap(0, 4, PROT_WRITE | PROT_READ, MAP_SHARED, fd, 0);
+    assert(p != MAP_FAILED && !close(fd));
+    return p;
+}
+static int mode(int id) { return FEED_SURROUND | id << ROOM_SHIFT; }
+static void track(int hz, int setting) {
+    rate = hz;
+    *feed = setting;
+    af = (af_instance){0};
+    af_data in = {0, 0, hz, 2, 0x1d, 4};
+    assert(peq_open(&af) == 1 && af.control(&af, 0x10000100, &in) == 1);
+    d = &((player_state *)af.setup)->stereo;
+    peq_pts = 0;
+}
+static int play(int frames, float gain) {
+    for (int i = 0; i < 2 * frames; ++i) pcm[i] = gain * ((i * 37 % 257) - 128) / 128;
+    peq_pts += (double)frames / rate;
+    af_data data = {pcm, 8 * frames, rate, 2, 0x1d, 4};
+    playing = 1;
+    assert(af.play(&af, &data) == &data);
+    playing = 0;
+    assert(data.audio == pcm && data.len % 8 == 0);
+    for (int i = 0; i < data.len / 4; ++i) assert(fabsf(pcm[i]) <= 1);
+    return data.len / 8;
+}
+static void quiet(void) {
+    assert(play(1023, 0) == 1023);
+    for (int i = 0; i < 2046; ++i) assert(pcm[i] == 0);
+}
+static void stop(void) {
+    peq_next_flag = 1;
+    af.uninit(&af);
+    peq_next_flag = 0;
+    for (int i = 0; i < 1000 && live; ++i) usleep(1000);
+    assert(!live);
+}
+static void changing(int id) {
+    *feed = mode(id);
+    for (int i = 0; i < 1000 && !d->incoming; ++i) {
+        assert(play(233, 1) == 233);
+        if (d->request) usleep(100);
+    }
+    assert(d->incoming && d->incoming->key == room_key(rate, id) && d->through_dry == slow);
+}
+static void settled(int id) {
+    for (int i = 0; i < 1000; ++i) {
+        assert(play(509, 1) == 509);
+        if (!d->incoming && !d->request && d->room && d->room->key == room_key(rate, id) &&
+            d->room->wet == rate / 50) return;
+        if (d->request) usleep(100);
+    }
+    assert(!"room did not settle");
+}
+
+static void switches(int hz) {
+    track(hz, mode(0));
+    assert(d->room && d->room->key == room_key(hz, 0));
+    quiet();
+    for (int i = 1; i <= 2 * ROOM_COUNT; ++i) {
+        slow = (i - 1) / ROOM_COUNT;
+        changing(i % ROOM_COUNT);
+        settled(i % ROOM_COUNT);
+    }
+    slow = 0;
+    /* Crossfeed, Mono Audio and a route change let go of both banks. */
+    changing(1);
+    *feed = 2;
+    for (int i = 0; i < 5; ++i) assert(play(2048, .1f) == 2048);
+    assert(!d->room && !d->incoming && d->feed.on);
+    *feed = mode(0);
+    settled(0);
+    *mono = 1;
+    for (int i = 0; i < 5; ++i) assert(play(2048, .1f) == 2048);
+    assert(!d->room && !d->feed.on && pcm[2046] == pcm[2047]);
+    *mono = 0;
+    settled(0);
+    changing(1);
+    sought = 1;
+    quiet();
+    sought = 0;
+    assert(!d->incoming && d->room->key == room_key(hz, 1));
+    changing(0);
+    *feed = 0;
+    for (int i = 0; i < 5; ++i) assert(play(2048, 0) == 2048);
+    assert(!d->room && !d->incoming && !d->request);
+    quiet();
+    stop();
+}
+
+static void rapid(int next) {
+    track(48000, mode(0));
+    quiet();
+    int before = opens;
+    hold = AT_OPEN;
+    *feed = mode(1);
+    play(1024, .2f);
+    wait_for_loader();
+    for (int i = 0; i < 61 + next; ++i) {
+        *feed = mode(i % 2);
+        assert(play(128, .1f) == 128 && d->room->key == room_key(rate, 0));
+    }
+    hold = 0;
+    settled(next);
+    assert(opens == before + 1 + next);
+    changing(1 - next);
+    stop();
+}
+
+/* A new track can start before the old filter is uninitialized. Its request
+ * must survive cancellation of the old filter's outstanding read. */
+static void overlap(int hz) {
+    track(48000, mode(0));
+    quiet();
+    hold = AT_OPEN;
+    *feed = mode(1);
+    play(1024, .1f);
+    wait_for_loader();
+    assert(d->request);
+    af_instance old = af;
+    track(hz, mode(0));
+    quiet();
+    *feed = mode(1);
+    play(1024, .1f);
+    assert(d->request);
+    old.uninit(&old);
+    hold = 0;
+    settled(1);
+    stop();
+}
+
+static void failures(void) {
+    /* Lose the first allocation in both directions. No further click or new track. */
+    for (int id = 0; id < ROOM_COUNT; ++id) {
+        track(48000, mode(!id));
+        quiet();
+        int before = opens;
+        fail = 1;
+        *feed = mode(id);
+        settled(id);
+        assert(!fail && opens == before + 2);
+        stop();
+    }
+    track(48000, mode(0));
+    quiet();
+    struct surround *old = d->room;
+    const char *file = files[1][1].path, *saved = PEQ_ROOT "/etc/backup";
+    for (int i = 1; i < 4; ++i) {
+        if (i == 1) assert(!rename(file, saved)); /* missing */
+        if (i == 2) { /* truncated */
+            int fd = open(file, O_CREAT | O_WRONLY, 0600);
+            assert(fd >= 0 && write(fd, "RIFF", 4) == 4 && !close(fd));
+        }
+        if (i == 3) { /* correct length and format, wrong measurement */
+            assert(!unlink(file) && !link(files[0][1].path, file));
+        }
+        int before = opens;
+        *feed = mode(1);
+        if (i == 2) {
+            /* A new click while the worker still handles the cancellation
+             * below. Both wake-ups see the same key. Only one may claim it. */
+            assert(waiting && play(128, .1f) == 128);
+            hold = 0;
+        }
+        for (int k = 0; k < 1000 && (k < 128 || opens < before + 2); ++k) {
+            assert(play(1024, .1f) == 1024 && d->room == old && !d->incoming);
+            usleep(500);
+        }
+        assert(opens == before + 2);
+        if (i == 3) break;
+        if (i == 1) hold = AT_CLEANUP;
+        *feed = mode(0);
+        settled(0);
+        if (i == 1) wait_for_loader();
+    }
+    assert(!unlink(file) && !rename(saved, file));
+    /* After a persistent error, the next gapless track gets a fresh attempt. */
+    peq_pts = 9;
+    play(1024, .1f);
+    af.uninit(&af);
+    track(48000, mode(1));
+    assert(play(1024, 0) == 1024 && d->room == old && pcm[0] != 0);
+    settled(1);
+    stop();
+}
+
+/* Crossfeed and its limiter play on while the loader reads, then blend into the room. */
+static void from_crossfeed(int hz) {
+    track(hz, 3);
+    for (int i = 0; i < 8; ++i) assert(play(4096, .5f) == 4096);
+    assert(d->feed.to == 3 && !d->feed.ramp && !d->room);
+    hold = AT_OPEN;
+    *feed = mode(1);
+    for (int i = 0; i < 32; ++i) {
+        assert(play(1024, 1.4f) == 1024 && !d->room);
+        assert(d->feed.to == 3 && d->feed.mix == 1 && d->feed.peak > 0);
+    }
+    wait_for_loader();
+    hold = 0;
+    for (int i = 0; i < 1000 && d->feed.on; ++i) {
+        assert(play(509, 1.4f) == 509);
+        if (d->request) usleep(100);
+    }
+    assert(d->room && !d->feed.on);
+    settled(1);
+    stop();
+}
+
+static void joins(void) {
+    track(48000, mode(1));
+    peq_pts = 9;
+    play(2048, .1f);
+    struct surround *a = d->room;
+    af.uninit(&af);
+    track(48000, mode(1));
+    assert(play(2048, 0) == 2048 && d->room == a && pcm[0] != 0); /* gapless tail */
+    peq_pts = 9;
+    play(2048, .1f);
+    af.uninit(&af);
+    track(44100, mode(1));
+    quiet(); /* different rate */
+    stop();
+
+    *fade = 1000;
+    track(48000, mode(1));
+    peq_pts = 6;
+    int held = 0;
+    for (int i = 0; i < 187; ++i) held += 1024 - play(1024, .4f);
+    assert(held > 0);
+    af.uninit(&af);
+    *fade = 0;
+    track(48000, mode(1));
+    assert(play(1024, 0) == 1024 && pcm[0] != 0); /* the held tail is mixed once */
+    changing(0);
+    settled(0);
+    for (int i = 0; i < 90; ++i) assert(play(1024, 0) == 1024);
+    quiet();
+    stop();
+}
+
+static void effects(void) {
+    peq_preset p;
+    peq_default(&p);
+    p.bypass = 0;
+    p.automatic = 2;
+    p.preamp = -6;
+    p.bands[0] = (peq_band){1, 0, 1000, 3, 1};
+    assert(peq_save(PEQ_ACTIVE, &p, 1) == 1);
+    int flags = (10 << WIDTH_SHIFT) | WIDTH_SMART | (2 << DYNAMICS_SHIFT);
+    track(44100, mode(0) | flags);
+    for (int id = 1; id <= ROOM_COUNT; ++id) {
+        *feed = mode(id % ROOM_COUNT) | flags;
+        settled(id % ROOM_COUNT);
+        assert(!((player_state *)af.setup)->dsp.current.bypass);
+        assert(d->history.smart.choice == 10 && d->history.dynamics.choice == 2 && !d->feed.on);
+        assert(play(4096, 5) == 4096); /* linked overload protection */
+        if (id % ROOM_COUNT)
+            for (int i = 0; i < 8192; ++i) assert(fabsf(pcm[i]) <= .98f);
+    }
+    stop();
+    assert(!unlink(PEQ_ACTIVE));
+}
+
+int main(void) {
+    feed = flag(CROSSFEED_FILE);
+    mono = flag(MONO_FILE);
+    fade = flag(XFADE_FILE);
+    int rates[] = {44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000};
+    for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) switches(rates[i]);
+    rapid(0);
+    rapid(1);
+    overlap(44100);
+    overlap(48000);
+    from_crossfeed(48000);
+    from_crossfeed(192000);
+    failures();
+    joins();
+    effects();
+    track(48000, mode(ROOM_COUNT)); /* obsolete room ID */
+    quiet();
+    assert(!d->room && !d->request);
+    stop();
+    track(32000, mode(1));
+    quiet();
+    assert(!d->room && !d->request);
+    stop();
+    return 0;
+}

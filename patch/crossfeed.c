@@ -124,7 +124,7 @@ unsigned xfeed_run(xfeed_dsp *d, float *a, unsigned frames, int want, stereo_out
         float dry = 0;
         if (d->ramp)
             dry = __builtin_fabs(l) > __builtin_fabs(r) ? __builtin_fabs(l) : __builtin_fabs(r);
-        stereo_limit(d, out, a, dry, 1 - d->mix, d->to ? 0 : d->ramp + 1);
+        stereo_limit(d, out, a, dry, 1 - d->mix, d->to ? 0 : d->ramp + 1, 1);
     }
     return frames;
 }

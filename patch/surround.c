@@ -9,8 +9,8 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Realistic Surround. Joe0Bloggs' four speaker-to-ear responses, as used in JamesDSP
- * (assets/surround/surround-notice.txt). One stereo FFT per direction per block, with
+/* Realistic Surround. DSE 1.0 uses Joe0Bloggs' four speaker-to-ear responses, as used in
+ * JamesDSP (assets/surround/surround-notice.txt). One stereo FFT per direction per block, with
  * the long impulse split into blocks so we can use the whole recording without waiting
  * for a block of future samples. No allocation or file access in steady playback. */
 #include "peq.h"
@@ -103,9 +103,23 @@ typedef struct {
     float dry[2 * (MAX_DELAY + HIGH_BLOCK + 2)];
 } high_rate;
 
+/* DSE 1.0 and DSE X share the same length and direct arrival at each rate.
+ * Check the interleaved floats too, as their headers are identical. */
+typedef struct {
+    const char *path;
+    unsigned checksum;
+} room_file;
+static const room_file files[ROOM_COUNT][2] = {
+    [ROOM_CLASSIC] = { { PEQ_ROOT "/etc/surround-44100.wav", 0x2bceb7aa },
+                       { PEQ_ROOT "/etc/surround-48000.wav", 0x2e914d7a } },
+    [ROOM_X] = { { PEQ_ROOT "/etc/room-x-44100.wav", 0x0458fd25 },
+                 { PEQ_ROOT "/etc/room-x-48000.wav", 0x11c05270 } },
+};
+
 struct surround {
-    response h[TOTAL_BINS];
-    pair history[TOTAL_BINS], past[BINS], sum[BINS];
+    int key;
+    const room_file *file;
+    pair past[BINS], sum[BINS];
     group work[N / 4], phase[N / 4];
     unsigned rev[N / 4];
     bank room, early;
@@ -337,29 +351,25 @@ static void prepare(struct surround *s) {
 
 /* Align the full-rate signal with the same-ear peak in the recording. */
 static unsigned direct_frame(int rate) { return rate == 44100 ? 19 : 20; }
+static unsigned room_frames(int rate) { return rate == 44100 ? 30106 : 32768; }
 
-/* Only the two fixed IEEE float WAVE files in the read-only firmware.
- * A missing or short file leaves the input alone. */
+/* Only the fixed IEEE float WAVE files in the read-only firmware. */
 static int load(struct surround *s, int fd, int rate) {
-    unsigned header[14], frames = rate == 44100 ? 30106 : 32768;
+    unsigned header[14], frames = room_frames(rate);
+    unsigned checksum = 0;
     if (read(fd, header, sizeof header) != sizeof header || memcmp(header, "RIFF", 4) ||
         memcmp(header + 2, "WAVEfmt ", 8) || header[4] != 16 || header[5] != 0x00040003 ||
         header[6] != (unsigned)rate || header[8] != 0x00200010 || memcmp(header + 12, "data", 4) ||
         header[13] != frames * 16)
+        return 0;
+    if (header[1] != 48 + 16 * frames || header[7] != 16u * rate || memcmp(header + 9, "fact", 4) ||
+        header[10] != 4 || header[11] != frames)
         return 0;
     prepare(s);
     /* The same recording has more samples to add up at 48 kHz, 0.74 dB louder. Match the
      * quieter 44.1 kHz. 6 dB below that, the limiter has next to nothing to do even in loud
      * songs. */
     float gain = 0.5012f * 44100 / rate;
-    /* The four short partitions occupy the space after the long ones. */
-    s->room.h = s->h;
-    s->room.history = s->history;
-    if (s->factor > 1) {
-        bank *early = &s->early;
-        early->h = s->h + (PARTS - 1) * BINS;
-        early->history = s->history + (PARTS - 1) * BINS;
-    }
     while (frames) {
         int head = s->factor > 1 && s->early.count < SPLIT;
         bank *part = head ? &s->early : &s->room;
@@ -369,6 +379,12 @@ static int load(struct surround *s, int fd, int rate) {
         float *raw = s->samples;
         response *h = part->h + bins * part->count++;
         if (read(fd, raw, 16 * n) != (int)(16 * n)) return 0;
+        for (unsigned i = 0; i < 4 * n; ++i) {
+            if (!(__builtin_fabsf(raw[i]) <= 1)) return 0;
+            unsigned bits;
+            __builtin_memcpy(&bits, raw + i, sizeof bits);
+            checksum = 33 * checksum + bits;
+        }
         if (n < block) memset(raw + 4 * n, 0, 16 * (block - n));
         /* At higher rates the delayed direct signal is already present. Subtract
          * its unit impulse from the two same-ear paths to get just the change. */
@@ -399,25 +415,35 @@ static int load(struct surround *s, int fd, int rate) {
         frames -= n;
     }
 
-    return 1;
+    return checksum == s->file->checksum;
 }
 
-static struct surround *start(int rate) {
-    unsigned factor = 1;
-    while (rate > 48000 && !(rate & 1) && factor < MAX_FACTOR) {
-        rate /= 2;
-        factor *= 2;
-    }
-    if (rate != 44100 && rate != 48000) return 0;
-    int fd = open(
-        rate == 44100 ? PEQ_ROOT "/etc/surround-44100.wav" : PEQ_ROOT "/etc/surround-48000.wav", 0);
+static void high_reset(struct surround *s, int base);
+struct surround *room_prepare(int key) {
+    int native = key / ROOM_COUNT;
+    int rate = room_rate(native);
+    if (!rate || native > rate * MAX_FACTOR) return 0;
+    unsigned factor = native / rate;
+    const room_file *file = &files[key % ROOM_COUNT][rate == 48000];
+    int fd = open(file->path, 0);
     if (fd < 0) return 0;
-    struct surround *s = calloc(1, sizeof *s + (factor > 1 ? sizeof(high_rate) : 0));
+    /* One allocation. Pay only for the partitions this recording uses. */
+    unsigned high = factor > 1, long_bins = ((room_frames(rate) + BLOCK - 1) / BLOCK - high) * BINS;
+    unsigned bins = long_bins + high * SPLIT * SHORT_BINS;
+    struct surround *s =
+        calloc(1, sizeof *s + high * sizeof(high_rate) + bins * (sizeof(response) + sizeof(pair)));
     if (s) {
+        s->key = key;
+        s->file = file;
+        s->room.h = (void *)(s->high + high);
+        s->room.history = (void *)(s->room.h + bins);
+        s->early.h = s->room.h + long_bins;
+        s->early.history = s->room.history + long_bins;
         s->factor = factor;
         if (!load(s, fd, rate)) free(s), s = 0;
     }
     close(fd);
+    if (s && high) high_reset(s, rate);
     return s;
 }
 
@@ -601,8 +627,8 @@ static void high_run(struct surround *s, const float *a, unsigned n) {
     h->pending -= n;
 }
 
-static inline int above_limit(four l, four r) {
-    words above = (l > 1.0f) | (r > 1.0f) | (l < -1.0f) | (r < -1.0f);
+static inline int above_limit(four l, four r, float ceiling) {
+    words above = (l > ceiling) | (r > ceiling) | (l < -ceiling) | (r < -ceiling);
 #ifdef __mips_msa
     typedef unsigned char bytes __attribute__((vector_size(16)));
     return __builtin_msa_bnz_v((bytes)above);
@@ -611,68 +637,167 @@ static inline int above_limit(four l, four r) {
 #endif
 }
 
+static void reset_room(struct surround *s, int rate, int live) {
+    s->wet = live ? 0 : rate / 50;
+    /* Each echo would repeat a mid-wave cut as a tick. Ease in the room's
+     * own input over the first quarter of a live switch. */
+    s->soft = live ? rate / 200 : 0;
+    /* The loader has already initialized both banks and the resampler. */
+    if (!s->have && !s->room.filled) return;
+    clear(&s->room);
+    s->have = 0;
+    if (s->factor > 1) high_reset(s, rate / (int)s->factor);
+}
+
+static unsigned available(const struct surround *s) {
+    unsigned n = BLOCK - s->have;
+    if (s->factor > 1) {
+        n = n * s->factor + s->high->pending;
+        if (n > HIGH_BLOCK) n = HIGH_BLOCK;
+    }
+    return n;
+}
+
+static void render(struct surround *s, const float *in, unsigned n, int fade) {
+    if (s->soft) {
+        float *b = memcpy(s->work, in, 8 * n);
+        for (unsigned i = 0; i < n && s->soft; ++i) {
+            float gain = 1 - (float)s->soft-- / (fade / 4);
+            b[2 * i] *= gain, b[2 * i + 1] *= gain;
+        }
+        in = b;
+    }
+    if (s->factor > 1)
+        high_run(s, in, n);
+    else
+        room(s, in, s->samples, n);
+}
+
+static void consume(struct surround *s, unsigned n) {
+    if (s->factor == 1) return;
+    high_rate *h = s->high;
+    memmove(h->dry, h->dry + 2 * n, 8 * h->delay);
+    if (h->pending) memmove(s->samples, s->samples + 2 * n, 8 * h->pending);
+}
+
+static void replace_room(stereo_dsp *d, struct surround *s) {
+    room_retire(d->room);
+    d->room = s;
+    d->incoming = 0;
+    d->through_dry = 0;
+}
+
+/* Finish a handover before preparing another. Until publication the old room
+ * keeps playing, including when a read or allocation failed. A seek or a held
+ * Crossfade tail resets the chosen history, never a half-finished blend. */
+static void select_room(stereo_dsp *d, int on, int fade) {
+    int key = room_key(d->feed.rate, d->selection);
+    if (!d->started && d->incoming) {
+        if (on && d->incoming->key == key)
+            replace_room(d, d->incoming);
+        else {
+            room_retire(d->incoming);
+            d->incoming = 0;
+            d->through_dry = 0;
+        }
+    }
+    if (!on || d->incoming) return;
+    if (d->room && key == d->room->key) {
+        if (d->request) room_cancel(d);
+        return;
+    }
+    if (key != d->request) {
+        d->request = key;
+        d->timed = d->cost = 0;
+    }
+    int wait = d->room && (d->timed < (unsigned)fade || d->room->wet < fade);
+    struct surround *s = room_request(key, wait);
+    if (!s) return;
+    if (s->key != key) {
+        room_retire(s);
+        return;
+    }
+    /* A quick A-B-A can satisfy the last request with the first A. */
+    room_cancel(d);
+    reset_room(s, d->feed.rate, 1);
+    if (!d->room) {
+        d->room = s;
+        return;
+    }
+    /* Measure one room on this player while the loader works. If it already
+     * needs over 35% of the audio duration, leave headroom for the decoder
+     * and the other effects by using the two existing 20 ms dry ramps. */
+    d->incoming = s;
+    d->through_dry = d->cost * d->feed.rate > 350000000LL * d->timed;
+    if (!d->through_dry) {
+        /* Prime through the direct arrival before giving the new room weight. */
+        unsigned delay = s->factor > 1 ? s->high->delay : direct_frame(d->feed.rate);
+        s->wet = -(int)delay - s->soft;
+    }
+}
+
 /* Take the wet and dry signals from the same input. During the 20 ms switch the dry
  * path can be Crossfeed, but its output never goes through the room or vice versa. */
 unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stereo_output *out) {
     int on = level == FEED_SURROUND, fade = d->feed.rate / 50;
+    select_room(d, on, fade);
     struct surround *s = d->room;
-    if (!s || !d->started) {
-        if (!s) s = d->room = start(d->feed.rate);
-        if (!s) {
-            d->unavailable = 1;
+    if (!s) return 0;
+    if (!d->started) {
+        if (!on) {
+            replace_room(d, 0);
             return 0;
         }
-        /* A new track or seek starts with the selected effect. A live switch fades in. */
-        clear(&s->room);
-        s->have = 0;
-        s->wet = d->started ? 0 : fade;
-        /* Every echo would repeat the edge of a song cut in mid-wave as a tick. So the room's own
-         * input fades in as well, over the first quarter of the switch. */
-        s->soft = d->started ? fade / 4 : 0;
-        if (s->factor > 1) high_reset(s, d->feed.rate / (int)s->factor);
+        reset_room(s, d->feed.rate, 0);
     }
-    high_rate *h = s->factor > 1 ? s->high : 0;
+    int timing = d->request && d->timed < (unsigned)fade;
+    long long before = timing ? now_ns() : 0;
     /* Only a slide to or from Off can pass an existing input overload. Track
      * that slide across both effects, even if a switch reverses halfway. */
     float active = d->started ? d->feed.mix : 1;
     unsigned used = 0;
     while (frames) {
+        int toward = on;
+        if (d->through_dry) toward = 0;
         /* Return the first fully dry frame to Crossfeed or Smart Width. */
-        if (!on && s->wet <= 1) {
+        if (!toward && s->wet <= 1) {
+            if (on) {
+                replace_room(d, d->incoming);
+                s = d->room;
+                s->wet = -1; /* the first frame is fully dry */
+                continue;
+            }
+            room_retire(d->incoming);
+            replace_room(d, 0);
             if (!d->feed.on) active = 0;
-            free(s);
-            d->room = 0;
             break;
         }
-        unsigned n = BLOCK - s->have;
-        if (h) {
-            n = n * s->factor + h->pending;
-            if (n > HIGH_BLOCK) n = HIGH_BLOCK;
-        }
+        high_rate *h = s->factor > 1 ? s->high : 0;
+        unsigned n = available(s);
         if (n > frames) n = frames;
-        if (!on && n >= (unsigned)s->wet) n = s->wet - 1;
-        const float *in = a;
-        if (s->soft) {
-            float *b = memcpy(s->work, a, 8 * n);
-            for (unsigned i = 0; i < n && s->soft; ++i) {
-                float gain = 1 - (float)s->soft-- / (fade / 4);
-                b[2 * i] *= gain, b[2 * i + 1] *= gain;
-            }
-            in = b;
+        if (!toward && n >= (unsigned)s->wet) n = s->wet - 1;
+        int settled = toward && s->wet == fade;
+        struct surround *next = d->through_dry ? 0 : d->incoming;
+        /* A small reconstruction margin for DSE X. Use the same linked
+         * limiter after both returns meet. DSE 1.0 alone keeps full scale. */
+        float ceiling = s->key % ROOM_COUNT == ROOM_X || next ? .98f : 1;
+        if (next) {
+            unsigned left = fade - next->wet;
+            if (n > left) n = left;
+            if (n > available(next)) n = available(next);
+            render(next, a, n, fade);
+            settled = 0;
         }
-        if (h)
-            high_run(s, in, n);
-        else
-            room(s, in, s->samples, n);
+        render(s, a, n, fade);
         unsigned i = 0;
-        if (on && s->wet == fade && !d->feed.peak && !d->feed.on && !out->dry) {
+        if (settled && !d->feed.peak && !d->feed.on && !out->dry) {
             for (; i + 4 <= n; i += 4, a += 8) {
                 four u = LOAD(s->samples + 2 * i), v = LOAD(s->samples + 2 * i + 4);
                 if (h) {
                     u += LOAD(h->dry + 2 * i);
                     v += LOAD(h->dry + 2 * i + 4);
                 }
-                if (above_limit(u, v)) break;
+                if (above_limit(u, v, ceiling)) break;
                 STORE(a, u);
                 STORE(a + 4, v);
             }
@@ -683,13 +808,25 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
                 l += h->dry[2 * i];
                 r += h->dry[2 * i + 1];
             }
+            /* Two independent wet returns. Complementary weights cannot add
+             * gain to a correlated signal. Limit their sum only once. */
+            if (next && ++next->wet > 0) {
+                float u = next->samples[2 * i], v = next->samples[2 * i + 1];
+                if (h) {
+                    u += next->high->dry[2 * i];
+                    v += next->high->dry[2 * i + 1];
+                }
+                float mix = (float)next->wet / fade;
+                l += (u - l) * mix;
+                r += (v - r) * mix;
+            }
             float x = __builtin_fabsf(a[0]), y = __builtin_fabsf(a[1]);
             float dry = x > y ? x : y;
             if (d->feed.on || (!on && level)) xfeed_run(&d->feed, a, 1, on ? 0 : level, 0);
-            if (on && s->wet == fade) {
+            if (toward && s->wet == fade) {
                 a[0] = l, a[1] = r;
             } else {
-                s->wet += on ? 1 : -1;
+                s->wet += toward ? 1 : -1;
                 float mix = (float)s->wet / fade;
                 if (!__builtin_isfinite(a[0])) a[0] = 0;
                 if (!__builtin_isfinite(a[1])) a[1] = 0;
@@ -698,14 +835,23 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
             }
             int left = s->wet > d->feed.ramp ? s->wet : d->feed.ramp;
             if (active != !!level) active += (!!level - active) / (1 + (on ? fade - s->wet : left));
-            stereo_limit(&d->feed, out, a, dry, 1 - active, level ? 0 : left);
+            stereo_limit(&d->feed, out, a, dry, 1 - active, level ? 0 : left, ceiling);
         }
         frames -= n;
         used += n;
-        if (h) {
-            memmove(h->dry, h->dry + 2 * n, 8 * h->delay);
-            if (h->pending) memmove(s->samples, s->samples + 2 * n, 8 * h->pending);
+        consume(s, n);
+        if (next) {
+            consume(next, n);
+            if (next->wet == fade) {
+                next->wet = s->wet; /* Surround itself may be sliding off */
+                replace_room(d, next);
+                s = next;
+            }
         }
+    }
+    if (timing) {
+        d->timed += used;
+        d->cost += now_ns() - before;
     }
     d->feed.mix = active;
     return used;

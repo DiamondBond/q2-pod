@@ -47,23 +47,31 @@ static int shaping(const stereo_dsp *d) {
     return ramp_on(&d->history.smart) || ramp_on(&d->history.dynamics);
 }
 static int stereo_on(const stereo_dsp *d) {
+    if (d->request) return 1;
     return d->feed.on || d->room || ramp_on(&d->width) || shaping(d);
 }
 static void feed_leave(player_state *s) {
     if (s->id == last_id && !s->fresh && s->ending && stereo_on(&s->stereo)) {
         feed_carry = s->stereo;
         feed_carry_id = s->id;
-    } else if (s->stereo.room)
-        free(s->stereo.room);
+    } else
+        stereo_discard(&s->stereo);
     s->stereo = (stereo_dsp){ 0 };
 }
+static int feed_continues(const player_state *s) {
+    return feed_carry_id && feed_carry_id == last_id && s->dsp.channels == 2 &&
+           feed_carry.feed.rate == s->dsp.rate && now_ns() - last_at < CARRY_STALE_NS;
+}
 static void feed_adopt(player_state *s) {
-    if (feed_carry_id && feed_carry_id == last_id && s->dsp.channels == 2 &&
-        feed_carry.feed.rate == s->dsp.rate && now_ns() - last_at < CARRY_STALE_NS)
+    if (!feed_carry_id) return;
+    if (feed_continues(s)) {
+        stereo_discard(&s->stereo);
         s->stereo = feed_carry;
-    else if (feed_carry.room)
-        free(feed_carry.room);
-    feed_carry.room = 0;
+        /* Keep the working room and its tail. Give an unfulfilled switch a
+         * fresh attempt on this track, even after a gapless join. */
+        if (s->stereo.request) room_cancel(&s->stereo);
+    } else
+        stereo_discard(&feed_carry);
     feed_carry_id = 0;
 }
 static void leave(player_state *s) {
@@ -111,6 +119,7 @@ static int control(af_instance *af, int command, void *arg) {
         if (!same) {
             peq_load_active(&s->preset);
             peq_reset(&s->dsp, in->rate, in->nch, &s->preset);
+            if (in->nch == 2) room_setup(&s->stereo, feed_continues(s));
             s->fresh = 1;
         }
         af->data->format = AF_FORMAT_FLOAT_LE;
@@ -638,8 +647,10 @@ static af_data *play(af_instance *af, af_data *data) {
         if ((mixed || !s->stereo.started) && shaping(&s->stereo))
             s->stereo.history = (stereo_history){ 0 };
         if (mute && stereo_on(&s->stereo)) {
-            if (s->stereo.room) free(s->stereo.room);
+            stereo_discard(&s->stereo);
+            int unavailable = s->stereo.unavailable;
             stereo_reset(&s->stereo, data->rate);
+            s->stereo.unavailable = unavailable;
         }
         /* What may play over full scale here, as the volume after this brings it under. AirPlay's
          * tap comes before that volume. */

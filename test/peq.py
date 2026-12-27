@@ -1268,6 +1268,7 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
     (void)d, (void)a, (void)frames, (void)level, (void)out;
     return 0;
 }
+void room_cancel(stereo_dsp *d) { d->request = 0; }
 int underflows(int rate, int read, float rest, int dynamics) {
     static float a[2 * 3840];
     int bad = 0;
@@ -1462,6 +1463,22 @@ def player_check(tmp):
                     *map(str, sources), '-Wl,--wrap=clock_gettime', '-Wl,--wrap=free', '-lm', '-o', str(binary)], check=True)
     subprocess.run([str(binary)], check=True)
     print('PEQ player: negotiation, pass-through, the visualizer tap and its wait, live updates, track changes, carried filter memory, cleanup, crossfade and its mid-mix stop, wait and rate change, mono, the Xing seek table and TXXX bodies passed.')
+
+def room_player_check(tmp):
+    """Drive the filter and its real loader with a private copy of every room."""
+    root = tmp/'rooms'
+    (root/'mnt/data').mkdir(parents=True)
+    (root/'tmp').mkdir()
+    (root/'etc').mkdir()
+    for wav in (ROOT/'assets/surround').glob('*.wav'):
+        (root/'etc'/wav.name).write_bytes(wav.read_bytes())
+    binary = tmp/'room_test'
+    sources = [ROOT/'patch'/name for name in ('peq_player.c', 'peq.c', 'crossfeed.c', 'stereo.c', 'night_listening.c')]
+    subprocess.run(['cc', '-m32', '-DPEQ_HOST', f'-DPEQ_ROOT="{root}"', '-O2',
+                    '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-I', ROOT/'patch',
+                    *sources, '-xc', HERE/'host_c/peq_rooms.inc', '-pthread', '-lm', '-o', binary], check=True)
+    subprocess.run([binary], check=True, timeout=30)
+    print('DSE room changes, dry fallback, failed loads, seek, gapless, Crossfade and stereo effects passed.')
 
 def visualizer_check(tmp):
     """The visualizer's analysis (patch/visualizer.c vis_bands): a sine lands in its band at full scale."""
@@ -2132,6 +2149,7 @@ if __name__ == '__main__':
         output_check(tmp)
         surround_check()
         player_check(tmp)
+        room_player_check(tmp)
         visualizer_check(tmp)
         scrobble_check(tmp)
         video_check(tmp)

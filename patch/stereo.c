@@ -220,19 +220,26 @@ static void output(stereo_dsp *d, float *a, unsigned frames, int level, float *d
     int room = level == FEED_SURROUND;
     unsigned n = 0;
     if (d->room || (room && !d->unavailable)) n = surround_run(d, a, frames, level, &out);
-    if (n < frames && ((!room && level) || d->feed.on))
-        n += xfeed_run(&d->feed, a + 2 * n, frames - n, room ? 0 : level, &out);
+    /* Crossfeed plays on until the loader has the room. surround_run then blends the two. */
+    if (room) level = d->room || d->unavailable ? 0 : d->feed.to;
+    if (n < frames && (level || d->feed.on))
+        n += xfeed_run(&d->feed, a + 2 * n, frames - n, level, &out);
     for (a += 2 * n; n < frames; ++n, a += 2) {
         if (!out.smart && out.left <= 1) {
             d->feed.peak = 0;
             break;
         }
-        stereo_limit(&d->feed, &out, a, 0, 1, out.left);
+        stereo_limit(&d->feed, &out, a, 0, 1, out.left, 1);
     }
     d->started = 1;
 }
 
 void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
+    unsigned id = (unsigned)setting >> ROOM_SHIFT;
+    if (id >= ROOM_COUNT || (id && (setting & ((1 << WIDTH_SHIFT) - 1)) != FEED_SURROUND))
+        setting = 0;
+    d->selection = setting >> ROOM_SHIFT;
+    setting &= (1 << ROOM_SHIFT) - 1;
     int level = setting & ((1 << WIDTH_SHIFT) - 1), width = (setting >> WIDTH_SHIFT) & WIDTH_MASK;
     int dynamics = setting >> DYNAMICS_SHIFT;
     if (width > WIDTH_STEPS || level > FEED_SURROUND || (unsigned)dynamics >= DYNAMICS_LEVELS)
@@ -258,10 +265,7 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
     if (smart != h->smart.choice)
         slide(&h->smart, smart, smart ? (percent - 100) * 0.01f : 0, fade);
     int room = level == FEED_SURROUND;
-    if (!room) d->unavailable = 0;
-#ifdef __mips__
-    if (room && !d->room && !d->unavailable) d->unavailable = !have_msa();
-#endif
+    if (!room && d->request) room_cancel(d);
     if (!d->started) d->feed.peak = 0; /* seek, including when Crossfeed was off */
     /* Even 105% adds 0.05. Below 0.04, keep the original peaks for the part
      * of the slide that can still pass an overload through from the input. */

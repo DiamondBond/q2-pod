@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.1.3**:
+  - Turn on **Playback → Channels → Realistic Surround** to show **Listening Room**. **DSE X** is the default room, with a wider spread of reflections. Choose **DSE 1.0** for the original sound.
   - **Prism**, **Neo**, **Dial**, **CD Noir**, **Vinyl Strobe**, **Cupertino** and **Cupertino Compact** each include both looks in one download. **Appearance → Light Mode** switches the colours and pictures immediately. Cupertino Compact’s **Wine** variant works in both modes. If you use the other half of a pair, such as **CD Discman** or **Prism Light**, choose the combined theme once.
   - **Prism** now uses Classic Modern’s transitions and compact Cover Flow track list. Buttons show when they’re pressed, and text and controls are easier to read in Light Mode.
   - Turn on **Playback → Crossfade** to see **Smooth Crossfade**. It eases the start and end of each fade without changing the overlap length. Off by default.
