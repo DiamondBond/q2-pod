@@ -39,7 +39,7 @@
   </tr>
   <tr valign="top">
     <td><b>Lyrics and covers</b></td>
-    <td>Synced <code>.lrc</code> lyrics on Now Playing and full screen. Download Cover &amp; Lyrics from LRCLIB, the Cover Art Archive and iTunes, and Download Album Lyrics.</td>
+    <td>Synced <code>.lrc</code> lyrics on Now Playing and full screen. Download Cover &amp; Lyrics from LRCLIB, MusicBrainz, the Cover Art Archive and iTunes, then Shanling’s own cover search, and Download Album Lyrics. <a href="https://diamondbond.github.io/q2-pod/guide/#online">What the Q2 sends, and when</a> lists every service.</td>
   </tr>
   <tr valign="top">
     <td><b>Streaming</b></td>
