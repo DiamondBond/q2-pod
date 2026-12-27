@@ -78,10 +78,16 @@ static unsigned song_stamp(void *row, const char *path, unsigned len) {
         ls.last[len] = 0;
     }
     if (I(row, REC_CUE_START) || I(row, REC_CUE_END)) {
-        static const unsigned char text[] = { REC_NAME, 0x10, 0x14, 0x18, 0x1c, 0x20, 0x24 };
+        static const unsigned char text[] = { REC_NAME,  REC_TITLE, REC_ALBUM,       REC_ARTIST,
+                                              REC_GENRE, 0x20,      REC_ALBUM_ARTIST };
         for (unsigned i = 0; i < sizeof text; ++i)
             h = fnv(h, P(row, text[i])); /* 0: an empty one */
-        h = hash_bytes(h, (unsigned char *)row + 0x30, 4);
+        /* tags_refresh writes the year, track and disc. Keep the year-only stamp when
+         * neither number is set so unnumbered tracks need no update. */
+        int track = I(row, REC_TRACK), disc = I(row, REC_DISC);
+        int numbers[] = { I(row, 0x30), track, disc };
+        h = hash_bytes(h, (const unsigned char *)numbers,
+                       track || disc ? sizeof numbers : sizeof *numbers);
     } else
         h = hash_bytes(h, (unsigned char *)stat, sizeof stat);
     return h ? h : 1;
