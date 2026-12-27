@@ -1795,7 +1795,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   </ul>
   <div class="sub">
   <h3 id="store-recovery">If an update or removal fails</h3>
-  <p>If an app or theme update fails, the App Store tries to restore the previous files. If you see <b>Check backup in .q2/store</b>, open the card on a computer and <a href="#card">show hidden files</a>. Look in <code>.q2/store</code> for the matching folder ending in <code>.app-old</code> or <code>.theme-old</code>.</p>
+  <p>If an app or theme update fails, the App Store tries to restore the previous files. If you see <b>Check backup in .q2/store</b>, open the card on a computer and <a href="#card">show hidden files</a>. Look in <code>.q2/store</code> for the matching folder ending in <code>.app-old</code> or <code>.theme-old</code>. When upgrading a separate theme to one with both modes, also look for <code>.theme-legacy</code>. It holds the previous theme folder, including any files you added.</p>
   <p>Copy the backup and the current app or theme folder to your computer first. An <code>.app-old</code> backup can contain only some files. Replacing the whole app with it could erase saved data. To retry the update, move just the backup out of <code>.q2/store</code>. Leave the other files in place.</p>
   <p>If you see <b>Removal incomplete. Try again</b>, some files may already be gone. Check that you can write to the card, then retry from the same row. The Q2 keeps the active theme or language until removal succeeds.</p>
   </div>

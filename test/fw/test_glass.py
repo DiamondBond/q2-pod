@@ -386,6 +386,84 @@ def test_quick_tiles_keep_their_bounds_and_use_the_selected_ink_only_while_on(fw
     assert 0 < disabled >> 24 < rest >> 24 < on >> 24
 
 
+def cell_ink(canvas, x, y):
+    return next(c for l, t, w, h, c in reversed(canvas.fills) if l <= x < l + w and t <= y < t + h)
+
+
+@pytest.mark.parametrize('on', [False, True])
+@pytest.mark.parametrize('reduced', [0, 1])
+def test_volume_press_follows_the_visible_hit_and_keeps_the_hidden_switch_value(fw, card, on, reduced):
+    from test_nav_playing import SliderPage
+    picked(fw, card, {}, lines=GLASS, REDUCEMOTION=reduced)
+    ui = Ui(fw)
+    fw.mock('widget_get_prop_bool', lambda w, key, default, *_: ui.ints.get((w, C.string_at(key)), default))
+    fw.var('g_backlight_status', C.c_ubyte).value = 1
+    page = SliderPage(fw, ui, 'bootvol_page')
+    ui.top = page.win
+    ui.set_str(page.switch, b'image', b'switch_on' if on else b'switch_off')
+    ui.set_str(page.switch, b'state_for_style', b'disable')  # hidden toolbar
+    hit = page.hit(ui)
+    assert not ui.shown[page.navbar] and ui.box(hit) == (125, 28, 125, 44)
+
+    def face():
+        canvas = Canvas(fw)
+        fw.fn('slider_paint', None, C.c_void_p, C.c_void_p)(page.win, canvas.p)
+        return cell_ink(canvas, 218 if on else 158, 50)
+
+    def send(target, kind):
+        event = C.create_string_buffer(0x40)
+        struct.pack_into('<i', event, O['EVENT_TYPE'], kind)
+        ui.dirty.clear()
+        ui.emit(target, kind, C.addressof(event))
+        assert hit in ui.invalidated()
+
+    rest = face()
+    assert rgb_of(rest) == fw.fn('flat_on', C.c_uint)()
+    send(hit, O['EVT_POINTER_DOWN'])
+    assert face() != rest
+    send(page.win, O['EVT_POINTER_UP_BEFORE'])
+    released = face()
+    if reduced:
+        assert released == rest
+    ui.now += 160
+    assert face() == rest
+
+
+@pytest.mark.parametrize('reduced', [0, 1])
+def test_ampm_press_and_abort_use_the_image_and_leave_the_wheel_selector_alone(fw, card, reduced):
+    import test_nav_loop as loop
+    import test_setting_edit as setting
+    picked(fw, card, {}, lines=GLASS, REDUCEMOTION=reduced)
+    ui = loop.Ui(fw)
+    top, _ = setting.open_time(fw, ui)
+    top.find(b'slide_view').ints[b'value'] = 1
+    hit, = [w for w in top.find(b'time').children if w.kind == b'image']
+    assert not fw.fn('field_widget', C.c_void_p, C.c_void_p, C.c_int)(top.p, 5)
+
+    def face():
+        canvas = Canvas(fw)
+        setting.time_paint(fw, top, canvas)
+        x, y, w, h = hit.box()
+        return cell_ink(canvas, x + w // 2, y + h // 2)
+
+    now = 1000
+    fw.mock('time_now_ms', lambda *_: now)
+    rest = face()
+    ui.emit(hit, O['EVT_POINTER_DOWN'])
+    assert face() != rest and hit.p in ui.invalidated
+    ui.invalidated.clear()
+    hit.strs[b'state_for_style'] = b'pressed'  # the abort can precede the style change
+    ui.emit(hit, O['EVT_POINTER_ABORT'])
+    released = face()
+    if reduced:
+        assert released == rest
+    now += 160
+    assert face() == rest and hit.p in ui.invalidated
+    assert setting.index(top, 'tselector_hour') == 21
+    ui.emit(hit, loop.EVT_CLICK)
+    assert setting.index(top, 'tselector_hour') == 9
+
+
 def highlight(rows, at):
     rows.canvas.fills.clear()
     rows.paint(at)

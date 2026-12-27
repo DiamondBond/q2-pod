@@ -153,6 +153,7 @@ void slider_open(widget_t *win) {
     c = image_create(win, 125, 28, 125, 44);
     widget_set_name(c, "switch_hit");
     widget_set_prop_str(c, "clickable", "true");
+    glass_hit(win, c);
     widget_on(c, EVT_CLICK, slider_switch_hit, win);
 }
 /* The Off and On tray on its shadow, the recessed track, the lit cell in the scheme's selection. */

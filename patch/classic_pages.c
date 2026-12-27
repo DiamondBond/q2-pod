@@ -515,7 +515,7 @@ static const stops_t slider_band = { 8,
                      slider_lit = { 3, { 0, 45, 100 }, { 0xf7ffff, 0xeceeef, 0xc6cbcf } };
 /* The flat look's Off and On: the two halves of one pill at rest, the one that holds in what is on,
  * its word white (the ink on a bright fill), the other's in the half's ink. */
-static void slider_switch_flat(canvas_t *canvas, widget_t *sw) {
+static void slider_switch_flat(widget_t *win, canvas_t *canvas, widget_t *sw) {
     unsigned off[32], on[32];
     wide_text(off, 32, tr("Off"));
     wide_text(on, 32, tr("On"));
@@ -527,10 +527,11 @@ static void slider_switch_flat(canvas_t *canvas, widget_t *sw) {
     /* stock's two names, switch_on and switch_off, first differ at [8] */
     int held = image[0] && image[8] == 'n';
     if (card_theme_glass()) {
+        widget_t *hit = widget_lookup(win, "switch_hit", 1);
         rect_t *cell = held ? &right : &left;
         glass_button(canvas, &track, 18, flat_rest[light], 0, 0);
-        glass_button(canvas, cell, 18, lit, glass_state(sw, 1),
-                     glass_pressure(sw, canvas, cell, glass_down(sw)));
+        glass_button(canvas, cell, 18, lit, glass_state(hit, 1),
+                     glass_pressure(hit, canvas, cell, glass_down(hit)));
     } else {
         round_fill(canvas, &track, flat_rest[light], 18);
         round_fill(canvas, held ? &right : &left, lit, 18);
@@ -554,7 +555,7 @@ void slider_paint(widget_t *w, canvas_t *canvas) {
         sw = st.slider_sw = widget_lookup(w, "img_bootswitch", 1);
     if (flat_pages()) {
         bar_rect(canvas, RGBA(flat_page()), 0, 0, 375, 294);
-        if (sw && widget_get_visible(sw)) slider_switch_flat(canvas, sw);
+        if (sw && widget_get_visible(sw)) slider_switch_flat(w, canvas, sw);
         stock_canvas_set_fill_color(canvas, fill);
         return;
     }

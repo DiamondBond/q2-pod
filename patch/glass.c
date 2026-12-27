@@ -165,8 +165,26 @@ int glass_state(widget_t *w, int active) {
                ? -1
                : active;
 }
+/* An empty clickable image takes the tap for a cell painted by its page. Follow
+ * that image's contact, including a release outside it, without changing the click. */
+static int hit_contact(void *hit, event_t *event) {
+    int down = I(event, EVENT_TYPE) == EVT_POINTER_DOWN;
+    if (widget_get_prop_int(hit, "_glass_down", 0) != down) {
+        widget_set_prop_int(hit, "_glass_down", down);
+        widget_invalidate_force(hit, (void *)0);
+    }
+    return 0;
+}
+void glass_hit(widget_t *win, widget_t *hit) {
+    if (!hit || !card_theme_glass()) return;
+    widget_on(hit, EVT_POINTER_DOWN, hit_contact, hit);
+    widget_on(hit, EVT_POINTER_ABORT, hit_contact, hit);
+    widget_on(win, EVT_POINTER_UP_BEFORE, hit_contact, hit);
+}
 int glass_down(widget_t *w) {
-    return w && !tk_strcmp(widget_get_prop_str(w, "state_for_style", ""), "pressed");
+    if (!w) return 0;
+    int down = widget_get_prop_int(w, "_glass_down", -1);
+    return down < 0 ? !tk_strcmp(widget_get_prop_str(w, "state_for_style", ""), "pressed") : down;
 }
 void glass_mute(canvas_t *canvas, const rect_t *r, int radius) {
     unsigned saved = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
