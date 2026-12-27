@@ -145,6 +145,26 @@ static void loader_start(void) {
     stop();
 }
 
+/* The control file can appear after format negotiation. A single byte
+ * looks like DSE 1.0, but cannot select a room on its own. */
+static void late_setting(void) {
+    const char *saved = CROSSFEED_FILE ".saved";
+    assert(!rename(CROSSFEED_FILE, saved));
+    for (int short_file = 0; short_file < 2; ++short_file) {
+        if (short_file) {
+            int fd = open(CROSSFEED_FILE, O_WRONLY | O_CREAT, 0600);
+            unsigned char level = FEED_SURROUND;
+            assert(fd >= 0 && write(fd, &level, 1) == 1 && !close(fd));
+        }
+        track(48000, mode(1));
+        assert(!d->room && !d->request);
+        if (!short_file) stop();
+    }
+    assert(!rename(saved, CROSSFEED_FILE));
+    settled(1);
+    stop();
+}
+
 static void switches(int hz) {
     track(hz, mode(0));
     assert(d->room && d->room->key == room_key(hz, 0));
@@ -231,6 +251,30 @@ static void overlap(int hz) {
     *feed = mode(1);
     play(1024, .1f);
     assert(d->request);
+    old.uninit(&old);
+    hold = 0;
+    settled(1);
+    stop();
+}
+
+/* The old request finished, but its room is still waiting for the audio
+ * thread. Keep the loader in cleanup while a different rate takes over. */
+static void stale_room(void) {
+    track(44100, mode(0));
+    quiet();
+    *feed = mode(1);
+    assert(play(128, .1f) == 128 && d->request);
+    for (int i = 0; i < 1000 && !__atomic_load_n(&ready, __ATOMIC_ACQUIRE); ++i) usleep(1000);
+    assert(__atomic_load_n(&ready, __ATOMIC_ACQUIRE));
+    hold = AT_CLEANUP;
+    *feed = mode(0);
+    assert(play(128, .1f) == 128 && !d->request);
+    wait_for_loader();
+    af_instance old = af;
+    track(48000, 0);
+    *feed = mode(1);
+    assert(play(1024, .5f) == 1024 && pcm[0] == -.5f);
+    assert(!d->room && !d->incoming && d->request == room_key(48000, 1));
     old.uninit(&old);
     hold = 0;
     settled(1);
@@ -392,6 +436,7 @@ int main(void) {
     fade = flag(XFADE_FILE);
     bad_headers();
     loader_start();
+    late_setting();
     int rates[] = {44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000};
     for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) switches(rates[i]);
     seek_during_switch(0);
@@ -400,6 +445,7 @@ int main(void) {
     rapid(1);
     overlap(44100);
     overlap(48000);
+    stale_room();
     from_crossfeed(48000);
     from_crossfeed(192000);
     failures();

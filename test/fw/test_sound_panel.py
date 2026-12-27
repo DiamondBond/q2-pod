@@ -5,6 +5,7 @@ import pytest
 
 from conftest import Config, O, key_event, pod_value, rgba
 from test_card_theme import DST, INDEX, card, start, theme_file  # noqa: F401 a fixture, by name
+from test_coverflow import Bitmaps, screen_pixels
 from test_headset import source, speaker_on
 from test_nav_display_library import Hold, stand_in  # noqa: F401 a fixture, by name
 from test_nav_loop import STOP, Loop, keys, stock_bytes  # noqa: F401 fixtures, by name
@@ -118,6 +119,44 @@ def test_panel_uses_quick_settings_colours(fw, st, theme, light):
     assert p.faces(canvas) == [rgba(c) for c in (rest, rest, on, on, rest)]
     assert raw == [1, 1] and not st('raw_ink').value  # Light Mode leaves the ring's colour alone
     assert canvas.restored()
+
+
+def test_repainting_the_dsp_panel_reuses_the_blurred_page_until_close(fw):
+    p = Panel(fw, THEME=MODERN, BLUR_2_=5)
+    p.card.files['/proc/meminfo'] = b'MemAvailable: 64000 kB\n'
+    bitmaps, canvas = Bitmaps(fw), Canvas(fw)
+    fb = screen_pixels(canvas)
+    paint = fw.fn('sound_panel_paint', None, C.c_void_p, C.c_void_p)
+    x, y = p.view.box[:2]
+    for _ in range(2):
+        canvas.images.clear()
+        paint(p.dialog.addr, canvas.addr)
+        assert (x, y + 27, 343, 268 - 54) in canvas.images
+        assert (x + 171, y + 134) not in canvas.px  # the paper did not cover the blur
+    assert not any(fb) and len(bitmaps.made) == 1
+    p.fire(p.dialog, O['EVT_DESTROY'])
+    assert len(fw.calls('bitmap_destroy')) == 1
+
+
+@pytest.mark.parametrize('missing', [1, 4], ids=['width', 'close'])
+def test_an_incomplete_panel_closes_and_the_next_open_takes_keys(fw, missing):
+    p = Panel(fw)
+    p.fire(p.dialog, O['EVT_DESTROY'])
+
+    def button(parent, x, y, w, h, *_):
+        view = p.nodes[parent]
+        return 0 if len(view.children) == missing else p.add('button', view, (x, y, w, h)).addr
+
+    fw.mock('button_create', button)
+    show = fw.fn('sound_panel_open', None, C.c_void_p)
+    p.top = p.caller
+    show(p.caller.addr)
+    assert fw.calls('window_close')[-1][1][0] == p.top.addr and not p.key('NEXT')
+    p.fire(p.top, O['EVT_DESTROY'])
+    missing = -1
+    p.top = p.caller
+    show(p.caller.addr)
+    assert p.key('NEXT') and not fw.calls('write_int_config')
 
 
 def label_inks(p, i):

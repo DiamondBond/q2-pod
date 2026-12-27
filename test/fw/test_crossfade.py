@@ -10,6 +10,7 @@ import pytest
 import host
 from conftest import O, POD, Deques, libc
 from test_misc import xf  # test_misc.py keeps the mirror
+from test_nav_painters import MINIMAL, click, playset, row, settings_page, switch
 
 XFADE, PRESS, MUTE, SWAP, MONO = '/tmp/q2xfade', '/tmp/q2press', '/tmp/q2mute', '/tmp/q2swap', '/tmp/q2mono'
 XF_STOPS = 16  # peq.h: the fade's ms in the low bits, the count of stops above, as the filter reads them
@@ -171,6 +172,27 @@ def test_smooth_only_changes_the_curve_of_an_eligible_fade(fw, mcl, low):
     assert fade.fade(1) == 15000 | 0x4000  # XF_SMOOTH
     fw.fn('pod_click', C.c_int, C.c_void_p, C.c_void_p)(POD['POD_XFADE_SMOOTH'], None)
     assert fade.fade(1) == 15000
+
+
+def test_switching_crossfade_off_hides_the_curve_but_keeps_its_choice_and_counts_stops(fw, fade):
+    fade.load('A', 'B')
+    ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset',
+                                              XFADE=b'1', XFADESEC=b'7')
+    playset(fw, ui, view)
+    fw.fn('ringnav_audioset', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
+    smooth = row(ui, view, 'Smooth Crossfade')
+    click(ui, smooth)
+    assert settings.written == [('XFADESMOOTH', 1)] and fade.fade() == 7000 | 0x4000
+    toggle = fw.fn('crossfade__toggle', C.c_int, C.c_void_p, C.c_void_p)
+    toggle(None, None)
+    assert not smooth.visible and fade.fade() == 0
+    fade.status = 1
+    assert fade.fade() == 1 << XF_STOPS
+    fade.status = 2
+    toggle(None, None)
+    assert smooth.visible and switch(smooth) == 'switch_on'
+    assert fade.fade() == (1 << XF_STOPS) | 7000 | 0x4000
+    assert len(fade.shared.renamed) == 1
 
 
 def test_the_fade_s_word_is_made_once_however_many_fades_follow(fade):

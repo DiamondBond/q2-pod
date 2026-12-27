@@ -405,9 +405,13 @@ static void room_check(int rate) {
             if (!at) {
                 af.uninit(&af);
                 track(&af, rate);
+                /* Only DSE 1.0 is installed here. Asking for X at the join must
+                 * leave every remaining tap of the right speaker intact. */
+                if (side == 1) *feed_file |= ROOM_X << ROOM_SHIFT;
             }
             at += n;
         }
+        if (side == 1) assert(((player_state *)af.setup)->stereo.request == room_key(rate, ROOM_X));
         af.uninit(&af);
     }
     unlink(PEQ_ACTIVE);
@@ -1800,10 +1804,11 @@ static void cast_check(void) {
     unlink(PEQ_ACTIVE); /* bypass */
     track(&a, CAST_RATE);
     unsigned n = 0, k = 0;
-    /* A file cut short, its head whole, is left alone and the song plays on unmuted (a store past its end would be a
-     * SIGBUS), whether a whole page or one byte is missing; whole again, the next look takes it. */
-    for (int cut = 0; cut < 2; ++cut) {
-        assert(!truncate(CAST_FILE, cut ? sizeof *t - 1 : 4096));
+    /* An incompatible tap or a truncated one must not mute the player. Check the
+     * declared size independently of the file length, then repair both in place. */
+    for (int cut = 0; cut < 3; ++cut) {
+        t->size = cut ? sizeof *t : sizeof *t - 1;
+        if (cut) assert(!truncate(CAST_FILE, cut == 1 ? 4096 : sizeof *t - 1));
         for (int i = 0; i < 60; ++i) k = block(&a, buf, 1024, &n, 0.25f, CAST_RATE);
         assert(!t->seq);
         for (unsigned i = 0; i < k; ++i) assert(buf[2 * i] == (float)(n - k + i) && buf[2 * i + 1] == 0.25f);

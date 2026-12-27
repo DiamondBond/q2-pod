@@ -20,7 +20,7 @@ from test_nav_display_library import picks as picker
 from test_navigation import clock  # noqa: F401 (fixture)
 from test_nav_loop import Clock, toasts
 from test_system import Card, Mounts, logo_poll
-from test_nav_painters import mix
+from test_nav_painters import SETTING, mix
 from test_nav_paint import WHITE, Canvas, bitmaps, channels, image_add, paint_bg, px, rgb_of, strings, style_color, system_bar, world  # noqa: F401 (bitmaps, world: fixtures)
 
 SRC, DST = '/mnt/mmc/Q2Pod/theme.txt', '/mnt/data/q2pod-theme'
@@ -1401,6 +1401,31 @@ def test_a_bundle_has_one_declaration_and_no_separate_partner_or_boot_mode(fw, p
     assert pick_copy(fw) == -1 and copies(picks) == EARLIER and not staged(picks)
 
 
+@pytest.mark.parametrize('count', [16, 17])
+def test_the_last_named_accent_must_fit_in_both_modes(fw, picks, count):
+    picks.files.update(MODES)
+    for mode, paper, ink in [('dark', b'121212', b'eeeeee'), ('light', b'f4ecd8', b'222222')]:
+        choices = b''.join(b'accent #%s Tone %d\n' % (ink, i) for i in range(count))
+        picks.files[THEME_DIR + mode + '/theme.txt'] = b'color bg #' + paper + b'\naccent #' + ink + b'\n' + choices
+    if count > 16:
+        assert pick_copy(fw) == -1 and copies(picks) == EARLIER and not staged(picks)
+    else:
+        assert pick_copy(fw) == INDEX['compact']
+        start(fw, THEME=INDEX['compact'], THEME_ID='slate', LIGHT=1, THEME_ACCENT=15)
+        assert own(fw)[0][15] == ('Tone 15', 0x222222) and own(fw)[1] == 15
+
+
+@pytest.mark.parametrize('target', [None, b'other', b'slate'])
+def test_only_the_matching_bundle_keeps_dark_mode_when_the_new_base_defaults_to_light(fw, picks, target):
+    start(fw, THEME=INDEX['minimal'], LIGHT=0)
+    picks.files.update(MODES)
+    assert pick_copy(fw) == INDEX['compact']
+    base = INDEX['modern' if target is None else 'compact']
+    fw.fn('restart_into', C.c_int, C.c_int, C.c_int, C.c_char_p)(SETTING['SETTING_THEME'], base, target)
+    assert dict(writes(fw))['THEME'] == base
+    assert [v for k, v in writes(fw) if k == 'LIGHT'] == ([] if target == b'slate' else [1])
+
+
 DAY = MODES[THEME_DIR + 'light/theme.txt']
 
 
@@ -1424,6 +1449,17 @@ def test_a_late_picture_failure_in_a_bundle_preserves_both_sets(fw, picks):
     eio(fw, picks, THEME_DIR + 'light/bar.png')
     assert pick_copy(fw) == -1 and copies(picks) == EARLIER and not staged(picks)
     assert (picks.files[PAIR], picks.files[PAIR + '.bar.png']) == (b'old light', b'old bar')
+
+
+def test_a_failed_light_mode_publish_leaves_no_mixed_pick_and_the_next_pick_recovers(fw, picks):
+    picks.files.update(MODES | {PAIR: b'old light'})
+    fw.mock('fw_rename', lambda a, b, *_: -1 if C.string_at(b).decode() == PAIR else picks.rename(a, b))
+    assert pick_copy(fw) == -1 and PICK not in picks.files and PAIR not in picks.files
+    fw.mock('fw_rename', picks.rename)
+    assert pick_copy(fw, b'wine') == INDEX['compact'] and not staged(picks)
+    for prefix in (PICK, PAIR):
+        assert picks.files[prefix].endswith(b'variant-id wine\nend\n')
+        assert picks.files[prefix + '.bar.png'] == b'variant bar'
 
 
 def test_a_separate_half_updated_to_a_bundle_takes_both_modes_and_remembers_its_variant(fw, store):
@@ -1503,6 +1539,18 @@ def test_a_line_that_shows_makes_the_file_count_its_starts(fw, card, line):
     card.files[DST] = theme_file(line)
     start(fw, THEME=INDEX['compact'])
     assert card.files[TRY] == b'1' and fw.fn('card_theme_on', C.c_int)() == 1
+
+
+@pytest.mark.parametrize('line, override', [(b'transitions classic', 'motion_theme'), (b'coverflow popup', 'track_panel_theme')])
+def test_a_theme_with_only_a_motion_or_track_list_override_loses_it_after_two_failed_starts(fw, card, line, override):
+    card.files[DST] = theme_file(line)
+    start(fw, THEME=INDEX['compact'])
+    base = fw.fn('theme', C.c_void_p)()
+    current = fw.fn(override, C.c_void_p)
+    assert current() != base and card.files[TRY] == b'1'
+    card.files[TRY] = b'2'
+    fw.fn('card_theme_load', None)()
+    assert current() == base and DST not in card.files and BAD in card.files
 
 
 @pytest.mark.parametrize('base, line, enabled', [
