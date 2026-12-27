@@ -766,6 +766,8 @@ static int fetch_on(void **keep, const char *url, void *file, char *tag, unsigne
     }
     if (file) {
         curl_easy_setopt(c, 52, 1L); /* FOLLOWLOCATION: to the asset host */
+        /* REDIR_PROTOCOLS_STR: curl would follow one to plain http too, with no certificate */
+        curl_easy_setopt(c, 10319, "https");
         /* WRITEFUNCTION and WRITEDATA */
         curl_easy_setopt(c, 20011,
                          limit                ? save_limited

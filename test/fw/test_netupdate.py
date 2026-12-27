@@ -936,7 +936,9 @@ def test_a_failed_unpack_is_a_card_error(fw):
 class Net:
     """libcurl: each transfer answered by the first of its URL's replies: (result, code, location[, body]), or a list
     of them, one a transfer and the last from then on. One carried on from a byte (RESUME_FROM) gets the body from
-    there as a 206, unless the reply's fifth is 'whole': a server that ignores the range. A body goes
+    there as a 206, unless the reply's fifth is 'whole': a server that ignores the range. A fifth of 'http' is a
+    redirect to a plain http address that has the body: curl's CURLE_UNSUPPORTED_PROTOCOL (1) where the handle
+    follows redirects to https alone. A body goes
     through the transfer's own write callback in CHUNKS pieces, its progress callback told after each and during(k)
     run then, as a UI timer might: a short write ends it as curl's CURLE_WRITE_ERROR (23), a progress callback's
     non-zero as CURLE_ABORTED_BY_CALLBACK (42). only: the URLs' start whose transfers run during."""
@@ -954,6 +956,9 @@ class Net:
                 reply = reply.pop(0) if len(reply) > 1 else reply[0]
             self.result, self.code, location, *body = reply
             self.froms.append(self.opts.get(21, 0))
+            if body[1:] == ['http'] and 10319 in self.opts and C.string_at(self.opts[10319]) == b'https':  # REDIR_PROTOCOLS_STR
+                self.code = 302
+                return 1
             if body and self.froms[-1] and body[1:] != ['whole']:
                 body, self.code = [body[0][self.froms[-1]:]], 206 if self.code == 200 else self.code
             self.location = C.create_string_buffer(location) if location else None
@@ -1056,6 +1061,14 @@ def test_one_wrong_byte_is_never_named_update_tar(fw):
     state, _, card = update(fw, card=slot(fw, {TAR: b'old'}), asset=(0, 200, None, wrong))
     assert state == NU_BAD and card.written[PART] == wrong
     assert card.files[TAR] == b'old' and PART not in card.files and not card.of('rename')
+
+
+def test_an_update_never_follows_a_redirect_to_plain_http(fw):
+    """Not for the release's record, whose digest the tar is checked against, nor for the tar."""
+    record = tar_json()
+    for kind, said in (({'api': (0, 200, None, record, 'http')}, NU_NET), ({'asset': (0, 200, None, BODY, 'http')}, NU_NET)):
+        state, _, card = update(fw, card=slot(fw, {TAR: b'old'}), **kind)
+        assert state == said and card.files[TAR] == b'old' and not card.written.get(PART)
 
 
 @pytest.mark.parametrize('size', [len(BODY) - 1, len(BODY) + 1])
@@ -5496,6 +5509,24 @@ def test_a_theme_takes_one_update_after_another(fw):
         s.online_click(1)
         assert s.run() == 0 and s.toasts[-1] == 'Chalk is ready in Appearance' and s.labels() == ['Installed']
         assert s.card.files[CHALK] == theme_txt(version) and not [k for k in s.card.files if b'theme-old' in k]
+
+
+@pytest.mark.parametrize('what', ['app zip', 'theme zip', 'app list', 'theme list'])
+def test_the_store_never_follows_a_redirect_to_plain_http(fw, what):
+    """A theme's zip has no digest and a list decides what is offered: the site's certificate is their only check."""
+    s = theme_store(fw)
+    if what.startswith('app'):
+        fw.fn('shelf_tab', None, C.c_int)(0)
+    url = {'app zip': b'https://h/', 'theme zip': TH_GET, 'app list': b'https://raw', 'theme list': THEMES_URL}[what]
+    body = {'app list': b'me/q2-evil Evil\n', 'theme list': b'evil  1  1  Evil\n'}.get(what) or s.net.replies[url][3]
+    s.net.replies[url] = (0, 200, None, body, 'http')
+    s.seconds += 3600
+    before = dict(s.card.files)
+    s.online_click(1 if what.endswith('zip') else 0)
+    s.run()
+    assert [u for u in s.net.urls if u.startswith(url)] and s.card.files == before
+    if what.endswith('zip'):
+        assert s.toasts[-1] == "Can't reach GitHub"
 
 
 def test_a_theme_of_formats_eight_files_installs(fw):
