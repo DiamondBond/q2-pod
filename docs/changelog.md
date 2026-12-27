@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.1.3**:
+  - With **EQ** on, a damaged WAV file no longer silences the songs that play after it.
   - A damaged FLAC file that is mostly zeros no longer holds up **Update Library**.
   - **Import Playlists** no longer empties a playlist whose file on the card is empty or can’t be read.
 - **2.1.2**:

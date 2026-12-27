@@ -1940,6 +1940,43 @@ static void s16_check(void) {
     assert(s16(1.5f) == 32767 && s16(-1.5f) == -32768 && !s16(__builtin_nanf("")));
 }
 
+/* One sample past any sound, as a damaged float file has, is silence and no more: every sample after it plays as if it
+ * had been 0, whichever filter runs, through the EQ's memory, the limiters' and the next track's. */
+static void past_sound_check(void) {
+    enum { N = 44100, AT = 3000 };
+    static float in[2 * N], got[2][2 * N];
+    static const float bad[] = { 3.4e38f, -3.4e38f, 1e30f, 1e6f, INFINITY, -INFINITY, NAN };
+    for (int i = 0; i < N; ++i) in[2 * i] = 0.9f * sinf(i * 0.1f), in[2 * i + 1] = in[2 * i] / 2;
+    active(0, 6);
+    for (unsigned b = 0; b < sizeof bad / sizeof *bad; ++b) {
+        for (int k = 0; k < 2; ++k) {
+            memcpy(got[k], in, sizeof in);
+            got[k][2 * AT] = k ? bad[b] : 0;
+            af_instance a;
+            track(&a, 44100);
+            for (int at = 0; at + 1024 <= N; at += 1024) {
+                if (at == 20 * 1024) a.uninit(&a), track(&a, 44100); /* the next track */
+                feed_play(&a, got[k] + 2 * at, 0, 44100);
+            }
+            for (int i = 0; i < 100; ++i) { /* the limiter's release, so the next play starts from rest */
+                float quiet[2048] = {0};
+                feed_play(&a, quiet, 0, 44100);
+            }
+            a.uninit(&a);
+        }
+        assert(!memcmp(got[0], got[1], sizeof got[0]));
+    }
+    unlink(PEQ_ACTIVE);
+    /* The shared gain lets go of any peak, for the mix and the volume after a held tail, which take samples no EQ saw. */
+    static const float tops[] = { 1.5f, 1e6f, 3.4e38f, INFINITY };
+    for (unsigned t = 0; t < sizeof tops / sizeof *tops; ++t) {
+        float held = 0, release = 1 - 10.0f / 44100, gain = peak_gain(&held, tops[t], release, 0);
+        assert(gain > 0 && gain < 1);
+        for (int i = 0; i < 2 * 44100; ++i) gain = peak_gain(&held, 0.25f, release, 0);
+        assert(gain > 0.99f);
+    }
+}
+
 /* The EQ's limiter (peq_player.c eq_limit): a boosted tone stays under full scale with its shape and both
  * channels' ratio, however the blocks are cut; one that fits, or that the volume after the EQ brings under
  * it, plays as filtered; and with the EQ off what is over full scale is left alone. */
@@ -2570,6 +2607,7 @@ int main(void) {
     mono_check();
     cast_check();
     s16_check();
+    past_sound_check();
     eq_limit_check();
     eq_release_check();
     volume_check();
