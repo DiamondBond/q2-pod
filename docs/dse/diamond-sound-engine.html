@@ -123,8 +123,8 @@ ol.refs li::marker { font-weight: 700; color: #54545b; }
 
 <h3>Abstract</h3>
 <div class="abstract">
-<p class="lead">Loudspeaker playback in a room produces interaural differences even for a centred mono source. Reproducing these differences over headphones presents a trade-off between left–right balance and the preservation of spatial cues.</p>
-<p>Diamond Sound Engine (DSE) addresses this trade-off through low-frequency alignment, constrained optimisation of early reflections and common treble equalisation. The reflection optimiser balances a continuous range of amplitude pans while penalising changes in mid and side energy.</p>
+<p class="lead">Diamond Sound Engine (DSE) reduces unwanted left–right imbalance in simulated rooms while preserving interaural differences that exact symmetry would eliminate.</p>
+<p>DSE addresses this trade-off through low-frequency alignment, constrained optimisation of early reflections and common treble equalisation. The reflection optimiser balances a continuous range of amplitude pans while penalising changes in mid and side energy.</p>
 <p>For the evaluated room at 48 kHz, maximum absolute interaural lag fell from 294 to 27 µs across <span class="n">100–500 Hz</span>. RMS mirror error for opposite hard pans fell from 1.30 to 0.52 dB across 1–12.5 kHz, or from 1.73 to 1.36 dB when the 630 and 800 Hz bands were included.</p>
 <p>At a matched dual-mono interaural cross-correlation of 0.801, partial symmetrisation retained <b>1.26 dB of RMS mirror error</b> across 1–12.5 kHz, compared with <b>0.52 dB for DSE</b>. Exact symmetrisation eliminated mirror error while producing identical mono ear signals.</p>
 <p>DSE also provides frequency-dependent stereo widening and transient enhancement with shared gain control. Across 768 settled-setting comparisons, the C implementation and Python reference agreed within <span class="n">1.13 × 10<sup>−5</sup></span> of full scale.</p>
