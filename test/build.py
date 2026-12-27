@@ -35,8 +35,8 @@ def boot_check():
             script = script.replace(timeout, 'usleep 800000; kill -9 $p')
             assert script.count('echo 1 > /proc/sys/kernel/print-fatal-signals\n') == 1  # the PC's is left alone
             script = script.replace('/proc/sys/kernel/print-fatal-signals', f'{r}/fatal-signals')
-            assert script.count('/proc/sys/') == script.count('/proc/sys/vm/') == 1
-            script = script.replace('/proc/sys/vm/', f'{r}/vm-')
+            assert script.count('/proc/sys/') == 2 and script.count('/proc/sys/vm/') == script.count('/proc/sys/fs/') == 1
+            script = script.replace('/proc/sys/vm/', f'{r}/vm-').replace('/proc/sys/fs/', f'{r}/fs-')
             # demo's stderr file, and its cap's minute: one pass here while {r}/minute exists
             script = script.replace('/tmp/q2-demo.err', f'{r}/tmp/q2-demo.err')
             # a --dev log's own tmpfs (build.py LOG_HOOK): capfs stands in for mount, failing unless {r}/capfs-ok exists
@@ -77,7 +77,9 @@ def boot_check():
         flag, shortcuts, takeover = f'{r}{TAKEOVER_FLAG}', r/'shortcuts', r/'takeover'
         takeover.write_text('rockbox')
         # a demo that leaves q2-state (r/keep): it ended without ringnav_clean_end
-        demo = (f'echo demo >> {r}/ran; echo demo >> {r}/order; n=$(cat {shortcuts}); '
+        # and that finds links in /tmp guarded before it can start an app
+        demo = (f'[ "$(cat {r}/fs-protected_symlinks)$(cat {r}/fs-protected_hardlinks)" = 11 ] || echo unguarded >> {r}/ran; '
+                f'echo demo >> {r}/ran; echo demo >> {r}/order; n=$(cat {shortcuts}); '
                 f'[ -f {r}/keep ] && echo running > {r}/mnt/data/q2-state; '
                 f'[ "$n" -gt 0 ] && echo $((n - 1)) > {shortcuts} && cat {takeover} > {flag}; '
                 f's=$(head -n1 {r}/code); [ $(wc -l < {r}/code) -gt 1 ] && sed -i 1d {r}/code; exit $s')  # one status per run, the last repeats
@@ -94,6 +96,7 @@ def boot_check():
             else: launcher.unlink(missing_ok=True); manifest.unlink(missing_ok=True)
             (r/'ran').write_text(''); (r/'order').write_text('')
             for marker in ready: marker.write_text('left by the preceding Bluetooth helpers\n')
+            for setting in r.glob('fs-*'): setting.unlink()
             subprocess.run(['sh', '-c', script], check=True, env=dict(os.environ, PATH=f'{r}/bin:' + os.environ['PATH']))
             assert (config.read_bytes() if config.exists() else None) == saved_config
             ran = (r/'ran').read_text().split()
