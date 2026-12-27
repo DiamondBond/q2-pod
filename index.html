@@ -160,7 +160,6 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 
 /* One continuous loop, three headphone mixes. */
 #dsp .head { margin-bottom: 30px; }
-#dsp .head span { display: block; }
 #dsp .head, .compare fieldset { text-wrap: balance; }
 .listening:not([hidden]) { display: grid; grid-template-columns: 1.14fr 1fr; gap: 32px; padding: 30px; border-radius: 24px; color: #fafafa; background: #101115; color-scheme: dark; }
 .listening { --signal: #e3e3e6; --sub: #bcbcc2; }
@@ -612,7 +611,7 @@ html:lang(ar) { letter-spacing: normal; }
   <section id="dsp" aria-labelledby="dsp-title">
     <div class="head reveal">
       <h2 id="dsp-title" data-t="dsp">Advanced DSP</h2>
-      <p><span data-t="dspText">Binaural room simulation for IEMs and headphones.</span> <span data-t="dspMix">Many sound enhancers boost bass and treble. DSE isn’t covering up what’s in the mix.</span></p>
+      <p data-t="dspText">Binaural room simulation for IEMs and headphones.</p>
     </div>
     <div class="listening reveal" hidden>
       <div class="audition">
