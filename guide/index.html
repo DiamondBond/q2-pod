@@ -8,7 +8,7 @@
 <meta name="description" content="Set up your Shanling Q2, play your first album, learn the controls and find help with sound, library scans and updates. Read or download the Q2 Pod manual.">
 <link rel="icon" href="../favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="guide.css">
-<script src="guide.js?v=2.1.1" defer></script>
+<script src="guide.js?v=2.1.2" defer></script>
 </head>
 <body>
 <a class="skip" href="#reader">Skip to guide</a>
@@ -168,7 +168,7 @@
   <main id="reader">
     <div class="intro">
       <h1>User Guide</h1>
-      <p>This guide covers Q2 Pod 2.1.1 on the Shanling Q2. You can also <a href="#downloads">read it offline</a>.</p>
+      <p>This guide covers Q2 Pod 2.1.2 on the Shanling Q2. You can also <a href="#downloads">read it offline</a>.</p>
       <nav aria-label="Quick links">
         <a href="#start">Play your first song</a>
         <a href="#controls">Shortcuts</a>
@@ -711,13 +711,13 @@
     <thead><tr><th>Theme</th><th>Playlist View: List</th><th>Playlist View: Cover Flow</th></tr></thead>
     <tbody>
       <tr><td data-label="Theme">Minimal, Modern</td><td data-label="Playlist View: List">Select <b>Import playlist</b>.</td><td data-label="Playlist View: Cover Flow">Hold Play/Pause on a cover. Select <b>Import Playlists</b>.</td></tr>
-      <tr><td data-label="Theme">Classic, Classic Modern</td><td data-label="Playlist View: List">Select <b>Select Playlists…</b>, then <b>Import Playlists</b>.</td><td data-label="Playlist View: Cover Flow">Hold Play/Pause on a cover. Select <b>Select Playlists…</b>, then <b>Import Playlists</b>.</td></tr>
+      <tr><td data-label="Theme">Classic, Classic Modern</td><td data-label="Playlist View: List">Select <b>Import Playlists</b> at the end of the list.</td><td data-label="Playlist View: Cover Flow">Hold Play/Pause on a cover. Select <b>Import Playlists</b>.</td></tr>
     </tbody>
   </table>
   <ol class="steps" start="3">
     <li>When the Q2 shows <b>Import Playlists?</b>, select <b>OK</b>. Wait for <b>Importing…</b> to disappear before using the Q2 again.</li>
   </ol>
-  <p>If there are no playlists, the list always shows. Then, in the two Classic themes, <b>Import Playlists</b> is on the list.</p>
+  <p><b>Update Library</b> does not import playlists. If there are no playlists, the list always shows.</p>
   <div class="sub">
   <h4>Import only one playlist</h4>
   <ol class="steps">
@@ -842,7 +842,7 @@
       <tr><td>Curve</td><td>The response, shown as you edit, with a ring on each band. Drag a band up or down, or select the band, <b>Gain</b> and the value you want.</td></tr>
       <tr><td>Bands</td><td>Peaking, Low shelf or High shelf, with frequency, gain (−24 to +24 dB), Q, on/off and channel (both, L or R). Select <b>Frequency</b> or <b>Q</b>, turn to <b>Raise</b> or <b>Lower</b> and push Centre for each step. Tap the value to open the keyboard (<b>touch required</b>), then type by touch or with <a href="#keyboard">Wheel Typing</a>.</td></tr>
       <tr><td>Preamp</td><td><b>Auto</b> cuts sufficiently for the boosts at the current sample rate, shown as, for example, <b>Auto (44.1: -9.2 / 48: -8.8)</b>. Or select +12 to −24 dB: this is the same at all rates. On Q2 Pod 2.1.2 or later, a limiter turns down loud peaks that can clip. On older versions, large boosts can clip.</td></tr>
-      <tr><td>Balance</td><td>L 12.0 dB to R 12.0 dB in 0.5 dB steps. <b>R 1.0 dB</b> decreases the left by 1 dB.</td></tr>
+      <tr><td>Balance</td><td>L 12.0 dB to R 12.0 dB in 0.5 dB steps. <b>R 1.0 dB</b> decreases the left by 1 dB. A mono song has one channel: bands set to Left, and Balance R, act on both ears. Bands set to Right, and Balance L, do nothing.</td></tr>
       <tr><td>Presets</td><td>Choose a saved <code>.peq</code> file, open <b>Stock presets</b> for the Shanling curves or <a href="#eqimport">import a preset</a>. Use <a href="#eqgear">Save editor preset</a> to update a file or save a copy with its own output settings. Select <b>Rename a preset</b> and type by touch or with <a href="#keyboard">Wheel Typing</a>. To cancel, press Return. <b>Delete a preset</b> removes the file and leaves the active EQ playing.</td></tr>
       <tr><td>Presets → Export to SD /EQ</td><td>Copies your saved presets to the card’s <code>EQ</code> folder as <code>.txt</code> files. The Q2 skips existing names. Output settings stay in the Q2’s <code>.peq</code> files.</td></tr>
       <tr><td>Apply changes</td><td>Apply the curve and any output settings in the preset you loaded. Later band edits and switching EQ off and on leave those settings alone.</td></tr>
@@ -971,7 +971,7 @@
       <tr><td>Realistic Surround</td><td>Gives headphones the sound of two speakers in a room. Push Centre to turn it on or off (default). It lowers the level by 6 dB to leave room for loud peaks, so turn the volume up a little when you compare. It works with stereo music at 44.1, 48, 88.2, 96, 176.4, 192, 352.8 and 384 kHz. Playback stays at the original rate. Other rates play without the effect.</td></tr>
       <tr><td>Stereo Width</td><td>Turn the wheel or drag the slider from 50% to 150% in steps of 5%. Start at <b>100%</b> (original). Try <b>80%</b> to bring instruments closer together or <b>115%</b> to spread them out. Push Centre or Return to save.</td></tr>
       <tr><td>Smart Width</td><td>Push Centre to switch between <b>Off</b> (default) and <b>On</b>. Above 100% Stereo Width, Off makes the centre quieter. On keeps the centre level and widens mids and treble more than bass. Peaks that would clip are eased back in both channels. At 100% or below, both sound the same.</td></tr>
-      <tr><td>Dynamics</td><td>Push Centre to cycle through <b>Off</b> (default), <b>Low</b> and <b>High</b>. Try Low to bring out the start of a drum hit. Sustained notes return to their original level.</td></tr>
+      <tr><td>Dynamics</td><td>Push Centre to cycle through <b>Off</b> (default), <b>Low</b> and <b>High</b>. Try Low to bring out the start of a drum hit. If Smart Width already makes a hit louder, Dynamics adds less. Sustained notes return to their original level.</td></tr>
       <tr><td>Swap L/R</td><td>Swaps the left and right channels. DSD and AirPlay do not change.</td></tr>
     </tbody>
   </table>
@@ -1051,7 +1051,7 @@
   <p class="lead">Play Spotify and AirPlay through Wi-Fi, and send your listens to Last.fm.</p>
   <p>These are all in <b>Streaming</b> on Home. A stream plays on the output in use when it starts: the headphone jack, Bluetooth or a USB DAC. It continues with the screen off. Until you play local music again, the playback buttons control the stream from all pages. When a phone plays to the Q2 over Bluetooth, they control the phone while the screen is on.</p>
   <p><b>TIDAL</b> is Shanling’s. In <b>Tidal Downloads</b>, <b>Download Playing Songs</b> saves the current album or playlist in the background, without saved songs. Push again to stop. Saved songs play offline, in the <b>Tidal Cache</b> size (<a href="#stream-config">Streaming Configuration</a>). <b>Clear All Downloads…</b> removes them.</p>
-  <p>At the last battery warning, the Q2 saves your place using the usual playback settings and pauses Tidal downloads. Leave the card in, connect power and turn on the Q2. In <b>Tidal Downloads</b>, choose <b>Finish Paused Downloads</b> to fetch the remaining songs over Wi-Fi. A partial song starts again. Resumed songs may lack titles or artwork. Finished songs stay on the card. <b>Stop Streaming Services</b> or <b>Clear All Downloads</b> discards the pending list. Card apps manage their own downloads.</p>
+  <p>At the last battery warning, the Q2 saves your place using the usual playback settings and pauses Tidal downloads. Leave the card in, connect power and turn on the Q2. In <b>Tidal Downloads</b>, choose <b>Finish Paused Downloads</b> to fetch the remaining songs over Wi-Fi. A partial song starts again. Resumed songs may lack titles or artwork. Finished songs stay on the card. If you connect USB storage before all songs are saved, choose <b>Finish Paused Downloads</b> again afterwards. <b>Stop Streaming Services</b> or <b>Clear All Downloads</b> discards the pending list. Card apps manage their own downloads.</p>
 
   <div class="sec">
   <h3 id="spinstall"><img class="hicon" src="img/stream_app.png" alt="">Install Spotify</h3>
@@ -1425,7 +1425,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
       <tr><td>Pinned App</td><td><b>All Apps</b> puts <b>Apps</b> on Home and opens the same list as <b>Library → Apps</b>. Apps and <b>Games</b> open on the left in Split where the theme supports it, or as a full list elsewhere. <b>App Store</b> opens the full store. You can also pin one installed app or game. Its row hides while it’s missing. Choose <b>None</b> (default) to remove the pin. Carousel stays the same.</td></tr>
       <tr><td>Show Folder</td><td>Show the Folder row on Home. On by default.</td></tr>
       <tr><td>Show Streaming</td><td>Show the Streaming row on Home. On by default.</td></tr>
-      <tr><td>Full Cover</td><td>Fill the right side of Split Home with album art. Turn it off to see the smaller cover with the song title and artist. This switch appears only on themes that support it. Each theme remembers your choice.</td></tr>
+      <tr><td>Full Cover</td><td>Fill the right side of Split Home with album art. Turn it off to see the smaller cover with the song title and artist. This switch appears on Split Home only, in themes that support it, and only while Blur is on or the theme uses glass. Each theme remembers your choice.</td></tr>
       <tr><td>Library on Home</td><td>In Split on Classic and Classic Modern, open the Library beside the preview pane (default). Turn this off to open it on a separate page.</td></tr>
       <tr><td>Row Preview</td><td>In Split on Classic and Classic Modern, preview the highlighted row (default). Turn this off to show the current song instead.</td></tr>
     </tbody>
@@ -1570,8 +1570,8 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   <h3 id="reset">Backup &amp; Reset</h3>
   <p>Under <b>System settings → Backup &amp; Reset</b>, choose <b>Run Setup Again</b> to revisit the first-run screens. Only the choices you change take effect.</p>
   <p><b>Export Settings</b> saves your display, controls, library and playback preferences to <code>Q2 Pod Settings.q2</code> at the top of the SD card. The Q2 asks before replacing a backup. Copy the file to your computer to keep another copy.</p>
-  <p>Older firmware cannot import a backup made with <b>Smart Width</b> or <b>Dynamics</b> enabled. To export for a player without these controls, turn both off first.</p>
-  <p><b>Import Settings</b> checks that file. Confirm to apply the preferences and restart. Volume, gain, connections, standby and charging settings stay on the player. Each theme’s Blur, Popup Blur and Cover Flow background choices also stay on the player. The backup leaves accounts, card themes, EQ files, apps and library data alone.</p>
+  <p>Older firmware may not import a backup made with <b>Show Both Ends</b>, a <b>Keyboard</b> option, <b>Stereo Width</b>, <b>Realistic Surround</b>, <b>Smart Width</b> or <b>Dynamics</b> in use. The Q2 tells you before it replaces a backup. To export for a player without these controls, turn them off first. <b>Extra Layout</b> counts once you have chosen one, even if it is <b>Off</b> again.</p>
+  <p><b>Import Settings</b> checks that file. Confirm to apply the preferences and restart. Volume, gain, connections, standby and charging settings stay on the player. So do <b>Shortcut</b> and <b>Pinned App</b> on Home, <b>Show Action Covers</b>, <b>Show EQ</b>, and each theme’s <b>Blur</b>, <b>Popup Blur</b>, <b>Full Cover</b> and <b>Blurred Background</b>. The backup leaves accounts, card themes, EQ files, apps and library data alone.</p>
   <p>Below these options, <b>Reset Settings Only</b> and <b>Full Factory Reset</b> each ask for confirmation.</p>
   </div>
 
@@ -1669,7 +1669,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   <p><b>Before updating from 2.0.5 or earlier</b>, back up the card, including hidden files, if you might go back. Q2 Pod moves files into the hidden <code>.q2</code> folder. If you use Vault, update it to <a class="web" href="https://github.com/js-surya/q2-vault/releases/tag/q2-v0.5">v0.5</a> or later first so it recognises apps that move and keeps their saved logins.</p>
   <p>On Wi-Fi, select <b>System settings → System Update → Network update</b>. It downloads and examines the newest release, then shows an install prompt. To cancel, push the row again. While Wi-Fi is on, Home tells you one time when a new release is available (<b>Update Notifications</b>). The row then shows <b>Update to</b> and the version number.</p>
   <p>Or do the <a href="#install">install steps</a> again with the newest <code>update.tar</code>. Your settings, ratings and play counts stay. The Q2 skips a version that is installed.</p>
-  <p>After updating to 2.1.1, allow extra time for the first <b>Library → Update Library → Scan music now</b>. It reads every song again to correct Japanese names. Later scans read only new or changed songs.</p>
+  <p>After updating from 2.1.0 or earlier, allow extra time for the first <b>Library → Update Library → Scan music now</b>. It reads every song again to correct Japanese names. Later scans read only new or changed songs.</p>
   </div>
 
   <div class="sec">

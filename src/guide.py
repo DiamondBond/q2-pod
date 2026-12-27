@@ -37,6 +37,7 @@ for path in sorted(set(re.findall(r'src="../../(assets/[^"]+)"', body))):
     shutil.copyfile(repo / path, out / "img" / Path(path).name)
     body = body.replace(f'../../{path}', f'img/{Path(path).name}')
 body = re.sub(r'<img src="img/(home-|now-playing)', r'<img width="375" height="320" loading="lazy" src="img/\1', body)
+body = body.replace('<img src="img/dsp-panel.svg', '<img width="343" height="268" loading="lazy" src="img/dsp-panel.svg')
 
 
 # Wide tables stack on phones. Keep the column name beside each value even without JS.
