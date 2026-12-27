@@ -325,13 +325,14 @@ static int shine(const void *info) {
  * glance_poll starts it again at the first loop pass lit. */
 static int tick(const void *info) {
     (void)info;
+    if (gl.wheel_at && !gl.step && !gl.drag &&
+        (!g_backlight_status || time_now_ms() - gl.wheel_at >= GL_WHEEL_REST)) {
+        gl.wheel_at = 0, gl.knob = 0; /* the wheel stopped short: a pocket's nudges never add up */
+        if (gl.slider) widget_invalidate_force(gl.slider, 0);
+    }
     if (!g_backlight_status || !gl.img) {
         gl.timer = 0;
         return 0; /* RET_OK: a timer's end */
-    }
-    if (gl.wheel_at && !gl.step && !gl.drag && time_now_ms() - gl.wheel_at >= GL_WHEEL_REST) {
-        gl.wheel_at = 0, gl.knob = 0; /* the wheel stopped short: a pocket's nudges never add up */
-        if (gl.slider) widget_invalidate_force(gl.slider, 0);
     }
     sync(0);
     return 8; /* RET_REPEAT */

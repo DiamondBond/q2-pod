@@ -905,6 +905,20 @@ def test_ticks_short_of_the_end_go_back_a_second_after_the_last(fw, mcl, now):
     assert knob(fw, g) == KNOB_X and fw.calls('saver_unlock') == []
 
 
+def test_ticks_before_the_screen_went_dark_do_not_add_to_the_next_ones(fw, mcl, now):
+    """docs/internals.md: a pocket's nudges never add up."""
+    g = Glance(fw, mcl, queue=1)
+    fronted(fw)
+    wheel(fw), wheel(fw)
+    fw.var('g_backlight_status', C.c_ubyte).value = 0
+    assert tick(fw) == RET_OK  # dark at once: the timer ends
+    fw.var('g_backlight_status', C.c_ubyte).value = 1
+    poll(fw)
+    assert knob(fw, g) == KNOB_X
+    wheel(fw)
+    assert knob(fw, g) == KNOB_X + STEP and fw.calls('saver_unlock') == []
+
+
 def test_every_tick_taken_holds_the_screen_on(fw, mcl, now):
     Glance(fw, mcl, queue=1)
     fronted(fw)

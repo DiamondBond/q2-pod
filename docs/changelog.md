@@ -44,6 +44,7 @@
   - A search box in a card app no longer closes when its list refreshes or when the app answers an earlier press. An app that was open when you connected USB starts again even if you reconnect the cable first. An app you deleted over USB says it isn’t on the card when you press it on Home.
   - In Classic, holding **Play/Pause** with the wheel keyboard open no longer plays or pauses when you let go. With **Key Tone** on, the wheel also clicks when it moves from a Search list to the next tab.
   - Card games’ menus stay readable with a grey **Custom** accent in Light Mode.
+  - With **Wheel Unlocks** on, wheel clicks just before the screen turns off no longer count towards the next unlock.
   - If the Q2 can’t save an accent, album sort, Home Shortcut or Crossfade option, it says so and keeps your old choice.
   - **Run Setup Again** asks to restart when you pick another built-in theme over an installed one, as **Appearance → Theme** does. It kept part of the installed theme on screen.
 - **2.1.1**:
