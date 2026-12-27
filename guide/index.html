@@ -861,7 +861,7 @@
     <li>Open <b>Playback → EQ → Advanced</b>. Set the curve or load a file under <b>Presets</b>.</li>
     <li>Open <b>Presets → Save editor preset</b>. Tap <b>Output gain</b> or push Centre to cycle through <b>Keep current</b>, <b>Low</b> and <b>High</b>. This is the same <b>Gain</b> setting as in <a href="#volume">Playback → Volume</a> and Quick Settings. <b>Preamp</b> adjusts the curve’s level in dB separately.</li>
     <li>Choose a <b>Crossfeed</b> level or turn on <b>Realistic Surround</b>. If you set both, the last one you turn on plays. The preset remembers which one is <b>Paused</b>.</li>
-    <li>Choose a <b>Stereo Width</b> percentage, set <b>Smart Width</b> to <b>On</b> or <b>Off</b> and choose a <b>Dynamics</b> level. Each row is independent. Choose <b>Keep current</b> to leave that setting alone when you load the preset.</li>
+    <li>Choose a <b>Stereo Width</b> percentage, set <b>Smart Width</b> to <b>On</b> or <b>Off</b> and choose a <b>Dynamics</b> level. Choose <b>Keep current</b> to use the saved value for the room the preset turns on, or your usual value if Surround is off or paused.</li>
     <li>To make a copy, choose a free slot from <b>Save as Manual 01</b> to <b>Save as Manual 10</b>. To replace a loaded file, choose <b>Update</b> beside its name and confirm. Saving leaves playback unchanged.</li>
     <li>Press Return and select <b>Rename a preset</b>. Name each copy after the headphones you use with it.</li>
   </ol>
@@ -908,7 +908,7 @@
       <tr><td>EQ</td><td>Adjust the sound with the <a href="#eq3">Simple</a> or <a href="#eq">Advanced</a> equaliser.</td></tr>
       <tr><td>Gapless</td><td>Plays albums without gaps. The Q2 removes encoder padding from MP3 (with a gapless tag), AAC in M4A, Opus and Vorbis. Gaps that are part of the music stay. Keep it on. It stays on while Crossfade is on: to set it off, set Crossfade off first.</td></tr>
       <tr><td>Crossfade</td><td>Fades one song into the next, 1–15 s (5 s by default). Turn fully down for Off. Centre sets it on or off. It fades only between different albums, thus albums stay gapless. On sets Gapless on, because a fade must have it. Off by default.</td></tr>
-      <tr><td>Smooth Crossfade</td><td>Appears only when Crossfade is on. Eases the start and end of each fade without changing its length. Off by default. A settings backup does not include this choice.</td></tr>
+      <tr><td>Smooth Crossfade</td><td>Appears only when Crossfade is on. Eases the start and end of each fade without changing its length. Off by default.</td></tr>
       <tr><td><a href="#resume-skip">Resume &amp; Skip</a></td><td>Choose where to resume and whether to continue into the next folder or album.</td></tr>
       <tr><td><a href="#volume">Volume</a></td><td>Set the volume limit, starting volume, gain, ReplayGain and Night Listening.</td></tr>
       <tr><td><a href="#channels">Channels</a></td><td>Adjust balance, stereo width and dynamics, choose a headphone effect, listen in mono or swap left and right.</td></tr>
@@ -950,15 +950,19 @@
   <div class="sec">
   <h3 id="dsp">Recommended DSP pipeline</h3>
   <ol>
-    <li><b>Realistic Surround:</b> On, with <b>Listening Room</b> set to DSE X (default)</li>
+    <li>Open <a href="#channels">Playback → Channels</a>.</li>
+    <li>Turn on <b>Realistic Surround</b>. <b>Listening Room</b> appears below it.</li>
+    <li>Set <b>Listening Room</b> to <b>DSE X</b> (default).</li>
+  </ol>
+  <p>On Q2 Pod 2.1.4 or later, DSE X loads the recommended settings automatically the first time you use it. On earlier versions, set them yourself:</p>
+  <ul>
     <li><b>Stereo Width:</b> 115%, with <b>Smart Width</b> On</li>
     <li><b>Dynamics:</b> Low</li>
-    <li><b>Digital filter:</b> NOS (optional)</li>
-  </ol>
-  <p>Steps 1 to 3 are in <a href="#channels">Playback → Channels</a>. Step 4 is in <a href="#digital-filters">Playback → Audio Output → Digital Filters</a>.</p>
-  <p>You can also do steps 1 to 3 in the <a href="#sound-shortcuts">DSP Panel</a>. In <a href="#settings-controls">System settings → Controls → Shortcut Gesture</a>, choose <b>DSP Panel</b>. Then push <b>Centre + Return</b>. Hold <b>Smart Width</b> to set the width.</p>
+  </ul>
+  <p>DSE 1.0 does not load them. It starts with the settings you used before turning on Surround. Each room remembers your changes. Switching rooms leaves your EQ and digital filter alone.</p>
+  <p>You can also change Surround, width and dynamics in the <a href="#sound-shortcuts">DSP Panel</a>. In <a href="#settings-controls">System settings → Controls → Shortcut Gesture</a>, choose <b>DSP Panel</b>. Then push <b>Centre + Return</b>. Hold <b>Smart Width</b> to set the width.</p>
   <figure class="panel"><img width="343" height="268" loading="lazy" src="img/dsp-panel.svg" alt="DSP Panel: EQ Off at the top, Smart Width On at 115% on the right, Dynamics Low at the bottom and Surround On on the left">DSP Panel with these settings</figure>
-  <p>Optionally, add an <a href="#eqgear">EQ preset</a>. If your headphones or IEMs already sound good to you, you do not need EQ.</p>
+  <p>Optionally, choose <b>NOS</b> in <a href="#digital-filters">Playback → Audio Output → Digital Filters</a> and add an <a href="#eqgear">EQ preset</a>. If your headphones or IEMs already sound good to you, you do not need EQ.</p>
   </div>
 
   <div class="sec">
@@ -971,10 +975,10 @@
       <tr><td>Mono Audio</td><td>Push Centre to cycle through <b>Off</b> (stereo), <b>Both</b> (mix), <b>Left</b> and <b>Right</b>. On a split backing track, choose the side with the piano to hear it in both ears. Swap L/R comes after this choice. DSD and AirPlay stay stereo.</td></tr>
       <tr><td>Crossfeed</td><td>Blends a little of each channel into the other. Try <b>Low</b> if an instrument plays entirely in one ear. Push Centre to cycle through Off (default), Low, Medium and High.</td></tr>
       <tr><td>Realistic Surround</td><td>Gives headphones the sound of two speakers in a room. Push Centre to turn it on or off (default). It lowers the level by 6 dB to leave room for loud peaks, so turn the volume up a little when you compare. It works with stereo music at 44.1, 48, 88.2, 96, 176.4, 192, 352.8 and 384 kHz. Playback stays at the original rate. Other rates play without the effect.</td></tr>
-      <tr><td>Listening Room</td><td>Appears while Realistic Surround is on. Push Centre to switch between <b>DSE X</b> (default), which spreads reflections farther to the sides, and <b>DSE 1.0</b>, the original room. The player remembers your choice across songs and EQ presets. A settings backup does not include it.</td></tr>
-      <tr><td>Stereo Width</td><td>Turn the wheel or drag the slider from 50% to 150% in steps of 5%. Start at <b>100%</b> (original). Try <b>80%</b> to bring instruments closer together or <b>115%</b> to spread them out. Push Centre or Return to save.</td></tr>
-      <tr><td>Smart Width</td><td>Push Centre to switch between <b>Off</b> (default) and <b>On</b>. Above 100% Stereo Width, Off makes the centre quieter. On keeps the centre level and widens mids and treble more than bass. Peaks that would clip are eased back in both channels. At 100% or below, both sound the same.</td></tr>
-      <tr><td>Dynamics</td><td>Push Centre to cycle through <b>Off</b> (default), <b>Low</b> and <b>High</b>. Try Low to bring out the start of a drum hit. If Smart Width already makes a hit louder, Dynamics adds less. Sustained notes return to their original level.</td></tr>
+      <tr><td>Listening Room</td><td>Appears while Realistic Surround is on. Push Centre to switch between <b>DSE X</b> (default), which spreads reflections farther to the sides, and <b>DSE 1.0</b>, the original room. DSE 1.0 starts with the settings you used before turning on Surround. Each room remembers its own Stereo Width, Smart Width and Dynamics. Turn Surround off or pause it to return to your other settings.</td></tr>
+      <tr><td>Stereo Width</td><td>Turn the wheel or drag the slider from 50% to 150% in steps of 5%. <b>100%</b> keeps the original width. Try <b>80%</b> to bring instruments closer together or <b>115%</b> to spread them out. Push Centre or Return to save.</td></tr>
+      <tr><td>Smart Width</td><td>Push Centre to switch between <b>Off</b> and <b>On</b>. Above 100% Stereo Width, Off makes the centre quieter. On keeps the centre level and widens mids and treble more than bass. In DSE X it adds less width around voices when the mix is already wide. Peaks that would clip are eased back in both channels. At 100% or below, both sound the same.</td></tr>
+      <tr><td>Dynamics</td><td>Push Centre to cycle through <b>Off</b>, <b>Low</b> and <b>High</b>. Try Low to bring out the start of a drum hit. If Smart Width already makes a hit louder, Dynamics adds less. Sustained notes return to their original level.</td></tr>
       <tr><td>Swap L/R</td><td>Swaps the left and right channels. DSD and AirPlay do not change.</td></tr>
     </tbody>
   </table>
@@ -1574,8 +1578,9 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   <h3 id="reset">Backup &amp; Reset</h3>
   <p>Under <b>System settings → Backup &amp; Reset</b>, choose <b>Run Setup Again</b> to revisit the first-run screens. Only the choices you change take effect.</p>
   <p><b>Export Settings</b> saves your display, controls, library and playback preferences to <code>Q2 Pod Settings.q2</code> at the top of the SD card. The Q2 asks before replacing a backup. Copy the file to your computer to keep another copy.</p>
-  <p>Older firmware may not import a backup made with <b>Show Both Ends</b>, a <b>Keyboard</b> option, <b>Stereo Width</b>, <b>Realistic Surround</b>, <b>Smart Width</b> or <b>Dynamics</b> in use. The Q2 tells you before it replaces a backup. To export for a player without these controls, turn them off first. <b>Extra Layout</b> counts once you have chosen one, even if it is <b>Off</b> again.</p>
-  <p><b>Import Settings</b> checks that file. Confirm to apply the preferences and restart. Volume, gain, connections, standby and charging settings stay on the player. So do <b>Shortcut</b> and <b>Pinned App</b> on Home, <b>Show Action Covers</b>, <b>Show EQ</b>, and each theme’s <b>Blur</b>, <b>Popup Blur</b>, <b>Full Cover</b> and <b>Blurred Background</b>. The backup leaves accounts, card themes, EQ files, apps and library data alone.</p>
+  <p>The backup includes <b>Smooth Crossfade</b>, <b>Listening Room</b>, <b>Show Action Covers</b> and each theme’s saved <b>Blur</b>, <b>Popup Blur</b>, <b>Full Cover</b> and <b>Blurred Background</b> switches. Even an all-off choice counts. Themes with no saved switches in the file keep their settings on the receiving player.</p>
+  <p>Older firmware may reject a backup that uses newer settings. The Q2 warns you before replacing a backup. Keep a copy for older players before changing these switches, <b>Show Both Ends</b>, a <b>Keyboard</b> option, <b>Stereo Width</b>, <b>Realistic Surround</b>, <b>Smart Width</b> or <b>Dynamics</b>. <b>Extra Layout</b> counts even if you switch it back to <b>Off</b>.</p>
+  <p><b>Import Settings</b> checks the file. Confirm to apply the preferences and restart. Volume, gain, connections, standby and charging settings stay on the player, as do <b>Shortcut</b>, <b>Pinned App</b> and <b>Show EQ</b>. The backup leaves accounts, card theme files, EQ files, apps and library data alone.</p>
   <p>Below these options, <b>Reset Settings Only</b> and <b>Full Factory Reset</b> each ask for confirmation.</p>
   </div>
 
