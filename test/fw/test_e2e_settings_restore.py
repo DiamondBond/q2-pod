@@ -3,6 +3,7 @@ from configparser import ConfigParser
 
 import pytest
 
+from conftest import pod_value
 from test_e2e_system import now_playing, output
 from test_navigation import A_MAC, B_MAC, bt_device
 from test_setup import BACKUP, CONFIG, CONFIRM, PREFS, reset, saved  # noqa: F401 (fixtures)
@@ -18,6 +19,26 @@ def boot_imported(q):
     q.power_on()
     q.var('g_maxvolume').value = ini.getint('PLAYSET', 'MAXVOLUME')
     q.var('g_volume').value = ini.getint('PLAYSET', 'VOLUME')
+
+
+def test_imported_hidden_playback_and_cover_choices_take_effect_on_boot(saved):
+    q, said = saved
+    files = q.flash.files
+    choices = b'XFADESMOOTH=1\nDSEXROOM=0\nCFCARDS=0\nBLUR_1_=7\n'
+    files[CONFIG] = PREFS.replace(b'[IPOD]', choices + b'[IPOD]')
+    q.tap('Export Settings')
+    assert said[-1] == 'Settings saved to SD card'
+    local = b'XFADESMOOTH=0\nDSEXROOM=1\nCFCARDS=1\nBLUR_1_=0\n'
+    files[CONFIG] = PREFS.replace(b'[IPOD]', local + b'[IPOD]')
+    q.tap('Import Settings')
+    assert len(q.fw.calls('stock_reboot_trampoline')) == 1
+    try:
+        boot_imported(q)
+        now_playing(q)  # loads the restored theme
+        keys = ('POD_XFADE_SMOOTH', 'POD_ROOM', 'POD_CF_CARDS', 'POD_BLUR', 'POD_CF_BLUR', 'POD_POPUP_BLUR')
+        assert [pod_value(q.fw, key) for key in keys] == [1, 0, 0, 1, 1, 1]
+    finally:
+        q.close()
 
 
 def test_a_changed_motion_tag_keeps_the_old_backup_until_a_clean_export_and_import(saved):

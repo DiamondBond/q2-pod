@@ -1,5 +1,5 @@
-/* Backup & Reset: take player preferences to another Q2. The card supplies only bounded numbers.
- * All section and key names come from the firmware, all other lines from this player's config. */
+/* Backup & Reset: take player preferences to another Q2. The card supplies bounded numbers and
+ * theme ids. The firmware builds the keys. All other lines come from this player's config. */
 #include "navigation.h"
 #include "card_sync.h"
 
@@ -46,8 +46,7 @@ static const option extra[] = {
     { "MINIMAL_ACCENT", IPOD, ACCENT_N },
 };
 
-/* Power's warnings, output and connection policies, the Home app shortcut and pinned app,
- * Show Action Covers, Smooth Crossfade, Listening Room and each theme's blur choices stay local. */
+/* Power's warnings, output and connection policies, the Home shortcut and pinned app stay local. */
 static const unsigned char portable[] = {
     POD_WAKE,          POD_ARTIST_CF,       POD_YEAR_OLD,       POD_LOCKCLOCK,
     POD_ARTIST_AZ,     POD_VOL_GUARD,       POD_HOLD_HOME,      POD_SMART_WIFI,
@@ -96,7 +95,8 @@ enum {
     KEYBOARD_SLOTS = TITLE_SLOTS + 3,
     KB_LAYOUT_SLOTS = KEYBOARD_SLOTS + 1,
     CHANNEL_SLOTS = KB_LAYOUT_SLOTS + 2,
-    SLOTS = CHANNEL_SLOTS + 2
+    DSP_SLOTS = CHANNEL_SLOTS + 2,
+    SLOTS = DSP_SLOTS + 3
 };
 /* Each table an export was made with: a new key goes at the end, as a layout of its own. */
 enum {
@@ -111,6 +111,7 @@ enum {
     LAYOUT_KB_LAYOUT,
     LAYOUT_CHANNELS,
     LAYOUT_DSP,
+    LAYOUT_THEMES,
     LAYOUTS
 };
 static const unsigned char layouts[LAYOUTS] = { [LAYOUT_OLD] = OLD_SLOTS,
@@ -123,16 +124,30 @@ static const unsigned char layouts[LAYOUTS] = { [LAYOUT_OLD] = OLD_SLOTS,
                                                 [LAYOUT_KEYBOARD] = KEYBOARD_SLOTS,
                                                 [LAYOUT_KB_LAYOUT] = KB_LAYOUT_SLOTS,
                                                 [LAYOUT_CHANNELS] = CHANNEL_SLOTS,
-                                                [LAYOUT_DSP] = SLOTS };
+                                                [LAYOUT_DSP] = DSP_SLOTS,
+                                                [LAYOUT_THEMES] = SLOTS };
 /* Night Listening's reader ignores the final two bytes. Keep its checksum and put "rm" or
  * "RM" there so an older Q2 can still restore every setting it knows. */
 enum { MOTION_OFF = 0x6d72, MOTION_ON = 0x4d52 };
+/* One record for each explicit BLUR_<base>_<id>, including a zero mask overriding file defaults. */
+typedef struct {
+    unsigned char base, mask;
+    char id[16];
+} blur_choice;
+
 /* A zero slot means the key was absent, otherwise the value plus one. Include the ordered key
  * names in the checksum so a build with a different table cannot apply a value to the wrong row. */
 typedef struct {
     unsigned magic, checksum;
     unsigned short value[SLOTS];
+    unsigned short themes;
+    blur_choice blur[];
 } backup;
+_Static_assert(sizeof(backup) == 8 + 2 * (SLOTS + 1) && sizeof(blur_choice) == 18,
+               "Q2S1 has no padding around theme choices");
+/* Even the shortest entry takes ten bytes in config.ini. Keep this off the UI stack. */
+#define BLUR_MAX (CONFIG_MAX / 10)
+#define BACKUP_MAX (sizeof(backup) + BLUR_MAX * sizeof(blur_choice))
 
 /* Every key in order, and the checksum of each layout's. */
 static void options(option *keys, unsigned *sum) {
@@ -155,6 +170,9 @@ static void options(option *keys, unsigned *sum) {
         if (i == POD_TITLE_ENDS) keys[n++] = (option){ CLASSIC_NP_KEY, IPOD, NP_CHOICES };
         keys[n++] = (option){ pod_key(i), POD, pod_choices(i) };
     }
+    const unsigned char added[] = { POD_XFADE_SMOOTH, POD_ROOM, POD_CF_CARDS };
+    for (unsigned i = 0; i < sizeof added; ++i)
+        keys[n++] = (option){ pod_key(added[i]), POD, pod_choices(added[i]) };
     unsigned h = FNV_SEED;
     for (int i = 0; i < n; ++i) {
         h = fnv(h, (const unsigned char *)headers[keys[i].section]);
@@ -174,14 +192,43 @@ static int valid(const option *k, int v) {
     return 1;
 }
 
+/* A built-in has no id. Card themes use exactly the ids accepted at boot. */
+static int blur_key(const char *line, unsigned len, blur_choice *c) {
+    if (len < 7 || len > 22 || strncasecmp(line, "BLUR_", 5) || line[6] != '_') return 0;
+    c->base = line[5] - '0';
+    for (unsigned i = 0; i < len - 7; ++i) {
+        char ch = line[7 + i];
+        c->id[i] = ch >= 'A' && ch <= 'Z' ? ch + 'a' - 'A' : ch;
+    }
+    return c->base < THEME_N && (!c->id[0] || valid_id(c->id));
+}
+
+static int has_blur(const backup *b, unsigned n, const blur_choice *c) {
+    for (unsigned i = 0; i < n; ++i)
+        if (b->blur[i].base == c->base && !strcmp(b->blur[i].id, c->id)) return 1;
+    return 0;
+}
+
 /* Write the restored keys just under their header, skipping their old lines. An absent key
  * returns to its default. A section this player hasn't used yet is added only if needed. */
 static int section_write(char *out, int at, int section, const option *keys, const backup *b) {
     int header = 0;
-    for (int i = 0; keys[i].key; ++i) {
-        if (!b->value[i] || keys[i].section != section) continue;
+    for (unsigned i = 0, j = 0; keys[i].key || (section == POD && j < b->themes);) {
+        const char *key = keys[i].key;
+        char name[32];
+        unsigned value;
+        if (key) {
+            value = b->value[i];
+            if (keys[i++].section != section || !value) continue;
+            --value;
+        } else {
+            const blur_choice *c = &b->blur[j++];
+            snprintf(name, sizeof name, "BLUR_%u_%s", c->base, c->id);
+            key = name;
+            value = c->mask;
+        }
         int n = snprintf(out + at, CONFIG_MAX - at, "%s%s%s=%u\n", header ? "" : headers[section],
-                         header ? "" : "\n", keys[i].key, (unsigned)b->value[i] - 1);
+                         header ? "" : "\n", key, value);
         if (n < 0 || n >= CONFIG_MAX - at) return -1;
         at += n;
         header = 1;
@@ -207,7 +254,9 @@ static int section_of(const char *line) {
 }
 
 /* Index of a portable key on this config line. Everything else belongs to this Q2. */
-static int lookup(const option *keys, int section, const char *line, const char **value) {
+enum { THEME_CHOICE = -2 };
+static int lookup(const option *keys, int section, const char *line, const char **value,
+                  blur_choice *c) {
     const char *eq = strstr(line, "=");
     if (!eq) return -1;
     *value = eq + 1;
@@ -217,7 +266,19 @@ static int lookup(const option *keys, int section, const char *line, const char 
         if (keys[i].section == section && strlen(keys[i].key) == len &&
             !strncasecmp(line, keys[i].key, len))
             return i;
-    return -1;
+    return section == POD && blur_key(line, len, c) ? THEME_CHOICE : -1;
+}
+
+static int option_number(const char *value) {
+    while (blank(*value)) ++value;
+    if (!*value) return -1;
+    int v = 0;
+    for (; *value && !blank(*value); ++value) {
+        if (*value < '0' || *value > '9' || v >= 1000) return -1;
+        v = v * 10 + *value - '0';
+    }
+    while (blank(*value)) ++value;
+    return *value ? -1 : v;
 }
 
 static int transfer(config_reader *r, const option *keys, backup *b, char *out) {
@@ -239,19 +300,25 @@ static int transfer(config_reader *r, const option *keys, backup *b, char *out) 
             }
         } else {
             const char *value;
-            int i = lookup(keys, section, line, &value);
+            blur_choice c = { 0 };
+            int i = lookup(keys, section, line, &value, &c);
             if (i >= 0) {
                 if (out) continue;
-                while (blank(*value)) ++value;
-                if (!*value || b->value[i]) return -1;
-                int v = 0;
-                for (; *value && !blank(*value); ++value) {
-                    if (*value < '0' || *value > '9' || v >= 1000) return -1;
-                    v = v * 10 + *value - '0';
-                }
-                while (blank(*value)) ++value;
-                if (*value || !valid(&keys[i], v)) return -1;
+                int v = option_number(value);
+                if (b->value[i] || !valid(&keys[i], v)) return -1;
                 b->value[i] = (unsigned short)(v + 1);
+            } else if (i == THEME_CHOICE) {
+                /* Keep this player's choices for themes the backup doesn't mention. */
+                if (has_blur(b, b->themes, &c)) {
+                    if (out) continue;
+                    return -1;
+                }
+                if (!out) {
+                    int v = option_number(value);
+                    if (v < 0 || v > 15 || b->themes == BLUR_MAX) return -1;
+                    c.mask = (unsigned char)v;
+                    b->blur[b->themes++] = c;
+                }
             }
         }
         if (out) {
@@ -298,22 +365,44 @@ int save_accent(const theme_t *T, int value, unsigned rgb) {
     return config_transfer(keys, &b, 1);
 }
 
+/* The newest layout uses the two bytes after slot 113 for the theme count. Both the count
+ * and the records are covered. Older layouts still exclude their padding from the checksum. */
+static unsigned data_bytes(const backup *b, unsigned slots) {
+    return slots == SLOTS ? sizeof *b - 8 + b->themes * sizeof *b->blur : slots * 2;
+}
+static unsigned backup_bytes(const backup *b, unsigned slots) {
+    unsigned size = data_bytes(b, slots);
+    return 8 + (slots == SLOTS ? size : (size + 3) & ~3u);
+}
+static unsigned backup_sum(const backup *b, unsigned slots, unsigned seed) {
+    return hash_bytes(seed, (const unsigned char *)b + 8, data_bytes(b, slots));
+}
+
 static int load_backup(backup *b, const option *keys, const unsigned *sum) {
     if (file_mode(BACKUP) != 0100000) return 0;
     void *f = fopen(BACKUP, "rb");
     if (!f) return 0;
     char extra_byte;
-    unsigned bytes = fread(b, 1, sizeof *b, f);
+    unsigned bytes = fread(b, 1, BACKUP_MAX, f);
     int ok = !fread(&extra_byte, 1, 1, f) && !ferror(f);
+    if (fclose(f) || !ok || b->magic != BACKUP_MAGIC || b->themes > BLUR_MAX) return 0;
     /* Q2S1 pads to four bytes. HIDEFAV occupies the RGB layout's padding,
      * so only the checksum distinguishes those two. Ignore any old padding. */
     int n = 0;
-    for (int l = 0; l < LAYOUTS; ++l)
-        if (bytes == 8 + ((layouts[l] + 1u) & ~1u) * 2 &&
-            b->checksum ==
-                hash_bytes(sum[l], (const unsigned char *)b->value, layouts[l] * sizeof *b->value))
+    for (int l = 0; l < LAYOUTS; ++l) {
+        if (bytes == backup_bytes(b, layouts[l]) &&
+            b->checksum == backup_sum(b, layouts[l], sum[l]))
             n = layouts[l];
-    if (fclose(f) || !ok || !n || b->magic != BACKUP_MAGIC) return 0;
+    }
+    if (!n) return 0;
+    for (unsigned i = 0; i < b->themes; ++i) {
+        const blur_choice *c = &b->blur[i];
+        if (c->base >= THEME_N || c->mask > 15 || c->id[sizeof c->id - 1] ||
+            (c->id[0] && !valid_id(c->id)) || has_blur(b, i, c))
+            return 0;
+        for (unsigned j = strlen(c->id) + 1; j < sizeof c->id; ++j)
+            if (c->id[j]) return 0;
+    }
     int old = n == OLD_SLOTS;
     if (n == NIGHT_SLOTS) {
         unsigned tag = b->value[n];
@@ -334,9 +423,74 @@ static int save_backup(backup *b, unsigned bytes) {
     if (!blob_io(tmp, tmp, b, bytes, 1)) return 0;
     void *f = fopen(tmp, "rb");
     if (!f) return 0;
-    unsigned char copy[sizeof *b + 1];
-    int ok = fread(copy, 1, bytes + 1, f) == bytes && !ferror(f) && !memcmp(copy, b, bytes);
+    unsigned char copy[512];
+    unsigned at = 0;
+    while (at < bytes) {
+        unsigned n = bytes - at < sizeof copy ? bytes - at : sizeof copy;
+        if (fread(copy, 1, n, f) != n || memcmp(copy, (unsigned char *)b + at, n)) break;
+        at += n;
+    }
+    int ok = at == bytes && !fread(copy, 1, 1, f) && !ferror(f);
     return !fclose(f) && ok && !rename(tmp, BACKUP);
+}
+
+static void settings_file(backup *b, int restore) {
+    option keys[SLOTS + 1] = { 0 };
+    unsigned sum[LAYOUTS];
+    options(keys, sum);
+    b->magic = BACKUP_MAGIC;
+    if (restore) {
+        if (shelf_hold_restart()) return;
+        if (!load_backup(b, keys, sum)) {
+            toast(tr("No valid settings backup"));
+            return;
+        }
+        if (confirm_over(tr("Import settings and restart?"), tr("Import"), 0) != 10) return;
+        if (g_usblink_status != 2 && card_mounted() && config_transfer(keys, b, 1))
+            ringnav_reboot();
+        else
+            toast(tr("Could not import settings"));
+    } else {
+        int missing = access(BACKUP, 0);
+        int ok = (!missing || *__errno_location() == 2 /* ENOENT */) && config_transfer(keys, b, 0);
+        /* Keep the oldest compatible export unless a non-default setting needs a newer slot. */
+        int layout = b->value[CLASSIC_SLOTS] > 1  ? LAYOUT_TITLE
+                     : b->value[MOTION_SLOTS] > 1 ? LAYOUT_CLASSIC
+                                                  : LAYOUT_NIGHT;
+        for (int i = TITLE_SLOTS; i < KEYBOARD_SLOTS; ++i)
+            if (b->value[i] > 1) layout = LAYOUT_KEYBOARD;
+        /* An explicit Off also overrides a Russian switch from an older build. */
+        if (b->value[KEYBOARD_SLOTS]) layout = LAYOUT_KB_LAYOUT;
+        if ((b->value[KB_LAYOUT_SLOTS] && b->value[KB_LAYOUT_SLOTS] != WIDTH_NORMAL + 1) ||
+            b->value[KB_LAYOUT_SLOTS + 1] > 1)
+            layout = LAYOUT_CHANNELS;
+        if (b->value[CHANNEL_SLOTS] > 1 || b->value[CHANNEL_SLOTS + 1] > 1) layout = LAYOUT_DSP;
+        /* Smooth Crossfade defaults off, Listening Room to DSE X and Show Action Covers on. */
+        if (b->value[DSP_SLOTS] > 1 || b->value[DSP_SLOTS + 1] == 1 ||
+            b->value[DSP_SLOTS + 2] == 1 || b->themes)
+            layout = LAYOUT_THEMES;
+        if (ok && !missing) {
+            const char *ask = layout >= LAYOUT_TITLE /* 2.0.7 and earlier refuse these */
+                                  ? tr("Replace backup?\nOlder versions can't import it.")
+                                  : tr("Replace the settings backup?");
+            if (confirm_over(ask, tr("Replace"), 0) != 10) return;
+        }
+        unsigned slots = layouts[layout];
+        unsigned bytes = backup_bytes(b, slots);
+        b->checksum = backup_sum(b, slots, sum[layout]);
+        if (slots == NIGHT_SLOTS && b->value[NIGHT_SLOTS])
+            b->value[NIGHT_SLOTS] = b->value[NIGHT_SLOTS] == 2 ? MOTION_ON : MOTION_OFF;
+        if (ok && card_mounted() && g_usblink_status != 2) {
+            if (save_backup(b, bytes)) {
+                int synced = sync_file(BACKUP);
+                sync_directory("/mnt/mmc");
+                toast(synced ? tr("Settings saved to SD card") : tr("Could not export settings"));
+                return;
+            }
+            unlink(BACKUP ".tmp");
+        }
+        toast(tr("Could not export settings"));
+    }
 }
 
 int settings_transfer(void *ctx, event_t *event) {
@@ -344,59 +498,11 @@ int settings_transfer(void *ctx, event_t *event) {
         toast(tr("SD card unavailable"));
         return 0;
     }
-    option keys[SLOTS + 1] = { 0 };
-    unsigned sum[LAYOUTS];
-    options(keys, sum);
-    backup b = { .magic = BACKUP_MAGIC };
-    if (ctx) {
-        if (shelf_hold_restart()) return 0;
-        if (!load_backup(&b, keys, sum)) {
-            toast(tr("No valid settings backup"));
-            return 0;
-        }
-        if (confirm_over(tr("Import settings and restart?"), tr("Import"), 0) != 10) return 0;
-        if (g_usblink_status != 2 && card_mounted() && config_transfer(keys, &b, 1))
-            ringnav_reboot();
-        else
-            toast(tr("Could not import settings"));
-    } else {
-        int missing = access(BACKUP, 0);
-        int ok =
-            (!missing || *__errno_location() == 2 /* ENOENT */) && config_transfer(keys, &b, 0);
-        /* Keep the oldest compatible export unless a non-default setting needs a newer slot. */
-        int layout = b.value[CLASSIC_SLOTS] > 1  ? LAYOUT_TITLE
-                     : b.value[MOTION_SLOTS] > 1 ? LAYOUT_CLASSIC
-                                                 : LAYOUT_NIGHT;
-        for (int i = TITLE_SLOTS; i < KEYBOARD_SLOTS; ++i)
-            if (b.value[i] > 1) layout = LAYOUT_KEYBOARD;
-        /* An explicit Off also overrides a Russian switch from an older build. */
-        if (b.value[KEYBOARD_SLOTS]) layout = LAYOUT_KB_LAYOUT;
-        if ((b.value[KB_LAYOUT_SLOTS] && b.value[KB_LAYOUT_SLOTS] != WIDTH_NORMAL + 1) ||
-            b.value[KB_LAYOUT_SLOTS + 1] > 1)
-            layout = LAYOUT_CHANNELS;
-        if (b.value[CHANNEL_SLOTS] > 1 || b.value[CHANNEL_SLOTS + 1] > 1) layout = LAYOUT_DSP;
-        if (ok && !missing) {
-            const char *ask = layout >= LAYOUT_TITLE /* 2.0.7 and earlier refuse these */
-                                  ? tr("Replace backup?\nOlder versions can't import it.")
-                                  : tr("Replace the settings backup?");
-            if (confirm_over(ask, tr("Replace"), 0) != 10) return 0;
-        }
-        unsigned slots = layouts[layout];
-        unsigned bytes = 8 + ((slots + 1u) & ~1u) * sizeof *b.value;
-        b.checksum =
-            hash_bytes(sum[layout], (const unsigned char *)b.value, slots * sizeof *b.value);
-        if (slots == NIGHT_SLOTS && b.value[NIGHT_SLOTS])
-            b.value[NIGHT_SLOTS] = b.value[NIGHT_SLOTS] == 2 ? MOTION_ON : MOTION_OFF;
-        if (ok && card_mounted() && g_usblink_status != 2) {
-            if (save_backup(&b, bytes)) {
-                int synced = sync_file(BACKUP);
-                sync_directory("/mnt/mmc");
-                toast(synced ? tr("Settings saved to SD card") : tr("Could not export settings"));
-                return 0;
-            }
-            unlink(BACKUP ".tmp");
-        }
-        toast(tr("Could not export settings"));
-    }
+    backup *b = calloc(1, BACKUP_MAX);
+    if (b) {
+        settings_file(b, ctx != 0);
+        free(b);
+    } else
+        toast(ctx ? tr("Could not import settings") : tr("Could not export settings"));
     return 0;
 }
