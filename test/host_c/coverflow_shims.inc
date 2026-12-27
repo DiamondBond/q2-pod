@@ -26,6 +26,7 @@ int duration_seconds(void *song) { return song == dur_skip ? -1 : dur_sec; }
 void toolsTimeItoa(char *out, int sec) { sprintf(out, "%d:%02d", sec / 60, sec % 60); }
 void durations_scanned(void) {}
 void favourites_scanned(void) {}
+void favourites_again(void) {}
 /* addon.c: an app's covers, none here */
 const char *addon_cover_text(unsigned i, int sub) { (void)i; (void)sub; return ""; }
 int addon_cover_art(unsigned i, char *url) { (void)i; (void)url; return 0; }

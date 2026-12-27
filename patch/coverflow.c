@@ -88,6 +88,7 @@ int coverflow_scan_folder(void *a, void *b) {
     return library_scan(stock_scan_folder_trampoline, a, b, 0);
 }
 int coverflow_delete_song(void *a, void *b) {
+    favourites_again();
     return library_write(stock_delete_song_trampoline, a, b);
 }
 
@@ -1515,6 +1516,7 @@ void coverflow_refresh_art(void) {
         if (dir) closedir(dir);
     }
     image_manager_unload_all(image_manager());
+    favourites_again();
     ++library_gen;
 }
 
