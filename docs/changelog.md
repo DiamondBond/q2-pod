@@ -35,6 +35,7 @@
   - An audiobook or other long file goes back to where it stopped even after you pick a chapter in it. It started from the beginning and lost its place.
   - A server error at the start of a firmware or app download is tried again, instead of ending in **No update for this build**.
   - Turning **Wi-Fi** on while it is still switching off no longer leaves it dead.
+  - Connecting USB storage while **Finish Paused Downloads** runs no longer loses the songs still to download. Choose it again afterwards.
   - Wi-Fi Transfer: clicking a file name no longer opens a rename box that always failed.
   - **EQ** import also lists files that end in **.TXT**. **Return** on a question goes back to the page that asked it.
   - A resumed Ogg Vorbis song runs into the next one without a gap.
