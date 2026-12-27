@@ -141,6 +141,15 @@ static int control(af_instance *af, int command, void *arg) {
     return -1;
 }
 
+/* n bytes of a file another program made, mapped shared to read (prot 1) or to write too (3); 0
+ * unless it has them all: touching a page past a short file's end is a SIGBUS, which would end the
+ * player. ponytail: so would one cut short once mapped; their makers rename whole files in. */
+static void *map_whole(int fd, unsigned n, int prot) {
+    if (lseek64(fd, 0, 2) < (long long)n) return 0;
+    void *p = mmap64(0, n, prot, 1, fd, 0); /* MAP_SHARED */
+    return p == (void *)-1 ? 0 : p;
+}
+
 /* The visualizer's tap (peq.h): what plays, after the filter, while the visualizer shows. The file
  * appears when it first opens; until then it is looked for once a second of audio. Counting frames,
  * not time, keeps an idle tap to a compare per block. */
@@ -155,10 +164,8 @@ static void tap(const float *a, unsigned frames, int nch, int rate) {
         wait = 0;
         int fd = open(VIS_FILE, 2); /* O_RDWR */
         if (fd >= 0) {
-            void *p =
-                mmap64(0, sizeof(vis_tap), 3, 1, fd, 0); /* PROT_READ | PROT_WRITE, MAP_SHARED */
+            t = map_whole(fd, sizeof(vis_tap), 3);
             close(fd);
-            if (p != (void *)-1) t = p;
         }
     }
     if (!t) return;
@@ -247,9 +254,8 @@ static int watch(watched *w, const char *path, int rate, unsigned frames) {
         w->wait = 0;
         int fd = open(path, 0); /* O_RDONLY */
         if (fd >= 0) {
-            void *p = mmap64(0, sizeof *w->f, 1, 1, fd, 0); /* PROT_READ, MAP_SHARED */
+            w->f = map_whole(fd, sizeof *w->f, 1);
             close(fd);
-            if (p != (void *)-1) w->f = p;
         }
     }
     return w->f && *w->f > 0 ? *w->f : 0;
@@ -407,11 +413,8 @@ static cast_tap *cast_live(int rate, unsigned frames) {
         int fd = open(CAST_FILE, 2); /* O_RDWR */
         if (fd < 0) return 0;
         if (read(fd, head, sizeof head) == sizeof head && head[0] == CAST_MAGIC &&
-            head[1] == sizeof(cast_tap)) {
-            void *p =
-                mmap64(0, sizeof(cast_tap), 3, 1, fd, 0); /* PROT_READ | PROT_WRITE, MAP_SHARED */
-            if (p != (void *)-1) cs.t = p;
-        }
+            head[1] == sizeof(cast_tap))
+            cs.t = map_whole(fd, sizeof(cast_tap), 3);
         close(fd);
         if (!cs.t) return 0;
     }

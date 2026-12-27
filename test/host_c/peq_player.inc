@@ -1779,6 +1779,15 @@ static void cast_check(void) {
     unlink(PEQ_ACTIVE); /* bypass */
     track(&a, CAST_RATE);
     unsigned n = 0, k = 0;
+    /* A file cut short, its head whole, is left alone and the song plays on unmuted (a store past its end would be a
+     * SIGBUS), whether a whole page or one byte is missing; whole again, the next look takes it. */
+    for (int cut = 0; cut < 2; ++cut) {
+        assert(!truncate(CAST_FILE, cut ? sizeof *t - 1 : 4096));
+        for (int i = 0; i < 60; ++i) k = block(&a, buf, 1024, &n, 0.25f, CAST_RATE);
+        assert(!t->seq);
+        for (unsigned i = 0; i < k; ++i) assert(buf[2 * i] == (float)(n - k + i) && buf[2 * i + 1] == 0.25f);
+    }
+    assert(!truncate(CAST_FILE, sizeof *t));
     for (int i = 0; i < 60; ++i) k = block(&a, buf, 1024, &n, 0.25f, CAST_RATE); /* found within a second */
     assert(t->seq && t->seq % 1024 == 0 && t->seq < n);
     for (unsigned i = 1; i <= 1024; ++i) assert(t->ring[(t->seq - i) & (CAST_RING - 1)][1] == 8192);
@@ -2209,7 +2218,10 @@ static void tap_wait_check(void) {
     assert(negotiate(&af, &in) == 1);
     af_data d = {buf, sizeof buf, 44100, 1, 0x1d, 4};
     assert(af.play(&af, &d) == &d); /* the first look: no file */
-    vis_tap *t = tap_view();         /* demo makes it now */
+    vis_tap *t = tap_view();
+    assert(!truncate(VIS_FILE, sizeof *t - 1)); /* a byte short: the look a second on leaves it alone */
+    for (int i = 0; i < 46; ++i) assert(af.play(&af, &d) == &d && !t->seq);
+    assert(!truncate(VIS_FILE, sizeof *t));     /* demo makes it now */
     unsigned since = 0;              /* frames played since that look */
     for (; since < 44100; since += 1000)
         assert(af.play(&af, &d) == &d && !t->seq); /* not looked for again within the second */
