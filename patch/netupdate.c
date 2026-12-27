@@ -343,16 +343,22 @@ static void staged(char *out, unsigned n, int i, const char *ext) {
 }
 
 /* Only a level 5 row can bring a collection: the root and up to TV_MAX variant folders.
- * Older players skip that row. Keep the smaller limits for single themes. */
+ * Older players skip that row. Keep the smaller limits for single themes. 0 for an app. */
+static unsigned theme_sets(int i) {
+    return i < TH_ROW ? 0 : shelf_themes[i - TH_ROW].level == 5 ? 1 + TV_MAX : 1;
+}
+
+/* The most bytes row i's download may unpack to. */
+static unsigned shelf_cap(int i) { return i < TH_ROW ? SH_CAP : theme_sets(i) * TH_UNPACK_MAX; }
+
 int shelf_list(int i, unsigned *total) {
     char path[96], after[100];
     unsigned n = 0;
     staged(path, sizeof path, i, ".list");
     snprintf(after, sizeof after, " > %s", path);
     char *listing = unzip(i, "-l -qq", after) ? 0 : read_all(path, 1u << 20, &n);
-    int sets = i < TH_ROW ? 0 : shelf_themes[i - TH_ROW].level == 5 ? 1 + TV_MAX : 1;
-    unsigned cap = sets ? sets * TH_UNPACK_MAX : SH_CAP;
-    int entries = listing ? shelf_unpacked(listing, cap, total) : -1;
+    int sets = (int)theme_sets(i);
+    int entries = listing ? shelf_unpacked(listing, shelf_cap(i), total) : -1;
     free(listing);
     unlink(path);
     return entries > 0 && (!sets || entries <= sets * TH_FILES) ? SH_OK : SH_BAD;
@@ -711,25 +717,25 @@ static struct {
     char tag[16], told[16];
 } nc __attribute__((section(".scratch")));
 
+#define NU_TOO_LONG 23 /* fetch_on: curl's WRITE_ERROR, with no ferror on the file */
+
 /* curl's WRITEFUNCTION into a FILE; tidal.c's too */
 unsigned curl_save(const void *data, unsigned size, unsigned n, void *file) {
     return fwrite(data, size, n, file) * size;
 }
 
-/* A stalled transfer can deliver data before its next progress call, even after the USB wait. */
-static unsigned update_save(const void *data, unsigned size, unsigned n, void *file) {
-    return nu.cancel ? 0 : curl_save(data, size, n, file);
-}
-
-/* Stop even a response with no Content-Length before it can exceed the file's budget. */
+/* Stop even a response with no Content-Length before it can exceed the file's budget. A stalled
+ * transfer can deliver data before its next progress call, even after the USB wait: not once
+ * cancelled. */
 typedef struct {
     void *file;
     unsigned left;
+    volatile int *cancel;
 } limited_file;
 
 static unsigned save_limited(const void *data, unsigned size, unsigned n, void *ctx) {
     limited_file *out = ctx;
-    if (!size || n > out->left / size) return 0;
+    if (*out->cancel || !size || n > out->left / size) return 0;
     out->left -= n * size;
     return curl_save(data, size, n, out->file);
 }
@@ -748,12 +754,14 @@ static int progress(void *xfer, long long total, long long now, long long c, lon
  * (connecting, or waiting for an answer) at once rather than at its timeout. curl's own code. With
  * keep (header-only requests alone: a download's options would stay set), the handle is *keep's,
  * made there if none, and stays there for the caller to clean up, so the next request goes on its
- * connection, or resumes its TLS session on a new one. limit is the tag's capacity or the file's
- * byte limit. Only the optional artwork has a file limit and a deadline for the whole transfer. */
-static int fetch_on(void **keep, const char *url, void *file, char *tag, unsigned limit, long *code,
-                    volatile int *xfer, long from) {
-    limited_file out = { file, limit };
-    void *c = keep && *keep ? *keep : tls_easy(url, 15, !file ? 30 : limit ? 15 : 0);
+ * connection, or resumes its TLS session on a new one. limit is the tag's capacity or the most
+ * bytes the file may take: past them the transfer ends as NU_TOO_LONG, as a full card's does, which
+ * ferror tells apart. secs is the whole transfer's deadline, 0 for none: a file takes as long as it
+ * takes, but the optional artwork. */
+static int fetch_on(void **keep, const char *url, void *file, char *tag, unsigned limit, long secs,
+                    long *code, volatile int *xfer, long from) {
+    limited_file out = { file, limit, xfer };
+    void *c = keep && *keep ? *keep : tls_easy(url, 15, secs);
     char *location = 0;
     if (!c) return 1;
     curl_easy_setopt(c, 10002, url);     /* URL: a kept handle has the last one */
@@ -769,11 +777,8 @@ static int fetch_on(void **keep, const char *url, void *file, char *tag, unsigne
         /* REDIR_PROTOCOLS_STR: curl would follow one to plain http too, with no certificate */
         curl_easy_setopt(c, 10319, "https");
         /* WRITEFUNCTION and WRITEDATA */
-        curl_easy_setopt(c, 20011,
-                         limit                ? save_limited
-                         : xfer == &nu.cancel ? update_save
-                                              : curl_save);
-        curl_easy_setopt(c, 10001, limit ? &out : file);
+        curl_easy_setopt(c, 20011, save_limited);
+        curl_easy_setopt(c, 10001, &out);
         curl_easy_setopt(c, 19, 1024L); /* LOW_SPEED_LIMIT: a stalled transfer ends */
         curl_easy_setopt(c, 20, 30L);   /* LOW_SPEED_TIME */
         /* RESUME_FROM: curl fails a reply that isn't the range */
@@ -799,14 +804,15 @@ static int fetch_on(void **keep, const char *url, void *file, char *tag, unsigne
     return err;
 }
 
-/* url's body (1 MB at most) through the file tmp, NUL-terminated; 0 unless a whole 200. */
+/* url's body through the file tmp, NUL-terminated; 0 unless a whole 200 of 1 MB at most, or of the
+ * artwork's limit, which has a deadline too. tmp is in RAM. */
 static char *get_by(const char *url, long *code, const char *tmp, volatile int *xfer,
                     unsigned limit) {
-    unsigned n = 0;
+    unsigned n = 0, most = limit ? limit : 1u << 20;
     void *f = fopen(tmp, "wb");
-    int err = !f || fetch_on(0, url, f, 0, limit, code, xfer, 0);
+    int err = !f || fetch_on(0, url, f, 0, most, limit ? 15 : 0, code, xfer, 0);
     err = (f && fclose(f)) || err;
-    char *body = err || *code != 200 ? 0 : read_all(tmp, limit ? limit : 1u << 20, &n);
+    char *body = err || *code != 200 ? 0 : read_all(tmp, most, &n);
     if (body && strlen(body) != n) free(body), body = 0; /* a NUL would hide the rest of the text */
     unlink(tmp);
     /* NOLINTNEXTLINE(clang-analyzer-security.ArrayBound): percent follows cancel in nu and sh */
@@ -830,7 +836,7 @@ static int update(void) {
     char tag[64] = "", url[256], want[65], got[65];
     unsigned size = 0, n = 0;
     long code = 0;
-    if (fetch_on(0, NU_REPO, 0, tag, sizeof tag, &code, &nu.cancel, 0) || code != 302 || !*tag)
+    if (fetch_on(0, NU_REPO, 0, tag, sizeof tag, 30, &code, &nu.cancel, 0) || code != 302 || !*tag)
         return nu.cancel ? NU_CANCELLED : NU_NET; /* a cancel ends this request itself */
     /* Tags are single-digit x.y.z, so strcmp orders them: nothing older than this build, which
      * stock's updater would flash. Q2POD_TAG is empty in --dev builds, which take any tag.
@@ -874,7 +880,8 @@ static int update(void) {
         if (!f) return NU_CARD;
         nu.base = (int)((unsigned)(have >> 10) * 100 / ((size >> 10) + 1)); /* KB: 32-bit math */
         nu.percent = 0, nu.stage = 1;
-        int err = fetch_on(0, url, f, 0, 0, &code, &nu.cancel, have), bad = ferror(f);
+        int err = fetch_on(0, url, f, 0, size - (unsigned)have, 0, &code, &nu.cancel, have),
+            bad = ferror(f);
         bad =
             fflush(f) || fsync(fileno(f)) || bad; /* a part cut short too: it is carried on from */
         bad = fclose(f) || bad;
@@ -882,14 +889,16 @@ static int update(void) {
             state = NU_CANCELLED;
         else if (bad)
             state = NU_CARD;
+        else if (err == NU_TOO_LONG && !have) /* more than the release's size: not its tar */
+            state = NU_BAD;
         else if (!err && code == (have ? 206 : 200))
             break;
         else if (!err && code == 404)
             state = NU_MISSING;
         else {
-            /* A reply that wasn't the range asked for (curl's RANGE_ERROR, or no 206) left the
-             * part unusable: the next try starts it again. */
-            if (!err || err == 33) unlink(NU_FILE ".part");
+            /* A reply that wasn't the range asked for (curl's RANGE_ERROR, no 206, or more than
+             * the range has) left the part unusable: the next try starts it again. */
+            if (!err || err == 33 || err == NU_TOO_LONG) unlink(NU_FILE ".part");
             tries = file_size(NU_FILE ".part") > have ? 0 : tries + 1;
             nu.stage = 3;
             for (int i = 0; tries < NU_TRIES && i < 50 && !nu.cancel; ++i) usleep(100000); /* 5 s */
@@ -1011,7 +1020,7 @@ static int label_gone(void *ctx, event_t *event) {
 
 /* USB storage opens over System Update, so label_gone won't run. Keep the part unless a press
  * already cancelled it. Wait for the worker to close it and leave the join to wait_done.
- * ponytail: update_save stops new chunks, but a stalled worker can still flush previously
+ * ponytail: save_limited stops new chunks, but a stalled worker can still flush previously
  * buffered bytes when it closes the part after NU_AWAY_MS. */
 void netupdate_card_away(void) {
     if (nu.state == NU_IDLE) return;
@@ -1046,7 +1055,7 @@ int ringnav_fwupdate(widget_t *win, void *ctx) {
 static void *nc_worker(void *unused) {
     char tag[64] = "";
     long code = 0;
-    int ok = !fetch_on(0, NU_REPO, 0, tag, sizeof tag, &code, 0, 0) && code == 302 && *tag;
+    int ok = !fetch_on(0, NU_REPO, 0, tag, sizeof tag, 30, &code, 0, 0) && code == 302 && *tag;
     if (ok) tk_snprintf(nc.tag, sizeof nc.tag, "%s", strcmp(tag, Q2POD_TAG) > 0 ? tag : "");
     nc.ok = ok;
     nc.busy = 0;
@@ -1230,7 +1239,7 @@ static int latest(shelf_app *a, void **keep) {
     char url[160], tag[32] = "";
     long code = 0;
     snprintf(url, sizeof url, "https://github.com/%s/releases/latest", a->repo);
-    if (fetch_on(keep, url, 0, tag, sizeof tag, &code, &sh.cancel, 0))
+    if (fetch_on(keep, url, 0, tag, sizeof tag, 30, &code, &sh.cancel, 0))
         return sh.cancel ? SH_CANCELLED : SH_NET; /* a row's press ends the request itself */
     /* refused: no word on a release, so the one known stays */
     if (code == 403 || code == 429 || code >= 500) return SH_BUSY;
@@ -1425,7 +1434,7 @@ static int icons_ready(icon_sheet sheet) {
     card_mkdir(SD_STORE);
     void *f = fopen(STORE_ART ".tmp", "wb");
     if (!f) return 0;
-    int ok = !fetch_on(0, SH_ICONS_URL ".png", f, 0, ICON_SHEET_MAX, &code, &sh.cancel, 0) &&
+    int ok = !fetch_on(0, SH_ICONS_URL ".png", f, 0, ICON_SHEET_MAX, 15, &code, &sh.cancel, 0) &&
              code == 200 && !ferror(f) && !fflush(f) && !fsync(fileno(f));
     if (fclose(f) || !ok || sh.cancel ||
         sheet_squares(STORE_ART ".tmp", sheet.digest) < sheet.squares)
@@ -1587,14 +1596,17 @@ static int install(int i) {
     void *f = fopen(part, "wb");
     if (!f) return SH_CARD;
     sh.stage = 1;
-    int err = fetch_on(0, url, f, 0, 0, &code, &sh.cancel, 0), bad = ferror(f);
+    /* its release's size, or what a theme may unpack to; 1 MB over for a server's error page */
+    unsigned most = (th ? shelf_cap(i) : size) + (1u << 20);
+    int err = fetch_on(0, url, f, 0, most, 0, &code, &sh.cancel, 0), bad = ferror(f);
     bad = fclose(f) || bad;
-    r = sh.cancel     ? SH_CANCELLED
-        : bad         ? SH_CARD
-        : err         ? SH_NET
-        : code == 404 ? SH_MISSING
-        : code != 200 ? SH_BUSY
-                      : SH_OK;
+    r = sh.cancel            ? SH_CANCELLED
+        : bad                ? SH_CARD
+        : err == NU_TOO_LONG ? SH_BAD
+        : err                ? SH_NET
+        : code == 404        ? SH_MISSING
+        : code != 200        ? SH_BUSY
+                             : SH_OK;
     if (!r) sh.stage = 2;
     if (!r && *want)
         r = !netupdate_sha256(part, got, &n) ? SH_CARD
