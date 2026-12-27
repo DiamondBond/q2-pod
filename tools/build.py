@@ -1927,18 +1927,24 @@ def source_sha256():
 def dev_build():
     """The next --dev build number, past the untracked .build-number's and the one in the git directory
     every worktree of this checkout shares, so a second worktree's first build is not the first's V001i.
-    Each file is replaced whole; an empty or unreadable one (a power loss mid-write) counts as 0."""
+    Each file is replaced whole. A missing or malformed counter counts as 0. Other read errors stop the build."""
+    import fcntl
     counters = [ROOT/'.build-number']
     if (ROOT/'.git').exists():  # not an enclosing repo's, for a source archive unpacked inside one
-      try: counters.append(ROOT/run('git', '-C', ROOT, 'rev-parse', '--git-common-dir').strip()/'build-number')
-      except (OSError, subprocess.CalledProcessError): pass
+        common = run('git', '-C', ROOT, 'rev-parse', '--git-common-dir').strip()
+        counters.append(ROOT/common/'build-number')
     def read(counter):
         try: return int(counter.read_text())
-        except (OSError, ValueError): return 0
-    number = max(map(read, counters)) + 1
-    for counter in counters:
-        temp = counter.with_name(counter.name + '.tmp'); temp.write_text(f'{number}\n'); temp.replace(counter)
-    return number
+        except (FileNotFoundError, ValueError): return 0
+    # A stable sibling of the shared counter (the local one in a source archive) survives both replacements.
+    with counters[-1].with_suffix('.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        number = max(map(read, counters)) + 1
+        for counter in reversed(counters):
+            temp = counter.with_name(counter.name + '.tmp')
+            temp.write_text(f'{number}\n')
+            temp.replace(counter)
+        return number
 
 def j(addr): return 0x08000000 | addr >> 2  # MIPS j
 def jal(addr): return 0x0c000000 | addr >> 2  # MIPS jal

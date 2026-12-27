@@ -71,6 +71,48 @@ def test_dev_build_counts_across_worktrees(tmp_path, monkeypatch):
     assert (tmp_path/'repo.git/build-number').read_text() == '3\n'
 
 
+@pytest.mark.parametrize('worktree', [True, False], ids=['worktree', 'archive'])
+def test_dev_build_holds_the_lock_from_first_read_through_last_replace(tmp_path, monkeypatch, worktree):
+    import fcntl
+    monkeypatch.setattr(build, 'ROOT', tmp_path)
+    lock = tmp_path/'.build-number.lock'
+    if worktree:
+        (tmp_path/'.git').write_text('gitdir: elsewhere\n')
+        (tmp_path/'repo.git').mkdir()
+        monkeypatch.setattr(build, 'run', lambda *_: 'repo.git\n')
+        lock = tmp_path/'repo.git/build-number.lock'
+
+    # Probe with a second open at each read and replacement, without depending on scheduling.
+    def under_lock(operation):
+        def checked(*args):
+            with lock.open('a') as other, pytest.raises(BlockingIOError):
+                fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return operation(*args)
+        return checked
+    for name in ('read_text', 'replace'):
+        monkeypatch.setattr(pathlib.Path, name, under_lock(getattr(pathlib.Path, name)))
+    assert build.dev_build() == 1
+    with lock.open('a') as other:
+        fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+@pytest.mark.parametrize('failure', ['git', 'read'])
+def test_dev_build_never_resets_an_unreachable_shared_counter(tmp_path, monkeypatch, failure):
+    (tmp_path/'.git').mkdir()
+    shared = tmp_path/'.git/build-number'
+    shared.write_text('17\n')
+    monkeypatch.setattr(build, 'ROOT', tmp_path)
+    monkeypatch.setattr(build, 'run', refuse_git if failure == 'git' else lambda *_: '.git\n')
+    read = pathlib.Path.read_text
+    def unavailable(path):
+        if path == shared: raise PermissionError
+        return read(path)
+    monkeypatch.setattr(pathlib.Path, 'read_text', unavailable)
+    with pytest.raises(subprocess.CalledProcessError if failure == 'git' else PermissionError):
+        build.dev_build()
+    assert read(shared) == '17\n' and not (tmp_path/'.build-number').exists()
+
+
 def test_dev_build_after_an_empty_counter(tmp_path, monkeypatch):
     # A counter emptied by a power loss mid-write counts as 0, not a crash on int('').
     (tmp_path/'.build-number').write_text('')
