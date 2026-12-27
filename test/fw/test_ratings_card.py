@@ -740,6 +740,49 @@ def test_a_failed_comparison_preserves_both_ratings_copies(fw, unreadable):
     assert lib.run() and lib.copy() != original and lib.card.files[RC_FILE + '.1'] == original
 
 
+@pytest.mark.parametrize('change', ['appears', 'removed', 'longer'])
+def test_a_changed_card_copy_stops_the_export_before_backup_rotation(fw, change):
+    original, backup = RC_HEADER + RC_END, RC_HEADER + b'old\n'
+    files = {RC_FILE + '.1': backup}
+    if change != 'appears':
+        files.update({RC_FILE: original, RC_MINE: fnv_mine(original)})
+    previous = files.get(RC_MINE)
+    lib = Library(fw, files)
+    lib.rate(b'/mnt/mmc/mine.flac', 3)
+    lib.clock.now += 5000
+    lib.poll()
+    assert lib.rc().db
+    if change == 'removed':
+        del lib.card.files[RC_FILE]
+    else:
+        lib.card.files[RC_FILE] = RC_HEADER + b'song\t4\t/mnt/mmc/new.flac\t\n' * 6
+    current = lib.copy()
+    assert lib.run() and lib.copy() == current
+    assert lib.card.files[RC_FILE + '.1'] == backup
+    assert lib.card.files.get(RC_MINE) == previous
+    assert RC_FILE + '.tmp' not in lib.card.files
+
+
+def test_a_same_size_card_edit_during_export_joins_the_local_ratings_on_retry(fw):
+    original = RC_HEADER + b'song\t2\t/mnt/mmc/theirs.flac\t\n' + RC_END
+    edited = original.replace(b'song\t2', b'song\t4')
+    lib = Library(fw, {RC_FILE: original, RC_MINE: fnv_mine(original)})
+    lib.song(b'/mnt/mmc/mine.flac')
+    lib.song(b'/mnt/mmc/theirs.flac')
+    lib.rate(b'/mnt/mmc/mine.flac', 3)
+    lib.clock.now += 5000
+    lib.poll()  # recognised the copy this Q2 left, so no import was planned
+    assert lib.rc().db
+    lib.card.files[RC_FILE] = edited
+    assert lib.run() and lib.copy() == edited
+    assert lib.card.files[RC_MINE] == fnv_mine(original)
+    assert lib.run()  # no further user action
+    assert lib.copy() == RC_HEADER + (b'song\t3\t/mnt/mmc/mine.flac\t\n'
+                                     b'song\t4\t/mnt/mmc/theirs.flac\t\n' + rc_end(edited))
+    assert lib.card.files[RC_MINE] == fnv_mine(lib.copy(), edited)
+    assert RC_FILE + '.1' not in lib.card.files
+
+
 def test_a_same_size_rating_change_is_written(fw, st):
     """The card's copy is compared byte for byte, not by its size: three hearts made four leave the file as long as it
     was, and it is written again. As many lines as before is no shorter copy: nothing goes to .1."""
