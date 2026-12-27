@@ -76,15 +76,15 @@ typedef struct {
      * (rs_key, listen_key's, 0 none) and whether it is long, its last seconds, the seconds last
      * saved and how many polls they stood still; rs_pending is the place to restore once it plays,
      * rs_settle a track change one poll old. rs_file is its path's hash, rs_cue and rs_end its CUE
-     * start and end, rs_total its seconds; rs_go is the seconds into rs_go_key's chapter a Resume
-     * row asked for at rs_go_at. */
+     * start and end, rs_total its seconds. A Resume row at rs_go_at asked for rs_go seconds into
+     * the chapter identified by rs_go_key and rs_go_end. */
     struct {
         unsigned key;
         int sec;
     } spots[RESUME_SLOTS];
     unsigned spots_read, spots_fails, rs_at, rs_key, rs_file, rs_go_key, rs_go_at;
     int rs_long, rs_settle, rs_sec, rs_saved, rs_still, rs_pending, rs_cue, rs_end, rs_total, rs_go,
-        rs_stopped;
+        rs_go_end, rs_stopped;
     int rs_spoken; /* under Podcasts or Audiobooks: resumed at any length, never counted */
     /* Play counts by path hash (plays_read once loaded); the playing track's last second, the
      * seconds of it heard, whether this play has counted and been scrobbled, and .scrobble.ini's
@@ -1235,6 +1235,7 @@ char *scrobble_tag(char *o, char *end, const char *s);
 int spot_at(unsigned key);
 void resume_poll(void);
 void resume_checkpoint(void);
+void resume_when_playing(unsigned key, int end, int sec);
 
 /* row_layout.c */
 void row_meta(widget_t *w);

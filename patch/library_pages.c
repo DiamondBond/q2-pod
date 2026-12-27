@@ -593,20 +593,21 @@ int spoken(const char *path) {
            (path && tk_str_start_with(path, "/mnt/mmc/") && media_kind(path + 9));
 }
 
-/* A spoken CUE track's book: the chapter of list (r's file's, the last starting at or before the
- * saved place) to resume, its index among list's songs (*at) and the seconds into it (*off); 0
- * without a saved place. */
+/* The chapter containing the saved file second, its index among list's songs (*at) and the
+ * seconds into it (*off). A filtered list may have only the chapters before and after it. */
 void *book_place(void *list, void *r, int *at, int *off) {
     if (!list || !r || !(I(r, REC_CUE_START) || I(r, REC_CUE_END)) || !spoken(P(r, REC_PATH)))
         return 0;
-    unsigned key = fnv(FNV_SEED, P(r, REC_PATH));
-    int place = spot_at(key), j = 0;
+    const char *path = P(r, REC_PATH);
+    int place = spot_at(fnv(FNV_SEED, (const unsigned char *)path)), j = 0;
     void *best = 0;
     for (unsigned i = 0, n = deque_size(list); place && i < n; i++) {
         void *t = deque_at(list, i);
         if (I(t, REC_TYPE) != 8) continue;
-        if (fnv(FNV_SEED, P(t, REC_PATH)) == key && I(t, REC_CUE_START) <= place &&
-            (!best || I(t, REC_CUE_START) > I(best, REC_CUE_START)))
+        int start = I(t, REC_CUE_START), end = I(t, REC_CUE_END);
+        if ((start || end) && start <= place && (!end || place < end) &&
+            (!best || start > I(best, REC_CUE_START)) && P(t, REC_PATH) &&
+            !strcmp(P(t, REC_PATH), path))
             best = t, *at = j;
         j++;
     }

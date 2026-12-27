@@ -4609,9 +4609,67 @@ def book(recs):
     return [recs(path=BOOK, title=f'Chapter {i + 1}', cue=c, end=e) for i, (c, e) in enumerate(CHAPTERS)]
 
 
-def test_resume_on_a_books_chapter_plays_from_the_saved_place(hold, recs, ui, st, fw, mcl):
+@pytest.mark.parametrize('place', [600, 900])
+def test_resume_needs_the_chapter_that_contains_the_place(hold, recs, place):
+    first, _, last = book(recs)
+    hold.card.files[RESUME_FILE] = places_file((key_of(BOOK), place))
+    hold.songs_page('allmusic_page', [first, last, recs(path=BOOK)])
+    hold.hold()
+    assert 'Resume' not in hold.menu()
+
+
+def test_resume_waits_for_the_first_chapter_even_if_the_whole_file_is_playing(hold, recs, fw, mcl):
     chapters = book(recs)
-    hold.card.files[RESUME_FILE] = places_file((key_of(BOOK), 900))
+    p = Player(fw, mcl, hold.deques, hold.card)
+    p.play([recs(path=BOOK)])
+    p.poll(0), p.poll(1)
+    fw.fn('ringnav_place', C.c_int, C.c_char_p, C.c_int)(BOOK.encode(), 400)
+    hold.songs_page('allmusic_page', chapters)
+    hold.choose('Resume')
+    p.poll(2)  # the old queue still playing
+    assert p.seeks == []
+    p.play(chapters, total=600)
+    p.poll(0), p.poll(1)
+    assert p.seeks == [400]
+
+
+def test_a_preview_of_the_first_chapter_keeps_the_whole_books_place(player, recs):
+    player.play([recs(path=BOOK), book(recs)[0]])
+    player.poll(0), player.poll(1), player.poll(900), player.poll(910)
+    player.mcl.pos, player.total = 1, 600
+    player.poll(0), player.poll(1), player.poll(15)
+    assert player.places() == [(key_of(BOOK), 910)]
+    player.mcl.pos, player.total = 0, 3600
+    player.poll(0), player.poll(1)
+    assert player.seeks == [910]
+
+
+def test_a_checkpoint_during_the_switch_to_the_first_chapter_leaves_the_place_alone(player, recs, fw):
+    player.play([recs(path=BOOK), book(recs)[0]])
+    player.poll(0), player.poll(1), player.poll(900)
+    player.mcl.pos, player.sec, player.total = 1, 0, 600
+    fw.fn('resume_checkpoint', None)()
+    assert player.places() == [(key_of(BOOK), 900)]
+
+
+@pytest.mark.parametrize('at, offset, seeks', [(1, 499, [499]), (1, 500, []), (2, 469, [469]), (2, 470, []), (2, 501, [])])
+def test_resume_rechecks_the_chapters_length_when_it_plays(hold, recs, fw, mcl, at, offset, seeks):
+    chapters = book(recs)
+    hold.card.files[RESUME_FILE] = places_file((key_of(BOOK), CHAPTERS[at][0] + offset))
+    hold.songs_page('allmusic_page', chapters)
+    p = Player(fw, mcl, hold.deques, hold.card)
+    hold.choose('Resume')
+    p.play(chapters, at=at, total=500)
+    p.poll(90), p.poll(90), p.poll(0)  # the old time, then the new track waiting for Play
+    assert p.seeks == []
+    p.poll(1)
+    assert p.seeks == seeks
+
+
+@pytest.mark.parametrize('place, at, offset', [(600, 1, 0), (900, 1, 300), (1200, 2, 0)])
+def test_resume_on_a_books_chapter_plays_from_the_saved_place(hold, recs, ui, st, fw, mcl, place, at, offset):
+    chapters = book(recs)
+    hold.card.files[RESUME_FILE] = places_file((key_of(BOOK), place))
     hold.songs_page('allmusic_page', chapters, sel=0)
     hold.hold()
     assert hold.menu()[0] == 'Resume'
@@ -4620,13 +4678,13 @@ def test_resume_on_a_books_chapter_plays_from_the_saved_place(hold, recs, ui, st
                                                          C.c_int.from_address(ctx + 8).value, C.c_int.from_address(ctx + 12).value))
     p = Player(fw, mcl, hold.deques, hold.card)
     hold.pick('Resume')
-    assert played == [(chapters, 1, 0xf001)]  # the list's songs, from the chapter holding 900 s
-    assert (st('rs_go').value, st('rs_go_key', C.c_uint).value) == (300, key_of(BOOK, 600))
-    p.play(chapters, at=1, total=600)  # it plays: the chapter's first second seeks to the place
+    assert played == [(chapters, at, 0xf001)]
+    assert (st('rs_go').value, st('rs_go_key', C.c_uint).value) == (offset, key_of(BOOK, CHAPTERS[at][0]))
+    p.play(chapters, at=at, total=600)
     p.poll(0), p.poll(0)
     assert p.seeks == []
     p.poll(1)
-    assert p.seeks == [300]
+    assert p.seeks == ([offset] if offset else [])
 
 
 def test_resume_with_its_place_gone_says_so(hold, recs, ui, st):
@@ -4639,9 +4697,9 @@ def test_resume_with_its_place_gone_says_so(hold, recs, ui, st):
     assert ui.toasts == ['Queue unchanged'] and 'playing_page' not in ui.went
 
 
-def test_a_resume_rows_chapter_that_never_came_is_forgotten(player, recs, st):
+def test_a_resume_rows_chapter_that_never_came_is_forgotten(player, recs, st, fw):
     chapters = book(recs)
-    st('rs_go_key', C.c_uint).value, st('rs_go').value, st('rs_go_at', C.c_uint).value = key_of(BOOK, 600), 300, player.now
+    fw.fn('resume_when_playing', None, C.c_uint, C.c_int, C.c_int)(key_of(BOOK, 600), 1200, 300)
     player.play(chapters, at=1, total=600)
     player.now += 8001
     player.poll(0), player.poll(0), player.poll(1)
@@ -4664,12 +4722,13 @@ def test_a_music_cue_image_is_left_alone(player, recs):
     assert player.places() == []
 
 
-def test_the_chapters_page_suppresses_a_jump(player, recs, st):
-    player.card.files[RESUME_FILE] = places_file((key_of(LONG), 700))
-    player.play([recs(path=LONG)])
-    st('ch_key', C.c_uint).value = key_of(LONG)
+@pytest.mark.parametrize('end, seeks', [(0, []), (600, [700])])
+def test_the_chapters_page_suppresses_a_jump_only_on_the_same_track(player, recs, st, end, seeks):
+    player.card.files[RESUME_FILE] = places_file((key_of(BOOK), 700))
+    player.play([recs(path=BOOK)])
+    st('ch_key', C.c_uint).value, st('ch_end').value = key_of(BOOK), end
     player.poll(0), player.poll(0), player.poll(1)
-    assert player.seeks == []
+    assert player.seeks == seeks
 
 
 def test_a_book_stopped_after_a_chapter_pick_comes_back_to_where_it_stopped(player, recs, st):
