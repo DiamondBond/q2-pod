@@ -155,8 +155,6 @@ class Machine:
     def __init__(self, patched=True):
         self.u=Uc(UC_ARCH_MIPS, UC_MODE_MIPS32|UC_MODE_LITTLE_ENDIAN)
         _loader(patched)(self.u)
-        # Payload text is execute-only; its top page holds the scratch cell.
-        if patched: self.u.mem_protect(BASE,SCRATCH-BASE,5)
         self.u.mem_map(0x1000000,0x200000)
         self.u.mem_map(0x70000000,0x10000)
         self.next=0x1001000; self.nodes={}; self.calls=[]; self.animating=0; self.pressed=0; self.ups=[]

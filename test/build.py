@@ -1313,15 +1313,20 @@ def validate_assets(directory):
     # bluealsa: the A2DP Sink default, the two DROP jumps, the silence sites, and one appended LOAD payload.
     from build import BT_DROP, BT_DROP_HANDLER, BT_DROP_PAYLOAD, BT_SILENCE_SITES, BT_SINK_DEFAULT, patch_bluealsa
     old, new = read('stock.squashfs', BLUEALSA), read('rootfs.squashfs', BLUEALSA)
-    header = segments(old)[-1][0]
-    allowed = set(range(header, header+32))
+    # PT_NOTE's header on: the payload's two LOADs, the headers between moved up one
+    header = next(o for o, p in segments(old) if p[0] == 4)
+    allowed = set(range(header, segments(old)[-1][0]+32))
     for address, size in ((BT_DROP, 8), (BT_DROP_HANDLER, 8), (BT_SINK_DEFAULT[0], 4), *((a, 4) for a, *_ in BT_SILENCE_SITES)):
         off = fileoff(old, address)
         allowed.update(range(off, off+size))
     bare = zero_pdr(old, BLUEALSA)
     assert {i for i in range(len(old)) if bare[i] != new[i]} <= allowed
     assert new == zero_pdr(patch_bluealsa(old), BLUEALSA)
-    assert segments(new)[-1][1][2] == BT_DROP_PAYLOAD
+    assert segments(new)[-2][1][2] == BT_DROP_PAYLOAD
+    # No program or library with a payload has memory that is both written and run.
+    for path in ('release/bin/demo', 'usr/bin/hciplayer', BLUEALSA, BLUEALSA_APLAY, BLUETOOTHD, TAG_C):
+        flags = [p[6] for _, p in segments(read('rootfs.squashfs', path)) if p[0] == 1]
+        assert len(flags) > 2 and not any(f & 3 == 3 for f in flags), (path, flags)
     assert manifest['bluealsa_sha256'] == sha(new)
     from bluealsa import check as check_bluetooth_drop
     check_bluetooth_drop(directory)

@@ -215,6 +215,9 @@ class Emu:
             data = b[o:o + f]
             if fl & 1: data = self.patch_rdhwr(data)
             self.u.mem_write(base + v, data)
+            if top and not fl & 2:  # past the first: the payload's code, which the kernel maps read-only
+                a = base + v & ~(PAGE - 1)
+                self.u.mem_protect(a, (base + v + m + PAGE - 1 & ~(PAGE - 1)) - a, UC_PROT_READ | UC_PROT_EXEC)
             top = max(top, base + v + m)
         return top
 
