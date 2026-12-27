@@ -662,6 +662,25 @@ def test_garbage_that_looks_like_a_list_finds_nothing(fw):
     assert search(fw) == LRC_NONE
 
 
+def nested(depth, inside=b''):
+    return b'[' * depth + inside + b']' * depth
+
+
+@pytest.mark.parametrize('body, read', [
+    (nested(32), 1), (nested(33), 0), (nested(100_000), 0), (b'[' * 100_000, 0), (b'[{"a":' * 17, 0),
+    (b'[' + b','.join([nested(31)] * 40) + b']', 1),       # many side by side are no depth
+    (b'["' + b'[{' * 40 + b'"]', 1),                       # nor are a string's own
+    (b'["\\"' + b'[' * 40 + b'"]', 1), (b'["\\\\",' + b'[' * 40, 0)],  # an escaped quote, and an escaped backslash
+    ids=['32', '33', 'closed', 'open', 'objects', 'siblings', 'string', 'quote', 'backslash'])
+def test_a_reply_nested_past_any_real_one_never_reaches_stock_s_parser(fw, body, read):
+    """Stock's cJSON calls itself once a level, on a match thread's stack: 32 levels are read, a deeper reply is a
+    song without lyrics there."""
+    Net(fw, {LRCLIB: body})
+    fw.mock('cJSON_Parse', lambda *_: 0)
+    Written(fw)
+    assert search(fw) == LRC_NONE and len(fw.calls('cJSON_Parse')) == read
+
+
 def test_a_reply_over_the_limit_fails_the_transfer(fw):
     Net(fw, {LRCLIB: b'[' + b' ' * LRCLIB_MAX + b']'})
     assert search(fw) == LRC_OFFLINE
@@ -819,6 +838,19 @@ def test_itunes_art_rewritten_and_unusable_passed_over(fw):
     covers = Covers(fw, album=b'A')
     covers.fn()
     assert covers.added == ['https://i/600x600bb.jpg']
+
+
+@pytest.mark.parametrize('musicbrainz, itunes, found', [
+    (b'[' * 100_000, b'{"a":' * 50_000, []), (b'[' * 100_000, None, ['https://i/600x600bb.jpg']), (None, b'[' * 100_000, ['https://archive.org/x.jpg'])],
+    ids=['both', 'musicbrainz', 'itunes'])
+def test_a_cover_reply_nested_past_any_real_one_is_no_covers_and_the_other_still_counts(fw, musicbrainz, itunes, found):
+    """As for lyrics: MusicBrainz's and iTunes's replies are held to the same depth before stock's parser, each alone."""
+    art = json.dumps({'results': [{'artworkUrl100': 'https://i/100x100bb.jpg'}]}).encode()
+    net = Net(fw, {'https://musicbrainz': musicbrainz or groups(ID % 1), 'https://coverartarchive': b'', ITUNES: itunes or art})
+    redirects(net, fw)
+    covers = Covers(fw, album=b'A')
+    covers.fn()
+    assert covers.added == found and len(fw.calls('cJSON_Parse')) == len(found)
 
 
 def test_a_full_cover_list_stops_both_searches(fw):
