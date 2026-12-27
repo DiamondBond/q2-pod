@@ -218,7 +218,8 @@ unsigned long long now_ms_on(int clock);
 #define XFADE_FILE                                                                                 \
     PEQ_ROOT "/tmp/q2xfade" /* the next fade's ms (XF_MS), under demo's count of stops (XF_STOPS)  \
                              */
-#define XF_MS 0x7fff
+#define XF_MS 0x3fff
+#define XF_SMOOTH 0x4000
 #define XF_RESUMED 0x8000 /* demo sought the playing track to its saved place itself */
 #define XF_STOPS 16
 /* Mono Audio: 0 stereo, 1 mean, 2 left, 3 right in both ears. hciplayer's filter and q2video
@@ -688,6 +689,7 @@ enum {
     POD_CF_BLUR,
     POD_POPUP_BLUR,
     POD_FULL_COVER,
+    POD_XFADE_SMOOTH,
     POD_COUNT
 };
 /* The original ten-percent choices keep their IDs in settings, backups and presets.

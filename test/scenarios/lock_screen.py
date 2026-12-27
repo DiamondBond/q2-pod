@@ -19,8 +19,9 @@ assert 'mono:peq_attach' not in [c[0] for c in m.calls]; passed()
 # Playback keeps the first four rows and puts Library & Folders one wheel step back from the top.
 m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',stock_rows=13)
 assert m.nodes[m.settings_view]['children']==[m.entries[i] for i in (3,2,7)]+rows; passed()
-for i in range(len(rows)):
-    button=m.nodes[rows[i]]['children'][0]
+assert switch_image(m,rows[1])=='switch_off'
+for r in rows[:1]+rows[2:]:
+    button=m.nodes[r]['children'][0]
     assert m.nodes[m.nodes[button]['children'][-1]]['image']=='list_into'
 passed()
 

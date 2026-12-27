@@ -8,7 +8,7 @@ import struct
 import pytest
 
 import host
-from conftest import O, Deques, libc
+from conftest import O, POD, Deques, libc
 from test_misc import xf  # test_misc.py keeps the mirror
 
 XFADE, PRESS, MUTE, SWAP, MONO = '/tmp/q2xfade', '/tmp/q2press', '/tmp/q2mute', '/tmp/q2swap', '/tmp/q2mono'
@@ -162,6 +162,15 @@ def test_another_albums_next_fades_by_the_saved_seconds_in_ms(fade):
     assert fade.fade(0) == 0 and not fade.shared.made  # an album stays gapless, and no file is made for it
     assert fade.fade(1) == 7000 and fade.shared.apart(XFADE)
     assert fade.fade(0) == 0  # written back to none, the file kept
+
+
+def test_smooth_only_changes_the_curve_of_an_eligible_fade(fw, mcl, low):
+    fade = Fade(fw, mcl, low, {'XFADE': 1, 'XFADESEC': 15, 'XFADESMOOTH': 1})
+    fade.load('A', 'A', 'B')
+    assert fade.fade(0) == 0 and not fade.shared.made
+    assert fade.fade(1) == 15000 | 0x4000  # XF_SMOOTH
+    fw.fn('pod_click', C.c_int, C.c_void_p, C.c_void_p)(POD['POD_XFADE_SMOOTH'], None)
+    assert fade.fade(1) == 15000
 
 
 def test_the_fade_s_word_is_made_once_however_many_fades_follow(fade):

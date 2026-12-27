@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.1.3**:
+  - **Playback → Smooth Crossfade** brings the next song in more gently and softens the end of the fade. The overlap stays the same length. Off by default.
   - If the ratings on the card change while the Q2 prepares its copy, it checks them again before saving.
   - With **EQ** on, a damaged WAV file no longer silences the songs that play after it.
   - When a song on a streaming app’s **Now Playing**, such as Spotify’s, ends while you scrub it, the next one no longer jumps to the place you had reached.

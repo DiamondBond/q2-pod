@@ -1039,7 +1039,7 @@ m.click(buttons[2]); assert m.selected(view)==2
 m,view=settings(playset); lay(m,view); m.paint(view)
 m.call(O['KEY_PREV']); m.call(O['KEY_PREV'],gap=O['EDGE_PAUSE_MS'])
 library=m.nodes[m.nodes[view]['children'][-1]]['children'][0]
-assert m.selected(view)==8 and m.nodes[library]['click']==(payload_syms['playset_open'],PLAY_LIBRARY)
+assert m.selected(view)==9 and m.nodes[library]['click']==(payload_syms['playset_open'],PLAY_LIBRARY)
 assert m.confirm()==11 and m.dispatched()[0][1]==library
 m,view=settings(HOOKS['systemset_sysset_page_init'][0]); lay(m,view); m.paint(view)
 buttons=[m.nodes[r]['children'][0] for r in m.nodes[view]['children']]

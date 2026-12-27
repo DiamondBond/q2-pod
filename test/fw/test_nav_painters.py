@@ -2376,8 +2376,11 @@ def test_playback_orders_its_rows_and_ends_on_library_and_folders(fw):
     fw.fn('ringnav_audioset', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
     rows = view.children
     assert [r.name or ui.text(label_of(r)).split(': ')[0] for r in rows] == [
-        's3', 's2', 's7', 'Crossfade', 'Resume & Skip', 'Volume', 'Channels', 'Audio Output', 'Library & Folders']
-    assert all('list_into' in [c.props.get('image') for c in r.walk()] for r in rows[3:])
+        's3', 's2', 's7', 'Crossfade', 'Smooth Crossfade', 'Resume & Skip', 'Volume', 'Channels', 'Audio Output', 'Library & Folders']
+    assert all('list_into' in [c.props.get('image') for c in r.walk()] for r in rows[3:4] + rows[5:])
+    assert switch(rows[4]) == 'switch_off'
+    click(ui, rows[4])
+    assert switch(rows[4]) == 'switch_on' and settings.written == [('XFADESMOOTH', 1)]
 
 
 @pytest.mark.parametrize('crossfade', [0, 1])
@@ -2488,7 +2491,7 @@ def test_playback_group_opens_stocks_page_again_and_keeps_stock_button_ids(fw, g
     again = ui.add('scroll_view', ui.window('playset_page'), (0, 26, 375, 294), 'scroll_view_playset')
     playset(fw, ui, again)
     audioset(ui.top.addr, None)
-    assert len(again.children) == 9  # the next open is the main page again
+    assert len(again.children) == 10  # the next open is the main page again
 
 
 @pytest.mark.parametrize('saved,shown', [(None, 'On'), (b'1', 'On'), (b'0', 'Off'), (b'bad', 'On')])
