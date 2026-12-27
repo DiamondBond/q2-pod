@@ -281,6 +281,12 @@ def trim_decay(h, rate):
     # Ease the whole room down together, past the first arrivals that set direction.
     h -= reduction(h, ROOM_BAND, (1 - gain(-1.5)) * window(t, 15, 80, 658, 678))
 
+    # Leave the hit alone. Shorten the lower-mid reflections between bass notes.
+    centre, side = np.hsplit(mid_side(h), 2)
+    body = reduction(centre, (300, 480, 950, 1350), (1 - gain(-.65)) * window(t, 80, 115, 658, 678))
+    spread = reduction(side, (300, 500, 1500, 2300), (1 - gain(-2.4)) * window(t, 50, 80, 658, 678))
+    h -= mid_side(np.column_stack((body, spread)))
+
 
 def write(path, rate, h):
     # Four little-endian floats per frame in the same order as DSE 1.0.

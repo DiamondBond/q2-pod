@@ -126,21 +126,33 @@ def check(process, old=None):
 
         assert -.2 < late_db(centre(b)) - late_db(centre(a)) < .8
         classic, room = (x[:, :2] - x[:, 2:] for x in (a, b))
-        assert 1.9 < late_db(room) - late_db(classic) < 2.9
+        assert 1.8 < late_db(room) - late_db(classic) < 2.1
 
         # A broadband cut can pass the total while also thinning the mids.
         f = np.fft.rfftfreq(65536, 1/rate)
 
-        def side_bands(x):
+        def bands(x, ranges):
             power = abs(np.fft.rfft(x, 65536, axis=0))**2
-            return np.array([power[(f >= lo) & (f < hi)].sum()
-                             for lo, hi in ((500, 3500), (4000, 17500))])
+            return np.array([power[(f >= lo) & (f < hi)].sum() for lo, hi in ranges])
+
+        def side_bands(x):
+            return bands(x, ((500, 3500), (4000, 17500)))
 
         early = slice(peaks[0] + (45*rate + 999)//1000, late)
         mids, highs = 10 * np.log10(side_bands(room[early]) / side_bands(classic[early]))
         assert -.4 < mids < .6 and .2 < highs < 1.2
         mids, highs = 10 * np.log10(side_bands(room[late:]) / side_bands(classic[late:]))
-        assert 2.4 < mids < 3.4 and 1.8 < highs < 2.8
+        assert 1.4 < mids < 1.6 and 2.2 < highs < 2.5
+
+        # Match the lower-mid side decay to 1.0 without losing the wider room above it.
+        low = ((500, 1500), (2300, 3500))
+        body, upper = 10 * np.log10(bands(room[late:], low) / bands(classic[late:], low))
+        assert abs(body) < .05 and 2.5 < upper < 2.7
+        # The gentler centre trim must leave more of the body than a side-sized cut.
+        def centre_body(x):
+            return bands(x[late:, :2] + x[late:, 2:], ((480, 950),))[0]
+
+        assert .25 < 10 * np.log10(centre_body(b) / centre_body(a)) < .45
 
     for rate in RATES:
         # Separate L and R impulses, including both full decays. Exercise every
