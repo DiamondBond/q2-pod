@@ -493,6 +493,58 @@ static void intersample(void) {
     stop();
 }
 
+/* Recompute the bound over the entire queue, including both sides of
+ * every batch boundary. The player keeps only the new part of each scan. */
+static int quiet_queue(const float *x) {
+    for (int ear = 0; ear < 2; ++ear) {
+        float peak = 0, curve = 0;
+        for (int i = 2 + ear; i < 2 * (PEAK_DELAY + BATCH - 1); i += 2) {
+            float v = fabsf(x[i]), bend = fabsf(2*x[i] - x[i-2] - x[i+2]);
+            if (v > peak) peak = v;
+            if (bend > curve) curve = bend;
+        }
+        if (peak + .85f*curve >= .89f) return 0;
+    }
+    return 1;
+}
+
+/* Compare the settled path with one call per frame through quiet passages,
+ * a held overload, release and software volume changes. */
+static void limiter_batches(int hz) {
+    struct surround *s = room_prepare(room_key(hz, ROOM_X));
+    assert(s);
+    reset_room(s, hz, 0);
+    true_peak one = s->detector;
+    xfeed_dsp slow_feed = {0}, fast_feed = {0};
+    xfeed_reset(&slow_feed, hz);
+    fast_feed = slow_feed;
+    float single[2*BATCH], batch[2*BATCH];
+    for (int j = 0; j < 1024; ++j) {
+        stereo_output out = {.cut = j >= 400 && j < 550 ? .5f : 0};
+        int quiet = quiet_queue(one.audio);
+        for (int i = 0; i < 2*BATCH; ++i) {
+            int k = 2*BATCH*j+i;
+            float level = j >= 96 && j < 390 ? 1.5f : .125f;
+            if (j < 96 && i == j % (2*BATCH) && j % 7 == 0) level = 2;
+            s->samples[i] = level * ((37*k % 257) - 128) / 128;
+            single[i] = s->samples[i];
+            if (s->factor > 1) {
+                s->high->dry[i] = (i%5-2) * .015625f;
+                single[i] += s->high->dry[i];
+            }
+        }
+        for (int i = 0; i < 2*BATCH; i += 2) {
+            float preview = anticipate(&one, single+i, hz/50, hz/50);
+            stereo_limit(&slow_feed, &out, single+i, 0, 0, 0, x_ceiling, preview);
+        }
+        limit_batch(s, &fast_feed, &out, batch, 0, hz/50);
+        assert(s->detector.cold == quiet);
+        assert(fast_feed.peak == slow_feed.peak);
+        assert(!memcmp(single, batch, sizeof single));
+    }
+    checked_free(s);
+}
+
 /* The same attack detector and delay must work with Smart Width on or off.
  * A bass onset is unchanged, a sharp hit gets lift, and turning Dynamics
  * off clears the hold even when the ramp ends in the middle of a read. */
@@ -576,6 +628,8 @@ int main(void) {
     width_changes(180);
     width_changes(310);
     intersample();
+    limiter_batches(44100);
+    limiter_batches(384000);
     attack(0);
     attack((18 << WIDTH_SHIFT) | WIDTH_SMART);
     effects();

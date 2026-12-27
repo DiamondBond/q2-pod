@@ -112,6 +112,9 @@ enum {
 typedef struct {
     float audio[2 * (PEAK_DELAY + BATCH)]; /* full-rate stereo, including the group being read */
     float twice[4 * (WING2 + BATCH)], quad[4 * (WING4 + 2 * BATCH)];
+    struct {
+        float level[4], curve[4];
+    } bound[PEAK_DELAY / BATCH];
     float prev[4], goal, from, recent;
     int hold, cold;
     unsigned at;
@@ -489,24 +492,29 @@ static void clear(bank *b) {
     memset(b->overlap, 0, sizeof b->overlap);
 }
 
+/* Older partitions already have all their samples. Work on any range
+ * of bins independently, in the same order for every bin. */
+static void history_sum(const bank *b, pair *past, unsigned bins, unsigned first, unsigned count) {
+    pair *sum = past + first;
+    for (unsigned i = 0; i < count; ++i) {
+        vector z = { 0 };
+        pack(&sum[i].l, z);
+        pack(&sum[i].r, z);
+    }
+    unsigned j = b->next;
+    for (unsigned k = 1; k <= b->filled; ++k) {
+        j = j ? j - 1 : b->count - 1;
+        accumulate(sum, sum, b->history + j * bins + first, b->h + k * bins + first, count);
+    }
+}
+
 /* Earlier blocks contribute the same sum to every part of this block. On a short
  * decoder read, redo just the current partition with its newly available samples.
  * Return exactly the requested frames, including the first and last of a track. */
 static void convolve(struct surround *s, bank *b, const float *input, float *out, unsigned block,
                      unsigned at, unsigned n) {
     unsigned bins = block / 4 + 1;
-    if (!at) {
-        for (unsigned i = 0; i < bins; ++i) {
-            vector z = { 0 };
-            pack(&s->past[i].l, z);
-            pack(&s->past[i].r, z);
-        }
-        unsigned j = b->next;
-        for (unsigned k = 1; k <= b->filled; ++k) {
-            j = j ? j - 1 : b->count - 1;
-            accumulate(s->past, s->past, b->history + j * bins, b->h + k * bins, bins);
-        }
-    }
+    if (!at) history_sum(b, s->past, bins, 0, s->factor > 1 ? SHORT_BINS : bins);
     pair *p = b->history + b->next * bins;
     forward(s, input, p, 2 * block);
     accumulate(s->sum, s->past, p, b->h, bins);
@@ -533,8 +541,9 @@ static void convolve(struct surround *s, bank *b, const float *input, float *out
 
 /* The high-rate player often supplies only ten milliseconds at a time. Divide the
  * first 2048 taps into short partitions. Everything later can wait until the whole
- * input block is ready. The short and long partitions end together, so the two
- * transforms can also share the sum from past partitions. */
+ * input block is ready. The short FFT leaves the upper part of past unused.
+ * Prepare that part of the long history before the last short transform, so
+ * it doesn't land on the same read as the pair of long FFTs. */
 static void room(struct surround *s, const float *in, float *out, unsigned n) {
     unsigned at = s->have;
     if (!at && n < BLOCK) memset(s->input + 2 * n, 0, 8 * (BLOCK - n));
@@ -547,6 +556,8 @@ static void room(struct surround *s, const float *in, float *out, unsigned n) {
     for (unsigned i = 0; i < n;) {
         unsigned pos = (at + i) % EARLY, m = EARLY - pos;
         if (m > n - i) m = n - i;
+        if (!pos && at + i == BLOCK / 2)
+            history_sum(&s->room, s->past, BINS, SHORT_BINS, BINS - SHORT_BINS);
         convolve(s, &s->early, s->input + 2 * (at + i - pos), out + 2 * i, EARLY, pos, m);
         i += m;
     }
@@ -666,13 +677,36 @@ static void high_run(struct surround *s, const float *a, unsigned n) {
  * cumulatively twice. Their absolute sum is under .58, so the error is at most
  * .58 times the largest second difference. The two alternating averages
  * each contain one first difference at half gain, allowing another .25. */
-static int quiet_block(const float *x) {
-    four top = { 0 }, curve = { 0 };
-    for (unsigned i = 2; i < 2 * (PEAK_DELAY + BATCH) - 2; i += 4) {
-        four v = LOAD(x + i);
-        top = MAX4(top, MAGNITUDE(v));
-        curve = MAX4(curve, MAGNITUDE(2 * v - LOAD(x + i - 2) - LOAD(x + i + 2)));
+static int quiet_block(true_peak *p) {
+    const float *x = p->audio;
+    /* Consecutive checks share four batches. Finish the last two frames
+     * of the previous batch now that their right neighbour is known. */
+    enum { LAST = PEAK_DELAY / BATCH - 1 };
+    const float *end = x + 2 * (PEAK_DELAY - 1);
+    four tail = LOAD(end);
+    four level = MAX4(LOAD(p->bound[LAST].level), MAGNITUDE(tail));
+    four change =
+        MAX4(LOAD(p->bound[LAST].curve), MAGNITUDE(2 * tail - LOAD(end - 2) - LOAD(end + 2)));
+    four top = level, curve = change;
+    for (int j = LAST - 1; j >= 0; --j) {
+        four a = LOAD(p->bound[j].level), b = LOAD(p->bound[j].curve);
+        STORE(p->bound[j].level, level);
+        STORE(p->bound[j].curve, change);
+        level = a;
+        change = b;
+        top = MAX4(top, level);
+        curve = MAX4(curve, change);
     }
+    level = change = (four){ 0 };
+    for (unsigned i = 2 * (PEAK_DELAY + 1); i < 2 * (PEAK_DELAY + BATCH) - 2; i += 4) {
+        four v = LOAD(x + i);
+        level = MAX4(level, MAGNITUDE(v));
+        change = MAX4(change, MAGNITUDE(2 * v - LOAD(x + i - 2) - LOAD(x + i + 2)));
+    }
+    STORE(p->bound[LAST].level, level);
+    STORE(p->bound[LAST].curve, change);
+    top = MAX4(top, level);
+    curve = MAX4(curve, change);
     top = MAX4(top, __builtin_shufflevector(top, top, 2, 3, 0, 1));
     curve = MAX4(curve, __builtin_shufflevector(curve, curve, 2, 3, 0, 1));
     four bound = top + .85f * curve;
@@ -693,7 +727,7 @@ static void oversample(true_peak *p, const float *x, float *hi) {
 }
 
 static float measure_peak(true_peak *p) {
-    if (quiet_block(p->audio)) {
+    if (quiet_block(p)) {
         p->cold = 1;
         return 0;
     }
@@ -706,17 +740,21 @@ static float measure_peak(true_peak *p) {
     /* Reconstruction filters disagree most near Nyquist. Estimate the local
      * amplitude there with two 24-frame averages of the alternating signal.
      * Include half a batch to either side for the wider interpolation wings. */
-    enum { SPAN = 24 };
-    four edge = { 0 };
-    for (int j = -BATCH / 2; j <= BATCH + BATCH / 2; j += 8) {
-        const float *a = p->audio + 2 * (PEAK_DELAY - PEAK_LAG - (SPAN - 1) + j);
-        four sum = -SPAN * LOAD(a + 2 * (SPAN - 1));
-        for (int i = 0; i < SPAN - 1; ++i) {
-            float w = i & 1 ? -i - 1 : i + 1;
-            sum += w * (LOAD(a + 2 * i) + LOAD(a + 4 * (SPAN - 1) - 2 * i));
+    enum { SPAN = 24, STEPS = 1 + 2 * BATCH / 8 };
+    const float *a = p->audio + 2 * (PEAK_DELAY - PEAK_LAG - BATCH / 2);
+    /* Share each triangular weight across all nine windows. Keep the
+     * centre tap first, followed by the outermost pair moving inwards. */
+    four sum[STEPS], edge = { 0 };
+    for (int j = 0; j < STEPS; ++j) sum[j] = -SPAN * LOAD(a + 16 * j);
+    for (int i = 0; i < SPAN - 1; ++i) {
+        float w = i & 1 ? -i - 1 : i + 1;
+        int dist = 2 * (SPAN - 1 - i);
+        for (int j = 0; j < STEPS; ++j) {
+            const float *centre = a + 16 * j;
+            sum[j] += w * (LOAD(centre - dist) + LOAD(centre + dist));
         }
-        edge = MAX4(edge, MAGNITUDE(sum));
     }
+    for (int j = 0; j < STEPS; ++j) edge = MAX4(edge, MAGNITUDE(sum[j]));
     four top = { 0 };
     /* Allow for that uncertainty between samples, up to 15%. The weights
      * are sin(pi * phase / 8), starting one phase after a native sample. */
@@ -725,6 +763,9 @@ static float measure_peak(true_peak *p) {
                                         { .92388f, .92388f, .707107f, .707107f },
                                         { .382683f, .382683f, 0, 0 } };
     four reserve = edge * (1.0f / (SPAN * SPAN));
+#ifdef __clang__
+#pragma clang loop unroll_count(4)
+#endif
     for (unsigned i = 2; i < 16 * BATCH + 2; i += 4) {
         four level = MAGNITUDE(LOAD(hi + i));
         /* At a local maximum a quadratic fit adds at most 1/8 of the
@@ -741,33 +782,39 @@ static float measure_peak(true_peak *p) {
     return peak;
 }
 
+static void next_peak(true_peak *p, int fade) {
+    float peak = measure_peak(p);
+    if (peak < x_ceiling) peak = x_ceiling;
+    memmove(p->audio, p->audio + 2 * BATCH, 8 * PEAK_DELAY);
+    /* Hold through bass cycles before the common 100 ms release.
+     * Track the next highest peak too, so a quieter sustained note
+     * can take over without a dip at a zero crossing. */
+    p->from = p->goal;
+    if (peak > p->recent) p->recent = peak;
+    if (peak >= p->goal || p->hold <= 0) {
+        p->goal = p->recent;
+        p->recent = 0;
+        p->hold = fade * 5 / 2;
+    } else
+        p->hold -= BATCH;
+}
+
+static inline float preview_at(const true_peak *p, unsigned i) {
+    return p->from + (p->goal - p->from) * ((float)(i + 1) / BATCH);
+}
+
 /* Queue the mixed ears together. The detector lags by 48 + 9/2 + 5/4 frames.
  * 128 frames leave a full batch to lower the gain before its earliest peak,
  * even on single-frame reads. */
 static float anticipate(true_peak *p, float *a, int wet, int fade) {
     unsigned i = p->at;
-    if (!i) {
-        float peak = measure_peak(p);
-        if (peak < x_ceiling) peak = x_ceiling;
-        memmove(p->audio, p->audio + 2 * BATCH, 8 * PEAK_DELAY);
-        /* Hold through bass cycles before the common 100 ms release.
-         * Track the next highest peak too, so a quieter sustained note
-         * can take over without a dip at a zero crossing. */
-        p->from = p->goal;
-        if (peak > p->recent) p->recent = peak;
-        if (peak >= p->goal || p->hold <= 0) {
-            p->goal = p->recent;
-            p->recent = 0;
-            p->hold = fade * 5 / 2;
-        } else
-            p->hold -= BATCH;
-    }
+    if (!i) next_peak(p, fade);
     p->audio[2 * (PEAK_DELAY + i)] = a[0];
     p->audio[2 * (PEAK_DELAY + i) + 1] = a[1];
     /* Ease between the two timings while X fades in or out. The first
      * delayed frame must already have arrived when the slide starts. */
     float *old = p->audio + 2 * i;
-    float preview = p->from + (p->goal - p->from) * ((float)(i + 1) / BATCH);
+    float preview = preview_at(p, i);
     if (wet >= PEAK_DELAY + fade / 4) {
         a[0] = old[0];
         a[1] = old[1];
@@ -790,6 +837,36 @@ static inline int above_limit(four l, four r, float ceiling) {
 #else
     return above[0] | above[1] | above[2] | above[3];
 #endif
+}
+
+/* A settled batch often has one held peak. If it covers both ears and
+ * needs no release, the linked gain is identical for all 32 frames. */
+static void limit_batch(struct surround *s, xfeed_dsp *d, stereo_output *out, float *a,
+                        unsigned start, int fade) {
+    true_peak *p = &s->detector;
+    next_peak(p, fade);
+    four top = { 0 };
+    for (unsigned i = 0; i < 2 * BATCH; i += 4) {
+        four v = LOAD(s->samples + 2 * start + i);
+        if (s->factor > 1) v += LOAD(s->high->dry + 2 * start + i);
+        STORE(p->audio + 2 * PEAK_DELAY + i, v);
+        top = MAX4(top, MAGNITUDE(LOAD(p->audio + i)));
+    }
+    float demand = p->goal * ((1 - out->cut) / x_ceiling);
+    if (p->from == p->goal && (!d->peak || demand - 1 >= d->peak) &&
+        !above_limit(top, top, p->goal)) {
+        float gain =
+            p->goal <= x_ceiling && !d->peak ? 1 : peak_gain(&d->peak, demand, d->release, 0);
+        for (unsigned i = 0; i < 2 * BATCH; i += 4) STORE(a + i, LOAD(p->audio + i) * gain);
+    } else {
+        for (unsigned i = 0; i < BATCH; ++i) {
+            float preview = preview_at(p, i);
+            a[0] = p->audio[2 * i];
+            a[1] = p->audio[2 * i + 1];
+            stereo_limit(d, out, a, 0, 0, 0, x_ceiling, preview);
+            a += 2;
+        }
+    }
 }
 
 static void reset_room(struct surround *s, int rate, int live) {
@@ -956,6 +1033,7 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
         }
         render(s, a, n, fade);
         unsigned i = 0;
+        int batch = settled && xroom && active == 1 && !d->feed.on && !out->dry && !out->left;
         if (settled && !xroom && !d->feed.peak && !d->feed.on && !out->dry) {
             for (; i + 4 <= n; i += 4, a += 8) {
                 four u = LOAD(s->samples + 2 * i), v = LOAD(s->samples + 2 * i + 4);
@@ -968,7 +1046,13 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
                 STORE(a + 4, v);
             }
         }
-        for (; i < n; ++i, a += 2) {
+        while (i < n) {
+            if (batch && !s->detector.at && n - i >= BATCH) {
+                limit_batch(s, &d->feed, out, a, i, fade);
+                i += BATCH;
+                a += 2 * BATCH;
+                continue;
+            }
             float l = s->samples[2 * i], r = s->samples[2 * i + 1];
             if (h) {
                 l += h->dry[2 * i];
@@ -1011,6 +1095,8 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
                 preview = anticipate(&xroom->detector, a, wet, fade);
             }
             stereo_limit(&d->feed, out, a, dry, 1 - active, level ? 0 : left, ceiling, preview);
+            ++i;
+            a += 2;
         }
         frames -= n;
         used += n;

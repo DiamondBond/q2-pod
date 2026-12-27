@@ -1481,7 +1481,9 @@ def room_player_check(tmp):
         (root/'etc'/wav.name).write_bytes(wav.read_bytes())
     binary = tmp/'room_test'
     sources = [ROOT/'patch'/name for name in ('peq_player.c', 'peq.c', 'crossfeed.c', 'stereo.c', 'night_listening.c')]
-    subprocess.run(['cc', '-m32', '-DPEQ_HOST', f'-DPEQ_ROOT="{root}"', '-O2',
+    # Round scalar gains to float on x87 too. Otherwise an inlined multiply
+    # can keep an 80-bit gain while the Q2 and the vector path use 32 bits.
+    subprocess.run(['cc', '-m32', '-DPEQ_HOST', f'-DPEQ_ROOT="{root}"', '-O2', '-fexcess-precision=standard',
                     '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-I', ROOT/'patch',
                     *sources, '-xc', HERE/'host_c/peq_rooms.inc', '-pthread', '-lm', '-o', binary], check=True)
     subprocess.run([binary], check=True, timeout=30)
