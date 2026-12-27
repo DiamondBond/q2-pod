@@ -166,6 +166,7 @@ class Run:
         self.killed: int | None = None
         self.reaped: int | None = None
         self.pipes: list[Pipe] = []
+        self.drops: list[tuple] = []  # Q2.child_drops, as it was at the exec
 
     def stop(self, now):
         """It ends now, writing nothing more (a broken pipe)."""
@@ -259,6 +260,8 @@ class Q2:
         self.in_child = False
         self.child_fds: dict[int, int] = {}
         self.child_cloexec: set[int] = set()
+        self.child_drops: list[tuple] = []  # its setgroups, setgid and setuid so far, each with its descriptors then
+        self.refuse_drop = ''  # the one of them that fails
         self.read_pipes: list[Pipe] = []
         self.busy: dict[str, int] = {}  # a PCM's open says EBUSY until ms after t0: hciplayer still holds it
         self.params_busy: dict[str, int] = {}  # bluealsa claims its PCM at set_params
@@ -288,6 +291,7 @@ class Q2:
                  'write': self.write, 'ioctl': self.ioctl, 'mmap': self.mmap,
                  'socket': self.socket, 'bind': self.bind, 'recv': self.recv, 'unlink': self.unlink,
                  'rename': self.rename, 'pipe2': self.pipe2, 'fcntl': self.fcntl, 'fork': self.fork, 'dup2': self.dup2,
+                 'setgroups': self.drop('groups'), 'setgid': self.drop('gid'), 'setuid': self.drop('uid'),
                  'execv': self.execv, '_exit': self.exit, 'kill': self.kill, 'waitpid': self.waitpid, 'poll': self.poll,
                  'usleep': self.usleep, 'clock_gettime': self.clock, 'pthread_create': self.thread,
                  'pthread_join': self.join,
@@ -529,6 +533,7 @@ class Q2:
         self.in_child, self.child = True, run
         self.child_fds = {fd: fd for fd in self.fds}
         self.child_cloexec = set(self.cloexec)
+        self.child_drops = []
 
     def dup2(self, old, new, *_):
         old, new = i32(old), i32(new)
@@ -542,6 +547,15 @@ class Q2:
             self.child_cloexec.discard(new)
         return new
 
+    def drop(self, name):
+        def call(first, *_):
+            if not self.in_child:
+                self.errors.append(f'q2video itself set its {name}')
+                return -1
+            self.child_drops.append((name, i32(first), dict(self.child_fds)))
+            return -1 if name == self.refuse_drop else 0
+        return call
+
     def execv(self, path, argv, *_):
         table, args = C.cast(argv, C.POINTER(C.c_char_p)), []
         while (arg := table[len(args)]) is not None:
@@ -549,9 +563,9 @@ class Q2:
         path, kept = C.string_at(path).decode(), {n: fd for n, fd in self.child_fds.items() if n not in self.child_cloexec}
         run, self.in_child, self.child = self.child, False, None
         if run is None:  # q2video itself, as a test's fork made it: no ffmpeg here
-            self.execs.append({'path': path, 'argv': args, 'fds': kept})
+            self.execs.append({'path': path, 'argv': args, 'fds': kept, 'drops': self.child_drops})
             return -1
-        run.path, run.argv, run.origins = path, args, kept
+        run.path, run.argv, run.origins, run.drops = path, args, kept, self.child_drops
         run.fds = {n: self.fds.get(fd) for n, fd in kept.items()}
         if path == '/usr/bin/ffmpeg':
             self.ffmpeg(run)
@@ -753,7 +767,7 @@ def sink(q2, device=BT, volume='h50'):
 # The build
 def test_everything_q2video_reaches_outside_itself_is_a_stub(q2video):
     types = json.loads((q2video.parent/'stubs.json').read_text())
-    effects = {'fork', 'execv', 'kill', 'unlink', 'rename', 'open', 'write', 'ioctl', 'mmap', 'socket', 'bind',
+    effects = {'fork', 'setgroups', 'setgid', 'setuid', 'execv', 'kill', 'unlink', 'rename', 'open', 'write', 'ioctl', 'mmap', 'socket', 'bind',
                'setenv', '_exit', 'snd_pcm_open', 'snd_pcm_writei', 'pthread_create'}
     assert {f'fw_{name}' for name in effects} <= set(types)
     assert not {name[3:] for name in types} & host.PURE
@@ -813,6 +827,31 @@ def test_a_child_whose_ffmpeg_won_t_start_exits_127(q2):
     report = q2.fds[child['fds'][2]]
     assert isinstance(report, End) and report.write
     assert any(isinstance(o, End) and not o.write and o.pipe is report.pipe for o in q2.fds.values())
+
+
+def test_ffmpeg_reads_the_stream_as_the_card_apps_user_in_no_group(q2):
+    """The decoder of whatever a server sends isn't root: its groups go first, its user last (after it, neither of the
+    others could change), all once its pipes are in place."""
+    uid = host.tools_build.APP_UID
+    tune(q2)
+    assert radio(q2) == 0
+    (run,) = q2.runs
+    assert [(name, to) for name, to, _ in run.drops] == [('groups', 0), ('gid', uid), ('uid', uid)]
+    assert all({n: fds[n] for n in (2, 4)} == {n: run.origins[n] for n in (2, 4)} for *_, fds in run.drops)
+
+
+def test_a_restarted_station_s_ffmpeg_drops_root_too(q2):
+    q2.stations[URL] = [Station(icy(), sound=300, end=2000), Station(icy(), sound=300)]
+    q2.press(b'q', 9000)
+    assert radio(q2) == 0
+    assert len(q2.runs) == 2 and all([d[:2] for d in run.drops] == [d[:2] for d in q2.runs[0].drops] != [] for run in q2.runs)
+
+
+@pytest.mark.parametrize('refused, made', [('groups', 1), ('gid', 2), ('uid', 3)])
+def test_an_ffmpeg_that_can_t_drop_root_doesn_t_run(q2, refused, made):
+    q2.forks, q2.refuse_drop = [0], refused  # q2video itself is ffmpeg's child
+    assert radio(q2) == 126 and q2.exits == [126] and not q2.execs
+    assert len(q2.child_drops) == made
 
 
 def test_a_stale_socket_left_by_an_earlier_run_still_takes_keys(q2):
