@@ -164,7 +164,8 @@ void *bar_blur(widget_t *win, widget_t *playing) {
     if (!win) win = bar_page(window_manager_get_top_window(window_manager()));
     if (!win) return 0;
     if (win == playing) return playing_blur();
-    if (win == cf.page && cf.screen == COVERS && fx.blurred) return fx.blur;
+    if (win == cf.page && fx.blurred && (cf.screen == COVERS || (fl.panel && card_theme_glass())))
+        return fx.blur;
     return home_blur(win);
 }
 /* A row's image: the theme's, or in the flat look the flat family's (tools/art.py flat_pane_*), the
@@ -1415,7 +1416,7 @@ static void home_swap(widget_t *from, widget_t *to, int dx) {
     home_show(from, 0); /* only the shown list takes taps */
     /* A list still sliding goes to its rest first: push_x's goal, and where no push leaves it. */
     if (I(to, W_X)) widget_move_resize(to, 0, I(to, W_Y), I(to, W_W), I(to, W_H));
-    push_x(to, dx, &theme()->motion[MOTION_SWAP]);
+    push_x(to, dx, &motion_theme()->motion[MOTION_SWAP]);
     home_show(to, 1);
     bar_title_sync(home.win); /* the bar's text follows the list at once, not at its next second */
 }

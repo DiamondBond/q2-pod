@@ -527,8 +527,10 @@ static void slider_switch_flat(canvas_t *canvas, widget_t *sw) {
     /* stock's two names, switch_on and switch_off, first differ at [8] */
     int held = image[0] && image[8] == 'n';
     if (card_theme_glass()) {
+        rect_t *cell = held ? &right : &left;
         glass_button(canvas, &track, 18, flat_rest[light], 0, 0);
-        glass_button(canvas, held ? &right : &left, 18, lit, 1, 0);
+        glass_button(canvas, cell, 18, lit, glass_state(sw, 1),
+                     glass_pressure(sw, canvas, cell, glass_down(sw)));
     } else {
         round_fill(canvas, &track, flat_rest[light], 18);
         round_fill(canvas, held ? &right : &left, lit, 18);
@@ -787,10 +789,8 @@ static void msg_paint_flat(widget_t *w, canvas_t *canvas, unsigned fill) {
         msg_text(cp.msg_btn, flat_ink[light], INK_BUTTON);
         if (card_theme_glass()) {
             if (cp.msg_part >= 0) glass_track(canvas, &bar, cp.msg_part, on);
-            int down =
-                !tk_strcmp(widget_get_prop_str(cp.msg_btn, "state_for_style", ""), "pressed");
-            glass_button(canvas, &cancel, 18, flat_rest[light], 0,
-                         glass_pressure(cp.msg_btn, canvas, &cancel, down));
+            glass_button(canvas, &cancel, 18, flat_rest[light], glass_state(cp.msg_btn, 0),
+                         glass_pressure(cp.msg_btn, canvas, &cancel, glass_down(cp.msg_btn)));
         } else {
             if (cp.msg_part >= 0) {
                 round_fill(canvas, &bar, flat_rest[light], 2);

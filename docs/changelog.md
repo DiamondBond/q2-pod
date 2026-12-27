@@ -1,6 +1,8 @@
 # Changelog
 
 - **2.1.3**:
+  - **Prism**, **Neo**, **Dial**, **CD Noir**, **Vinyl Strobe**, **Cupertino** and **Cupertino Compact** each include both looks in one download. **Appearance → Light Mode** switches the colours and pictures immediately. Cupertino Compact’s **Wine** variant works in both modes.
+  - **Prism** now uses Classic Modern’s transitions and compact Cover Flow track list. Buttons show when they’re pressed, and text and controls are easier to read in Light Mode.
   - With **EQ** on, a damaged WAV file no longer silences the songs that play after it.
   - A damaged FLAC file that is mostly zeros no longer holds up **Update Library**.
   - **Import Playlists** no longer empties a playlist whose file on the card is empty or can’t be read.

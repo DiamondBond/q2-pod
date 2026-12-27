@@ -382,20 +382,24 @@ static void quick_page_flat(widget_t *win, canvas_t *canvas) {
         char name[40];
         const char *image = widget_get_prop_str(icon, "image", "");
         int lit = named_in(QS_LIT, image);
-        unsigned c = lit ? on : rest;
-        const char *ink = bright_tone(c) ? "_l" : "";
+        int dim = glass && tk_str_end_with(image, "disable");
+        int state = dim ? -1 : glass ? glass_state(icon, lit) : lit;
+        unsigned c = state > 0 ? on : rest;
+        int dark_ink = glass && state > 0 ? !bright_tone(flat_over(c)) : bright_tone(c);
+        const char *ink = dark_ink ? "_l" : "";
         if (icon == quick.pressed && !glass) c = mix(c, 0, 1, 6);
         rect_t r = { I(icon, W_X), I(icon, W_Y), 54, 54 };
+        rect_t tile = { r.x - 4, r.y - 1, 62, 56 };
         if (glass) {
-            rect_t tile = { r.x - 4, r.y - 1, 62, 56 };
-            glass_button(canvas, &tile, 13, c, lit,
-                         glass_pressure(icon, canvas, &tile, icon == quick.pressed));
+            glass_button(canvas, &tile, 13, c, state,
+                         glass_pressure(icon, canvas, &tile, state >= 0 && icon == quick.pressed));
         } else if (raised)
-            raised_button(canvas, &(rect_t){ r.x - 4, r.y - 1, 62, 56 }, c, 13);
+            raised_button(canvas, &tile, c, 13);
         else
             round_fill(canvas, &r, c, 27);
         tk_snprintf(name, sizeof name, FLAT_ART "%s%s", image, ink);
         paint_art(win, canvas, name, r.x, r.y);
+        if (state < 0 && !dim) glass_mute(canvas, &tile, 13);
         if (label) quick_label_flat(canvas, label, r.x - (QS_FLAT_W - 54) / 2, r.y + 57);
     }
     stock_canvas_set_fill_color(canvas, fill);

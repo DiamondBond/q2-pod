@@ -1248,15 +1248,18 @@ def test_a_pick_wants_3_mb_free_before_any_write_and_then_copies_every_file_at_i
         unlinked: list = []
         fw.mock('fw_unlink', lambda path, *_: unlinked.append(C.string_at(path).decode()) or 0)
         assert pick_copy(fw) == -1 and copies(picks) == EARLIER
-        assert not (fw.calls('fw_fopen') or fw.calls('fw_rename')) and unlinked == [p + '.tmp' for p in COPY.values()]
+        partner = [p.replace(PICK, PAIR) for p in COPY.values() if not p.endswith('.ttf')]
+        assert not (fw.calls('fw_fopen') or fw.calls('fw_rename'))
+        assert unlinked == [p + '.tmp' for p in (*COPY.values(), *partner)]
     else:
         assert pick_copy(fw) == INDEX['compact']
         assert copies(picks) == {COPY[f]: data for f, data in full.items()} and not staged(picks)
 
 
 def test_the_tmp_files_a_cut_left_go_before_the_room_is_counted(fw, picks):
-    """They hold up to 1232 KB of /mnt/data: a pick refused for room deletes them too."""
+    """Both modes can leave staged files on /mnt/data. A pick refused for room deletes them too."""
     picks.files.update({THEME_DIR + 'theme.txt': STORE} | {COPY[f] + '.tmp': b'stale' for f in ('theme.txt', *FILES)})
+    picks.files[PAIR + '.playing.png.tmp'] = b'stale'
     statfs_free(fw, 3 * MB - 4096)
     assert pick_copy(fw) == -1 and copies(picks) == EARLIER and not staged(picks)
 
@@ -1332,6 +1335,85 @@ LIGHT = STORE.replace(b'end\n', b'pair ink\ncolor text #112233\nend\n')
 DARK = theme_file(b'name Ink', b'base compact', b'pair slate', b'color bg #121212', b'color text #edeeff',
                   b'color select #004488', b'home mark dot #ff8800', b'icon #ffcc88')
 INK_DIR = '/mnt/mmc/Q2Pod/themes/ink/'
+
+
+BUNDLE = theme_file(b'name Slate', b'version 4', b'base compact', b'bundle slate', b'replaces ink',
+                    b'variant plain Plain', b'variant wine Wine', b'blur on')
+MODES = {THEME_DIR + 'theme.txt': BUNDLE,
+         THEME_DIR + 'dark/theme.txt': b'color bg #121212\naccent #224488 Blue\naccent #aa3355 Wine\n',
+         THEME_DIR + 'light/theme.txt': b'color bg #f4ecd8\naccent #336699 Blue\naccent #883344 Wine\n',
+         THEME_DIR + 'variants/wine/theme.txt': b'color select #492536\ncolor select-text #ffb0bb',
+         THEME_DIR + 'regular.ttf': b'shared font', THEME_DIR + 'overlay.png': b'shared picture',
+         THEME_DIR + 'bar.png': b'fallback', THEME_DIR + 'light/bar.png': b'day',
+         THEME_DIR + 'variants/wine/bar.png': b'variant bar'}
+
+
+@pytest.mark.parametrize('vid', [None, b'wine'])
+def test_a_bundle_merges_one_variant_over_both_palettes_and_shares_its_files(fw, picks, st, scheme_at, vid):
+    picks.files.update(MODES)
+    assert pick_copy(fw, vid) == INDEX['compact']
+    assert picks.files[COPY['regular.ttf']] == b'shared font' and PAIR + '.regular.ttf' not in picks.files
+    for prefix, bar in ((PICK, b'fallback'), (PAIR, b'day')):
+        assert picks.files[prefix + '.overlay.png'] == b'shared picture'
+        assert picks.files[prefix + '.bar.png'] == (b'variant bar' if vid else bar)
+        assert picks.files[prefix].endswith(b'variant-id ' + (vid or b'plain') + b'\nend\n')
+    strings(fw)
+    start(fw, THEME=INDEX['compact'], THEME_ID='slate', LIGHT=0, THEME_ACCENT=1)
+    assert fw.fn('theme_variant_name', C.c_char_p)() == (b'Wine' if vid else b'Plain')
+    picks.files = {p: b for p, b in picks.files.items() if not p.startswith('/mnt/mmc/')}
+    for light, paper, swatch in [(0, 0x121212, 0xaa3355), (1, 0xf4ecd8, 0x883344), (0, 0x121212, 0xaa3355)]:
+        st('light').value = light
+        fw.fn('card_theme_light', None)()
+        assert paper_ink(fw, scheme_at)[0] == paper
+        assert own(fw)[0][1] == ('Wine', swatch) and own(fw)[1] == 1
+        assert scheme(fw)[0][0] == (0x492536 if vid else swatch)
+    assert not fw.calls('stock_reboot_trampoline')
+
+
+@pytest.mark.parametrize('bad', [None, b'', b'color bg #000000', b'color bg #ffffff\nbase modern',
+                                 b'color bg #ffffff\naccent #336699 Sky\naccent #883344 Wine', b'x' * 16385])
+def test_a_bad_second_mode_cannot_publish_the_first(fw, picks, bad):
+    picks.files.update(MODES | {PAIR: b'old light', PAIR + '.bar.png': b'old bar'})
+    light = THEME_DIR + 'light/theme.txt'
+    if bad is None:
+        del picks.files[light]
+    else:
+        picks.files[light] = bad
+    assert pick_copy(fw) == -1 and copies(picks) == EARLIER and not staged(picks)
+    assert (picks.files[PAIR], picks.files[PAIR + '.bar.png']) == (b'old light', b'old bar')
+
+
+def test_a_late_picture_failure_in_a_bundle_preserves_both_sets(fw, picks):
+    picks.files.update(MODES | {PAIR: b'old light', PAIR + '.bar.png': b'old bar'})
+    eio(fw, picks, THEME_DIR + 'light/bar.png')
+    assert pick_copy(fw) == -1 and copies(picks) == EARLIER and not staged(picks)
+    assert (picks.files[PAIR], picks.files[PAIR + '.bar.png']) == (b'old light', b'old bar')
+
+
+@pytest.mark.parametrize('manual', [0, 1])
+def test_upgrading_the_old_partner_migrates_its_pick_on_the_next_start(fw, store, st, manual):
+    old = DARK.replace(b'end\n', b'variant-id wine\nend\n')
+    store.files.update(MODES | {PICK: old, INK_DIR + 'theme.txt': DARK, INK_DIR + 'my.txt': b'mine'})
+    Config(fw, THEME_ID='ink')
+    if manual:
+        sync(fw)
+    else:
+        assert fw.fn('theme_sync', C.c_char_p, C.c_char_p)(b'slate') == b'Theme saved. Restart to apply'
+    assert not fw.calls('toolsWriteConfig')
+    assert store.files[PICK].endswith(b'variant-id wine\nend\n')
+    assert store.files[PAIR].endswith(b'variant-id wine\nend\n')
+    saved = {}
+    fw.mock('toolsWriteConfig', lambda path, section, key, value, *_:
+            saved.__setitem__(C.string_at(key), C.string_at(value)) or 0)
+    fw.mock('write_int_config', lambda value, section, key, *_:
+            saved.__setitem__(C.string_at(key), str(value).encode()) or 0)
+    start(fw, THEME=INDEX['compact'], THEME_ID='ink', LIGHT=1, THEME_ACCENT=1, BLUR_4_ink=5)
+    assert saved == {b'THEME_ID': b'slate', b'BLUR_4_slate': b'5', b'VARIANT_slate': b'wine'}
+    assert st('light').value == 1 and own(fw)[1] == 1
+    assert store.files[INK_DIR + 'my.txt'] == b'mine' and store.files[INK_DIR + 'theme.txt'] == DARK
+    fw.fn('theme_unpick', None)()
+    Config(fw, VARIANT_slate=saved[b'VARIANT_slate'])
+    assert pick_copy(fw) == INDEX['compact'] and store.files[PICK].endswith(b'variant-id wine\nend\n')
 
 
 EXTRAS = (b'list mark none', b'backdrop menus', b'switch stock', b'panel tile #98989d', b'fade 120', b'cover spin')
@@ -1596,7 +1678,7 @@ def test_a_theme_on_minimal_has_its_pair_its_variants_and_its_updates(fw, store)
                         THEME_DIR + 'variants/sky/theme.txt': b'color bg #abcdef'})
     assert pick_copy(fw, b'sky') == 0 and store.files[PICK].endswith(b'color bg #abcdef\nvariant-id sky\nend\n')
     store.files[THEME_DIR + 'variants/sky'] = b''  # its folder
-    assert fw.fn('theme_collection_ok', C.c_int, C.c_char_p)(THEME_DIR[:-1].encode()) == 1
+    assert fw.fn('theme_package_ok', C.c_int, C.c_char_p, C.c_char_p)(THEME_DIR[:-1].encode(), None) == 1
 
 
 def test_a_pick_without_a_partner_keeps_none_of_the_last_one_s_and_leaves_light_mode(fw, store, st):

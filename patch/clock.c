@@ -489,9 +489,11 @@ static void time_paint_flat(widget_t *w, canvas_t *canvas) {
         int f = row->first + i;
         rect_t r = { field_x(row, i), TIME_CELL_Y, f ? TIME_CELL_W : TIME_YEAR_W, TIME_CELL_H };
         if (glass && row->sep_x && f != TIME_AMPM) r.x += 2, r.w -= 4;
-        if (glass)
-            glass_button(canvas, &r, 10, f == at ? on : rest, f == at, 0);
-        else
+        if (glass) {
+            widget_t *field = field_widget(w, f);
+            glass_button(canvas, &r, 10, f == at ? on : rest, glass_state(field, f == at),
+                         glass_pressure(field, canvas, &r, glass_down(field)));
+        } else
             flat_box(canvas, &r, RGBA(f == at ? on : rest), 10);
         const char *t = cell_text(b, sizeof b, row, f, hour);
         int px = f == TIME_AMPM ? 23 : glass && !f ? 23 : 27;
@@ -503,8 +505,8 @@ static void time_paint_flat(widget_t *w, canvas_t *canvas) {
     }
     if (glass) {
         widget_t *save = field_widget(w, fields(w));
-        int down = save && !tk_strcmp(widget_get_prop_str(save, "state_for_style", ""), "pressed");
-        glass_button(canvas, &pill, 18, rest, 0, glass_pressure(save, canvas, &pill, down));
+        glass_button(canvas, &pill, 18, rest, glass_state(save, 0),
+                     glass_pressure(save, canvas, &pill, glass_down(save)));
     } else
         flat_box(canvas, &pill, RGBA(rest), 18);
     time_text(canvas, tr("Save"), &pill, CONFIRM_FLAT_PX, ink, 255);

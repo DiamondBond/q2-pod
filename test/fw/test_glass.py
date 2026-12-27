@@ -9,7 +9,7 @@ from conftest import O, POD, pod_value, rgba
 from test_card_theme import DST, INDEX, PAIR, card, parse, start, theme_file  # noqa: F401 (fixture)
 from test_card_theme_colors import STOCK_XX
 from test_coverflow import Bitmaps, screen_pixels
-from test_nav_paint import Canvas, bitmaps, fill, image_add, paint_bg, px, style_color, world  # noqa: F401 (fixtures)
+from test_nav_paint import Canvas, bitmaps, fill, image_add, paint_bg, px, rgb_of, style_color, world  # noqa: F401 (fixtures)
 from test_nav_painters import LIST_INTO_WHITE, Mark, g, mix
 from test_nav_playing import KEY_NEXT, STOP, Now, State, Ui, clock, press, scrub
 from test_reduce_motion import switch
@@ -19,6 +19,20 @@ from test_theme_pictures import picked
 
 GLASS = (b'controls raised', b'material glass', b'corners 13 6 1', b'accent #3988FF',
          b'accent #3988FF Blue', b'color bg #090B10', b'color text #F7F9FF')
+
+
+@pytest.mark.parametrize('motion', [False, True])
+@pytest.mark.parametrize('popup', [False, True])
+def test_a_card_theme_can_take_the_timings_and_the_panel_independently(fw, card, motion, popup):
+    lines = (b'transitions classic' if motion else b'transitions classic extra',
+             b'coverflow popup' if popup else b'coverflow popup ')
+    picked(fw, card, {}, lines=lines)
+    base = fw.fn('theme', C.c_void_p)()
+    first = C.addressof(fw.var('themes', C.c_char))
+    modern = first + (base - first) // INDEX['compact'] * INDEX['classic-modern']
+    assert fw.fn('motion_theme', C.c_void_p)() == (modern if motion else base)
+    assert fw.fn('track_panel_theme', C.c_void_p)() == (modern if popup else base)
+    assert fw.fn('theme', C.c_void_p)() == base and base != modern
 
 
 @pytest.mark.parametrize('nl', [b'\n', b'\r\n'])
@@ -246,10 +260,130 @@ def test_cover_flow_keeps_the_theme_inks_through_the_style_hook(fw, card, st, pa
             assert ui[label].props['_final_n'] == 1
 
 
+@pytest.mark.parametrize('borrow', [False, True])
+@pytest.mark.parametrize('light', [0, 1])
+@pytest.mark.parametrize('reduced', [0, 1])
+@pytest.mark.parametrize('playlist', [False, True])
+def test_the_classic_modern_panel_on_its_own_base_and_on_glass(fw, card, borrow, light, reduced, playlist):
+    from test_nav_library_pages import Songs, Ui as PageUi
+    from test_nav_loop import Flip
+    ui, song = PageUi(fw), Songs()
+    config = dict(LIGHT=light, REDUCEMOTION=reduced)
+    if borrow:
+        lines = GLASS + (b'transitions classic', b'coverflow popup')
+        if light:
+            lines += (b'color bg #f2f4fa', b'color text #12151c')
+        picked(fw, card, {}, lines=lines, **config)
+    else:
+        cover.themed(fw, INDEX['classic-modern'], **config)
+    bitmap, latin = C.create_string_buffer(0x48), C.create_unicode_buffer('Album')
+    fw.mock('widget_get_text', lambda *_: C.addressof(latin))
+    fw.mock('bitmap_create_ex', lambda *_: C.addressof(bitmap))
+    now = 0
+    fw.mock('time_now_ms', lambda *_: now)
+    c, fl = cover.cf(fw), fw.var('fl', Flip)
+    page = ui.new('window_create', 0, 0, 0, 0, 0)
+    c.page, c.body, c.covers = page, page, ui.new('view', page, 0, 0, 0, 0)
+    c.scoped, c.album = (cover.PLAYLISTS if playlist else 0), 0
+    fx = fw.var('fx', cover.Fx)
+    fx.frame, fx.style = 1, light
+    album = song(title=b'Mix', album=b'Album', artist=b'Artist')
+    c.albums = ui.deques.new([album])
+    c.tracks = ui.deques.new([song(title=b'Song', artist=b'Artist') for _ in range(8)])
+    assert fw.fn('coverflow__flip_open', C.c_int, C.c_void_p, C.c_int)(album, 8)
+    row, rows = (45, 4) if playlist else (32, 6)
+    assert fl.card == 56 + rows * row + 10 and cover.rect(fl.panel)[:3] == (40, 9, 294)
+    view = ui.view(fl.panel)
+    assert cover.rect(ui.parent(view)) == (0, 57, 294, rows * row)
+    assert ui.props[view, 'virtual_h'] == 8 * row
+    assert ui.props[ui.parent(view), 'style:normal:bg_color'] == (0 if borrow else -16777216)
+    assert cover.rect(fl.title) == (12, 1, 270, 33) and cover.rect(fl.artist) == (12, 30, 270, 20)
+    item = ui.kids[view][1]
+    assert cover.rect(item) == (0, row, 294, row)
+    for label, px in [(fl.title, 31), (fl.artist, 18), (ui.kids[item][0], 25)]:
+        assert ui.props[label, 'style:normal:font_size'] == px
+        assert ui.props[label, 'style:normal:font_name'] == ('classic-light' if px != 18 else 'default')
+
+    def turn(direction):
+        nonlocal now
+        if not reduced:
+            assert fl.dir == direction and fl.panel in ui.hidden
+            assert ui.pending('coverflow__flip_tick') == [(fl.timer, 16)]
+            now += 269
+            assert ui.fire('coverflow__flip_tick') == 8
+            now += 1
+            ui.fire('coverflow__flip_tick')
+        assert not (fl.dir or fl.timer or fl.frame or fl.back)
+
+    turn(1)
+    assert fl.panel and fl.panel not in ui.hidden
+    fw.fn('coverflow__flip_close', C.c_int, C.c_void_p)(None)
+    turn(-1)
+    assert not fl.panel
+    if reduced:
+        assert not fw.calls('bitmap_create_ex')
+
+
 def bounds(canvas):
     """Outside bounds of the visible paint calls, independent of the corner implementation."""
     rects = [(x, y, x + w, y + h) for x, y, w, h, c in canvas.fills if c >> 24]
     return tuple(f(col) for f, col in zip((min, min, max, max), zip(*rects)))
+
+
+@pytest.mark.parametrize('light', [0, 1])
+@pytest.mark.parametrize('reduced', [0, 1])
+@pytest.mark.parametrize('w, h, radius', [(62, 56, 13), (54, 54, 27)])
+def test_the_face_and_its_two_edges_respond_to_contact_even_without_motion(fw, card, light, reduced, w, h, radius):
+    lines = GLASS + ((b'color bg #f2f4fa', b'color text #12151c') if light else ())
+    picked(fw, card, {}, lines=lines, LIGHT=light, REDUCEMOTION=reduced)
+    canvas = Canvas(fw)
+    draw = fw.fn('glass_button', None, C.c_void_p, C.c_void_p, C.c_int, C.c_uint, C.c_int, C.c_int)
+    box = (C.c_int * 4)(10, 20, w, h)
+    accent, rest = 0x0053bc, 0xdde3ef if light else 0x3b4457
+
+    def draw_state(state, pressure=0):
+        canvas.fills.clear()
+        draw(canvas.p, box, radius, accent if state > 0 else rest, state, pressure)
+        assert list(box) == [10, 20, w, h]
+        x0, y0, x1, y1 = bounds(canvas)
+        dx, dy = ((1 if w == h else 2), 1) if pressure and not reduced and state >= 0 else (0, 0)
+        assert (x0, y0, x1, y1) == (10 + dx, 20 + dy, 10 + w - dx, 20 + h - dy)
+
+        def at(row):
+            return next(c for x, y, a, b, c in reversed(canvas.fills) if x <= 10 + w // 2 < x + a and y <= row < y + b)
+        return at(20 + h // 2), at(y0 + 1), at(y1 - 2)
+
+    face, top, lip = draw_state(0)
+    pressed, shadow, shine = draw_state(0, 256)
+    assert rgb_of(face) != rgb_of(pressed) and pressed >> 24 > face >> 24
+    assert rgb_of(top) == rgb_of(shine) == 0xffffff
+    assert rgb_of(lip) == rgb_of(shadow) != 0xffffff
+    assert rgb_of(draw_state(1)[0]) == accent and rgb_of(draw_state(1, 256)[0]) != accent
+    assert draw_state(-1) == draw_state(-1, 256)
+    assert 0 < draw_state(-1)[0] >> 24 < face >> 24
+
+
+@pytest.mark.parametrize('light', [0, 1])
+def test_quick_tiles_keep_their_bounds_and_use_the_selected_ink_only_while_on(fw, card, world, light):
+    from test_nav_paint import quick_page
+    lines = GLASS + (b'panel modern', b'panel tile #dde3ef' if light else b'panel tile #3b4457')
+    if light:
+        lines += (b'color bg #f2f4fa', b'color text #12151c')
+    card.files[DST] = theme_file(*lines)
+    lit = 'drop_btopen'
+    names = {'img_wifiswitch': 'drop_wifi', 'img_btswitch': lit, 'img_gain': 'drop_highgaindisable'}
+    _, icons, canvas = quick_page(fw, world, names, number='4', size=54, light=str(light), REDUCEMOTION=1)
+    faces = []
+    for i, (name, icon) in enumerate(icons.items()):
+        x, y, w, h = world.at(icon)
+        assert (x, y, w, h) == (30 + 80 * i, 40, 54, 54)
+        suffix = '_l' if light and name != 'img_btswitch' else ''
+        assert canvas.art('flat_' + names[name] + suffix) == [(x, y, 20, 10)]
+        faces.append(next(c for l, t, width, height, c in canvas.fills if l == x - 4 and width == 62 and t <= y + 27 < t + height))
+    rest, on, disabled = faces
+    assert rgb_of(on) == fw.fn('flat_on', C.c_uint)()
+    assert rgb_of(rest) == rgb_of(disabled) != rgb_of(on)
+    assert 0 < disabled >> 24 < rest >> 24 < on >> 24
 
 
 def highlight(rows, at):
@@ -330,6 +464,13 @@ def test_decorative_motion_stops_and_next_paint_lands(fw, card, st, case):
 def test_reduce_motion_selects_immediately(fw, card, st, rounded):
     rows = Rows(fw, card, st, GLASS, ROUNDED=rounded, REDUCEMOTION=1)
     assert highlight(rows, 3) == ((6, 145, 369, 191) if rounded else (0, 144, 375, 192))
+    assert not rows.ours()
+
+
+def test_classic_transitions_move_the_selection_directly_even_on_glass(fw, card, st):
+    rows = Rows(fw, card, st, GLASS + (b'transitions classic',), ROUNDED=1)
+    assert highlight(rows, 3) == (6, 145, 369, 191)
+    assert highlight(rows, 1) == (6, 49, 369, 95)
     assert not rows.ours()
 
 

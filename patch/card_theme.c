@@ -29,7 +29,7 @@ static struct card_theme {
     int battery, store, caps, home_mark, listed, raw;
     char name[CT_NAME], names[CT_ACCENTS][CT_ACCENT_NAME];
     unsigned char round[3], stock_switch, no_arrows, album_px, menu_backdrop, keep_icons, bar_lock,
-        glass, raised, album_header;
+        glass, raised, album_header, transitions, popup;
     int panel_style; /* 1 + PAGES_*, 0 follows the base */
     int playing;     /* 1 + NP_* for a fixed layout, 0 follows Appearance */
     const char *note;
@@ -78,16 +78,20 @@ unsigned card_colour(const char *q, const char *verb) {
  * or past CT_ACCENTS, is skipped.
  * ponytail: 16 accents with names of 15 bytes, shown as written (a theme's words have no
  * translation); a longer list or name needs more of ct's scratch, twice over for a pair. */
-static void listed(const char *q) {
+static unsigned named_accent(const char *q, char *name) {
     unsigned rgb = 0, k = 8;
-    if (strncmp(q, "accent #", k) || ct.listed == CT_ACCENTS) return;
+    if (strncmp(q, "accent #", k)) return 0;
     for (int d; (d = hex(q[k])) >= 0; ++k) rgb = rgb << 4 | (unsigned)d;
-    if (k != 14 || q[k] != ' ') return;
+    if (k != 14 || q[k] != ' ') return 0;
     const char *w = q + k + 1, *e = w;
     while (*e && *e != '\n') ++e;
     unsigned n = (unsigned)(e - w) - (e > w && e[-1] == '\r');
-    if (*e && n < CT_ACCENT_NAME && card_words(ct.names[ct.listed], w, n))
-        ct.list[ct.listed++] = 1u << 24 | rgb;
+    return *e && n < CT_ACCENT_NAME && card_words(name, w, n) ? 1u << 24 | rgb : 0;
+}
+static void listed(const char *q) {
+    if (ct.listed == CT_ACCENTS) return;
+    unsigned c = named_accent(q, ct.names[ct.listed]);
+    if (c) ct.list[ct.listed++] = c;
 }
 /* "R X Y" at s, to the line's end or the text's: a corners line's whole numbers, the selected
  * row's corner radius (2 to 32) and how far its bar sits in from the row's sides (0 to 32) and
@@ -110,10 +114,7 @@ static int page_half(unsigned c) {
     c &= 0xffffff;
     return 1 + ((c >> 16) * 299 + (c >> 8 & 255) * 587 + (c & 255) * 114 >= 125000);
 }
-/* A whole installed theme's partner id (16 bytes) and its own half, or 0. Only an id can
- * select a sibling folder. The page follows the reader's last well-formed colour line. */
-int card_theme_pair(const char *text, char *id) {
-    if (!card_theme_words(text, "pair ", id, 16) || !valid_id(id)) return 0;
+static int background(const char *text) {
     unsigned bg = 0;
     for (const char *q = text; *q;) {
         unsigned c = card_colour(q, "color bg #");
@@ -121,6 +122,64 @@ int card_theme_pair(const char *text, char *id) {
         while (*q && *q++ != '\n') {}
     }
     return page_half(bg);
+}
+/* A whole installed theme's partner id (16 bytes) and its own half, or 0. Only an id can
+ * select a sibling folder. The page follows the reader's last well-formed colour line. */
+int card_theme_pair(const char *text, char *id) {
+    if (!card_theme_words(text, "pair ", id, 16) || !valid_id(id)) return 0;
+    return background(text);
+}
+
+static const char *const cols[C_N] = { "color text #",        "color muted #", "color select #",
+                                       "color select-text #", "color bar #",   "color bar-text #",
+                                       "color line #" };
+static const char *const panels[QS_COL_N] = { "panel bg #", "panel tile #", "panel tile-on #",
+                                              "panel text #", "panel accent #" };
+
+/* A mode fragment is a palette. Layout, type, motion and variant declarations are shared.
+ * Check it without touching the running theme, also on the store thread. */
+int card_theme_palette(const char *text, int half) {
+    int page = 0;
+    for (const char *q = text; *q;) {
+        unsigned c = card_colour(q, "color bg #");
+        char name[CT_ACCENT_NAME];
+        if (c) {
+            if (page || page_half(c) != half) return 0;
+            page = 1;
+        } else if (!eol(q) && !card_colour(q, "accent #") && !named_accent(q, name) &&
+                   !card_colour(q, "home mark dot #") && !card_colour(q, "home mark chevron #") &&
+                   !card_colour(q, "icon #")) {
+            for (int i = 0; !c && i < C_N; ++i) c = card_colour(q, cols[i]);
+            for (int i = 0; !c && i < QS_COL_N; ++i) c = card_colour(q, panels[i]);
+            if (!c) return 0;
+        }
+        while (*q && *q++ != '\n') {}
+    }
+    return page;
+}
+static int next_accent(const char **p, char *name) {
+    while (**p) {
+        const char *q = *p;
+        while (**p && *(*p)++ != '\n') {}
+        if (named_accent(q, name)) return 1;
+    }
+    return 0;
+}
+/* Both merged files must still belong to one pick, even after a failed flash write.
+ * Its single THEME_ACCENT index has to mean the same thing in either mode. */
+int card_theme_modes(const char *dark, const char *light) {
+    static const char *const keys[] = { "bundle ", "replaces ", "name ", "version ",
+                                        "variant-id " };
+    char a[CT_NAME], b[CT_NAME];
+    for (unsigned i = 0; i < sizeof keys / sizeof *keys; ++i) {
+        card_theme_words(dark, keys[i], a, sizeof a);
+        card_theme_words(light, keys[i], b, sizeof b);
+        if (strcmp(a, b)) return 0;
+    }
+    if (background(dark) != 1 || background(light) != 2) return 0;
+    for (int n = 0; next_accent(&dark, a); ++n)
+        if (n == CT_ACCENTS || !next_accent(&light, b) || strcmp(a, b)) return 0;
+    return !next_accent(&light, b);
 }
 static void drop(int all);
 /* text (n bytes) into ct when whole: the lines as Q2 Theme Studio writes them, "accent #rrggbb",
@@ -135,12 +194,6 @@ static void drop(int all);
 static int card_theme_parse(char *text, unsigned n) {
     static const char *const styles[] = { "battery icon", "battery percent", "battery both",
                                           "battery inside" };
-    static const char *const cols[C_N] = { "color text #",   "color muted #",
-                                           "color select #", "color select-text #",
-                                           "color bar #",    "color bar-text #",
-                                           "color line #" };
-    static const char *const panels[QS_COL_N] = { "panel bg #", "panel tile #", "panel tile-on #",
-                                                  "panel text #", "panel accent #" };
     const char *q = text ? whole(text, n) : 0;
     drop(0), ct.battery = st.card_page = 0;
     if (!q) return 0;
@@ -189,6 +242,8 @@ static int card_theme_parse(char *text, unsigned n) {
         else if (line(q, "home mark none"))
             ct.home_mark = HOME_MARK_NONE, ct.home_mark_color = 0;
         if (line(q, "controls raised")) ct.raised = 1;
+        if (line(q, "transitions classic")) ct.transitions = 1;
+        if (line(q, "coverflow popup")) ct.popup = 1;
         if (!strncmp(q, "panel ", 6)) {
             if (line(q, "panel minimal"))
                 ct.panel_style = 1 + PAGES_STOCK;
@@ -223,7 +278,7 @@ static void drop(int all) {
     memset(ct.round, 0, sizeof ct.round);
     memset(ct.col, 0, sizeof ct.col);
     memset(ct.panel_col, 0, sizeof ct.panel_col);
-    ct.glass = ct.raised = ct.album_header = 0;
+    ct.glass = ct.raised = ct.album_header = ct.transitions = ct.popup = 0;
     if (all) {
         ct.battery = ct.store = alt_page = 0;
         theme_blur_load(0, "");
@@ -319,10 +374,10 @@ static void level2(struct card_theme *p, unsigned page, int light) {
     for (int h = 0; k[C_LINE] && h < 2; ++h) /* its last pixel row */
         p->sep[h] = (stops_t){ 2, { 0, 100 }, { page, k[C_LINE] & 0xffffff } };
 }
-/* The accent as drawn: unless raw, darkened until white text on it reads 3:1. */
+/* Leave extra contrast behind small white glyphs and text on translucent buttons. */
 static unsigned drawn(const struct card_theme *p, unsigned c) {
     c &= 0xffffff;
-    return p->raw ? c : readable(c, 0, 2900);
+    return p->raw ? c : readable(c, 0, p->glass ? 1650 : 2900);
 }
 static void accent_tones(struct card_theme *p) {
     if (!p->accent) return;
@@ -399,12 +454,14 @@ void card_theme_light(void) {
  * rules, so the partner contributes only its colours. Never follow its link a second time. */
 static void load_pair(const char *text, const char *id) {
     char other[16], back[16], name[CT_NAME];
-    int half = card_theme_pair(text, other);
+    int bundle = theme_bundle(text, id, other) == 1;
+    int half = bundle ? 1 : card_theme_pair(text, other);
     if (!half || !strcmp(other, id)) return;
     unsigned n = 0;
     char *b = read_all(CT_PAIR, CT_MAX, &n);
-    if (b && card_theme_head(b, n, name) == st.theme && card_theme_pair(b, back) == 3 - half &&
-        !strcmp(id, back)) {
+    if (b && card_theme_head(b, n, name) == st.theme &&
+        (bundle ? card_theme_modes(text, b)
+                : card_theme_pair(b, back) == 3 - half && !strcmp(id, back))) {
         card_theme_parse(b, n);
         alt = ct;
         alt_page = 3 - half;
@@ -413,7 +470,7 @@ static void load_pair(const char *text, const char *id) {
 }
 
 static int panel_used(void) {
-    if (ct.panel_style || ct.raised || ct.album_header) return 1;
+    if (ct.panel_style || ct.raised || ct.album_header || ct.transitions || ct.popup) return 1;
     for (int k = 0; k < QS_COL_N; ++k)
         if (ct.panel_col[k]) return 1;
     return 0;
@@ -445,7 +502,7 @@ void card_theme_load(void) {
     memcpy(flat_ink, flat_ink0, sizeof flat_ink); /* level2 writes a stated text's and muted's */
     memcpy(flat_quiet, flat_quiet0, sizeof flat_quiet);
     char *b = read_all(CT_PICK, CT_MAX, &n), id[256];
-    if (b && (!theme_id(id) || !valid_id(id) || card_theme_head(b, n, ct.name) != st.theme))
+    if (b && (card_theme_head(b, n, ct.name) != st.theme || !theme_boot_id(id, b)))
         free(b), b = 0, theme_unpick();
     ct.store = b != 0;
     if (b) load_pair(b, id);
@@ -651,6 +708,16 @@ int quick_style(void) {
 }
 int card_theme_raised(void) { return ct.raised; }
 int card_theme_glass(void) { return ct.glass; }
+/* Only borrow Classic Modern's timings and track panel. The base still owns
+ * the page geometry, other painters, fonts and both colour schemes. */
+const theme_t *motion_theme(void) {
+    const theme_t *base = theme();
+    return ct.transitions ? &themes[theme_rows[3]] : base;
+}
+const theme_t *track_panel_theme(void) {
+    const theme_t *base = theme();
+    return ct.popup ? &themes[theme_rows[3]] : base;
+}
 unsigned panel_color(int role, unsigned fallback) {
     unsigned c = palette()->panel_col[role];
     return c ? c & 0xffffff : fallback;
@@ -756,6 +823,7 @@ void card_theme_sync(void) {
         }
         free(b);
     }
+    if (!note && !access(CT_PICK, 0)) note = theme_upgrade();
     if (note) ct.note = note;
 }
 
