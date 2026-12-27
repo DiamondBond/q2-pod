@@ -220,8 +220,10 @@ static void output(stereo_dsp *d, float *a, unsigned frames, int level, float *d
     int room = level == FEED_SURROUND;
     unsigned n = 0;
     if (d->room || (room && !d->unavailable)) n = surround_run(d, a, frames, level, &out);
-    if (n < frames && ((!room && level) || d->feed.on))
-        n += xfeed_run(&d->feed, a + 2 * n, frames - n, room ? 0 : level, &out);
+    /* Crossfeed plays on until the loader has the room. surround_run then blends the two. */
+    if (room) level = d->room || d->unavailable ? 0 : d->feed.to;
+    if (n < frames && (level || d->feed.on))
+        n += xfeed_run(&d->feed, a + 2 * n, frames - n, level, &out);
     for (a += 2 * n; n < frames; ++n, a += 2) {
         if (!out.smart && out.left <= 1) {
             d->feed.peak = 0;

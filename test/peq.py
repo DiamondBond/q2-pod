@@ -1268,6 +1268,7 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
     (void)d, (void)a, (void)frames, (void)level, (void)out;
     return 0;
 }
+void room_cancel(stereo_dsp *d) { d->request = 0; }
 int underflows(int rate, int read, float rest, int dynamics) {
     static float a[2 * 3840];
     int bad = 0;

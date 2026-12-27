@@ -254,6 +254,28 @@ static void failures(void) {
     stop();
 }
 
+/* Crossfeed and its limiter play on while the loader reads, then blend into the room. */
+static void from_crossfeed(int hz) {
+    track(hz, 3);
+    for (int i = 0; i < 8; ++i) assert(play(4096, .5f) == 4096);
+    assert(d->feed.to == 3 && !d->feed.ramp && !d->room);
+    hold = AT_OPEN;
+    *feed = mode(1);
+    for (int i = 0; i < 32; ++i) {
+        assert(play(1024, 1.4f) == 1024 && !d->room);
+        assert(d->feed.to == 3 && d->feed.mix == 1 && d->feed.peak > 0);
+    }
+    wait_for_loader();
+    hold = 0;
+    for (int i = 0; i < 1000 && d->feed.on; ++i) {
+        assert(play(509, 1.4f) == 509);
+        if (d->request) usleep(100);
+    }
+    assert(d->room && !d->feed.on);
+    settled(1);
+    stop();
+}
+
 static void joins(void) {
     track(48000, mode(1));
     peq_pts = 9;
@@ -319,6 +341,8 @@ int main(void) {
     rapid(1);
     overlap(44100);
     overlap(48000);
+    from_crossfeed(48000);
+    from_crossfeed(192000);
     failures();
     joins();
     effects();
