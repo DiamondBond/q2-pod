@@ -34,6 +34,7 @@
   - Deleting a song or using **Refresh Cover Flow** just after **Update Library** no longer leaves songs that you moved missing from your favourites.
   - Lyrics files of 64 KB or more show all their lines again.
   - Radio stations whose titles have accents show the artist and song instead of a blank line.
+  - A damaged FLAC file that is mostly zeros no longer holds up **Update Library**.
   - An audiobook or other long file goes back to where it stopped even after you pick a chapter in it. It started from the beginning and lost its place.
   - A server error at the start of a firmware or app download is tried again, instead of ending in **No update for this build**.
   - Turning **Wi-Fi** on while it is still switching off no longer leaves it dead.
