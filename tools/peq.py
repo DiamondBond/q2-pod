@@ -137,7 +137,7 @@ LIBC = {
     'fopen': ('void *', 'const char *, const char *'),
     'fread': ('unsigned', 'void *, unsigned, unsigned, void *'),
     'fwrite': ('unsigned', 'const void *, unsigned, unsigned, void *'),
-    'fclose': ('int', 'void *'), 'ferror': ('int', 'void *'),
+    'fclose': ('int', 'void *'), 'ferror': ('int', 'void *'), 'feof': ('int', 'void *'),
     'fflush': ('int', 'void *'), 'fileno': ('int', 'void *'), 'fsync': ('int', 'int'),
     'rename': ('int', 'const char *, const char *'), 'unlink': ('int', 'const char *'),
     '__xstat': ('int', 'int, const char *, void *'),

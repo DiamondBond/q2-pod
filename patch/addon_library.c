@@ -27,14 +27,14 @@
 
 /* only and busy are first, as test/patch.py reads them. */
 static struct {
-    const char *only; /* libup.list while importPlayList runs; else 0 */
-    int busy;         /* in library_poll: a dialog's own loop (a toast's) polls again */
-    char seq[24];     /* the request running */
-    char done[48];    /* its .done path */
+    char *only;    /* libup.list while importPlayList runs; else 0 */
+    int busy;      /* in library_poll: a dialog's own loop (a toast's) polls again */
+    char seq[24];  /* the request running */
+    char done[48]; /* its .done path */
     /* LIB_MAX + LIB_ANSWER bytes of heap, taken at the first request and kept: the request as
      * read, then its files moved to its start, each its op and its name in LIB_DIR, NUL-ended, an
      * empty one last; the answer after LIB_MAX. op: 'i' imported, 'a' an add not looked up yet,
-     * 'e' an add whose name a playlist has (left alone: an exists line). */
+     * 'e' an add whose name a playlist has (left alone: an exists line), 'f' a failed parse. */
     char *list;
     int state, scan; /* state: L_IDLE, L_WAIT (to scan), L_SCAN (scanning), L_IMPORT */
     int seen;        /* L_SCAN: its scan seen running (scan_seen) */
@@ -154,7 +154,7 @@ static int library_adds(void) {
  * cap) and returns as if done. */
 static const char *library_missing(char *why, unsigned size) {
     for (const char *l = libup.list; *l; l += strlen(l) + 1) {
-        if (*l != 'i' || playlist_named(l + 1)) continue;
+        if (*l != 'f' && (*l != 'i' || playlist_named(l + 1))) continue;
         /* the name less its .m3u */
         tk_snprintf(why, size, LIB_MISSING "%.*s", (int)strlen(l + 1) - 4, l + 1);
         return why;
@@ -324,16 +324,50 @@ void library_poll(void) {
     libup.busy = 0;
 }
 
-/* Whether path is one of the files the import imports: in LIB_DIR, its name an 'i' one's. */
-static int listed(const char *path) {
+/* The request line for this file, if it is one of the imports in LIB_DIR. */
+static char *listed(const char *path) {
     if (!tk_str_start_with(path, LIB_DIR)) return 0;
-    for (const char *l = libup.only; *l; l += strlen(l) + 1)
-        if (*l == 'i' && !strcmp(l + 1, path + sizeof LIB_DIR - 1)) return 1;
+    for (char *l = libup.only; *l; l += strlen(l) + 1)
+        if (*l == 'i' && !strcmp(l + 1, path + sizeof LIB_DIR - 1)) return l;
     return 0;
 }
 static int import_row(void *r) {
     const char *path = P(r, REC_PATH);
     return path && listed(path);
+}
+
+/* Stock checks for EOF alone and ignores failures probing the encoding, converting the file
+ * and closing its streams. One parse at a time, like its single tools_pdeq_directory. */
+static int import_error;
+/* A failed open for the encoding check would otherwise fall back to GB18030. */
+void *addon_m3u_open(const char *path, const char *mode) {
+    void *f = fopen(path, mode);
+    if (!f) import_error = 1;
+    return f;
+}
+int addon_m3u_end(void *f) { return ferror(f) || feof(f); }
+void addon_m3u_close(void *f) {
+    int bad = ferror(f);
+    if (fclose(f) || bad) import_error = 1;
+}
+void addon_m3u_seek(void *f, long offset, int whence) {
+    if (fseek(f, offset, whence)) import_error = 1;
+}
+void addon_m3u_convert(const char *cmd) {
+    if (system(cmd)) import_error = 1;
+}
+
+/* importPlayList's first deque_at for each file. Parse into stock's song list before it
+ * deletes a matching playlist. A failed file skips straight to the next one. */
+void *addon_m3u_at(void *dq, unsigned at) {
+    void *r = deque_at(dq, at);
+    const char *path = r ? P(r, REC_PATH) : 0;
+    import_error = 0;
+    if (ringnav_m3u_parse(path) >= 0 && !import_error) return r;
+    /* The old playlist is still there, so finding its name cannot prove an app's import ran. */
+    char *line = libup.only && path ? listed(path) : 0;
+    if (line) *line = 'f';
+    return 0;
 }
 
 /* The confirmation has quit, so get_top_window skips it, but stock closes it on the next
@@ -373,8 +407,7 @@ static int import_text(void *f) {
     }
 }
 
-/* importPlayList deletes the playlist of the same name before it reads the file. A name
- * no playlist has goes on to stock whatever its file holds. */
+/* Keep a blank file from clearing an existing playlist. A new name may start empty. */
 static int import_safe(void *r) {
     const char *path = r ? P(r, REC_PATH) : 0, *name = path ? strrchr(path, '/') : 0,
                *dot = name ? strrchr(name, '.') : 0;

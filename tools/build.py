@@ -950,6 +950,13 @@ LISTING_SUFFIXES = ((0x5d8908, 0x5d8bd0, 0x5d8eb4), (0x5da668, 0x5da924, 0x5dabf
 CUE_MATCHES = ((0x5d89fc, 0x5d8edc, 0x5d9194), (0x5da760, 0x5dac1c, 0x5daed4))
 IMAGE_SUFFIX = 0x5d92b8  # Folder view reuses the suffix when the audio test misses
 M3U_DIR_CALL = 0x51c218  # importPlayList's toolsGetDirectoryM3u8 listing (card apps' own imports)
+# importPlayList: first deque_at, reload after deletion, create result, parser, song count and next file.
+M3U_IMPORT = (0x51c264, 0x51c2b4, 0x51c2f4, 0x51c354, 0x51c37c, 0x51c390)
+# toolsParseM3u8Format ignores these results. The feof in its loop must also stop on a read error.
+M3U_IO = (('fclose', 'addon_m3u_close', 0x5d9d34, 0x5d9fa0, 0x5d9e8c),
+          ('fopen', 'addon_m3u_open', 0x5d9ee8),
+          ('system', 'addon_m3u_convert', 0x5d9dd0, 0x5d9f40),
+          ('fseek', 'addon_m3u_seek', 0x5d9f70), ('feof', 'addon_m3u_end', 0x5d9e78))
 M3U_NAME_CALL = 0x51bd14  # saveExternM3uFile's snprintf(path, 0x100, "%s/%s.m3u", folder, the playlist's name)
 # toolsParseM3u8Format converts a UTF-16 file (either byte order: one call) and a GB18030 one for system() with
 # sprintf(cmd, one of ICONV_FORMATS, path, "/tmp/tmploadm3u.txt"); mcl_parse_lrc_file a .lrc, out "/tmp/templyric", with
@@ -2783,6 +2790,7 @@ def compile_payload(out):  # pragma: no mutate block
         '--undefined=ringnav_sort_numbers', '--undefined=ringnav_sort_copy', '--undefined=ringnav_sort_file', '--undefined=ringnav_listing_name',
         '--undefined=ringnav_listing_path', '--undefined=ringnav_listing_suffix', '--undefined=ringnav_playlist_row',
         '--undefined=ringnav_find_cue',
+        '--undefined=addon_m3u_at', *[f'--undefined={e}' for _, e, *_ in M3U_IO],
         f'--undefined={WM_PAINT_LEAF[2]}', f'--undefined={QUEUE_LEAF[2]}', f'--undefined={FONT_GLYPH_LEAF[2]}', '--undefined=ringnav_glyph_added', '--undefined=ringnav_audio_extension', '--undefined=ringnav_record_sort', '--undefined=start_mute', '--undefined=start_sleep', '--undefined=lock_clock_format', '--undefined=ringnav_genre_copy', '--undefined=ringnav_lyric_save', '--undefined=ringnav_lyric_drop', '--undefined=ringnav_cover_copy','--undefined=ringnav_folder_rm','--undefined=ringnav_bootmode', '--undefined=lockscreen_access','--undefined=lockscreen_dark','--undefined=ringnav_ts_read',
         '--undefined=ringnav_baidu_poll', '--undefined=ringnav_tidal_poll', '--undefined=ringnav_tidal_url', '--undefined=addon_m3u_dir', '--undefined=ringnav_m3u_name', *[f'--undefined={e}' for e in sorted({e for e, *_ in ICONV_CMD_CALLS})], '--undefined=ringnav_playlist_add', f'--undefined={COVERINFO_CALL[2]}',
         '--undefined=coverflow_player_cover', '--undefined=coverflow_grid_cover', '--undefined=coverflow_album_cover', '--undefined=coverflow_folder_cover', '--undefined=headset_bt_init',
@@ -3568,6 +3576,34 @@ def patch_listing_strings(data, lw, syms, ps):  # pragma: no mutate block
             j(loop), gp)
     struct.pack_into(f'<{len(code)}I', data, fileoff(data, start + 8), *code)
 
+def patch_m3u_import(data, lw, ps):
+    """Parse each file before checkPlayListByName can lead to a deletion."""
+    from ipod import branch, patch_word
+    first, reload, result, parse, songs, advance = M3U_IMPORT
+    call, gp = 0x0320f809, 0x8fbc0010
+    check_words(data, first, (lw['deque_at'], 0x02802825, call, 0x02202025, gp, lw['checkPlayListByName']),
+                'playlist file lookup')
+    check_words(data, advance, (lw['load_localclass_list'], 0x3404f00b, 0x0411eb24, 0x26940001),
+                'playlist reload and next file')
+    # Pass s1 (files), s4 (index) to the checked lookup. A null row skips this file.
+    struct.pack_into('<4I', data, fileoff(data, first), 0x02802825, jal(ps['addon_m3u_at']),
+                     0x02202025, branch(0x10400000, first + 12, advance))
+    # Reloading the headers here would empty tools_pdeq_directory. Our create queries the
+    # database itself. Keep the reload after the songs, and on failure before stock's exit.
+    patch_word(data, reload, 0x0411eb5d, 0, 'keep the parsed songs through playlist creation')
+    patch_word(data, result, branch(0x16a20000, result, parse), branch(0x10000000, result, parse),
+               'check the playlist id in place of the second parse')
+    check_words(data, parse, (lw['deque_at'], 0x02802825, call, 0x02202025, gp, lw['toolsParseM3u8Format'],
+                              0x8f92a95c, call, 0x8c44000c, gp, lw['deque_size']), 'playlist parse and song count')
+    # s5 is the new id. Load s2 (the address of tools_pdeq_directory) in the delay slot.
+    struct.pack_into('<6I', data, fileoff(data, parse), branch(0x06a10000, parse, songs), 0x8f92a95c,
+                     jal(ps['ringnav_localclass']), 0x3404f00b, j(result + 8), gp)
+    for name, entry, *calls in M3U_IO:
+        for at in calls:
+            offset = {'fseek': 12, 'fopen': 16}.get(name, 4)
+            check(word(data, at - offset) == lw[name], f'playlist parser: expected {name}')
+            patch_word(data, at, call, jal(ps[entry]), f'playlist parser: check {name}')
+
 def patch_row_count(data, lw, size, body, back, slot, arg, index, saved):  # pragma: no mutate block
     """Only the destination grows. Save the source size once, then loop to the comparison."""
     from ipod import branch, patch_word
@@ -4136,6 +4172,7 @@ def patch_demo(raw_demo, ps, syms, lw):  # pragma: no mutate block
     check(word(raw_demo, M3U_DIR_CALL-4) == lw['toolsGetDirectoryM3u8'],
           'playlist import: expected toolsGetDirectoryM3u8 call')
     patch_word(patched, M3U_DIR_CALL, 0x0320f809, jal(ps['addon_m3u_dir']), "card apps import only their own playlists")
+    patch_m3u_import(patched, lw, ps)
     check(word(raw_demo, M3U_NAME_CALL-4) == lw['snprintf'], 'playlist export: expected the path snprintf')
     patch_word(patched, M3U_NAME_CALL, 0x0320f809, jal(ps['ringnav_m3u_name']), "an exported playlist's file name is one FAT takes")
     check(all(raw_demo.count(b'\0' + f + b'\0') == 1 for f in ICONV_FORMATS) and

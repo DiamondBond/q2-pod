@@ -304,8 +304,8 @@ def test_the_import_sees_only_the_files_it_named(fw):
     listing(fw, q, b'ia.m3u\0eb.m3u\0\0')
     up = libup(fw)
     up.only = up.list
-    named = fw.fn('addon_library__listed', C.c_int, C.c_char_p)
-    assert named(f'{LIB_DIR}a.m3u'.encode()) == 1
+    named = fw.fn('addon_library__listed', C.c_size_t, C.c_char_p)
+    assert named(f'{LIB_DIR}a.m3u'.encode()) == up.list
     assert named(f'{LIB_DIR}b.m3u'.encode()) == 0     # left alone
     assert named(f'{LIB_DIR}c.m3u'.encode()) == 0
     assert named(b'/mnt/mmc/a.m3u') == 0
@@ -363,6 +363,7 @@ class Library:
         fw.mock('navigator_to_with_context', self.navigate)
         fw.mock('navigator_window_is_exist', lambda name, *_: self.scanning and C.string_at(name) == b'updatemusic_dialog')
         fw.mock('toolsGetDirectoryM3u8', self.listing)
+        fw.mock('stock_m3u_parse_trampoline', lambda *_: 0)
         fw.mock('importPlayList', self.import_)
 
     def record(self, offset, value):
@@ -409,7 +410,10 @@ class Library:
         names = [string_at(r, REC_PATH)[len(LIB_DIR):] for r in self.deques[listed]]
         assert n == len(names)
         self.imports.append(names)
-        for name in names:
+        read = self.fw.fn('addon_m3u_at', C.c_void_p, C.c_void_p, C.c_uint)
+        for i, name in enumerate(names):
+            if not read(listed, i):
+                continue
             if name in self.refused:  # a failed create stops stock, which returns as if done
                 break
             self.stored = [s for s in self.stored if s != name[:-4]] + [name[:-4]]  # a same-named one replaced
@@ -741,6 +745,58 @@ def test_a_read_error_after_the_header_leaves_the_playlist_alone(fw, songs):
 def test_a_failed_close_leaves_the_playlist_alone(fw):
     fw.mock('fw_fclose', lambda *_: -1)
     assert own_import(fw, {'Gym.m3u': b'#EXTM3U\n'}, ['Gym']) == []
+
+
+@pytest.mark.parametrize('fault', ['open', 'reopen', 'probe', 'seek', 'convert', 'read', 'close', None])
+def test_a_failure_in_the_parser_after_the_file_passed_the_first_read_skips_only_that_file(fw, fault):
+    lib = Library(fw, 'Gym.m3u', 'Walk.m3u', playlists=[b'Gym', b'Walk'])
+    lib.reload()
+    for name in lib.exports:
+        lib.world.files[LIB_DIR.encode() + name] = b'#EXTM3U\n/mnt/mmc/a.flac\n'
+    files = lib.deques.new()
+    assert fw.fn('addon_m3u_dir', C.c_int, C.c_char_p, C.c_void_p)(LIB_DIR.encode(), files) == 2
+    end = fw.fn('addon_m3u_end', C.c_int, C.c_void_p)
+    reopen = fw.fn('addon_m3u_open', C.c_void_p, C.c_void_p, C.c_char_p)
+    close = fw.fn('addon_m3u_close', None, C.c_void_p)
+    seek = fw.fn('addon_m3u_seek', None, C.c_void_p, C.c_long, C.c_int)
+    convert = fw.fn('addon_m3u_convert', None, C.c_char_p)
+    fw.mock('fw_ferror', lambda f, *_: (f == 1 and fault == 'probe') or (f == 2 and fault == 'read'))
+    fw.mock('fw_fclose', lambda f, *_: -1 if f == 2 and fault == 'close' else 0)
+    fw.mock('fw_fseek', lambda f, *_: -1 if f == 1 and fault == 'seek' else 0)
+    fw.mock('fw_system', lambda *_: 256 if fault == 'convert' else 0)
+    fw.mock('fw_feof', lambda f, *_: f == 2 and fault != 'read')
+    ended = []
+
+    def parse(path, *_):
+        if C.string_at(path).endswith(b'Walk.m3u'):
+            return 0  # intentionally empty
+        if fault == 'open':
+            return -1
+        if fault == 'reopen':
+            del lib.world.files[C.string_at(path)]
+        reopen(path, b'rb')
+        seek(1, -1, 1)
+        close(1)
+        convert(b'iconv')
+        ended.append(end(2))
+        close(2)
+        return 1  # stock can return rows even after a failed read or conversion
+
+    fw.mock('stock_m3u_parse_trampoline', parse)
+    read = fw.fn('addon_m3u_at', C.c_void_p, C.c_void_p, C.c_uint)
+    assert read(files, 0) == (None if fault else lib.deques[files][0])
+    assert ended == ([] if fault == 'open' else [1])
+    assert read(files, 1) == lib.deques[files][1]
+    assert len(fw.calls('stock_m3u_parse_trampoline')) == 2
+
+
+def test_a_failed_replacement_cannot_report_an_apps_old_playlist_as_imported(fw):
+    lib = Library(fw, 'old.m3u', 'new.m3u', playlists=[b'old'])
+    fw.mock('stock_m3u_parse_trampoline', lambda path, *_: -1 if C.string_at(path).endswith(b'old.m3u') else 1)
+    lib.request(f'7\nimport {LIB_DIR}old.m3u\nimport {LIB_DIR}new.m3u\n'.encode())
+    lib.poll()
+    assert lib.answer() == b"7 error Couldn't import old\n"
+    assert lib.stored == [b'old', b'new']
 
 
 @pytest.mark.parametrize('encoding', ['utf-8', 'utf-16-le', 'utf-16-be'])

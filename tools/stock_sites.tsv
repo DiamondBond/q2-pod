@@ -376,6 +376,12 @@ demo	0x517e18	0x390	load_searchsong_list	the load of $25 for 2nd of 2 calls to d
 demo	0x5181a8	0x14	load_searchsong_list	the only call to toolsFreeStSongInfo; tools/build.py QUEUE_ROWS
 demo	0x51bd14	0x4	saveExternM3uFile	1st of 2 calls to snprintf; tools/build.py M3U_NAME_CALL
 demo	0x51c218	0x4	importPlayList	the only call to toolsGetDirectoryM3u8, after "stSongInfo"; tools/build.py M3U_DIR_CALL
+demo	0x51c264	0x4	importPlayList	the load of $25 for 1st of 8 calls to deque_at, after "/mnt/mmc/_explaylist_data"; tools/build.py M3U_IMPORT
+demo	0x51c2b4	0x4	importPlayList	1st of 2 calls to load_localclass_list, after "/mnt/mmc/_explaylist_data"; tools/build.py M3U_IMPORT
+demo	0x51c2f4	0x4	importPlayList	`bne $21, $2, +24 words`, before 1st of 2 calls to deque_destroy, after "/mnt/mmc/_explaylist_data"; tools/build.py M3U_IMPORT
+demo	0x51c354	0x4	importPlayList	the load of $25 for 3rd of 8 calls to deque_at, after "/mnt/mmc/_explaylist_data"; tools/build.py M3U_IMPORT
+demo	0x51c37c	0x4	importPlayList	the load of $25 for 3rd of 4 calls to deque_size, after "/mnt/mmc/_explaylist_data"; tools/build.py M3U_IMPORT
+demo	0x51c390	0x4	importPlayList	`lw $25, GOT[load_localclass_list]` (20th of 50 such), before 2nd of 2 calls to load_localclass_list, after "/mnt/mmc/_explaylist_data"; tools/build.py M3U_IMPORT
 demo	0x5207b4	0x4	check_mem_thd	`addiu $gp, $gp, -0x690`; tools/build.py DROP_CACHES
 demo	0x520cf8	0x4	platform_init	the only call to btctl_create_daemon_thread, after "int"; tools/build.py BT_INIT
 demo	0x5215d4	0x4	player_parsecover_thd	2nd of 3 calls to snprintf, after "/mnt/mmc/.downpic/%s.jpg"; tools/build.py COVER_PICK_CALL, COVER_PICK_FMT
@@ -607,14 +613,22 @@ demo	0x5d9af8	0x50	toolsGetDirectoryM3u8	the load of $25 for 2nd of 2 calls to s
 demo	0x5d9b48	0x10	toolsGetDirectoryM3u8	the only call to toolsFreeStSongInfo, after ".m3u"; tools/build.py M3U_STRINGS
 demo	0x5d9c24	0x4	toolsParseM3u8Format	`addiu $6, $zero, 0x400` (1st of 12 such), before 2nd of 15 calls to memset, after "A: B: C: D: E: F: G: H: I: J: K: L: M: N: O: P: Q: R: S: T: U: V: W: X: Y: Z:"; tools/build.py patch_demo
 demo	0x5d9c50	0x4	toolsParseM3u8Format	`addiu $6, $zero, 0x400` (2nd of 12 such), before 3rd of 15 calls to memset, after "A: B: C: D: E: F: G: H: I: J: K: L: M: N: O: P: Q: R: S: T: U: V: W: X: Y: Z:"; tools/build.py patch_demo
+demo	0x5d9d34	0x4	toolsParseM3u8Format	1st of 3 calls to fclose, after "A: B: C: D: E: F: G: H: I: J: K: L: M: N: O: P: Q: R: S: T: U: V: W: X: Y: Z:"; tools/build.py M3U_IO
 demo	0x5d9d7c	0x4	toolsParseM3u8Format	`addiu $6, $zero, 0x400` (3rd of 12 such), before 4th of 15 calls to memset, after "A: B: C: D: E: F: G: H: I: J: K: L: M: N: O: P: Q: R: S: T: U: V: W: X: Y: Z:"; tools/build.py ICONV_WORDS
 demo	0x5d9d9c	0x4	toolsParseM3u8Format	the load of $25 for 1st of 2 calls to sprintf, after "A: B: C: D: E: F: G: H: I: J: K: L: M: N: O: P: Q: R: S: T: U: V: W: X: Y: Z:"; tools/build.py ICONV_CMD_CALLS
 demo	0x5d9da4	0x4	toolsParseM3u8Format	`addiu $7, $20, 0x13cc, forming "/tmp/tmploadm3u.txt"`, before 1st of 2 calls to sprintf, after "A: B: C: D: E: F: G: H: I: J: K: L: M: N: O: P: Q: R: S: T: U: V: W: X: Y: Z:"; tools/build.py ICONV_WORDS
 demo	0x5d9dc0	0x4	toolsParseM3u8Format	1st of 2 calls to sprintf, after "iconv -f unicodelittle -t utf-8 "%s" > %s"; tools/build.py ICONV_CMD_CALLS
+demo	0x5d9dd0	0x4	toolsParseM3u8Format	1st of 2 calls to system, after "iconv -f unicodelittle -t utf-8 "%s" > %s"; tools/build.py M3U_IO
+demo	0x5d9e78	0x4	toolsParseM3u8Format	2nd of 2 calls to feof, after "TF1:"; tools/build.py M3U_IO
+demo	0x5d9e8c	0x4	toolsParseM3u8Format	2nd of 3 calls to fclose, after "TF1:"; tools/build.py M3U_IO
+demo	0x5d9ee8	0x4	toolsParseM3u8Format	3rd of 3 calls to fopen, after "iconv -f unicodebig -t utf-8 "%s" > %s"; tools/build.py M3U_IO
 demo	0x5d9f00	0x4	toolsParseM3u8Format	`addiu $6, $zero, 0x400` (5th of 12 such), before 6th of 15 calls to memset, after "iconv -f unicodebig -t utf-8 "%s" > %s"; tools/build.py ICONV_WORDS
 demo	0x5d9f28	0x4	toolsParseM3u8Format	the load of $25 for 2nd of 2 calls to sprintf, after "iconv -f unicodebig -t utf-8 "%s" > %s"; tools/build.py ICONV_CMD_CALLS
 demo	0x5d9f2c	0x4	toolsParseM3u8Format	`addiu $7, $17, 0x13cc, forming "/tmp/tmploadm3u.txt"`, before 2nd of 2 calls to sprintf, after "iconv -f unicodebig -t utf-8 "%s" > %s"; tools/build.py ICONV_WORDS
 demo	0x5d9f30	0x4	toolsParseM3u8Format	2nd of 2 calls to sprintf, after "/tmp/tmploadm3u.txt"; tools/build.py ICONV_CMD_CALLS
+demo	0x5d9f40	0x4	toolsParseM3u8Format	2nd of 2 calls to system, after "iconv -c -f GB18030 -t utf-8 "%s" > %s"; tools/build.py M3U_IO
+demo	0x5d9f70	0x4	toolsParseM3u8Format	the only call to fseek, after "/tmp/tmploadm3u.txt"; tools/build.py M3U_IO
+demo	0x5d9fa0	0x4	toolsParseM3u8Format	3rd of 3 calls to fclose, after "/tmp/tmploadm3u.txt"; tools/build.py M3U_IO
 demo	0x5da054	0x4	toolsParseM3u8Format	`addiu $6, $zero, 0x400` (6th of 12 such), after "/tmp/tmploadm3u.txt"; tools/build.py ICONV_WORDS
 demo	0x5da668	0xac	tools_scan_folder_list	the load of $25 for 1st of 10 calls to strlen, after "char *"; tools/build.py LISTING_SUFFIXES
 demo	0x5da760	0xc	tools_scan_folder_list	`lw $2, GOT[a page]` (3rd of 3 such), before 2nd of 2 calls to readdir, after "%s/%s"; tools/build.py CUE_MATCHES

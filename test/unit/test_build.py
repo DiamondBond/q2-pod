@@ -1749,6 +1749,42 @@ def test_patch_m4b_cover_names_itself_in_a_mapping_error(monkeypatch):
 RANGES = ['#define BOLD_RANGES {0x20,0x7e}', '#define CLASSIC_LIGHT_RANGES {0x20,0x7e,0x2013,0x2014}']
 
 
+def test_playlist_import_checks_the_parser_before_deleting_a_list():
+    data = image()
+    first, reload, result, parse, songs, advance = build.M3U_IMPORT
+    lw = {name: 0x8f990000 + i * 4 for i, name in enumerate(
+        ['deque_at', 'checkPlayListByName', 'load_localclass_list', 'toolsParseM3u8Format', 'deque_size',
+         *(n for n, *_ in build.M3U_IO)])}
+    ps = {name: 0xb10000 + i * 32 for i, name in enumerate(
+        ['addon_m3u_at', 'ringnav_localclass', *(e for _, e, *_ in build.M3U_IO)])}
+
+    def put(at, *words):
+        struct.pack_into(f'<{len(words)}I', data, build.fileoff(data, at), *words)
+
+    call, gp = 0x0320f809, 0x8fbc0010
+    put(first, lw['deque_at'], 0x02802825, call, 0x02202025, gp, lw['checkPlayListByName'])
+    put(reload, 0x0411eb5d)
+    put(result, 0x16a20017)
+    put(parse, lw['deque_at'], 0x02802825, call, 0x02202025, gp, lw['toolsParseM3u8Format'],
+        0x8f92a95c, call, 0x8c44000c, gp, lw['deque_size'])
+    put(advance, lw['load_localclass_list'], 0x3404f00b, 0x0411eb24, 0x26940001)
+    for name, _, *calls in build.M3U_IO:
+        for at in calls:
+            put(at - {0x5d9f70: 12, 0x5d9ee8: 16}.get(at, 4), lw[name])
+            put(at, call)
+    moved = data.copy()
+    struct.pack_into('<I', moved, build.fileoff(moved, 0x5d9e88), lw['feof'])
+    with pytest.raises(ValueError, match='expected fclose'):
+        build.patch_m3u_import(moved, lw, ps)
+    build.patch_m3u_import(data, lw, ps)
+    assert build.word(data, first + 4) == build.jal(ps['addon_m3u_at'])
+    assert build.word(data, first + 12) == ipod.branch(0x10400000, first + 12, advance)
+    assert build.word(data, reload) == 0
+    assert build.word(data, parse) == ipod.branch(0x06a10000, parse, songs)
+    for _, entry, *calls in build.M3U_IO:
+        assert all(build.word(data, at) == build.jal(ps[entry]) for at in calls)
+
+
 def stock_h(dev=0, repo=build.REPO):
     from theme import builtins
     context = {name: f'0x{0x700000 + 16 * i:x}u' for i, name in enumerate(build.CONTEXT_DATA)}  # as demo's symbols

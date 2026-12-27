@@ -1420,6 +1420,7 @@ void shelf_settle(void);
 void netupdate_card_away(void); /* USB storage pauses the download and keeps the part */
 
 int lib_db_open(void **db, const char *pragmas); /* playlists.c: open the library database */
+int ringnav_m3u_parse(const char *path); /* playlists.c: stock's parser with a bounded path */
 /* mp3_gapless.c: MPEG tables and a Layer III frame's bytes, shared with peq_player.c's frame checks
  */
 extern const unsigned short mp3_rates[3], mp3_kbps[2][15];
