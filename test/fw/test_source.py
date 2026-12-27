@@ -928,7 +928,8 @@ def test_a_scrub_left_any_other_way_seeks_where_the_wheel_took_it(fw, end):
     assert not np.ui.scrub and src.to(b'fm') == [b'S%d' % to]
 
 
-ANOTHER = {'another id': TRACK.replace(b'title=', b'track=2\ntitle='), 'another title': TRACK.replace(b'Song', b'Next')}
+ANOTHER = {'another id': TRACK.replace(b'title=', b'track=2\ntitle='), 'another title': TRACK.replace(b'Song', b'Next'),
+           'same title, different artist': TRACK.replace(b'Singer', b'Band'), 'same title, different album': TRACK.replace(b'Record', b'Live')}
 
 
 @pytest.mark.parametrize('polled', [True, False], ids=['polled', 'not polled yet'])
@@ -952,6 +953,15 @@ def test_a_scrub_whose_song_is_over_never_seeks_the_next_one(fw, track, end, pol
         src.world.ms += O['SCRUB_MS']
         np.tick()
     assert not np.ui.scrub and src.to(b'fm') == []
+
+
+def test_a_scrub_with_a_track_id_survives_a_tag_update_and_pause(fw):
+    src, np, press = scrubbing(fw)
+    src.heard(b'fm', ANOTHER['another id'])
+    press(O['KEY_CENTER']), press(O['KEY_CENTER']), press(O['KEY_NEXT'])
+    src.heard(b'fm', ANOTHER['another id'].replace(b'Record', b'Live').replace(b'playing', b'paused'))
+    np.tick()
+    assert np.ui.scrub and press(O['KEY_CENTER']) == 1 and src.to(b'fm') == [b'S10000']
 
 
 def test_the_next_song_shows_its_own_time_at_once_and_can_be_scrubbed(fw):
@@ -996,13 +1006,26 @@ def test_a_scrub_never_seeks_another_app_that_took_the_sound(fw, end):
     assert not np.ui.scrub and src.sent == []
 
 
-def test_a_station_s_start_drops_the_scrub(fw):
+@pytest.mark.parametrize('next_state', [TRACK.replace(b'playing', b'stopped'), TRACK.replace(b'duration=200000', b'duration=0')])
+def test_a_scrub_needs_a_track_still_open_for_seeking(fw, next_state):
+    src, np, press = scrubbing(fw)
+    press(O['KEY_CENTER']), press(O['KEY_CENTER']), press(O['KEY_NEXT'])
+    src.state(b'fm', next_state)
+    src.world.ms += O['SCRUB_MS']
+    np.tick()
+    assert not np.ui.scrub and src.to(b'fm') == []
+
+
+@pytest.mark.parametrize('timeout', [False, True])
+def test_a_station_s_start_drops_the_scrub(fw, timeout):
     from test_station import Stn  # it imports this file
     src, np, press = scrubbing(fw)
     press(O['KEY_CENTER']), press(O['KEY_CENTER']), press(O['KEY_NEXT'])
     src.world.files[b'/tmp/q2-fm.stations'] = b'#Q2STATIONS/1\nhttp://one/a\tOne\n'
     fw.mock('fw_fork', lambda *_: 4242)
     assert fw.fn('stations_play', C.c_int, C.c_char_p, C.c_char_p, C.c_char_p)(b'/tmp/q2-fm.stations', b'fm', b'FM')
+    if timeout:
+        src.world.ms += O['SCRUB_MS']  # the scrub ends before the page has seen the station
     np.tick()
     assert fw.var('station__stn', Stn).pid == 4242 and np.ui.station and not np.ui.scrub
     assert np.w.text[np.ui.elapsed] != '0:10' and src.to(b'fm') == [b's']

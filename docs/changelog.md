@@ -7,7 +7,7 @@
   - Turn on **Playback → Crossfade** to see **Smooth Crossfade**. It eases the start and end of each fade without changing the overlap length. Off by default.
   - If the ratings on the card change while the Q2 prepares its copy, it checks them again before saving.
   - With **EQ** on, a damaged WAV file no longer silences the songs that play after it.
-  - When a song on a streaming app’s **Now Playing**, such as Spotify’s, ends while you scrub it, the next one no longer jumps to the place you had reached.
+  - If the song changes while you scrub on a streaming app’s **Now Playing**, the next song no longer jumps to the place you had reached. Starting a station also cancels the scrub.
   - The **DSP Panel** matches Quick Settings in every theme. A control lights up while its effect is active, and an outline follows the wheel.
   - A damaged FLAC file that is mostly zeros no longer holds up **Update Library**.
   - **Import Playlists** no longer empties a playlist whose file on the card is empty or can’t be read.

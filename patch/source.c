@@ -223,10 +223,16 @@ static unsigned position(const src_t *s) {
     return !s->duration || p < s->duration ? p : s->duration;
 }
 
-/* The app and the track it is on, which a scrub is for: another drops it, as on Now Playing. */
+/* Without a track id, distinguish songs of the same title by their artist and album. */
 static unsigned track_key(const src_t *s) {
-    return fnv(fnv((unsigned)s->slot, (const unsigned char *)s->track),
-               (const unsigned char *)s->title);
+    unsigned h = fnv((unsigned)s->slot, (const unsigned char *)s->track);
+    h = fnv(h, (const unsigned char *)s->title);
+    if (s->track[0]) return h;
+    return fnv(fnv(h, (const unsigned char *)s->artist), (const unsigned char *)s->album);
+}
+
+static int scrub_target(const src_t *s) {
+    return (s->playing || s->paused) && s->duration && track_key(s) == ui.scrub_track;
 }
 
 /* A Now Playing field's text, set only when it differs; title (the local page's first row) takes
@@ -246,8 +252,7 @@ static void refresh(void) {
     unsigned long long at;
     if ((ui.station = station_now(raw, sizeof raw, &at))) parse(&sta, raw), sta.at = at;
     /* its track is over: a press meant to end it is no single one (center_press) */
-    if (ui.scrub && (ui.station || track_key(&src) != ui.scrub_track))
-        ui.scrub = 0, ui.press_at = time_now_ms();
+    if (ui.scrub && (ui.station || !scrub_target(&src))) ui.scrub = 0, ui.press_at = time_now_ms();
     const src_t *s = shown();
     int on = ui.station || (src.slot == ui.slot && (src.playing || src.paused));
     if (text_differs(ui.top, source_name())) widget_set_text_utf8(ui.top, source_name());
@@ -319,10 +324,11 @@ static void scrub_commit(void) {
     int n = tk_snprintf(c, sizeof c, "S%d", ui.scrub_ms);
     src_t now;
     ui.scrub = 0;
+    if (station_status()) return; /* a station may have started since the page's last tick */
     path_of(src.id, ".state", path, sizeof path);
     state_read(path, raw, sizeof raw);
     now.slot = src.slot, parse(&now, raw);
-    if (track_key(&now) != ui.scrub_track) return;
+    if (!scrub_target(&now)) return;
     path_of(src.id, ".sock", path, sizeof path);
     dgram_send(&src.sock, path, c, (unsigned)n);
 }
