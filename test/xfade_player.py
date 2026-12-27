@@ -123,9 +123,9 @@ def skipped(af):
     """The instance freed by a press: the next flag up while it goes, as the idle loop clears it later."""
     w(NEXT_FLAG, 1), uninit(af), w(NEXT_FLAG, 0)
 
-def hold(rate, length, fade_ms, start, block_frames=1024):
+def hold(rate, length, fade_ms, start, block_frames=1024, smooth=False):
     """The outgoing track from start seconds to its end: frames put out, in order, and the held count."""
-    w(flag, fade_ms), w(LENGTH, length)
+    w(flag, fade_ms | (0x4000 if smooth else 0)), w(LENGTH, length)
     af = track(rate)
     n = out = start * rate
     window = length - 2.0 * fade_ms / 1000 - 2.0
@@ -137,7 +137,7 @@ def hold(rate, length, fade_ms, start, block_frames=1024):
     uninit(af)
     return out, n - out
 
-def mix(rate, held, out, seconds=2, block_frames=1024, step=1.0):
+def mix(rate, held, out, seconds=2, block_frames=1024, step=1.0, smooth=False):
     """The next track's first seconds: the tail (step held frames a frame) under it, equal power, then
     alone, every frame out."""
     af = track(rate)
@@ -149,7 +149,9 @@ def mix(rate, held, out, seconds=2, block_frames=1024, step=1.0):
         for i, (c0, c1) in enumerate(got):
             if mixed < held:
                 p = (mixed + 0.5) / held * 1.5707963
-                assert abs(c1 - math.cos(p)) < 1e-4, (mixed, c1, math.cos(p))
+                want = math.cos(p)
+                if smooth: want = math.sqrt(3 * want**4 - 2 * want**6)
+                assert abs(c1 - want) < 1e-4, (mixed, c1, want)
                 # the ramp at c1's own gain (the rotated gains drift 1e-5 over a long fade), float32
                 assert abs(c0 - ((m + i) * math.sqrt(1 - c1 * c1) + (out + mixed * step) * c1)) < 1 + abs(c0) * 1e-6, (mixed, c0)
             else:
@@ -160,11 +162,12 @@ def mix(rate, held, out, seconds=2, block_frames=1024, step=1.0):
     assert mixed >= held
 
 # A 1 s fade at the end of a 10 s track: the hold opens 4 s before the end and keeps one second;
-# the next track mixes it under its start, from the ring the instances share.
-out, held = hold(48000, 10, 1000, 0)
-assert held == 48000, held
-mix(48000, held, out)
-assert not r(ps['xf']), 'the ring goes back once nothing is held'  # xf.ring, the struct's first word
+# both curves keep their length and equal power when the next track clears the flag.
+for smooth in (False, True):
+    out, held = hold(48000, 10, 1000, 0, smooth=smooth)
+    assert held == 48000, held
+    mix(48000, held, out, smooth=smooth)
+    assert not r(ps['xf']), 'the ring goes back once nothing is held'  # xf.ring, the struct's first word
 # A real song: 5 s at 44.1 kHz, the hold starting 12 s before the end of 4 minutes.
 out, held = hold(44100, 240, 5000, 225)
 assert held == 5 * 44100, held

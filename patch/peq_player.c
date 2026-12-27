@@ -235,6 +235,7 @@ static struct {
     int rate, nch, owner, length; /* the holder's format, instance and length when it began */
     int stops;      /* demo's stop count then: a stop since drops the tail (XF_STOPS) */
     int ended;      /* the holder's file ended by itself: no press up at its uninit */
+    int smooth;     /* keep the curve chosen when the hold began through the whole mix */
     int over;       /* a software volume let held frames go over full scale */
     long long last; /* now_ns of the last block held or mixed */
     double pts;     /* the last block's position, holding or mixing */
@@ -324,6 +325,12 @@ static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, i
             for (unsigned i = 0; i < n; ++i, xf.pos += xf.step) {
                 unsigned at = (unsigned)xf.pos, next = at + 1 < xf.len ? at + 1 : at;
                 float frac = (float)(xf.pos - at), fi = (float)in, fo = (float)out;
+                if (xf.smooth) {
+                    /* Smoothstep each track's power. The two powers still add to one. */
+                    fi *= fi, fo *= fo;
+                    fi *= __builtin_sqrtf(3 - 2 * fi);
+                    fo *= __builtin_sqrtf(3 - 2 * fo);
+                }
                 if ((at += xf.head) >= hcap) at -= hcap;
                 if ((next += xf.head) >= hcap) next -= hcap;
                 const float *h0 = xf.ring + at * hn, *h1 = xf.ring + next * hn;
@@ -365,6 +372,7 @@ static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, i
     if (!xf.len) {
         xf.head = 0, xf.owner = s->id, xf.rate = rate, xf.nch = nch, xf.length = length;
         xf.stops = said >> XF_STOPS, xf.ended = xf.over = 0;
+        xf.smooth = said & XF_SMOOTH;
     }
     if (s->stereo.cut > 0) xf.over = 1;
     ring_copy(a, (xf.head + xf.len) % cap, frames, cap, nch, 1);

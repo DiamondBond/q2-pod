@@ -318,6 +318,7 @@ static int stereo_width __attribute__((section(".scratch")));
 static int surround __attribute__((section(".scratch")));
 static int width_mode __attribute__((section(".scratch")));
 static int dynamics __attribute__((section(".scratch")));
+static int xfade_smooth __attribute__((section(".scratch")));
 static const struct {
     int *value;
     const char *key;
@@ -401,7 +402,8 @@ static const struct {
              { &blur[0], 0 },
              { &blur[1], 0 },
              { &blur[2], 0 },
-             { &blur[3], 0 } };
+             { &blur[3], 0 },
+             { &xfade_smooth, "XFADESMOOTH" } };
 _Static_assert(sizeof pods / sizeof *pods == POD_COUNT, "a pods row per row");
 /* STANDBYLIMIT 3 stays 24 h. Cycle through 12 h (4) between 8 h and 24 h. */
 static const unsigned char standby_next[] = { 1, 2, 4, 0, 3 };
@@ -646,6 +648,7 @@ static const char *pod_name(int i, int v) {
         { N_("Blurred Background") },
         { N_("Popup Blur") },
         { N_("Full Cover") },
+        { N_("Smooth Crossfade") },
     };
     _Static_assert(sizeof names / sizeof *names == POD_COUNT, "a names entry per row");
     if (i == POD_CROSSFEED && v && surround == SURROUND_ON) return N_("Crossfeed: Paused");
@@ -750,6 +753,8 @@ static void show_setting(widget_t *label, int on) {
     widget_set_sensitive(item, on);
     list_row_show(item, on);
 }
+
+void show_smooth_crossfade(int on) { show_setting(sg.pod_label[POD_XFADE_SMOOTH], on); }
 
 /* For a theme that names it, on or off. Plain Split Home already fills the pane. */
 static void show_full_cover(void) {
@@ -1233,7 +1238,9 @@ int ringnav_audioset(widget_t *win, void *ctx) {
     if (sub == PLAY_MAIN) {
         static const unsigned char order[] = { 1, 0, 2 }; /* Play Mode, EQ, Gapless */
         reorder(view, order, sizeof order);
-        xfade_row(list_row_into(view, "playset_gapless", xfade_open, (void *)XFADE_LENGTH));
+        widget_t *fade = list_row_into(view, "playset_gapless", xfade_open, (void *)XFADE_LENGTH);
+        pod_row(view, POD_XFADE_SMOOTH, "playset_gapless");
+        xfade_row(fade);
         xfade_gapless_row(view);
         for (int i = PLAY_RESUME; i <= PLAY_LIBRARY; ++i)
             widget_set_text_utf8(list_row_into(view, groups[i].icon, playset_open, (void *)(long)i),

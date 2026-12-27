@@ -308,7 +308,7 @@ under such a theme every picker does so when a tap opened it too. Another list w
 `set_row` carries an explicit `item_height`, so only the settings pages are told apart by it.
 
 System opens with Wireless, Network Services, Display and Appearance, followed by Controls, Power, Date & Time, Language (with a pack), System Update, Backup & Reset and About. Certification is in About above Credits and Tips.
-Playback opens with Play Mode, EQ, Gapless and Crossfade. Resume & Skip, Volume, Channels and Audio Output group the other controls. Library & Folders comes last, one wheel step up from Play Mode. While Crossfade is on, Gapless's switch stays on: a press on it is refused with the short message "Crossfade needs Gapless". Added binary settings
+Playback opens with Play Mode, EQ, Gapless and Crossfade. Resume & Skip, Volume, Channels and Audio Output group the other controls. Library & Folders comes last, one wheel step up from Play Mode. While Crossfade is on, Smooth Crossfade appears just below it and Gapless's switch stays on. Pressing Gapless shows "Crossfade needs Gapless". Added binary settings
 use Shanling's `switch_on` / `switch_off` images with the whole row as the tap target. Settings
 that cycle between named choices retain their value labels. Crossfade, Resume Songs and Wheel
 Sensitivity show a chevron, as do the added Library browsing rows.

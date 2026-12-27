@@ -24,6 +24,7 @@
 #define XF_MIN 1
 #define XF_MAX 15
 #define XF_DEFAULT 5
+_Static_assert(XF_MAX * 1000 <= XF_MS, "the fade length fits below the curve bit");
 #define XF_ROW "label_xfade"     /* the Playback row's label, found again by name */
 #define WHEEL_ROW "label_wheel"  /* and Controls' Wheel sensitivity row's */
 #define RS_ROW "label_resumemin" /* and Playback's Resume Songs row's */
@@ -67,6 +68,7 @@ static void row_text(widget_t *label) {
     char t[96];
     tk_snprintf(t, sizeof t, tr("Crossfade: %d s"), xf.seconds);
     widget_set_text_utf8(label, xf.on ? t : tr("Crossfade: Off"));
+    show_smooth_crossfade(xf.on);
 }
 
 /* Playback's row (settings.c ringnav_audioset makes it): the label, named for refresh(). */
@@ -650,7 +652,7 @@ void xfade_poll(int next, int shuffled) {
         xf.counted = 1, ++xf.stops;
     /* the rows' paths too: Play Next moves rows' bytes, so a row's address can hold another song */
     void *a = in ? deque_at(q, pos) : 0, *b = in ? deque_at(q, (unsigned)next) : 0;
-    int key[8] = { xf.on ? xf.seconds : 0,
+    int key[8] = { xf.on ? xf.seconds * 1000 : 0,
                    *(volatile unsigned char *)MCL_GAPLESS,
                    (int)a,
                    (int)b,
@@ -658,14 +660,15 @@ void xfade_poll(int next, int shuffled) {
                    xf.stops,
                    a ? (int)P(a, REC_PATH) : 0,
                    b ? (int)P(b, REC_PATH) : 0 };
+    if (key[0] && pod_value(POD_XFADE_SMOOTH)) key[0] |= XF_SMOOTH;
     if (xf.done && !memcmp(key, xf.key, sizeof key)) return;
     memcpy(xf.key, key, sizeof key);
-    int ms = key[0] && key[1] && (key[4] || (a != b && album_cmp(a, b))) && (!b || fades_into(b))
-                 ? key[0] * 1000
-                 : 0;
+    int fade = key[0] && key[1] && (key[4] || (a != b && album_cmp(a, b))) && (!b || fades_into(b))
+                   ? key[0]
+                   : 0;
     xf.done = 0; /* until the player is told: a file that cannot be made yet is tried next pass */
-    if (!xf.flag && ms && !(xf.flag = shared_int(XFADE_FILE ".tmp", XFADE_FILE))) return;
-    if (xf.flag) *xf.flag = ms | (xf.stops & 0x7fff) << XF_STOPS;
+    if (!xf.flag && fade && !(xf.flag = shared_int(XFADE_FILE ".tmp", XFADE_FILE))) return;
+    if (xf.flag) *xf.flag = fade | (xf.stops & 0x7fff) << XF_STOPS;
     xf.done = 1;
 }
 
