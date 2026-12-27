@@ -3,6 +3,7 @@
 - **2.1.3**:
   - If the ratings on the card change while the Q2 prepares its copy, it checks them again before saving.
   - With **EQ** on, a damaged WAV file no longer silences the songs that play after it.
+  - When a song on a streaming app’s **Now Playing**, such as Spotify’s, ends while you scrub it, the next one no longer jumps to the place you had reached.
   - A damaged FLAC file that is mostly zeros no longer holds up **Update Library**.
   - **Import Playlists** no longer empties a playlist whose file on the card is empty or can’t be read.
   - **Upload Scrobbles** keeps the listening log for another try if it can’t copy all the unsent listens.
