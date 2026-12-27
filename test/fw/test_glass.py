@@ -390,6 +390,23 @@ def cell_ink(canvas, x, y):
     return next(c for l, t, w, h, c in reversed(canvas.fills) if l <= x < l + w and t <= y < t + h)
 
 
+def test_slider_hint_and_balance_marks_follow_the_live_muted_colour(fw, card, st):
+    from test_nav_playing import SliderPage
+    card.files[PAIR] = theme_file(b'name Day', b'base compact', b'pair pictures', b'material glass',
+                                 b'color bg #F2F4FA', b'color muted #454D5E')
+    picked(fw, card, {}, lines=GLASS + (b'color muted #B4BBCB', b'pair day'), LIGHT=2)
+    ui = Ui(fw)
+    page = SliderPage(fw, ui, 'balance_page')
+    marks = [w for w in ui.kids[page.win] if ui.text(w) in ('L', 'R')]
+    assert len(marks) == 2
+    for hour, muted in [(19, 0xb4bbcb), (7, 0x454d5e), (19, 0xb4bbcb)]:
+        fw.fn('light_apply', None, C.c_void_p)((C.c_int * 11)(0, 0, hour))
+        for label in [page.caption(ui), *marks]:
+            st('paint_w', C.c_void_p).value = label
+            stored = ui.prop(label, b'style:normal:text_color')
+            assert style_color(fw, stored, b'text_color') == rgba(muted)
+
+
 @pytest.mark.parametrize('on', [False, True])
 @pytest.mark.parametrize('reduced', [0, 1])
 def test_volume_press_follows_the_visible_hit_and_keeps_the_hidden_switch_value(fw, card, on, reduced):
