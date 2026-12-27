@@ -559,7 +559,7 @@ void quick_scrub(widget_t *w, canvas_t *canvas);
 extern const rect_t qs_bar_card;
 void quick_vol_flat(widget_t *w, canvas_t *canvas, int dy, int level, int max);
 void quick_poll(void);
-extern const unsigned qs_card[2];
+extern const unsigned qs_card[2], qs_rest[2];
 void quick_pull(void);
 int quick_volume(void);
 const char *quick_wheel_toggle(widget_t *top);
@@ -984,7 +984,7 @@ int sound_panel_page(widget_t *top);
 int sound_panel_hold(void);
 void sound_panel_poll(void);
 void sound_panel_changed(void);
-void sound_panel_paint(canvas_t *canvas);
+void sound_panel_paint(widget_t *w, canvas_t *canvas);
 
 /* shortcut_pick.c: Shortcut, Pinned App and Centre + Return, their labels in settings.c */
 void shortcut_rows(widget_t *view, int sub);

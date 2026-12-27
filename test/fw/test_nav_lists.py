@@ -2738,7 +2738,7 @@ def test_without_vgcanvas_the_letters_box_is_square(fw, ui):
 def test_a_frame_is_two_rings_rounded_where_it_can_be(fw, declines, box, rounded):
     canvas = Canvas(fw)
     canvas.declines = declines
-    fw.fn('navigation__frame_box', None, C.c_void_p, C.POINTER(Rect), C.c_uint, C.c_uint)(canvas.at, C.byref(Rect(*box)), 0xffffffff, 12)
+    fw.fn('frame_box', None, C.c_void_p, C.POINTER(Rect), C.c_uint, C.c_uint)(canvas.at, C.byref(Rect(*box)), 0xffffffff, 12)
     x, y, w, h = box
     inner = (x + 1, y + 1, w - 2, h - 2)
     if rounded:

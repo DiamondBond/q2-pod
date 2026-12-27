@@ -8,11 +8,11 @@ static const int channels[] = { 0, POD_WIDTH_MODE, POD_DYNAMICS, POD_SURROUND };
 static const rect_t places[] = {
     { 104, 12, 135, 76 }, { 196, 96, 135, 76 }, { 104, 180, 135, 76 }, { 12, 96, 135, 76 }
 };
-static const rect_t close_button = { 282, 9, 48, 48 };
+static const rect_t close_button = { 294, 1, 48, 48 }; /* its disc in line with the tiles */
 #define IDLE_CLOSE_MS 5000
 
 static struct {
-    widget_t *dialog, *caller, *value[CELLS], *percent;
+    widget_t *dialog, *caller, *button[CELLS + 1], *value[CELLS], *percent; /* the last closes */
     int at, route, eq, active[CELLS], x, y, held;
     unsigned used, checked, touch;
 } panel __attribute__((section(".scratch")));
@@ -49,17 +49,26 @@ static const char *blocked(int i) {
     return 0;
 }
 
-/* Quick Settings' text and card colours, including the card theme's overrides. */
-static void ink(widget_t *w, int quiet) {
-    int light = ipod_light();
-    unsigned rgb = panel_color(QS_COL_TEXT, quiet ? flat_quiet[light] : flat_ink[light]);
+/* Quick Settings' tile, at rest or on, as its flat page paints them. */
+static unsigned tile_color(int on) {
+    return on ? panel_color(QS_COL_TILE_ON, flat_on())
+              : panel_color(QS_COL_TILE, qs_rest[ipod_light()]);
+}
+/* A label on a tile: what reads on a lit one, else the panel's text, softer when quiet. */
+static void ink(widget_t *w, int on, int quiet) {
+    unsigned tile = tile_color(on);
+    unsigned rgb = on ? flat_over(tile) : panel_color(QS_COL_TEXT, flat_ink[ipod_light()]);
+    if (quiet && !on) rgb = mix(rgb, tile, 1, 4);
     text_ink(w, 0xff000000u | rgb, INK_LABEL);
 }
 static void show(int i, const char *value, int on) {
     int bypass = blocked(i) != 0;
     widget_set_text_utf8(panel.value[i], bypass ? tr("Bypassed") : value);
     panel.active[i] = on && !bypass;
-    ink(panel.value[i], bypass);
+    for (unsigned k = 0; k < widget_count_children(panel.button[i]); ++k) {
+        widget_t *label = widget_get_child(panel.button[i], k);
+        ink(label, panel.active[i], bypass || label != panel.value[i]);
+    }
 }
 
 static void refresh(void) {
@@ -83,47 +92,60 @@ void sound_panel_changed(void) {
     if (front()) refresh();
 }
 
-/* One moving outline for focus. The short marks under enabled effects stay put. */
-void sound_panel_paint(canvas_t *canvas) {
+/* Button i in the theme's material and under a finger, as Quick Settings' buttons. */
+static void cell(canvas_t *canvas, int i, const rect_t *r, int on) {
+    widget_t *w = panel.button[i];
+    int down = !tk_strcmp(widget_get_prop_str(w, "state_for_style", ""), "pressed");
+    unsigned rgb = tile_color(on);
+    if (card_theme_glass()) {
+        glass_button(canvas, r, 13, rgb, on, glass_pressure(w, canvas, r, down));
+        return;
+    }
+    if (down) rgb = mix(rgb, 0, 1, 6);
+    if (card_theme_raised())
+        raised_button(canvas, r, rgb, 13);
+    else
+        round_fill(canvas, r, rgb, 13);
+}
+
+/* What is on is lit, as in Quick Settings. A ring clear of the tile is the wheel's place. */
+void sound_panel_paint(widget_t *w, canvas_t *canvas) {
     void *lcd = P(canvas, CANVAS_LCD);
     if (!lcd) return;
-    unsigned fill = (unsigned)I(lcd, LCD_FILL_COLOR);
+    unsigned fill = (unsigned)I(lcd, LCD_FILL_COLOR), stroke = (unsigned)I(lcd, LCD_STROKE_COLOR);
     int light = ipod_light();
     unsigned paper = panel_color(QS_COL_BG, qs_card[light]);
-    unsigned edge = panel_color(QS_COL_TEXT, flat_quiet[light]);
-    unsigned accent = panel_color(QS_COL_ACCENT, flat_on());
-    unsigned lit = panel_color(QS_COL_TILE_ON, accent);
-    unsigned rest = panel_color(QS_COL_TILE, mix(paper, edge, 1, 10));
+    unsigned text = panel_color(QS_COL_TEXT, flat_ink[light]);
     rect_t card = panel_box();
-    rect_t face = { card.x + 2, card.y + 2, card.w - 4, card.h - 4 };
-    flat_box(canvas, &card, RGBA(edge), 24);
-    flat_box(canvas, &face, RGBA(paper), 22);
+    if (card_theme_glass())
+        glass_panel(w, canvas, &card, 27);
+    else {
+        if (!flat_dialogs() || !popup_blur(w, canvas, &card, 27))
+            round_fill(canvas, &card, paper, 27);
+        round_ring(canvas, &card, 27, 0xff000000u | mix(paper, text, 1, 6));
+    }
     for (int i = 0; i < CELLS; ++i) {
         rect_t r = places[i];
         r.x += card.x;
         r.y += card.y;
-        flat_box(canvas, &r, RGBA(i == panel.at ? accent : rest), 16);
-        if (i == panel.at) {
-            rect_t inside = { r.x + 2, r.y + 2, r.w - 4, r.h - 4 };
-            flat_box(canvas, &inside, RGBA(mix(paper, accent, light ? 1 : 2, 10)), 14);
-        }
-        if (panel.active[i]) {
-            rect_t mark = { r.x + r.w / 2 - 9, r.y + r.h - 10, 18, 3 };
-            flat_box(canvas, &mark, RGBA(lit), 2);
-        }
+        cell(canvas, i, &r, panel.active[i]);
+        if (i != panel.at) continue;
+        rect_t ring = { r.x - 4, r.y - 4, r.w + 8, r.h + 8 };
+        unsigned raw = ui_ink_raw(1); /* final, as flat_box */
+        frame_box(canvas, &ring, RGBA(panel_color(QS_COL_ACCENT, flat_on())), 17);
+        ui_ink_raw(raw);
     }
-    /* Four small arrows point out to the controls. The centre stays clear. */
-    int cx = card.x + card.w / 2, cy = card.y + card.h / 2;
-    for (int i = 0; i < 4; ++i) {
-        int n = 2 * i + 1;
-        bar_rect(canvas, RGBA(edge), cx - i, cy - 16 + i, n, 1);
-        bar_rect(canvas, RGBA(edge), cx - i, cy + 16 - i, n, 1);
-        bar_rect(canvas, RGBA(edge), cx - 16 + i, cy - i, 1, n);
-        bar_rect(canvas, RGBA(edge), cx + 16 - i, cy - i, 1, n);
-    }
-    rect_t close = { card.x + close_button.x + 9, card.y + close_button.y + 9, 30, 30 };
-    flat_box(canvas, &close, RGBA(mix(paper, edge, 1, 6)), 15);
+    rect_t close = { card.x + close_button.x + 11, card.y + close_button.y + 11, 26, 26 };
+    cell(canvas, CELLS, &close, 0);
+    /* Drawn, as each theme's face has a × of its own size. */
+    for (int i = -5; i <= 5; ++i)
+        for (int side = -1; side <= 1; side += 2) {
+            int x = close.x + 12 + side * i, y = close.y + 13 + i;
+            scrub_row(canvas, 0xff000000u | text, x, y, 2);
+            scrub_row(canvas, 0x40000000u | text, x - 1, y, 4);
+        }
     stock_canvas_set_fill_color(canvas, fill);
+    stock_canvas_set_stroke_color(canvas, stroke);
 }
 
 /* The slider page may already be in use behind the panel: then this says busy. */
@@ -262,12 +284,20 @@ static int foreground(void *ctx, event_t *event) {
     return 0;
 }
 
+/* A button whose face the panel paints: stock's square press stays clear. */
+static widget_t *button(widget_t *card, int i, const rect_t *r) {
+    widget_t *b = panel.button[i] = button_create(card, r->x, r->y, r->w, r->h);
+    if (!b) return 0;
+    widget_use_style(b, "s_btn_listitem");
+    widget_set_prop_int(b, "style:normal:bg_color", 0);
+    widget_set_prop_int(b, "style:pressed:bg_color", 0);
+    return b;
+}
 static widget_t *line(widget_t *parent, int y, int h, const char *s, int px, int bold) {
     widget_t *label = text(parent, 4, y, I(parent, W_W) - 8, h);
     widget_set_sensitive(label, 0);
     widget_set_text_utf8(label, s);
     panel_font(label, px, bold);
-    ink(label, !bold);
     return label;
 }
 
@@ -305,28 +335,22 @@ void sound_panel_open(widget_t *top) {
     static const char *const titles[] = { N_("EQ"), N_("Smart Width"), N_("Dynamics"),
                                           N_("Surround") };
     for (int i = 0; i < CELLS; ++i) {
-        const rect_t *r = &places[i];
-        widget_t *b = button_create(card, r->x, r->y, r->w, r->h);
+        widget_t *b = button(card, i, &places[i]);
         if (!b) goto failed;
-        widget_use_style(b, "s_btn_listitem");
-        widget_set_prop_int(b, "style:normal:bg_color", 0);
         widget_on(b, EVT_CLICK, tap, (void *)(long)i);
-        int y = i <= WIDTH ? 6 : 15;
+        int y = i <= WIDTH ? 9 : 17;
         line(b, y, 19, tr(titles[i]), 16, 0);
         panel.value[i] = line(b, y + 18, 24, "", 20, 1);
         if (i > WIDTH) continue;
-        widget_t *foot = line(b, 46, 18, i == EQ ? tr("Hold for presets") : "", 14, 0);
+        widget_t *foot = line(b, y + 40, 18, i == EQ ? tr("Hold for presets") : "", 14, 0);
         if (i == WIDTH) panel.percent = foot;
         widget_on(b, EVT_POINTER_DOWN, hold_touch, (void *)(long)i);
         widget_on(b, EVT_POINTER_UP_BEFORE, hold_touch, 0);
         widget_on(b, EVT_POINTER_ABORT, hold_touch, 0);
     }
-    widget_t *close =
-        button_create(card, close_button.x, close_button.y, close_button.w, close_button.h);
+    widget_t *close = button(card, CELLS, &close_button);
     if (!close) goto failed;
-    widget_use_style(close, "s_btn_listitem");
     widget_on(close, EVT_CLICK, dismiss, page);
-    line(close, 0, 41, "×", 25, 1);
     panel.dialog = page;
     panel.caller = top;
     panel.at = EQ;

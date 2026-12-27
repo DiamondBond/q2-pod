@@ -4,6 +4,7 @@ import ctypes as C
 import pytest
 
 from conftest import Config, O, key_event, pod_value, rgba
+from test_card_theme import DST, INDEX, card, start, theme_file  # noqa: F401 a fixture, by name
 from test_headset import source, speaker_on
 from test_nav_display_library import Hold, stand_in  # noqa: F401 a fixture, by name
 from test_nav_loop import STOP, Loop, keys, stock_bytes  # noqa: F401 fixtures, by name
@@ -58,8 +59,14 @@ class Panel(Ui):
 
     def paint(self):
         canvas = Canvas(self.fw)
-        self.fw.fn('sound_panel_paint', None, C.c_void_p)(canvas.addr)
+        self.fw.fn('sound_panel_paint', None, C.c_void_p, C.c_void_p)(self.dialog.addr, canvas.addr)
         return canvas
+
+    def faces(self, canvas):
+        """Each tile's colour, on its left clear of the text, then the close disc's, clear of its cross."""
+        x, y = self.view.box[:2]
+        inset = [(8, 38)] * 4 + [(24, 14)]
+        return [canvas.px[x + b.box[0] + dx, y + b.box[1] + dy] for b, (dx, dy) in zip(self.buttons, inset)]
 
     def poll(self, ms):
         self.now += ms
@@ -72,15 +79,16 @@ def test_panel_keeps_the_caller_and_visits_four_buttons_clockwise(fw):
     assert [p.labels(i) for i in range(4)] == [['EQ', 'On', 'Hold for presets'], ['Smart Width', 'On', 'Hold · 110%'],
                                               ['Dynamics', 'Low'], ['Surround', 'On']]
     x, y = p.view.box[:2]
-    tiles = [(x + bx, y + by, w, h) for bx, by, w, h in (b.box for b in p.buttons[:4])]
-    assert [b.box for b in p.buttons[:4]] == [(104, 12, 135, 76), (196, 96, 135, 76),
-                                              (104, 180, 135, 76), (12, 96, 135, 76)]
+    assert [b.box for b in p.buttons] == [(104, 12, 135, 76), (196, 96, 135, 76), (104, 180, 135, 76),
+                                          (12, 96, 135, 76), (294, 1, 48, 48)]
     accent = rgba(fw.fn('flat_on', C.c_uint)())
-    for i in (0, 1, 2, 3, 0):
-        boxes = p.paint().boxes
-        assert [box for box, _, radius in boxes if radius == 16] == tiles
-        assert [box for box, ink, radius in boxes if radius == 16 and ink == accent] == [tiles[i]]
-        assert sum(radius == 2 for _, _, radius in boxes) == 4
+    faces = p.faces(p.paint())
+    assert faces[:4] == [accent] * 4 and faces[4] != accent
+    for i in (0, 1, 2, 3, 0):  # a ring round the wheel's tile, and nothing else, moves
+        canvas = p.paint()
+        bx, by = p.buttons[i].box[:2]
+        assert canvas.frames == [((x + bx - 4, y + by - 4, 143, 84), accent, 17), ((x + bx - 3, y + by - 3, 141, 82), accent, 16)]
+        assert p.faces(canvas) == faces
         assert p.key('NEXT')
     assert p.key('PREV') and p.key('PREV')
     assert p.key('CENTER') and p.labels(3) == ['Surround', 'Off']
@@ -95,23 +103,54 @@ def test_panel_keeps_the_caller_and_visits_four_buttons_clockwise(fw):
 
 @pytest.mark.parametrize('theme', [CLASSIC, MINIMAL, MODERN])
 @pytest.mark.parametrize('light', [0, 1])
-def test_panel_uses_quick_settings_colours(fw, theme, light):
-    p = Panel(fw, THEME=theme, LIGHT=light, ACCENT=4)
-    canvas = p.paint()
+def test_panel_uses_quick_settings_colours(fw, st, theme, light):
+    p = Panel(fw, THEME=theme, LIGHT=light, ACCENT=4, DYNAMICS=1, SURROUND=1)
+    raw = []
+    canvas = Canvas(fw)
+    fw.mock('canvas_stroke_rounded_rect', lambda *_: raw.append(st('raw_ink').value) or 0)
+    fw.fn('sound_panel_paint', None, C.c_void_p, C.c_void_p)(p.dialog.addr, canvas.addr)
     half = fw.fn('ipod_light', C.c_int)()
     x, y = p.view.box[:2]
-    paper = 0xffffff if half else 0x1c1c1e
-    edge = 0x6e6e73 if half else 0x98989d
-    accent = fw.fn('flat_on', C.c_uint)()
-    assert canvas.boxes[0] == ((x, y, 343, 268), rgba(edge), 24)
-    assert canvas.boxes[1] == ((x + 2, y + 2, 339, 264), rgba(paper), 22)
-    assert canvas.boxes[2][1] == rgba(accent)
-    assert canvas.boxes[3] == ((x + 106, y + 14, 131, 72), rgba(mix(paper, accent, 1 if half else 2, 10)), 14)
-    assert [ink for _, ink, radius in canvas.boxes[4:] if radius == 16] == [rgba(mix(paper, edge, 1, 10))] * 3
-    bx, by, w, h = p.buttons[4].box
-    assert (w, h) == (48, 48)
-    assert canvas.boxes[-1][0] == (x + bx + 9, y + by + 9, 30, 30)
-    assert canvas.fill == canvas.start[0]
+    paper, ink, rest = (0xffffff, 0x1c1c1e, 0xe9e9ec) if half else (0x1c1c1e, 0xffffff, 0x3a3a3c)
+    on = fw.fn('flat_on', C.c_uint)()
+    assert canvas.px[x + 171, y + 134] == rgba(paper)  # the middle of the panel
+    assert canvas.px[x + 171, y] == rgba(mix(paper, ink, 1, 6))  # its hairline
+    assert p.faces(canvas) == [rgba(c) for c in (rest, rest, on, on, rest)]
+    assert raw == [1, 1] and not st('raw_ink').value  # Light Mode leaves the ring's colour alone
+    assert canvas.restored()
+
+
+def label_inks(p, i):
+    return [c.props['_final'] & 0xffffff for c in p.buttons[i].children]
+
+
+def test_labels_read_on_a_lit_tile_and_soften_on_one_at_rest(fw):
+    p = Panel(fw, DYNAMICS=1)
+    ink, rest = 0xffffff, 0x3a3a3c
+    over = fw.fn('flat_over', C.c_uint, C.c_uint)(fw.fn('flat_on', C.c_uint)())
+    quiet = mix(ink, rest, 1, 4)
+    assert label_inks(p, 0) == [quiet, ink, quiet] and label_inks(p, 2) == [over] * 2 and over == 0x1c1c1e  # Graphite's silver is bright
+    p.click(0)
+    assert label_inks(p, 0) == [over] * 3
+
+
+@pytest.mark.parametrize('lines', [(), (b'controls raised',), (b'controls raised', b'material glass')], ids=['flat', 'raised', 'glass'])
+def test_a_card_theme_paints_the_panel_in_its_material(fw, card, lines):  # noqa: F811
+    colours = b'panel bg #101820', b'panel tile #304050', b'panel tile-on #a02040', b'panel text #f0e0d0', b'panel accent #40c0a0'
+    card.files[DST] = theme_file(b'color bg #101214', b'panel modern', *colours, *lines)
+    start(fw, THEME=INDEX['compact'])
+    p = Panel(fw, THEME=INDEX['compact'], DYNAMICS=1)
+    canvas = p.paint()
+    glass = b'material glass' in lines
+    faces = p.faces(canvas)
+    assert (faces[0] == rgba(0x304050), faces[2] == rgba(0xa02040)) == (not glass, not glass)
+    assert faces[0] != faces[2]
+    assert [f[1] for f in canvas.frames] == [rgba(0x40c0a0)] * 2
+    assert label_inks(p, 0) == [mix(0xf0e0d0, 0x304050, 1, 4), 0xf0e0d0, mix(0xf0e0d0, 0x304050, 1, 4)]
+    p.buttons[0].props['state_for_style'] = 'pressed'
+    pressed = p.faces(p.paint())
+    assert pressed[1:] == faces[1:] and (glass or pressed[0] == rgba(mix(0x304050, 0, 1, 6)))
+    assert all(b.props['style:pressed:bg_color'] == 0 for b in p.buttons)  # not stock's square
 
 
 def test_panel_taps_keep_width_and_offer_the_slider_only_when_needed(fw):
@@ -409,13 +448,14 @@ def test_the_key_and_paint_hooks_reach_the_panel(fw, keys):
     fw.mock('stock_paint_bg_trampoline', lambda *_: 0)
     canvas = Canvas(fw)
     fw.fn('ringnav_paint_bg', C.c_int, C.c_void_p, C.c_void_p)(p.dialog.addr, canvas.addr)
-    drawn = p.paint().boxes
-    assert drawn and canvas.boxes == drawn
+    drawn = p.paint().px
+    assert drawn and canvas.px == drawn
 
 
 def test_bypassed_channels_explain_why_without_overwriting_the_preset(fw):
     p = Panel(fw, MONO=1, DYNAMICS=1)
     assert p.labels(0)[1] == 'Off' and p.labels(2) == ['Dynamics', 'Bypassed']
+    assert label_inks(p, 2) == [mix(0xffffff, 0x3a3a3c, 1, 4)] * 2  # at rest, and quiet
     p.click(2)
     assert p.text(p.dialog.children[-1]) == 'Turn off Mono Audio'
     assert pod_value(fw, 'POD_DYNAMICS') == 1
