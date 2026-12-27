@@ -5,6 +5,7 @@ patch directory from the unmodified release for a bitwise DSE 1.0 comparison.
 """
 import ctypes as C
 from functools import cache
+from hashlib import sha256
 from pathlib import Path
 import subprocess
 import sys
@@ -134,7 +135,7 @@ def intersample(process, rate, speaker):
     assert np.max(abs(a[:, 0]*b[:, 1] - a[:, 1]*b[:, 0])) < 1e-6
 
 
-def room_balance(x, rate):
+def room_balance(x, rate, late):
     # Use octave fractions independent of the generator's auditory filters.
     f = np.fft.rfftfreq(131072, 1/rate)
     h = np.fft.rfft(x.astype(float), 131072, axis=0)
@@ -156,6 +157,39 @@ def room_balance(x, rate):
     ll, lr, rl, rr = (10*np.log10(bands(abs(h)**2, 3, 0))).T
     mismatch = np.sqrt(np.mean(((ll-lr) - (rr-rl))**2))
     assert mismatch < .47, (rate, mismatch)
+
+    # Solid-angle weighted KEMAR diffuse-field coherence, integrated in
+    # thirds of an octave from 500 to 12,699 Hz independently of the ERB fit.
+    target = np.array([.012, -.155, -.208, -.079, .035, .010, -.033, .007,
+                       -.008, -.004, .009, -.006, -.005, -.004, .007])
+    # Test each speaker alone, mid, side and both quadrature combinations.
+    # Check later cuts too so a balanced onset cannot hide a lopsided decay.
+    for ms, limit, balance in [(0, .09, .6), (20, .19, 1.25), (105, .19, 1.25)]:
+        tail = np.fft.rfft(x[late + ms*rate//1000:].astype(float), 131072, axis=0)
+        a, b = np.hsplit(tail, 2)
+        pairs = np.column_stack((a, b, a+b, a-b, a+1j*b, a-1j*b))
+        left, right = pairs[:, ::2], pairs[:, 1::2]
+        pl, pr = (bands(abs(ear)**2, 3, -3) for ear in (left, right))
+        coherence = bands(left.conj()*right, 3, -3) / np.sqrt(pl*pr)
+        error = np.sqrt(np.mean(abs(coherence - target[:, None])**2, axis=0))
+        ild = np.sqrt(np.mean((10*np.log10(pl/pr))**2, axis=0))
+        assert error.max() < limit and ild.max() < balance, (rate, ms, error, ild)
+
+
+def room_decay(x, rate, direct):
+    # Schroeder backward integration over all four paths. Extrapolate the
+    # slope from -5 to -25 dB to the time for a 60 dB drop (T20).
+    padded = np.pad(x.astype(float), ((2200, 2200), (0, 0)))
+    times = []
+    for hz in (500, 1000, 2000, 4000, 8000):
+        band = (hz/np.sqrt(2), hz*np.sqrt(2))
+        sos = signal.butter(3, band, 'bandpass', fs=rate, output='sos')
+        y = signal.sosfiltfilt(sos, padded, axis=0)[2200+direct:-2200]
+        energy = np.cumsum(np.sum(y*y, axis=1)[::-1])[::-1]
+        decay = 10*np.log10(energy/energy[0])
+        i = np.flatnonzero((decay <= -5) & (decay > -25))
+        times.append(-60 / np.polyfit(i/rate, decay[i], 1)[0])
+    assert .28 < min(times) and max(times) < .37 and np.ptp(times) < .06, (rate, times)
 
 
 def dynamics(process, rate):
@@ -257,8 +291,14 @@ def check(process, old=None):
             f = np.fft.rfftfreq(65536, 1/rate)
             return np.sum(abs(np.fft.rfft(x, 65536, axis=0)[f <= 250])**2)
         assert bass(b - a) < 1e-6 * bass(a)
-        room_balance(b, rate)
         late = peaks[0] + 80*rate//1000
+        # Pin all four paths after the tone fit. The late-field adjustment
+        # must leave the arrival and every early reflection bit-exact.
+        early_hash = {44100: 'ebe84f508963bb0541d89004a26e40cf27785606c8ce1f6ad97fce1019ac45fd',
+                      48000: '3b7112ec29f26d3919fd84524bf88afddd2d8fd42984cf1d9802af0e3b3857f5'}
+        assert sha256(b[:late].tobytes()).hexdigest() == early_hash[rate]
+        room_balance(b, rate, late)
+        room_decay(b, rate, peaks[0])
 
         # Check centred vocals and the stereo difference separately.
         voice = signal.butter(4, (480, 3250), 'bandpass', fs=rate, output='sos')
@@ -270,9 +310,9 @@ def check(process, old=None):
         def late_db(ears):
             return 10 * np.log10(np.sum(ears[late:]**2) / np.sum(ears[:late]**2))
 
-        assert -.2 < late_db(centre(b)) - late_db(centre(a)) < .8
+        assert -5 < late_db(centre(b)) - late_db(centre(a)) < -4
         classic, room = (x[:, :2] - x[:, 2:] for x in (a, b))
-        assert 1.7 < late_db(room) - late_db(classic) < 1.8
+        assert -.5 < late_db(room) - late_db(classic) < .2
 
         # A broadband cut can pass the total while also thinning the mids.
         f = np.fft.rfftfreq(65536, 1/rate)
@@ -296,17 +336,14 @@ def check(process, old=None):
         mids, highs = 10 * np.log10(side_bands(room[early]) / side_bands(classic[early]))
         assert -.4 < mids < .6 and .2 < highs < 1.2
         mids, highs = 10 * np.log10(side_bands(room[late:]) / side_bands(classic[late:]))
-        assert .85 < mids < 1 and 2.2 < highs < 2.5
+        assert -3.4 < mids < -2.6 and .4 < highs < 1
 
-        # Match the lower-mid side decay to 1.0 without losing the wider room above it.
-        low = ((500, 1500), (2300, 3500), (1000, 4000))
-        body, upper, vocal = 10 * np.log10(bands(room[late:], low) / bands(classic[late:], low))
-        assert abs(body) < .05 and 1.4 < upper < 1.6 and 1.85 < vocal < 2
-        # The gentler centre trim must leave more of the body than a side-sized cut.
-        def centre_body(x):
-            return bands(x[late:, :2] + x[late:, 2:], ((480, 950),))[0]
-
-        assert .25 < 10 * np.log10(centre_body(b) / centre_body(a)) < .45
+        # Retain more ambience for stereo material than for the centre,
+        # including the lower midrange where a lead can otherwise sound thin.
+        low = ((480, 950), (500, 1500), (2300, 3500), (1000, 4000))
+        mid = b[late:, :2] + b[late:, 2:]
+        spread = 10 * np.log10(bands(room[late:], low) / bands(mid, low))
+        assert np.all((spread > 2.5) & (spread < 5)), (rate, spread)
         smart_width(process, rate)
         for speaker in (0, 1):
             intersample(process, rate, speaker)

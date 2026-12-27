@@ -77,12 +77,17 @@ def directions(path):
     h *= (1 - fade(np.arange(512), 150, 230))[None, :, None]
     spectrum = rfft(h, 1024, axis=1)
     power = np.average(np.mean(abs(spectrum)**2, axis=2), weights=weights, axis=0)
+    # A diffuse field illuminates the head from all measured directions.
+    # Mirroring each direction swaps ears, hence equal power and real cross-power.
+    left, right = spectrum.transpose(2, 0, 1)
+    cross = np.average((left.conj()*right).real, weights=weights, axis=0)
     cep = irfft(-.5 * np.log(np.maximum(gaussian_filter1d(power, 2), .025)))
     cep[1:512] *= 2
     cep[513:] = 0
     taps = irfft(spectrum * np.exp(rfft(cep))[None, :, None], axis=1)[:, :320]
     taps *= (1 - fade(np.arange(320), 240, 319))[None, :, None]
-    return {(round(az, 5), elevation): pair for (az, elevation), pair in zip(angles, taps)}
+    head = {(round(az, 5), elevation): pair for (az, elevation), pair in zip(angles, taps)}
+    return head, cross / power
 
 
 def early(head, n):
@@ -190,21 +195,23 @@ def reflection_loss(reference, t, n, f, hz, bands):
     return loss
 
 
-def fit(reference, change, mask, t, *, flatten=False):
-    """Constrain tone, left-right balance and pan contrast in overlapping auditory bands."""
-    n = 32768
-    f = rfftfreq(n, 1/44100)
-
+def auditory_bands(f, width):
     def erb(x):
         return 21.4 * np.log10(1 + .00437*x)
 
     grid = np.arange(erb(280), erb(17500), .36)
     hz = (10**(grid/21.4) - 1) / .00437
-    width = .24 if flatten else .38
     bands = np.exp(-.5*((erb(f) - grid[:, None]) / width)**2)
     bands /= bands.sum(axis=1, keepdims=True)
     bands[bands < 1e-9] = 0
-    bands = csr_matrix(bands)
+    return hz, csr_matrix(bands)
+
+
+def fit(reference, change, mask, t, *, flatten=False):
+    """Constrain tone, left-right balance and pan contrast in overlapping auditory bands."""
+    n = 32768
+    f = rfftfreq(n, 1/44100)
+    hz, bands = auditory_bands(f, .24 if flatten else .38)
 
     def features(x):
         # a,b are the ears for mid input and c,d for side input. The cross
@@ -383,6 +390,76 @@ def balance(rooms):
         h[section] += x - tapered @ np.linalg.solve(bass @ tapered, bass @ x)
 
 
+def shorten(tail, rate):
+    """Bring the mid and treble decay towards 0.32 s without drying out the bass."""
+    t = np.arange(len(tail))*1000/rate
+    # Ease the extra decay rate in over 8 ms. Split only the existing tail.
+    elapsed = t + 8*np.expm1(-t/8)
+    f = rfftfreq(65536, 1/rate)
+    body = rfft(tail, 65536, axis=0) * fade(f, 295, 425)[:, None]
+    mid = body * fade(f, 500, 900)[:, None]
+    high = mid * fade(f, 2700, 8100)[:, None]
+    for band, slope in [(body-mid, 90), (mid-high, 130), (high, 75)]:
+        tail += irfft(band, axis=0)[:len(tail)] * (gain(-slope*elapsed/1000)-1)[:, None]
+
+
+def shape_ambient(tail, rate, coherence):
+    """Match the diffuse field across frequency and time, for any stereo pan."""
+    shorten(tail, rate)
+    n = 4096
+    f = rfftfreq(n, 1/rate)
+    mask = window(f, 330, 530, 12000, 15500)[:, None]
+    length = 80*rate//1000
+    t = np.arange(length)*1000/rate
+    analysis = (1 - fade(t, 56, 80))[:, None]
+    apply = window(t, 0, 12, 36, 72)[:, None]
+
+    def correction(frame, bands, ears, index, fraction):
+        y = rfft(frame * analysis, n, axis=0)
+        # Cross-spectra of LL, LR, RL, RR. Keep the speakers' covariance
+        # averaged over ears. Give each speaker pair the same ear relationship,
+        # so a centred input and even a phase-shifted pan share the target.
+        cross = y.conj()[:, :, None] * y[:, None, :]
+        field = (bands @ cross.reshape(len(f), 16)).reshape(-1, 4, 4)
+        speakers = .5 * (field[:, ::2, ::2] + field[:, 1::2, 1::2])
+        target = np.einsum('fij,fab->fiajb', speakers, ears).reshape(field.shape)
+
+        # A bounded step towards the target, normalized for total band power.
+        # Avoid inverting a nearly singular field in a quiet or narrow band.
+        power = field.trace(axis1=1, axis2=2).real[:, None, None]
+        step = 2*(target-field) / np.maximum(power, 1e-20)
+        size = np.linalg.norm(step, axis=(1, 2), keepdims=True)
+        mix = np.eye(4) + step * (.25 / np.maximum(size, .25))
+        after = (mix @ field @ mix).trace(axis1=1, axis2=2).real[:, None, None]
+        mix *= np.sqrt(power / np.maximum(after, 1e-20))
+        delta = mix - np.eye(4)
+        matrix = delta[index] + fraction * (delta[index+1] - delta[index])
+        adjusted = np.einsum('fi,fij->fj', y, matrix)
+        return irfft(adjusted * mask, axis=0)[:length] * apply
+
+    # Analyse overlapping 80 ms windows every 10 ms so the loudest part
+    # cannot hide an imbalance later on. Refine the onset in narrower bands.
+    hop = rate//100
+    for count, width, passes in [(24, .38, 16), (1, .24, 8)]:
+        hz, bands = auditory_bands(f, width)
+        rho = np.interp(hz, rfftfreq(1024, 1/44100), coherence)
+        ears = np.ones((len(hz), 2, 2))
+        ears[:, 0, 1] = ears[:, 1, 0] = rho
+        index = np.clip(np.searchsorted(hz, f)-1, 0, len(hz)-2)
+        fraction = np.clip((f-hz[index]) / (hz[index+1]-hz[index]), 0, 1)[:, None, None]
+        frames = [slice(i*hop, i*hop+length) for i in range(count)]
+        weight = np.zeros((len(tail), 1))
+        for frame in frames:
+            weight[frame] += apply
+        # Average overlapping corrections without undoing the edge tapers.
+        weight = np.maximum(weight, 1)
+        for _ in range(passes):
+            change = np.zeros_like(tail)
+            for frame in frames:
+                change[frame] += correction(tail[frame], bands, ears, index, fraction)
+            tail += change / weight
+
+
 def write(path, rate, h):
     # Four little-endian floats per frame in the same order as DSE 1.0.
     data = h.astype('<f4').tobytes()
@@ -396,7 +473,7 @@ def write(path, rate, h):
 
 
 def prepare(path):
-    head = directions(path)
+    head, coherence = directions(path)
     classic = {}
     for rate, digest in CLASSIC.items():
         data = checked(HERE/f'surround-{rate}.wav', digest)
@@ -415,6 +492,9 @@ def prepare(path):
         trim_decay(rooms[rate], rate)
     balance(rooms)
     for rate, h in classic.items():
+        # The direct sound and every early reflection stay outside the fit.
+        late = DIRECT[rate] + 80*rate//1000
+        shape_ambient(rooms[rate][late:], rate, coherence)
         out = rooms[rate].astype('<f4')
         peaks = np.argmax(abs(out), axis=0)
         assert np.array_equal(peaks, np.argmax(abs(h), axis=0))
