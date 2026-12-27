@@ -8,6 +8,7 @@ import struct
 
 import pytest
 
+import faults
 from conftest import O, Files, Rows, fnv1a, high_halves, libc
 
 from test_nav_loop import Clock, REC_ALBUM, REC_ALBUM_ARTIST, REC_CUE_START, REC_ID, REC_NAME, REC_PATH, REC_TYPE, define, stock_bytes  # noqa: F401 (fixture)
@@ -43,7 +44,8 @@ class Rc(C.Structure):
                 *((k, C.c_int) for k in 'table last rows oom'.split()), ('gen', C.c_uint),
                 ('fav', C.c_void_p), ('favs', C.c_uint), ('pos', C.c_uint),
                 ('mine', C.c_uint * 4), ('file', C.c_uint * 2), *((k, C.c_int) for k in 'dirty behind skip'.split()),
-                ('got', C.c_void_p * 4), ('gots', C.c_uint * 4), *((k, C.c_int) for k in 'mark over apply changed'.split())]
+                ('got', C.c_void_p * 4), ('gots', C.c_uint * 4), *((k, C.c_int) for k in 'mark over apply changed pending'.split()),
+                ('read_hash', C.c_uint)]
 
 
 def record(keep, path=None, album=None, artist=None, cue=0, rid=0):
@@ -464,6 +466,26 @@ def test_a_longer_copy_replaces_without_a_dot_1(fw, st):
     assert lib.copy() == RC_HEADER + b'song\t3\t/mnt/mmc/a.flac\t\n' + rc_end(RC_HEADER)
 
 
+class TestExportMemory(faults.NoRoom):
+    @pytest.mark.parametrize('keys', [False, True], ids=['favourites', 'unmatched keys'])
+    def test_no_room_to_finish_an_export_leaves_the_previous_copy_and_retries(self, fw, keys):
+        old = RC_HEADER + b'song\t3\t/mnt/mmc/a.flac\t\n' + RC_END
+        files = {RC_FILE: old, RC_MINE: fnv_mine(old)}
+        if keys:
+            files['/mnt/data/ringnav-ratings'] = b''.join(struct.pack('<I', i * 8 + 3) for i in range(1, O['RATE_SLOTS'] + 1))
+        lib = Library(fw, files)
+        if not keys:
+            for i in range(70):
+                lib.song(b'/mnt/mmc/' + b'folder/' * 135 + b'%d.flac' % i, table=lib.myfav)
+        faults.arm(fw, realloc=1)
+        assert lib.run() and faults.failed(fw)
+        assert lib.copy() == old and lib.card.files[RC_MINE] == fnv_mine(old)
+        assert RC_FILE + '.1' not in lib.card.files and RC_FILE + '.tmp' not in lib.card.files
+        faults.arm(fw)
+        assert lib.run() and lib.copy().endswith(RC_END)
+        assert lib.copy().count(b'key\t' if keys else b'song\t5\t') == (O['RATE_SLOTS'] if keys else 70)
+
+
 def test_a_copy_that_cant_be_written_leaves_the_old_one(fw, st):
     lib = Library(fw, {RC_FILE: RC_HEADER})
     lib.song(b'/mnt/mmc/a.flac')
@@ -595,6 +617,58 @@ def test_the_ratings_copy_is_synced_under_its_final_name(fw):
     assert lib.run() and lib.copy() != RC_HEADER
     at = log.index(('rename', RC_FILE))
     assert ('fsync', RC_FILE + '.tmp') in log[:at] and log[at + 1] == ('fsync', RC_FILE)
+
+
+@pytest.mark.parametrize('rollback', ['restore', 'refused', 'no backup'])
+def test_a_failed_final_sync_leaves_the_export_due(fw, rollback):
+    old = RC_HEADER + (b'' if rollback == 'no backup' else b'x\n' * 5) + RC_END
+    lib = Library(fw, {RC_FILE: old, RC_MINE: fnv_mine(old)})
+    path = b'/mnt/mmc/a.flac'
+    lib.song(path)
+    lib.rate(path, 3)
+    card, synced = lib.card, []
+
+    def sync(fd, *_):
+        if card.open[fd][0] == RC_FILE:
+            synced.append(lib.copy())
+            if len(synced) == 1:
+                card.fail_rename = rollback == 'refused'
+                return -1
+        return 0
+
+    fw.mock('fw_fileno', lambda f, *_: f)
+    fw.mock('fw_fsync', sync)
+    new = RC_HEADER + b'song\t3\t' + path + b'\t\n' + RC_END
+    assert lib.run() and synced == [new] and card.files[RC_MINE] == fnv_mine(old)
+    assert lib.copy() == (old if rollback == 'restore' else new)
+    assert not card.open and RC_FILE + '.tmp' not in card.files
+    card.fail_rename = False
+    assert lib.run() and synced == [new, new]
+    assert lib.copy() == new and card.files[RC_MINE] == fnv_mine(new)
+    if rollback != 'no backup':
+        assert card.files[RC_FILE + '.1'] == old
+
+
+@pytest.mark.parametrize('failure', ['sync', 'record'])
+def test_an_unrecorded_export_is_not_imported_over_a_later_edit(fw, failure):
+    lib = Library(fw)
+    path = b'/mnt/mmc/a.flac'
+    lib.song(path)
+    lib.rate(path, 3)
+    fw.mock('fw_fileno', lambda f, *_: f)
+    if failure == 'sync':
+        fw.mock('fw_fsync', lambda fd, *_: -int(lib.card.open[fd][0] == RC_FILE))
+    else:
+        rename_fails_onto(lib, RC_MINE)
+    assert lib.run() and b'a.flac' in lib.copy() and RC_MINE not in lib.card.files
+    lib.rate(path, 0)
+    lib.clock.now += 10000
+    lib.poll()
+    assert lib.rc().pending and RC_MINE not in lib.card.files and not lib.words(0)
+    fw.mock('fw_fsync', lambda *_: 0)
+    rename_fails_onto(lib, None)
+    assert lib.run() and lib.copy() == RC_HEADER + RC_END
+    assert not lib.words(0)
 
 
 class MineFaults:
@@ -1258,6 +1332,31 @@ def rename_fails_onto(lib, path):
     lib.fw.mock('fw_rename', lambda old, new, *_: -1 if C.string_at(new).decode() == path else lib.card.rename(old, new))
 
 
+@pytest.mark.parametrize('passes', [0, 1, 2], ids=['first read', 'second read', 'before removal'])
+def test_a_same_size_edit_of_a_winning_copy_stops_removals_until_retry(fw, passes):
+    original = THEIRS + rc_end(OLDER)
+    edited = original.replace(b'song\t3\t' + M + b'down.flac', b'song\t5\t' + M + b'down.flac')
+    lib = two_q2s(fw, original)
+    for _ in range(100):
+        lib.clock.now += 1000
+        lib.poll()
+        if lib.rc().db and lib.rc().apply == passes:
+            break
+    assert lib.rc().db and lib.rc().apply == passes and not lib.deletes
+    lib.card.files[RC_FILE] = edited
+    # The very next poll can already end this pass. Stop before the scheduled retry.
+    for _ in range(100):
+        lib.clock.now += 1000
+        lib.poll()
+        if not lib.rc().db:
+            break
+    assert not lib.rc().db and not lib.deletes and lib.copy() == edited
+    assert hearts(lib)[0]['down'] == 5 and lib.card.files[RC_MINE] == fnv_mine(OLDER, whole=True)
+    assert lib.run() and hearts(lib) == (dict(THEIRS_WON[0], down=5), *THEIRS_WON[1:])
+    assert [row[0] for row, _ in lib.deletes] == [M + b'mine.flac']
+    assert b'song\t5\t' + M + b'down.flac' in lib.copy()
+
+
 def test_a_copy_that_wins_removes_nothing_until_every_step_finishes(fw, st):
     """A read that can't finish (up's add left no My Fav row) removes nothing and writes nothing; nor does a delete
     that leaves its row, which also leaves the tables as they were, nor one whose row can't be looked for after
@@ -1296,6 +1395,21 @@ def test_a_rating_given_while_a_winning_copy_clears_favourites_stops_it(fw, st):
     songs, albums, artists = hearts(lib)
     assert (songs['gone'], songs['mine'], songs['both']) == (4, 5, 5) and albums[1] == 2 and artists[1] == 3  # this Q2's stay
     assert b'song\t4\t' + M + b'gone.flac\t\n' in lib.copy() and b'song\t5\t' + M + b'mine.flac\t\n' in lib.copy()
+
+
+def test_a_card_edit_during_removals_is_read_before_replacing_the_tables(fw):
+    original = THEIRS + rc_end(OLDER)
+    lib = two_q2s(fw, original)
+    for _ in range(100):
+        lib.clock.now += 1000
+        lib.poll()
+        if lib.deletes:
+            break
+    assert len(lib.deletes) == 1
+    edited = original.replace(b'song\t3\t' + M + b'down.flac', b'song\t5\t' + M + b'down.flac')
+    lib.card.files[RC_FILE] = edited
+    assert lib.run() and lib.copy() == edited and lib.card.files[RC_MINE] == fnv_mine(OLDER, whole=True)
+    assert lib.run() and hearts(lib) == (dict(THEIRS_WON[0], down=5), *THEIRS_WON[1:])
 
 
 @pytest.mark.parametrize('fault', ['my fav unread', 'table'])
