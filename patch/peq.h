@@ -409,7 +409,7 @@ enum { LEAD_LAGS = 96 };
 typedef struct {
     width_band centre, side;
     stereo_ramp trim;
-    float wave[2 * LEAD_LAGS], pan, period;
+    float wave[2 * LEAD_LAGS], pan, period, held_period;
     int count, ticks, moving, hold;
 } width_focus;
 typedef struct {

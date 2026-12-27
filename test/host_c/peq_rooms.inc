@@ -407,16 +407,17 @@ static void joins(void) {
     stop();
 }
 
-/* A lead with vibrato settles on a note longer than the gap hold. The
- * extra side stays steady through the note and a pause, then returns. */
-static void width_changes(void) {
+/* A lead with vibrato settles on a note longer than the gap hold. After
+ * a 200 ms pause only the same steady note can renew the hold. */
+static void width_changes(int after) {
     int flags = mode(ROOM_X) | (18 << WIDTH_SHIFT) | WIDTH_SMART | (1 << DYNAMICS_SHIFT);
     track(48000, flags);
     for (int i = 0; i < 400; ++i) {
         for (int j = 0; j < 240; ++j) {
             float t = 2 * 3.14159265f * (240 * i + j) / 48000;
-            float p = 180 * t + (i < 100 ? .55f * sinf(5 * t) : 0);
-            float mid = i < 220 ? .052f * cosf(4 * p) + .043f * sinf(6 * p) + .025f * sinf(10 * p) : 0;
+            float p = (i < 260 ? 180 : after) * t + (i < 100 ? .55f * sinf(5 * t) : 0);
+            float mid = .052f * cosf(4 * p) + .043f * sinf(6 * p) + .025f * sinf(10 * p);
+            if (i >= 220 && (i < 260 || !after)) mid = 0;
             float side = .012f * sinf(2000 * t);
             pcm[2*j] = mid + side;
             pcm[2*j+1] = mid - side;
@@ -426,7 +427,7 @@ static void width_changes(void) {
         if (i < 12) assert(trim == 0);
         if (i == 30) assert(trim > .2f && trim < .4f);
         if (i >= 100 && i < 285) assert(trim > .49f && trim <= .5f);
-        if (i == 399) assert(trim > .08f && trim < .14f);
+        if (i == 399) assert(after == 180 ? trim > .49f : trim > .08f && trim < .14f);
     }
     sought = 1;
     quiet();
@@ -479,7 +480,9 @@ int main(void) {
     from_crossfeed(192000);
     failures();
     joins();
-    width_changes();
+    width_changes(0);
+    width_changes(180);
+    width_changes(310);
     effects();
     track(48000, mode(ROOM_COUNT)); /* obsolete room ID */
     quiet();

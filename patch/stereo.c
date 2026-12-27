@@ -178,9 +178,13 @@ static void lead_step(width_focus *f, int stride) {
     float change = __builtin_fabsf(period - f->period);
     int follows = change < .1f * period;
     int moving = follows && change > .003f * period;
-    if (follows && (f->hold || (moving && f->moving)))
+    /* Keep the lead's period across a gap. A different steady note can
+     * follow its own previous window without belonging to that lead. */
+    int same = f->hold && __builtin_fabsf(period - f->held_period) < .1f * period;
+    if ((follows && same) || (moving && f->moving)) {
+        f->held_period = period;
         f->hold = 16; /* about 400 ms */
-    else if (f->hold)
+    } else if (f->hold)
         --f->hold;
     f->moving = moving;
     f->period = period;
