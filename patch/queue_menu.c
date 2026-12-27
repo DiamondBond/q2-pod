@@ -525,9 +525,7 @@ static int qm_run(const void *unused) {
             deque_init(songs);
             for (unsigned i = 0; i < deque_size(list); i++)
                 if (I(deque_at(list, i), REC_TYPE) == 8) _deque_push_back(songs, deque_at(list, i));
-            st.rs_go_key = listen_key(t);
-            st.rs_go = off;
-            st.rs_go_at = (unsigned)time_now_ms();
+            resume_when_playing(listen_key(t), I(t, REC_CUE_END), off);
             play_folder(songs, at, 0xf001);
             deque_destroy(songs);
         } else

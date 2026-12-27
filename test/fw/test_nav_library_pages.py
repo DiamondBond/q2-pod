@@ -2299,6 +2299,19 @@ def test_a_book_too_long_for_ram_says_so(fw, ui, song, mcl):
     assert book.open() is None and ui.toasts == ['Too long to read chapters on the Q2'] and not fw.calls('fw_fork')
 
 
+class TestChapters(faults.NoRoom):
+    def test_chapters_can_retry_after_running_out_of_memory(self, fw, ui, song, mcl):
+        book = Book(fw, ui, song, mcl, output=ffmetadata((0, b'One')))
+        faults.arm(fw, calloc_from=1)
+        assert book.open() is None and ui.toasts == ['Could not read chapters']
+        assert not fw.calls('fw_fork') and not ui.pending('chapter_poll')
+        faults.arm(fw)
+        page = book.open()
+        ui.fire('chapter_poll')
+        assert ui.rows(page) == [('One', '0:00:00')]
+        ui.close(page)
+
+
 def test_chapters_open_once(fw, ui, song, mcl):
     book = Book(fw, ui, song, mcl, output=ffmetadata((0, b'One')))
     book.open()
@@ -2361,16 +2374,33 @@ def test_a_cue_track_s_chapter_seeks_in_the_file(fw, ui, song, mcl):
     assert [c[1][0] for c in fw.calls('mclSetSeek')] == [700]
 
 
-@pytest.mark.parametrize('change', ['stopped', 'track'])
+def test_a_chapter_pick_before_the_first_poll_keeps_the_previous_tracks_pending_place(fw, ui, song, mcl, st):
+    book = Book(fw, ui, song, mcl, output=ffmetadata((0, b'One'), (95, b'Two')), end=600)
+    # The whole file was waiting to resume when its first CUE track started.
+    st('rs_key', C.c_uint).value = file_key(field(book.track, 'path'))
+    st('rs_long').value, st('rs_pending').value = 1, 900
+    page = book.open()
+    ui.fire('chapter_poll')
+    ui.click(page, 1)
+    assert [c[1][0] for c in fw.calls('player_seek_time')] == [95]
+    assert st('rs_sec').value == 0 and st('rs_pending').value == 900
+
+
+@pytest.mark.parametrize('change', ['stopped', 'track', 'first chapter', 'later chapter'])
 def test_a_chapter_row_only_goes_back_once_the_book_is_not_playing(fw, ui, song, mcl, change):
     book = Book(fw, ui, song, mcl, output=ffmetadata((0, b'One'), (95, b'Two')))
     page = book.open()
     ui.fire('chapter_poll')
+    queue = ui.deques[fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value]
     if change == 'stopped':
         book.state = 1
-    else:
+    elif change == 'track':
         mcl.pos = 1  # another track on
-        ui.deques[fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value].append(song(b'/m/next.flac'))
+        queue.append(song(b'/m/next.flac'))
+    else:
+        # The queue changed to a CUE track at the same index and path.
+        cue, end = (0, 600) if change == 'first chapter' else (600, 0)
+        queue[0] = song(field(book.track, 'path'), cue=cue, end=end)
     ui.click(page, 1)
     assert ui.backs == 1 and not fw.calls('player_seek_time') and not fw.calls('mclSetSeek')
 
