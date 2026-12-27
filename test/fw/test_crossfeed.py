@@ -82,7 +82,7 @@ def test_a_refused_room_change_keeps_the_live_mix_and_a_retry_updates_the_same_w
 
 def test_the_room_follows_surround_through_a_crossfeed_pause_without_losing_the_choice(fw):
     ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset',
-                                              CROSSFEED=b'3', SURROUND=b'1', DSEXROOM=b'0')
+                                              CROSSFEED=b'3', SURROUND=b'1', DSEXROOM=b'0', STEREOWIDTH=b'6')
     playset(fw, ui, view)
     shared = Shared(fw)
     fw.mock('mclGetOutputWay', lambda *_: BLUETOOTH)
@@ -92,13 +92,20 @@ def test_the_room_follows_surround_through_a_crossfeed_pause_without_losing_the_
     assert room.visible and value(ui, room) == 'DSE 1.0'
     click(ui, room)
     mapped = shared.files['/tmp/q2crossfeed']
-    assert value(ui, room) == 'DSE X' and mapped.value == 4 | (1 << 11)
+    width = 7 << 3
+    assert value(ui, room) == 'DSE X' and mapped.value == width | 4 | (1 << 11)
     feed = row(ui, view, 'Crossfeed: Paused')
     click(ui, feed)
-    assert not room.visible and mapped.value == 3
+    assert not room.visible and mapped.value == width | 3
     click(ui, feed)
-    assert room.visible and value(ui, room) == 'DSE X' and mapped.value == 4 | (1 << 11)
+    assert room.visible and value(ui, room) == 'DSE X' and mapped.value == width | 4 | (1 << 11)
     assert settings.written == [('DSEXROOM', 1), ('SURROUND', 2), ('CROSSFEED', 0)]
+    click(ui, row(ui, view, 'Smart Width: Off'))
+    click(ui, row(ui, view, 'Dynamics: Off'))
+    effects = width | 256 | (1 << 9)
+    assert mapped.value == effects | 4 | (1 << 11)
+    click(ui, row(ui, view, 'Realistic Surround: On'))
+    assert not room.visible and mapped.value == effects
 
 
 @pytest.mark.parametrize('width, dynamics, word', [(5, 0, 0), (5, 1, 512), (4, 0, 5 << 3), (5, 3, 0)])

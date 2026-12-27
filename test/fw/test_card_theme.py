@@ -1348,6 +1348,25 @@ MODES = {THEME_DIR + 'theme.txt': BUNDLE,
          THEME_DIR + 'variants/wine/bar.png': b'variant bar'}
 
 
+@pytest.mark.parametrize('listed', [False, True])
+def test_a_saved_variant_is_used_only_while_the_bundle_still_lists_it(fw, picks, scheme_at, listed):
+    picks.files.update(MODES)
+    if listed:
+        picks.files[THEME_DIR + 'variants/wine'] = b''  # its folder
+    else:
+        picks.files[THEME_DIR + 'theme.txt'] = theme_file(b'name Slate', b'base compact', b'bundle slate')
+    check = fw.fn('theme_package_ok', C.c_int, C.c_char_p, C.c_char_p)
+    folder = THEME_DIR[:-1].encode()
+    assert check(folder, b'slate') and not check(folder, None) and not check(folder, b'other')
+    Config(fw, VARIANT_slate=b'wine')
+    assert pick_copy(fw) == INDEX['compact']
+    for prefix, bar in ((PICK, b'fallback'), (PAIR, b'day')):
+        assert picks.files[prefix + '.bar.png'] == (b'variant bar' if listed else bar)
+        assert (b'variant-id wine\n' in picks.files[prefix]) == listed
+    start(fw, THEME=INDEX['compact'], THEME_ID='slate', LIGHT=1, VARIANT_slate='wine')
+    assert paper_ink(fw, scheme_at)[0] == 0xf4ecd8 and not fw.calls('toolsWriteConfig')
+
+
 @pytest.mark.parametrize('vid', [None, b'wine'])
 def test_a_bundle_merges_one_variant_over_both_palettes_and_shares_its_files(fw, picks, st, scheme_at, vid):
     picks.files.update(MODES)
@@ -1429,7 +1448,7 @@ def test_only_the_matching_bundle_keeps_dark_mode_when_the_new_base_defaults_to_
 DAY = MODES[THEME_DIR + 'light/theme.txt']
 
 
-@pytest.mark.parametrize('bad', [None, b'', b'color bg #000000', b'color bg #ffffff\nbase modern',
+@pytest.mark.parametrize('bad', [None, b'', DAY + b'end\n', b'color bg #000000', b'color bg #ffffff\nbase modern',
                                  DAY + b'color bg #eeeeee', DAY + b'controls raised', DAY + b'panel tile #12345',
                                  b'color bg #ffffff\naccent #336699 Blue', DAY + b'accent #335522 Leaf',
                                  b'color bg #ffffff\naccent #336699 Sky\naccent #883344 Wine', b'x' * 16385])
@@ -1462,7 +1481,7 @@ def test_a_failed_light_mode_publish_leaves_no_mixed_pick_and_the_next_pick_reco
         assert picks.files[prefix + '.bar.png'] == b'variant bar'
 
 
-def test_a_separate_half_updated_to_a_bundle_takes_both_modes_and_remembers_its_variant(fw, store):
+def test_a_separate_half_updated_to_a_bundle_takes_both_modes_and_remembers_its_variant(fw, store, scheme_at):
     store.files.update(MODES | {PICK: LIGHT, PAIR: DARK, INK_DIR + 'theme.txt': DARK})
     assert fw.fn('theme_sync', C.c_char_p, C.c_char_p)(b'slate') == b'Theme saved. Restart to apply'
     assert b'bundle slate' in store.files[PICK] and store.files[PAIR + '.bar.png'] == b'day'
@@ -1473,6 +1492,7 @@ def test_a_separate_half_updated_to_a_bundle_takes_both_modes_and_remembers_its_
             saved.__setitem__(C.string_at(key), C.string_at(value)) or 0)
     start(fw, THEME=INDEX['compact'], THEME_ID='slate', LIGHT=1)
     assert saved == {b'VARIANT_slate': b'wine'}
+    assert paper_ink(fw, scheme_at)[0] == 0x121212  # the light copy still belongs to Plain
     Config(fw, VARIANT_slate=b'wine')
     assert pick_copy(fw) == INDEX['compact'] and store.files[PICK].endswith(b'variant-id wine\nend\n')
 
