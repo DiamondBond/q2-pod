@@ -328,9 +328,9 @@ def compile_common(out, binary, player=False, flac_fast_paths=False):  # pragma:
         # build.py has already checked each is a one-byte global.
         header += [f'#define {name} (*(volatile unsigned char *)0x{syms[name]:x}u)' for name in GLOBALS]
     else:
-        # filter_n_bytes keeps sh_audio in $fp; af_play's two arguments stay intact.
+        # filter_n_bytes keeps sh_audio in $fp and its decoder status in $s0 (-1 at EOF).
         asm += ['.section .text.mp3_filter_entry,"ax",@progbits', '.globl mp3_filter_entry',
-                'mp3_filter_entry:', 'move $a2, $fp', 'j mp3_filter', 'nop']
+                'mp3_filter_entry:', 'move $a2, $fp', 'j mp3_filter', 'move $a3, $s0']
     (out/'peq_platform.h').write_text('\n'.join(header)+'\n')
     (out/'peq_imports.S').write_text('\n'.join(asm)+'\n')
     flags = [*FLAGS, '-fno-math-errno', '-ffunction-sections', '-fdata-sections']
