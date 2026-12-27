@@ -4639,9 +4639,10 @@ def test_an_install_started_behind_the_update_s_dialog_is_waited_for_at_its_rebo
 
 
 @pytest.mark.parametrize('theme', (b'0', b'1', b'2', b'3', b'4'))  # Minimal, Classic, Modern, Classic Modern, Compact
-def test_app_store_paints_a_rows_state_as_a_word(fw, theme):
-    from test_games import Canvas, grey, tone, words
-    Config(fw, THEME=theme)
+@pytest.mark.parametrize('light', (b'0', b'1'))
+def test_app_store_paints_a_rows_state_as_a_word(fw, theme, light):
+    from test_games import Canvas, ink, rgba, words
+    Config(fw, THEME=theme, LIGHT=light)
     props, strs = {}, {}
     fw.mock('widget_set_prop_int', lambda w, k, v, *_: props.__setitem__((w, C.string_at(k)), C.c_int(v).value) or 0)
     fw.mock('widget_get_prop_int', lambda w, k, d, *_: props.get((w, C.string_at(k)), d))
@@ -4666,16 +4667,16 @@ def test_app_store_paints_a_rows_state_as_a_word(fw, theme):
     assert texts == ['UPDATE'] and {o.kind for o in ops} == {'text'}  # the state, a word alone: no tile, no box
     # Classic's face draws smaller at a px than stock's: its sizes take its rows' step, 27 to 20
     assert {o.px for o in ops} == {16 if theme in (b'1', b'3') else 12}
-    assert words(ops)[0][1] == (0xffffffff if theme == b'0' else tone(fw, 0))  # in the accent, Minimal's in white
+    assert words(ops)[0][1] == ink(fw, WHITE)  # the same colour as the app name
     y, h = words(ops)[0][2][1::2]
     assert 2 * y + h == C.c_int.from_address(row + O['W_H']).value  # centred on the row's middle
     fw.fn('store_state', None, C.c_void_p, C.c_int)(row, ST_INSTALL)
     ops, texts = painted(row)
-    assert texts == ['INSTALL'] and grey(words(ops)[0][1])  # the others muted
     muted = words(ops)[0][1]
+    assert texts == ['INSTALL'] and muted == ink(fw, rgba(0x8c8c8c))
     fw.fn('store_state', None, C.c_void_p, C.c_int)(row, ST_INSTALLED)
     ops, texts = painted(row)
-    assert texts == ['INSTALLED'] and words(ops)[0][1] == muted  # INSTALL's muted ink: not Update's white or accent
+    assert texts == ['INSTALLED'] and words(ops)[0][1] == muted
     fw.fn('store_state', None, C.c_void_p, C.c_int)(row, -1)
     assert painted(row)[0] == []  # busy: the second line says it
     props[row, b'_icon'] = 9

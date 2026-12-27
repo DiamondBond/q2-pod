@@ -17,6 +17,7 @@
   - In **Classic**, **Now Playing** no longer shows solid strips around the tilted cover and under the progress bar when **Blur** is on.
   - **Split Home** updates the song title and artist as playback advances, even when the next song uses the same cover.
   - When a theme sets **Light Mode**, the startup logo now matches its light or dark background. This also works with older themes installed as separate downloads.
+  - In the **App Store**, **UPDATE** now uses the same colour as the app name so it stays readable with a dark accent.
 - **2.1.3**:
   - Turn on **Playback → Channels → Realistic Surround** to show **Listening Room**. **DSE X** is the default room, with a wider spread of reflections. Choose **DSE 1.0** for the original sound.
   - **Prism**, **Neo**, **Dial**, **CD Noir**, **Vinyl Strobe**, **Cupertino** and **Cupertino Compact** each include both looks in one download. **Appearance → Light Mode** switches the colours and pictures immediately. Cupertino Compact’s **Wine** variant works in both modes. If you use the other half of a pair, such as **CD Discman** or **Prism Light**, choose the combined theme once.
