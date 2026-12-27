@@ -766,6 +766,7 @@ int theme_recall(const theme_t *T, const char *id, theme_look *look);
 #define CT_PICK CT_DST ".pick"  /* the picked installed theme's copy (theme_pick.c) */
 #define CT_PAIR CT_PICK ".pair" /* the other palette and its pictures */
 #define CT_TRY CT_DST ".try"    /* the starts that never got CT_TRY_MS into the copy, one digit */
+#define CT_MAX 16384            /* theme.txt, including any merged palette and variant */
 /* The pick's copies of its theme's fonts and pictures, CT_FILE_MAX bytes at most (CT_SMALL_MAX for
  * motion.png, select2.png and marks.png): each there only while that theme has the file, and
  * the pick's only while CT_PICK is there (theme_pick.c) */
@@ -788,10 +789,10 @@ unsigned card_colour(const char *q, const char *verb);
 int card_theme_pair(const char *text, char *id);
 int card_theme_palette(const char *text, int half);
 int card_theme_modes(const char *dark, const char *light);
-int theme_bundle(const char *text, const char *id, char *old);
+int theme_bundle(const char *text, const char *id);
 int theme_boot_id(char *id, const char *text);
-int theme_picked_bundle(const char *id, char *old);
-const char *theme_upgrade(void);
+int theme_picked_bundle(const char *id);
+unsigned card_theme_lit(unsigned c);
 void card_theme_light(void);
 const scheme_t *card_theme_row(const scheme_t *s);
 int card_theme_playing(int saved);

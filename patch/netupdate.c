@@ -63,6 +63,8 @@ int shelf_n;
 #define TH_MAX 32 /* themes.list's most (its FORMAT.md) */
 #define TH_ROW (SH_MAX + 2)
 _Static_assert(TH_MAX <= SH_MAX, "sh.map and sh.row hold a tab of themes");
+#define TH_UNPACK_MAX (1u << 20) /* one theme, mode or variant */
+#define TH_FILES 8               /* tools/pack.py writes no folder entries */
 typedef struct {
     char id[16], version[8], name[28];
     unsigned char level;
@@ -1349,28 +1351,12 @@ static int th_move(int i, const char *from) {
     snprintf(old, sizeof old, SH_DIR "/%s.theme-old", sh_id(i));
     if (!card_absent(old)) return SH_RECOVERY;
     int installed = th_state_in(dir, i) != ST_INSTALL;
-    /* A separate installation can contain the owner's own files. Keep that folder
-     * outside the picker on conversion. Later bundle updates only replace the bundle. */
-    int keep = 0;
-    if (installed && level == 6) {
-        char path[96];
-        snprintf(path, sizeof path, "%s/theme.txt", cmd);
-        unsigned n = 0;
-        char *previous = read_all(path, CT_MAX, &n);
-        if (!previous) return SH_CARD;
-        keep = !strstr(previous, "\nbundle ");
-        free(previous);
-        if (keep) {
-            snprintf(old, sizeof old, SH_DIR "/%s.theme-legacy", sh_id(i));
-            if (!card_absent(old)) return SH_RECOVERY;
-        }
-    }
     if (installed ? rename(cmd, old) : !card_absent(cmd)) return SH_CARD;
     int r = SH_OK;
     if (rename(staged_dir, cmd))
         r = installed && rename(old, cmd) ? SH_RECOVERY : SH_CARD;
     else {
-        if (installed && !keep && rename(old, staged_dir)) r = SH_RECOVERY;
+        if (installed && rename(old, staged_dir)) r = SH_RECOVERY;
         sh.note = theme_sync(sh_id(i));
     }
     system("sync");

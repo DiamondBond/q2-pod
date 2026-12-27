@@ -1837,24 +1837,17 @@ def test_a_theme_in_both_layouts_gets_one_usable_row(fw, new, name):
     assert [label for label, _ in picks(page.view())] == BUILT_INS + [name]
 
 
-@pytest.mark.parametrize('partner_first', [False, True])
 @pytest.mark.parametrize('light', [0, 1, 2])
-@pytest.mark.parametrize('complete', [False, True])
-def test_only_a_complete_bundle_supersedes_the_separate_partner(fw, st, partner_first, light, complete):
-    themes = [('slate', theme_txt(b'bundle slate', b'replaces ink')),
-              ('ink', theme_txt(b'pair slate', b'color bg #101010', name=b'Ink'))]
-    files = {f'{THEMES_DIR}/slate/dark/theme.txt': b'color bg #101010\n'}
-    if complete:
-        files[f'{THEMES_DIR}/slate/light/theme.txt'] = b'color bg #fafafa\n'
-    card = ThemeCard(fw, themes[::-1] if partner_first else themes, files)
+def test_picking_a_bundle_stages_both_modes_and_leaves_light_mode(fw, st, light):
+    card = ThemeCard(fw, [('slate', theme_txt(b'bundle slate'))],
+                     {f'{THEMES_DIR}/slate/dark/theme.txt': b'color bg #101010\n',
+                      f'{THEMES_DIR}/slate/light/theme.txt': b'color bg #fafafa\n'})
     ui, page, _ = theme_picker(fw, LIGHT=light)
-    assert [name for name, _ in picks(page.view())] == BUILT_INS + ['Slate' if complete else 'Ink']
-    if complete:
-        saved = remember_looks(fw)
-        Prompts(fw, 10, st)
-        tap(ui, page, 'Slate')
-        assert saved[b'THEME_ID'] == b'slate' and PICK + '.pair' in card.files
-        assert 'LIGHT' not in dict(writes(fw))
+    saved = remember_looks(fw)
+    Prompts(fw, 10, st)
+    tap(ui, page, 'Slate')
+    assert saved[b'THEME_ID'] == b'slate' and PICK + '.pair' in card.files
+    assert 'LIGHT' not in dict(writes(fw))
 
 
 def test_a_folder_without_a_theme_to_pick_is_left_out(fw):

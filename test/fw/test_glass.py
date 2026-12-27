@@ -391,7 +391,7 @@ def test_quick_tiles_keep_their_bounds_and_use_the_selected_ink_only_while_on(fw
         faces.append(next(c for l, t, width, height, c in canvas.fills if l == x - 4 and width == 62 and t <= y + 27 < t + height))
     if not pressed:
         rest, on, disabled = faces
-        assert rgb_of(on) == fw.fn('flat_on', C.c_uint)()
+        assert rgb_of(on) == fw.fn('card_theme_lit', C.c_uint, C.c_uint)(fw.fn('flat_on', C.c_uint)())
         assert rgb_of(rest) == rgb_of(disabled) != rgb_of(on)
         assert 0 < disabled >> 24 < rest >> 24 < on >> 24
 
@@ -445,7 +445,8 @@ def test_volume_press_follows_the_visible_hit_and_keeps_the_hidden_switch_value(
         assert hit in ui.invalidated()
 
     rest = face()
-    assert rgb_of(rest) == fw.fn('flat_on', C.c_uint)()
+    # Only the lit face is darkened under its white text. The accent stays the theme's.
+    assert (rgb_of(rest), fw.fn('flat_on', C.c_uint)()) == (0x2a68c4, 0x3988ff)
     send(hit, O['EVT_POINTER_DOWN'])
     assert face() != rest
     send(page.win, O['EVT_POINTER_UP_BEFORE'])

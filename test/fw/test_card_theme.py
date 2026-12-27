@@ -1337,7 +1337,7 @@ DARK = theme_file(b'name Ink', b'base compact', b'pair slate', b'color bg #12121
 INK_DIR = '/mnt/mmc/Q2Pod/themes/ink/'
 
 
-BUNDLE = theme_file(b'name Slate', b'version 4', b'base compact', b'bundle slate', b'replaces ink',
+BUNDLE = theme_file(b'name Slate', b'version 4', b'base compact', b'bundle slate',
                     b'variant plain Plain', b'variant wine Wine', b'blur on')
 MODES = {THEME_DIR + 'theme.txt': BUNDLE,
          THEME_DIR + 'dark/theme.txt': b'color bg #121212\naccent #224488 Blue\naccent #aa3355 Wine\n',
@@ -1390,30 +1390,29 @@ def test_a_late_picture_failure_in_a_bundle_preserves_both_sets(fw, picks):
     assert (picks.files[PAIR], picks.files[PAIR + '.bar.png']) == (b'old light', b'old bar')
 
 
-@pytest.mark.parametrize('manual', [0, 1])
-def test_upgrading_the_old_partner_migrates_its_pick_on_the_next_start(fw, store, st, manual):
-    old = DARK.replace(b'end\n', b'variant-id wine\nend\n')
-    store.files.update(MODES | {PICK: old, INK_DIR + 'theme.txt': DARK, INK_DIR + 'my.txt': b'mine'})
-    Config(fw, THEME_ID='ink')
-    if manual:
-        sync(fw)
-    else:
-        assert fw.fn('theme_sync', C.c_char_p, C.c_char_p)(b'slate') == b'Theme saved. Restart to apply'
-    assert not fw.calls('toolsWriteConfig')
-    assert store.files[PICK].endswith(b'variant-id wine\nend\n')
-    assert store.files[PAIR].endswith(b'variant-id wine\nend\n')
+def test_a_separate_half_updated_to_a_bundle_takes_both_modes_and_remembers_its_variant(fw, store):
+    store.files.update(MODES | {PICK: LIGHT, PAIR: DARK, INK_DIR + 'theme.txt': DARK})
+    assert fw.fn('theme_sync', C.c_char_p, C.c_char_p)(b'slate') == b'Theme saved. Restart to apply'
+    assert b'bundle slate' in store.files[PICK] and store.files[PAIR + '.bar.png'] == b'day'
+    assert store.files[INK_DIR + 'theme.txt'] == DARK
+    store.files[PICK] = store.files[PICK].replace(b'variant-id plain', b'variant-id wine')
     saved = {}
     fw.mock('toolsWriteConfig', lambda path, section, key, value, *_:
             saved.__setitem__(C.string_at(key), C.string_at(value)) or 0)
-    fw.mock('write_int_config', lambda value, section, key, *_:
-            saved.__setitem__(C.string_at(key), str(value).encode()) or 0)
-    start(fw, THEME=INDEX['compact'], THEME_ID='ink', LIGHT=1, THEME_ACCENT=1, BLUR_4_ink=5)
-    assert saved == {b'THEME_ID': b'slate', b'BLUR_4_slate': b'5', b'VARIANT_slate': b'wine'}
-    assert st('light').value == 1 and own(fw)[1] == 1
-    assert store.files[INK_DIR + 'my.txt'] == b'mine' and store.files[INK_DIR + 'theme.txt'] == DARK
-    fw.fn('theme_unpick', None)()
-    Config(fw, VARIANT_slate=saved[b'VARIANT_slate'])
+    start(fw, THEME=INDEX['compact'], THEME_ID='slate', LIGHT=1)
+    assert saved == {b'VARIANT_slate': b'wine'}
+    Config(fw, VARIANT_slate=b'wine')
     assert pick_copy(fw) == INDEX['compact'] and store.files[PICK].endswith(b'variant-id wine\nend\n')
+
+
+def test_a_retired_half_keeps_running_as_it_was_when_the_other_becomes_a_bundle(fw, store):
+    """No error for it: its copies still work together, and a new pick of it is that half alone."""
+    store.files.update(MODES | {PICK: DARK, PAIR: LIGHT, INK_DIR + 'theme.txt': DARK})
+    Config(fw, THEME_ID='ink')
+    was = dict(store.files)
+    assert fw.fn('theme_sync', C.c_char_p, C.c_char_p)(b'slate') is None and store.files == was
+    assert fw.fn('theme_pick__pick_copy', C.c_int, C.c_char_p, C.c_char_p, C.c_int)(b'ink', None, 1) == INDEX['compact']
+    assert store.files[PICK] == DARK and PAIR not in store.files
 
 
 EXTRAS = (b'list mark none', b'backdrop menus', b'switch stock', b'panel tile #98989d', b'fade 120', b'cover spin')

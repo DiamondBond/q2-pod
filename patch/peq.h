@@ -1283,10 +1283,7 @@ void language_removed(void);
  * (theme_pick.c).
  */
 #define THEME_LEVEL 6
-#define CT_MAX 16384             /* theme.txt, including any merged palette and variant */
-#define TH_UNPACK_MAX (1u << 20) /* one theme, mode or variant */
-#define TH_FILES 8               /* tools/pack.py writes no folder entries */
-#define TV_MAX 16                /* variants in a collection, including its default */
+#define TV_MAX 16 /* variants in a collection, including its default */
 int theme_package_ok(const char *folder, const char *bundle);
 const char *theme_sync(const char *id);
 const char *theme_removing(const char *id);

@@ -82,11 +82,11 @@ static void tint(canvas_t *canvas, const rect_t *r, int radius, unsigned colour)
                  r->y + radius, r->w, r->h - 2 * radius);
 }
 
-/* A one-pixel edge inside the face. Use the same arc coverage as the face, including
- * the round playback controls. Reverse the two edges on contact. */
 static unsigned opacity(unsigned c, unsigned alpha) {
     return (c & 0xffffff) | (((c >> 24) * alpha / 255) << 24);
 }
+/* A one-pixel edge inside the face. Use the same arc coverage as the face, including
+ * the round playback controls. Reverse the two edges on contact. */
 static void bevel(canvas_t *canvas, const rect_t *r, int radius, unsigned top, unsigned side,
                   unsigned bottom) {
     for (int i = 0; i < radius; ++i)
@@ -131,7 +131,7 @@ static void button(canvas_t *canvas, const rect_t *box, int radius, unsigned rgb
     r.x += x, r.w -= 2 * x, r.y += y, r.h -= 2 * y;
     if (radius > r.h / 2) radius = r.h / 2;
     if (radius > r.w / 2) radius = r.w / 2;
-    unsigned face = active ? rgb : mix(rgb, light ? 0xffffff : 0x8196bd, 1, 5);
+    unsigned face = active ? card_theme_lit(rgb) : mix(rgb, light ? 0xffffff : 0x8196bd, 1, 5);
     unsigned depth = disabled ? 148 : active ? 252 : 221;
     unsigned shade = light && !active ? 0x586d91 : 0;
     face = mix(face, shade, pressure, active ? 1280 : 768);

@@ -168,8 +168,7 @@ static int next_accent(const char **p, char *name) {
 /* Both merged files must still belong to one pick, even after a failed flash write.
  * Its single THEME_ACCENT index has to mean the same thing in either mode. */
 int card_theme_modes(const char *dark, const char *light) {
-    static const char *const keys[] = { "bundle ", "replaces ", "name ", "version ",
-                                        "variant-id " };
+    static const char *const keys[] = { "bundle ", "name ", "version ", "variant-id " };
     char a[CT_NAME], b[CT_NAME];
     for (unsigned i = 0; i < sizeof keys / sizeof *keys; ++i) {
         card_theme_words(dark, keys[i], a, sizeof a);
@@ -374,10 +373,15 @@ static void level2(struct card_theme *p, unsigned page, int light) {
     for (int h = 0; k[C_LINE] && h < 2; ++h) /* its last pixel row */
         p->sep[h] = (stops_t){ 2, { 0, 100 }, { page, k[C_LINE] & 0xffffff } };
 }
-/* Leave extra contrast behind small white glyphs and text on translucent buttons. */
+/* The accent as drawn: unless raw, darkened until white text on it reads 3:1. */
 static unsigned drawn(const struct card_theme *p, unsigned c) {
     c &= 0xffffff;
-    return p->raw ? c : readable(c, 0, p->glass ? 1650 : 2900);
+    return p->raw ? c : readable(c, 0, 2900);
+}
+/* A lit glass control's face: more contrast behind its small white glyphs and text than the
+ * accent has elsewhere. A bright one takes dark ink, and a raw theme's stays as written. */
+unsigned card_theme_lit(unsigned c) {
+    return palette()->raw || bright_tone(c) ? c : readable(c, 0, 1650);
 }
 static void accent_tones(struct card_theme *p) {
     if (!p->accent) return;
@@ -454,9 +458,9 @@ void card_theme_light(void) {
  * rules, so the partner contributes only its colours. Never follow its link a second time. */
 static void load_pair(const char *text, const char *id) {
     char other[16], back[16], name[CT_NAME];
-    int bundle = theme_bundle(text, id, other) == 1;
+    int bundle = theme_bundle(text, id) == 1;
     int half = bundle ? 1 : card_theme_pair(text, other);
-    if (!half || !strcmp(other, id)) return;
+    if (!half || (!bundle && !strcmp(other, id))) return;
     unsigned n = 0;
     char *b = read_all(CT_PAIR, CT_MAX, &n);
     if (b && card_theme_head(b, n, name) == st.theme &&
@@ -708,8 +712,8 @@ int quick_style(void) {
 }
 int card_theme_raised(void) { return ct.raised; }
 int card_theme_glass(void) { return ct.glass; }
-/* Only borrow Classic Modern's timings and track panel. The base still owns
- * the page geometry, other painters, fonts and both colour schemes. */
+/* Only borrow Classic Modern's timings, and its track panel with the panel's row spacing
+ * and title face. The base still owns everything else. */
 const theme_t *motion_theme(void) {
     const theme_t *base = theme();
     return ct.transitions ? &themes[theme_rows[3]] : base;
@@ -823,7 +827,6 @@ void card_theme_sync(void) {
         }
         free(b);
     }
-    if (!note && !access(CT_PICK, 0)) note = theme_upgrade();
     if (note) ct.note = note;
 }
 
