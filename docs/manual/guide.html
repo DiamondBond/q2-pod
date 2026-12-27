@@ -79,6 +79,7 @@ thead { display: table-header-group; }
 th { background: #8e959b; color: #fff; text-align: left; font-weight: 600; padding: 3pt 6pt; }
 td { padding: 4.5pt 6pt; border-bottom: 0.6pt solid #b9bec2; vertical-align: top; }
 td:first-child { font-weight: 600; width: 34%; }
+table.slim td:first-child { width: 22%; }
 table.three td:first-child { width: 22%; }
 table.three td:nth-child(2) { width: 22%; }
 table.paths td:first-child { width: 30%; font-weight: 400; }
@@ -1035,7 +1036,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   <div class="sec">
   <h2 id="channels">Channels</h2>
   <p>Open <b>Playback → Channels</b>. These controls work with Simple EQ, Advanced EQ or EQ off. For a starting point, try the <a href="#dsp">recommended DSP pipeline</a>.</p>
-  <table>
+  <table class="slim">
     <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
     <tbody>
       <tr><td>Channel Balance</td><td>Adjust the volume of the left and right channels relative to each other.</td></tr>
