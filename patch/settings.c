@@ -422,14 +422,14 @@ void theme_blur_load(const char *id, const char *text) {
         if (card_theme_words(text, keys[i], word, sizeof word))
             file_blur |= !strcmp(word, "on") << i | (i == 3) << 4;
     tk_snprintf(blur_key, sizeof blur_key, "BLUR_%d_%s", st.theme, id ? id : "");
-    int mask = config_value("Q2POD", blur_key, 16, -1);
     char old[16];
-    if (mask < 0 && id && text && theme_bundle(text, id, old) == 1 && *old) {
+    int fallback = id && text && theme_bundle(text, id, old) == 1 && *old;
+    int mask = config_value("Q2POD", blur_key, 16, fallback ? -1 : file_blur & 15);
+    if (fallback && mask < 0) {
         char key[32];
         tk_snprintf(key, sizeof key, "BLUR_%d_%s", st.theme, old);
-        mask = config_value("Q2POD", key, 16, -1);
+        mask = config_value("Q2POD", key, 16, file_blur & 15);
     }
-    if (mask < 0) mask = file_blur & 15;
     for (int i = 0; i < 4; ++i) blur[i] = mask >> i & 1;
     blur[3] &= file_blur >> 4;
 }
