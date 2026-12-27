@@ -112,8 +112,8 @@ typedef struct {
 static const room_file files[ROOM_COUNT][2] = {
     [ROOM_CLASSIC] = { { PEQ_ROOT "/etc/surround-44100.wav", 0x2bceb7aa },
                        { PEQ_ROOT "/etc/surround-48000.wav", 0x2e914d7a } },
-    [ROOM_X] = { { PEQ_ROOT "/etc/room-x-44100.wav", 0x0458fd25 },
-                 { PEQ_ROOT "/etc/room-x-48000.wav", 0x11c05270 } },
+    [ROOM_X] = { { PEQ_ROOT "/etc/room-x-44100.wav", 0xac1f5e96 },
+                 { PEQ_ROOT "/etc/room-x-48000.wav", 0x232b5994 } },
 };
 
 struct surround {

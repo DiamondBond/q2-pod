@@ -278,6 +278,8 @@ def trim_decay(h, rate):
     bright = (1 - gain(-.5)) * early + (1 - gain(-1.47)) * late
     room += reduction(side - room, (4000, 5000, *ROOM_BAND[2:]), bright)
     h -= mid_side(np.column_stack((voice, room)))
+    # Ease the whole room down together, past the first arrivals that set direction.
+    h -= reduction(h, ROOM_BAND, (1 - gain(-1.5)) * window(t, 15, 80, 658, 678))
 
 
 def write(path, rate, h):

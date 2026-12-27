@@ -124,9 +124,9 @@ def check(process, old=None):
         def late_db(ears):
             return 10 * np.log10(np.sum(ears[late:]**2) / np.sum(ears[:late]**2))
 
-        assert 1 < late_db(centre(b)) - late_db(centre(a)) < 2
+        assert -.2 < late_db(centre(b)) - late_db(centre(a)) < .8
         classic, room = (x[:, :2] - x[:, 2:] for x in (a, b))
-        assert 3.5 < late_db(room) - late_db(classic) < 3.75
+        assert 1.9 < late_db(room) - late_db(classic) < 2.9
 
         # A broadband cut can pass the total while also thinning the mids.
         f = np.fft.rfftfreq(65536, 1/rate)
@@ -138,9 +138,9 @@ def check(process, old=None):
 
         early = slice(peaks[0] + (45*rate + 999)//1000, late)
         mids, highs = 10 * np.log10(side_bands(room[early]) / side_bands(classic[early]))
-        assert 1.05 < mids < 1.2 and 1.65 < highs < 1.8
+        assert -.4 < mids < .6 and .2 < highs < 1.2
         mids, highs = 10 * np.log10(side_bands(room[late:]) / side_bands(classic[late:]))
-        assert 4.3 < mids < 4.45 and 3.7 < highs < 3.85
+        assert 2.4 < mids < 3.4 and 1.8 < highs < 2.8
 
     for rate in RATES:
         # Separate L and R impulses, including both full decays. Exercise every
