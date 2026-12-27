@@ -1548,6 +1548,19 @@ static int listed(int i) {
     return sh.cancel ? SH_CANCELLED : r;
 }
 
+/* The same for theme row i: its line gone from themes.list withdraws it. By id alone, as a version
+ * the list has moved on from still installs if its release is there, and reads UPDATE after. */
+static int th_listed(int i) {
+    shelf_theme now[TH_MAX];
+    long code = 0;
+    char *list = get(TH_URL, &code);
+    int n = shelf_themes_read(list, now, TH_MAX), r = list ? SH_MISSING : SH_NET;
+    free(list);
+    for (int k = 0; k < n; ++k)
+        if (!strcmp(now[k].id, sh_id(i))) r = SH_OK;
+    return sh.cancel ? SH_CANCELLED : r;
+}
+
 /* Cancel lands during the download, else after the step it was pressed in; never once moving
  * starts. The zip is unpacked only when it is, as the card gives it back, of the size and SHA-256
  * GitHub recorded for the release's (Network Update's check of its tar). ponytail: a zip uploaded
@@ -1631,7 +1644,7 @@ static void *sh_worker(void *unused) {
         /* the boot clock, CLOCK_BOOTTIME, counts Standby: a check's age is real time */
         if (check() && !sh.cancel) sh.checked = now_ms_on(7);
     } else if (sh.job == JOB_INSTALL) {
-        int r = i < TH_ROW ? listed(i) : SH_OK; /* a theme's zip is its line's (install) */
+        int r = i < TH_ROW ? listed(i) : th_listed(i);
         sh.result = r ? r : install(i);
     } else if (sh.job == JOB_LANG) {
         sh.result = languages();

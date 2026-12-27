@@ -5404,7 +5404,7 @@ def on_card(card):
 
 
 def test_a_theme_installs_into_its_folder_and_removes_without_a_trace(fw):
-    """An install asks for its line's zip alone (no list, no API), unpacks Q2Pod/themes/<id> only, and moves the folder
+    """An install asks for the list and its line's zip (no API), unpacks Q2Pod/themes/<id> only, and moves the folder
     into place whole; no app's .files or tag; no app folder is busy meanwhile. The picked theme's copy is taken again
     (theme_sync), a restart applying it. Removed, the folder goes, and the pick's copy with it (theme_removing); an
     app's install then says its own toast."""
@@ -5415,7 +5415,7 @@ def test_a_theme_installs_into_its_folder_and_removes_without_a_trace(fw):
     s.online_click(1)  # Chalk's Install
     assert s.sh.job == JOB_INSTALL and s.sh.app == TH_ROW and fw.fn('shelf_busy', C.c_char_p)() is None
     assert s.run() == 0 and s.toasts[-1] == 'Theme saved. Restart to apply' and s.labels() == ['Installed', 'Install']
-    assert s.net.urls == [TH_GET + b'chalk-2/chalk.zip']
+    assert s.net.urls == [THEMES_URL, TH_GET + b'chalk-2/chalk.zip']
     added = {k: v for k, v in on_card(s.card).items() if before.get(k) != v}
     assert added == {CHALK: theme_txt(), b'/mnt/mmc/.q2/themes/chalk/LICENSE.txt': b'MIT', PICK: theme_txt()}
     assert not [k for k in s.card.files if b'staging' in k]
@@ -5497,6 +5497,42 @@ def test_a_theme_update_replaces_its_folder_whole(fw):
     assert not [k for k in s.card.files if b'staging' in k]
 
 
+@pytest.mark.parametrize('now, said', [((0, 200, None, b'slate  1  1  Slate Night\n'), 'No update for this build'),
+                                       ((0, 200, None, b'# chalk  2  1  Chalk\nslate  1  1  Slate\n'), 'No update for this build'),
+                                       ((0, 200, None, b'chalk  2  %d  Chalk\nslate  1  1  Slate\n' % (THEME_LEVEL + 1)), 'No update for this build'),
+                                       ((0, 200, None, b'# chalk  2  1  Chalk\n'), 'No update for this build'),
+                                       ((7, 0, None), "Can't reach GitHub"), ((0, 404, None, b'chalk  2  1  Chalk\n'), "Can't reach GitHub")],
+                         ids=['gone', 'commented out', 'past this firmware', 'none left', 'no reply', 'no list'])
+@pytest.mark.parametrize('installed', [False, True])
+def test_a_theme_withdrawn_since_the_cards_list_is_not_installed(fw, now, said, installed):
+    """As an app's: the row is the card's list of days ago, and its zip is still there to be had."""
+    s = theme_store(fw, {CHALK: theme_txt(b'1')} if installed else {})
+    s.net.replies[THEMES_URL] = now
+    before = dict(s.card.files)
+    s.online_click(1)
+    assert s.run() == 0 and s.toasts[-1] == said and s.net.urls == [THEMES_URL]
+    assert s.card.files == before and s.labels()[0] == ('Update' if installed else 'Install')
+
+
+def test_a_theme_the_list_has_moved_on_from_still_installs(fw):
+    """Its line's version and name changed since: the row's own version comes, and reads Update at the next check."""
+    s = theme_store(fw)
+    s.net.replies[THEMES_URL] = (0, 200, None, b'slate  1  1  Slate Night\nchalk  3  2  Chalk Two\n')
+    s.online_click(1)
+    assert s.run() == 0 and s.toasts[-1] == 'Chalk is ready in Appearance' and s.card.files[CHALK] == theme_txt()
+    assert s.net.urls == [THEMES_URL, TH_GET + b'chalk-2/chalk.zip'] and s.labels()[0] == 'Installed'
+    s.seconds += 3600
+    s.online_click(0)  # Check for Updates
+    assert s.run() == 0 and s.labels()[0] == 'Update'
+
+
+def test_a_theme_install_cancelled_while_it_asks_for_the_list_installs_nothing(fw):
+    s = theme_store(fw)
+    s.net.during = lambda k: setattr(s.sh, 'cancel', 1)
+    s.online_click(1)
+    assert s.run() == 0 and s.net.urls == [THEMES_URL] and CHALK not in s.card.files
+
+
 def test_a_theme_takes_one_update_after_another(fw):
     """docs/internals.md: an install leaves an old folder still in staging alone, so each update clears its own."""
     s = theme_store(fw, {CHALK: theme_txt(b'1')})
@@ -5552,7 +5588,7 @@ def test_one_download_updates_the_whole_collection_and_keeps_the_selected_varian
     s.card.files[PICK] = old[CHALK].replace(b'end\n', b'variant-id v8\nend\n')
     assert theme_rows(fw, s) == ['Chalk'] and s.labels() == ['Update']
     s.online_click(1)
-    assert s.run() == 0 and s.labels() == ['Installed'] and s.net.urls == [TH_GET + b'chalk-2/chalk.zip']
+    assert s.run() == 0 and s.labels() == ['Installed'] and s.net.urls == [THEMES_URL, TH_GET + b'chalk-2/chalk.zip']
     assert {k: v for k, v in s.card.files.items() if b'/.q2/themes/' in k} == {
         b'/mnt/mmc/.q2/' + k[6:].encode(): v for k, v in files.items()}
     assert s.card.files[PICK].endswith(b'color bg #123456\nvariant-id v8\nend\n')
