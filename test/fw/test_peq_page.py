@@ -1820,7 +1820,7 @@ def test_preset_width_and_headphone_priority_wait_for_apply_then_survive_a_round
     p.click('Manual 01.peq')
     assert not p.config
     p.click('Apply changes')
-    assert shared['/tmp/q2crossfeed'] == extra | 4 | (10 << 3)
+    assert shared['/tmp/q2crossfeed'] == extra | (1 << 11) | 4 | (10 << 3)
     assert p.card.state().peq.bands[0].gain == 3
     assert set(p.config) == {('Q2POD', 'STEREOWIDTH', 9), ('Q2POD', 'SURROUND', 1), ('Q2POD', 'CROSSFEED', 2)}
     p.tab(50)
@@ -2843,7 +2843,7 @@ def test_app_dsp_reads_and_sets_the_five_choices_without_touching_eq_or_gain(fw)
     assert ask(fw, p.card, b'b\ndsp set ' + choices + b'\r\n') == b'b ok\ndsp ' + choices + b'\n'
     assert p.config == [('Q2POD', k, v) for k, v in [('STEREOWIDTH', 17), ('WIDTHMODE', 1), ('DYNAMICS', 1),
                                                      ('CROSSFEED', 2), ('SURROUND', 1)]]
-    assert shared['/tmp/q2crossfeed'] == (1 << 9) | 256 | (18 << 3) | 4
+    assert shared['/tmp/q2crossfeed'] == (1 << 11) | (1 << 9) | 256 | (18 << 3) | 4
     assert ask(fw, p.card, b'c\ndsp set ' + choices) == b'c ok\ndsp ' + choices + b'\n'
     assert ask(fw, p.card, b'd\ndsp get\n') == b'd ok\ndsp ' + choices + b'\n'
     assert len(p.config) == 5 and not fw.calls('mclSetGainMode') and not fw.calls('stock_eq_trampoline')
@@ -2862,7 +2862,7 @@ def test_app_dsp_width_uses_percent_for_both_sets_of_saved_ids(fw):
 
 def test_app_dsp_headphone_settings_keep_the_paused_effect_across_an_output_change(fw):
     from test_headset import USB
-    p, shared = dsp_page(fw, SURROUND=1, DYNAMICS=2)
+    p, shared = dsp_page(fw, SURROUND=1, DYNAMICS=2, DSEXROOM=0)
     answer = b'dsp width=100 smart=off dynamics=high crossfeed=high surround=paused\n'
     assert ask(fw, p.card, b'a\ndsp set crossfeed=high') == b'a ok\n' + answer
     assert shared['/tmp/q2crossfeed'] == (2 << 9) | 3

@@ -6,6 +6,18 @@ int mp3_toc(const unsigned char *h, unsigned n, double t, double *frac, double *
 unsigned id3_txxx(const unsigned char *f, unsigned n, char *out, unsigned cap);
 int peq_open(af_instance *af);
 
+/* Compare two renders frame for frame with delivery on the same sample.
+ * peq_rooms.inc exercises the real asynchronous handover and lifetime. */
+static int claimed;
+void room_setup(stereo_dsp *d, int continuing) {}
+struct surround *room_request(int key, int wait) {
+    if (wait || claimed == key) return NULL;
+    claimed = key;
+    return room_prepare(key);
+}
+void room_cancel(stereo_dsp *d) { claimed = d->request = 0; }
+void room_retire(struct surround *s) { free(s); }
+
 char *peq_mpctx; /* the player's MPContext pointer; null: no codec to check */
 double peq_pts = -1; /* written_audio_pts: seconds decoded */
 int peq_next_flag;   /* the next and stop flags, up at a press's uninit */

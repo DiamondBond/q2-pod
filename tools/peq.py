@@ -335,9 +335,9 @@ def compile_common(out, binary, player=False, flac_fast_paths=False):  # pragma:
     (out/'peq_imports.S').write_text('\n'.join(asm)+'\n')
     flags = [*FLAGS, '-fno-math-errno', '-ffunction-sections', '-fdata-sections']
     if player: flags += ['-mnan=2008']
-    names = (['peq.c', 'peq_player.c', 'crossfeed.c', 'stereo.c', 'surround.c', 'night_listening.c', 'mp3_gapless.c', 'lavf_gapless.c'] + (list(FLAC_SOURCES) if flac_fast_paths else [])) if player else UI_SOURCES
+    names = (['peq.c', 'peq_player.c', 'crossfeed.c', 'stereo.c', 'surround.c', 'room_loader.c', 'night_listening.c', 'mp3_gapless.c', 'lavf_gapless.c'] + (list(FLAC_SOURCES) if flac_fast_paths else [])) if player else UI_SOURCES
     objects = [out/(name+'.o') for name in names]
-    # Only the convolver needs MSA. stereo.c checks the kernel's HWCAP before calling it.
+    # Only the convolver needs MSA. room_loader.c checks the kernel's HWCAP before calling it.
     audio_flags = {'stereo.c': ['-O3'], 'surround.c': ['-O3', '-march=mips32r5', '-mmsa', '-ffp-contract=fast']}
     compile_all(('clang', *flags, *audio_flags.get(name, []), '-I', out, '-c', ROOT/'patch'/name, '-o', obj) for name, obj in zip(names, objects))
     obj = out/'peq_imports.o'

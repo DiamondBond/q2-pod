@@ -319,6 +319,7 @@ static int surround __attribute__((section(".scratch")));
 static int width_mode __attribute__((section(".scratch")));
 static int dynamics __attribute__((section(".scratch")));
 static int xfade_smooth __attribute__((section(".scratch")));
+static int listening_room __attribute__((section(".scratch")));
 static const struct {
     int *value;
     const char *key;
@@ -403,7 +404,8 @@ static const struct {
              { &blur[1], 0 },
              { &blur[2], 0 },
              { &blur[3], 0 },
-             { &xfade_smooth, "XFADESMOOTH" } };
+             { &xfade_smooth, "XFADESMOOTH" },
+             { &listening_room, "DSEXROOM" } };
 _Static_assert(sizeof pods / sizeof *pods == POD_COUNT, "a pods row per row");
 /* STANDBYLIMIT 3 stays 24 h. Cycle through 12 h (4) between 8 h and 24 h. */
 static const unsigned char standby_next[] = { 1, 2, 4, 0, 3 };
@@ -435,6 +437,7 @@ int pod_choices(unsigned i) {
     if (i == POD_WIDTH) return WIDTH_STEPS;
     if (i == POD_SURROUND) return 3;
     if (i == POD_DYNAMICS) return DYNAMICS_LEVELS;
+    if (i == POD_ROOM) return ROOM_COUNT;
     if (i == POD_NIGHT_LISTENING) return NL_LEVELS;
     if (i == POD_KB_LAYOUT) return keyboard_count();
     return i == POD_ARTIST_CF || i == POD_LOCKGROUND || i == POD_LOCKSLIDER ? 3 : 2;
@@ -446,7 +449,7 @@ void pod_settings(void) {
                             Notifications, Receive Audio, Return Unlocks, Disc Headings, Auto
                             Reconnect, Scan Song Durations, Hide Duplicate Albums and Songs, Show
                             Action Covers, Animate Now Playing to On. Favourites, Hi-Res and Long
-                            Songs start hidden. */
+                            Songs start hidden. DSE X is selected when Surround is enabled. */
             *pods[i].value = config_value(
                 "Q2POD", pods[i].key, pod_choices(i),
                 i == POD_WIDTH
@@ -456,7 +459,7 @@ void pod_settings(void) {
                           i == POD_DISC_HEADS || i == POD_BT_AUTO || i == POD_PL_CF ||
                           i == POD_SCAN_DURATIONS || i == POD_NP_ANIM || i == POD_CF_DUP_ALBUMS ||
                           i == POD_CF_DUP_SONGS || i == POD_CF_CARDS || i == POD_HIDE_FAV ||
-                          i == POD_HIDE_HIRES || i == POD_HIDE_LONG);
+                          i == POD_HIDE_HIRES || i == POD_HIDE_LONG || i == POD_ROOM);
     st.pod_read = 1;
 }
 /* A pod_rows row's value (POD_*, one with a pods entry), read once from config.ini. */
@@ -491,6 +494,8 @@ static int save_channel(int i, int value) {
     return 1;
 }
 
+static void show_setting(widget_t *label, int on);
+
 /* Both headphone effects remember their choices. A click on the paused one takes over.
  * Publish the pair in one word, even when only part of a preset could be saved. */
 static int headphones(int level, int mode) {
@@ -498,6 +503,7 @@ static int headphones(int level, int mode) {
     int ok = save_channel(POD_CROSSFEED, level) && save_channel(POD_SURROUND, mode);
     pod_text(POD_CROSSFEED);
     pod_text(POD_SURROUND);
+    show_setting(sg.pod_label[POD_ROOM], surround_active(st.crossfeed, surround));
     crossfeed_sync();
     return ok;
 }
@@ -649,6 +655,7 @@ static const char *pod_name(int i, int v) {
         { N_("Popup Blur") },
         { N_("Full Cover") },
         { N_("Smooth Crossfade") },
+        { N_("Listening Room") },
     };
     _Static_assert(sizeof names / sizeof *names == POD_COUNT, "a names entry per row");
     if (i == POD_CROSSFEED && v && surround == SURROUND_ON) return N_("Crossfeed: Paused");
@@ -659,6 +666,12 @@ static const char *pod_name(int i, int v) {
 void pod_text(int i) {
     if (!sg.pod_label[i]) return; /* its row has gone (setting_gone) */
     const char *name = pod_name(i, 0);
+    if (i == POD_ROOM) {
+        static const char *const rooms[] = { [ROOM_CLASSIC] = "DSE 1.0", [ROOM_X] = "DSE X" };
+        _Static_assert(sizeof rooms / sizeof *rooms == ROOM_COUNT, "one name per room");
+        value_row(sg.pod_label[i], tr(name), rooms[listening_room], 104);
+        return;
+    }
     if (i == POD_WIDTH) {
         char text[128];
         tk_snprintf(text, sizeof text, tr(name), width_percent(stereo_width));
@@ -712,7 +725,7 @@ void pod_text(int i) {
 /* A paused Crossfeed takes its turn at the remembered level before cycling again. */
 int channel_step(int i) {
     pod_settings();
-    if (i == POD_WIDTH_MODE || i == POD_DYNAMICS) {
+    if (i == POD_WIDTH_MODE || i == POD_DYNAMICS || i == POD_ROOM) {
         if (!save_channel(i, (pod_value(i) + 1) % pod_choices(i))) return 0;
         crossfeed_sync();
         return 1;
@@ -786,7 +799,8 @@ int pod_click(void *ctx, event_t *event) {
             return 0;
         }
     }
-    if (i == POD_CROSSFEED || i == POD_SURROUND || i == POD_WIDTH_MODE || i == POD_DYNAMICS) {
+    if (i == POD_CROSSFEED || i == POD_SURROUND || i == POD_WIDTH_MODE || i == POD_DYNAMICS ||
+        i == POD_ROOM) {
         if (!channel_step(i)) goto refused;
         return 0;
     }
@@ -1265,6 +1279,8 @@ int ringnav_audioset(widget_t *win, void *ctx) {
         mono_row(list_row(view, "playset_balance", mono_click, 0));
         pod_row(view, POD_CROSSFEED, "playset_balance");
         pod_row(view, POD_SURROUND, "playset_balance");
+        pod_row(view, POD_ROOM, "playset_balance");
+        show_setting(sg.pod_label[POD_ROOM], surround_active(st.crossfeed, surround));
         pod_label(list_row_into(view, "playset_balance", xfade_open, (void *)XFADE_WIDTH),
                   POD_WIDTH);
         pod_row(view, POD_WIDTH_MODE, "playset_balance");

@@ -36,7 +36,7 @@ def test_crossfeed_follows_the_output_with_eq_per_output_off_too(fw):
     assert levels == [2, 0, 2]
 
 
-@pytest.mark.parametrize('level, mode, heard', [(2, 1, 4), (2, 2, 2), (0, 2, 4), (0, 0, 0)])
+@pytest.mark.parametrize('level, mode, heard', [(2, 1, 4 | 1 << 11), (2, 2, 2), (0, 2, 4 | 1 << 11), (0, 0, 0)])
 def test_width_follows_all_outputs_and_only_the_active_headphone_effect_follows_bluetooth(fw, level, mode, heard):
     player, shared, way = Player(fw), Shared(fw), [BLUETOOTH]
     Config(fw, EQOUTPUT=b'0', CROSSFEED=str(level).encode(), SURROUND=str(mode).encode(), STEREOWIDTH=b'7')
@@ -48,12 +48,14 @@ def test_width_follows_all_outputs_and_only_the_active_headphone_effect_follows_
         assert fw.var('peq_chained', C.c_int).value == 1
 
 
-def test_smart_width_and_dynamics_stay_on_when_surround_leaves_the_jack(fw):
+@pytest.mark.parametrize('choice', [0, 1])
+def test_smart_width_and_dynamics_stay_on_when_surround_leaves_the_jack(fw, choice):
     player, shared, way = Player(fw), Shared(fw), [HEADPHONE]
-    Config(fw, STEREOWIDTH=b'16', WIDTHMODE=b'1', DYNAMICS=b'2', SURROUND=b'1')
+    Config(fw, STEREOWIDTH=b'16', WIDTHMODE=b'1', DYNAMICS=b'2', SURROUND=b'1', DSEXROOM=str(choice).encode())
     fw.var('g_po_status', C.c_ubyte).value = 1
     fw.mock('mclGetOutputWay', lambda *_: way[0])
-    for way[0], line, room in [(HEADPHONE, 0, 4), (HEADPHONE, 1, 0), (USB, 0, 0), (BLUETOOTH, 0, 4)]:
+    active = 4 | choice << 11
+    for way[0], line, room in [(HEADPHONE, 0, active), (HEADPHONE, 1, 0), (USB, 0, 0), (BLUETOOTH, 0, active)]:
         fw.var('g_output_way', C.c_ubyte).value = line
         player.now += 500
         fw.fn('headset_eq_poll', None)()

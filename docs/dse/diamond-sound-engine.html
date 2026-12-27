@@ -895,7 +895,7 @@ OPENBLAS_NUM_THREADS=1 python3 docs/dse/measure.py --jobs 8</pre>
 ln -s "$PWD/assets/surround" "$tmp/etc"
 cc -O2 -ffp-contract=off -fno-fast-math -DPEQ_HOST -DPEQ_ROOT="\"$tmp\"" \
    -Ipatch docs/dse/timing.c patch/stereo.c patch/crossfeed.c \
-   patch/surround.c -lm -o "$tmp/timing"
+   patch/surround.c patch/room_loader.c -pthread -lm -o "$tmp/timing"
 "$tmp/timing"</pre>
 <p>Use Smart Width 150%, Dynamics High and Room. Feed unpaced 1,024-frame blocks of pseudorandom stereo samples from −1 to just below 1, resetting the generator to seed 1 at each rate. Warm up for at least one second of audio and measure the next 30 seconds, rounding both counts up to whole blocks.</p>
 <p>Measure thread CPU time and monotonic wall time around each call. Divide accumulated CPU time by the audio duration and multiply by 100 for the fraction of one core in percent. The block budget is 1,024 / rate seconds. Minimum spare time equals this budget minus the longest observed call.</p>
