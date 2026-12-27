@@ -140,7 +140,7 @@ void confirm_track_flat(widget_t *w, canvas_t *canvas, int form) {
     unsigned fill = (unsigned)I(lcd, LCD_FILL_COLOR);
     int light = ipod_light();
     int question = card_theme_glass() ? widget_get_prop_int(w, "_question", 0) : 0;
-    unsigned grey = form == FORM_TRAY ? CONFIRM_TRAY_REST : flat_rest[light];
+    unsigned grey = form == FORM_TRAY && !card_theme_glass() ? CONFIRM_TRAY_REST : flat_rest[light];
     if (form == FORM_TRAY) {
         rect_t tray = { 38, 248, 299, 56 };
         if (card_theme_glass())
@@ -158,7 +158,8 @@ void confirm_track_flat(widget_t *w, canvas_t *canvas, int form) {
     for (int k = 0; k < 2; ++k) {
         rect_t r = { I(cell[k], W_X), I(cell[k], W_Y), I(cell[k], W_W), I(cell[k], W_H) };
         if (card_theme_glass())
-            glass_button(canvas, &r, 18, grey, 0, 0);
+            glass_button(canvas, &r, 18, grey, glass_state(cell[k], 0),
+                         glass_pressure(cell[k], canvas, &r, glass_down(cell[k])));
         else if (card_theme_raised())
             raised_button(canvas, &r, grey, 18);
         else
@@ -180,7 +181,8 @@ void confirm_labels_flat(widget_t *w, canvas_t *canvas, int form) {
     widget_t *cell[2] = { widget_lookup(w, "img_cancel", 0), widget_lookup(w, "img_enter", 0) };
     int light = ipod_light(), lit = st.sel_w == w ? st.sel_row : -1;
     if (!cell[0] || !cell[1]) return;
-    unsigned over = flat_over(flat_on()), plain = form == FORM_TRAY ? 0xffffff : flat_ink[light];
+    unsigned over = flat_over(flat_on());
+    unsigned plain = form == FORM_TRAY && !card_theme_glass() ? 0xffffff : flat_ink[light];
     unsigned raw = ui_ink_raw(1); /* final, as flat_box */
     for (int k = 0; k < 2; ++k) {
         const unsigned *s = widget_get_text(cell[k]);

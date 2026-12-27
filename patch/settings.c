@@ -424,7 +424,14 @@ void theme_blur_load(const char *id, const char *text) {
         if (card_theme_words(text, keys[i], word, sizeof word))
             file_blur |= !strcmp(word, "on") << i | (i == 3) << 4;
     tk_snprintf(blur_key, sizeof blur_key, "BLUR_%d_%s", st.theme, id ? id : "");
-    int mask = config_value("Q2POD", blur_key, 16, file_blur & 15);
+    char old[16];
+    int fallback = id && text && theme_bundle(text, id, old) == 1 && *old;
+    int mask = config_value("Q2POD", blur_key, 16, fallback ? -1 : file_blur & 15);
+    if (fallback && mask < 0) {
+        char key[32];
+        tk_snprintf(key, sizeof key, "BLUR_%d_%s", st.theme, old);
+        mask = config_value("Q2POD", key, 16, file_blur & 15);
+    }
     for (int i = 0; i < 4; ++i) blur[i] = mask >> i & 1;
     blur[3] &= file_blur >> 4;
 }
@@ -1418,11 +1425,14 @@ static void setting_put(int *value, int v, const char *key) {
  * and the Left layout. */
 static int theme_preset(const theme_t *T, const theme_t *from, int live, const char *id) {
     theme_look look;
-    int saved = theme_recall(T, id, &look);
+    char old[16];
+    int bundle = id && theme_picked_bundle(id, old);
+    int saved = theme_recall(T, id, &look) || (bundle && *old && theme_recall(T, old, &look));
     int buf[11];
     if (live) st.light_day = light_day(clock_now(buf));
     for (int k = 0; k < T->n_opts; ++k) {
         const option_t *o = &T->opts[k];
+        if (bundle && o->setting == SETTING_LIGHT) continue;
         const char *key = option_key(T, o->setting);
         int *v = option_slot(T, o->setting), was = *v;
         int next = saved ? look.value[o->setting] : -1;

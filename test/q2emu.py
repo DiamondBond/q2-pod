@@ -3285,6 +3285,8 @@ def host_render(textures,cases,style=None,paper=None,windows=False,still=False):
 static theme_t t = { .cf = { %s } };
 int client_h(void) { return 290; }
 const theme_t *theme(void) { return &t; }
+const theme_t *motion_theme(void) { return theme(); }
+int card_theme_glass(void) { return 0; }
 #include <stdio.h>
 void coverflow_render(unsigned *, int, int, const unsigned *const[7]);
 int ipod_light(void) { return %d; }

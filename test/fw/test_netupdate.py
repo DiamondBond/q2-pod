@@ -5334,7 +5334,7 @@ TH_GET = b'https://github.com/DiamondBond/q2-pod-themes/releases/download/'
 CHALK = b'/mnt/mmc/.q2/themes/chalk/theme.txt'
 PICK = b'/mnt/data/q2pod-theme.pick'
 THEME_LEVEL = int(re.findall(r'#define THEME_LEVEL (\d)', (host.ROOT/'patch/peq.h').read_text())[0])
-assert THEME_LEVEL == 5  # FORMAT.md's level 5: a collection with variant folders
+assert THEME_LEVEL == 6  # FORMAT.md's bundled dark and light modes
 LISTED_THEMES = b'# id  version  level  Name\nchalk  2  1  Chalk\nslate  1  1  Slate Night\nabove  1  %d  Above\n' % (THEME_LEVEL + 1)
 
 
@@ -5675,6 +5675,64 @@ def test_one_download_updates_the_whole_collection_and_keeps_the_selected_varian
     s.click(1)
     assert s.run() == 0 and s.labels() == ['Install']
     assert not [p for p in s.card.files if b'/.q2/themes/' in p or p.startswith(PICK)]
+
+
+@pytest.mark.parametrize('case', ['good', 'missing mode', 'wrong id', 'wrong half', 'wrong accents', 'nested',
+                                  'oversize picture', 'font in mode', 'bad variant', 'pair', 'too many files',
+                                  'whole theme in mode', 'eight merged files', 'nine merged files'])
+def test_a_level_six_update_checks_both_modes_before_replacing_the_old_folder(fw, case):
+    Config(fw, THEME_ID=b'ink')
+    old = theme_txt(b'1').replace(b'end\n', b'pair chalk\ncolor bg #17171a\nend\n')
+    alias = b'/mnt/mmc/.q2/themes/ink/'
+    previous = {CHALK: theme_txt(b'1'), CHALK.replace(b'theme.txt', b'user.txt'): b'custom',
+                alias + b'theme.txt': old, alias + b'mine.txt': b'my file'}
+    parts = {'theme.txt': theme_txt().replace(b'end\n', b'bundle chalk\nreplaces ink\nend\n'),
+             'dark/theme.txt': b'color bg #121212\n', 'light/theme.txt': b'color bg #ffffff\n',
+             'dark/bar.png': b'night', 'light/bar.png': b'day'}
+    if case == 'missing mode':
+        del parts['dark/theme.txt']
+    if case == 'wrong id':
+        parts['theme.txt'] = parts['theme.txt'].replace(b'bundle chalk', b'bundle other')
+    if case == 'wrong half':
+        parts['light/theme.txt'] = parts['dark/theme.txt']
+    if case == 'whole theme in mode':
+        parts['light/theme.txt'] = b'q2theme 1\ncolor bg #ffffff\nend\n'
+    if case == 'wrong accents':
+        parts['dark/theme.txt'] += b'accent #2266dd Blue\n'
+    if case == 'nested':
+        parts['light/more/theme.txt'] = b'color bg #ffffff\n'
+    if case == 'oversize picture':
+        parts['dark/bar.png'] = bytes(131073)
+    if case == 'font in mode':
+        parts['light/bold.ttf'] = b'not shared'
+    if case == 'bad variant':
+        parts['theme.txt'] = parts['theme.txt'].replace(b'end\n', b'variant a First\nvariant b Second\nend\n')
+        parts['variants/b/theme.txt'] = b'color bg #111111\n'
+    if case == 'pair':
+        parts['theme.txt'] = parts['theme.txt'].replace(b'end\n', b'pair ink\nend\n')
+    if case == 'too many files':
+        parts.update({f'light/{key}.png': b'x' for key in ('playing', 'backdrop', 'mask', 'marks', 'overlay', 'select', 'motion')})
+    if case in ('eight merged files', 'nine merged files'):
+        parts.update({f'{key}.png': b'x' for key in ('bar', 'playing', 'backdrop', 'mask', 'marks', 'overlay', 'select')})
+        if case == 'nine merged files':
+            parts['light/motion.png'] = b'x'
+    z = theme_zip(files={'Q2Pod/themes/chalk/' + k: v for k, v in parts.items()})
+    s = theme_store(fw, previous, listed=b'chalk  2  6  Chalk\n', zip_=z)
+    s.card.files[PICK] = old
+    s.online_click(1)
+    assert s.run() == 0
+    if case not in ('good', 'eight merged files'):
+        assert s.toasts[-1] == 'The download is not a usable app' and s.labels() == ['Update']
+        assert s.card.files[PICK] == old and all(s.card.files[p] == v for p, v in previous.items())
+        return
+    assert s.labels() == ['Installed'] and s.net.urls == [THEMES_URL, TH_GET + b'chalk-2/chalk.zip']
+    assert s.card.files[PICK + b'.bar.png'] == b'night' and s.card.files[PICK + b'.pair.bar.png'] == b'day'
+    s.click(1)
+    s.click(1)
+    assert s.run() == 0 and s.labels() == ['Install']
+    assert not any(p.startswith(PICK) for p in s.card.files)
+    assert s.card.files[alias + b'theme.txt'] == old and s.card.files[alias + b'mine.txt'] == b'my file'
+    assert s.card.files[b'/mnt/mmc/.q2/store/chalk.theme-legacy/user.txt'] == b'custom'
 
 
 @pytest.mark.parametrize('case', ['no variants', 'missing folder', 'bad overlay', 'too many files', 'too large'])

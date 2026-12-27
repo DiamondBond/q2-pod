@@ -1279,11 +1279,15 @@ void language_removed(void);
  * the pick, each answering the toast that says so (0 when id isn't the pick); a theme.txt line's
  * words (card_theme.c: "version ", the update check's). THEME_LEVEL: the theme file's lines and
  * files this firmware reads, 1 name, version and base, 2 level 2's colour lines, 3 the fonts
- * (theme_fonts.c), 4 the pictures (theme_pictures.c), 5 collections (theme_pick.c).
+ * (theme_fonts.c), 4 the pictures (theme_pictures.c), 5 collections, 6 bundled modes
+ * (theme_pick.c).
  */
-#define THEME_LEVEL 5
-#define TV_MAX 16 /* variants in a collection, including its default */
-int theme_collection_ok(const char *folder);
+#define THEME_LEVEL 6
+#define CT_MAX 16384             /* theme.txt, including any merged palette and variant */
+#define TH_UNPACK_MAX (1u << 20) /* one theme, mode or variant */
+#define TH_FILES 8               /* tools/pack.py writes no folder entries */
+#define TV_MAX 16                /* variants in a collection, including its default */
+int theme_package_ok(const char *folder, const char *bundle);
 const char *theme_sync(const char *id);
 const char *theme_removing(const char *id);
 int card_theme_words(const char *text, const char *key, char *to, unsigned max);
