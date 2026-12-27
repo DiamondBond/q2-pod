@@ -145,6 +145,7 @@ def repo(tmp_path, monkeypatch):
     (tmp_path/'docs').mkdir()
     (tmp_path/'docs/changelog.md').write_text(f'- **{release.VERSION}**: One.\n')
     monkeypatch.setattr(release, 'ROOT', tmp_path)
+    monkeypatch.setattr(release, 'BETA', 0)
     monkeypatch.setattr(release, 'source_sha256', lambda: 'source')
     return tmp_path
 
@@ -280,7 +281,7 @@ class Gh:
                                            **(self.record or {})}]})
         if 'download' in args:
             target = pathlib.Path(args[-1])
-            for name in [release.ASSET] if args[5] == release.VERSION else release.GUIDES:
+            for name in release.GUIDES if args[5] == release.GUIDE_TAG else [release.ASSET]:
                 (target/name).write_bytes(b'bad' if name == self.corrupt else (self.out/name).read_bytes())
         return ''
 
@@ -319,7 +320,6 @@ def test_upload_sends_the_packaged_notes(repo, monkeypatch, tmp_path):
 @pytest.mark.parametrize('releases', [[], [{'tagName': release.GUIDE_TAG, 'isDraft': False}]])
 def test_upload_publish(repo, monkeypatch, capsys, releases):
     # Publishing also puts the guide in its own release, made once as a pre-release, never Latest.
-    monkeypatch.setattr(release, 'BETA', 0)
     out = packaged(repo)
     gh = Gh(monkeypatch, out, json.dumps(releases))
     release.upload(out, publish=True)
@@ -335,7 +335,6 @@ def test_upload_publish(repo, monkeypatch, capsys, releases):
 @pytest.mark.parametrize('command,tag', [('list', None), ('download', release.VERSION), ('view', release.VERSION),
                                          ('download', release.GUIDE_TAG)])
 def test_upload_rechecks_a_draft_after_an_interruption(repo, monkeypatch, command, tag):
-    monkeypatch.setattr(release, 'BETA', 0)
     out = packaged(repo)
     gh = Gh(monkeypatch, out, json.dumps([{'tagName': release.VERSION, 'isDraft': True},
                                           {'tagName': release.GUIDE_TAG, 'isDraft': False}]))
@@ -371,6 +370,25 @@ def test_upload_never_publishes_a_beta(repo, monkeypatch):
     assert not gh.calls
 
 
+def test_a_beta_has_a_tag_of_its_own(repo, monkeypatch, tmp_path, capsys):
+    """Beta 2 goes up beside the published beta 1, and the release beside both: none needs another's tag."""
+    published = []
+    for beta, tag in [(1, f'{release.VERSION}-beta1'), (2, f'{release.VERSION}-beta2'), (0, release.VERSION)]:
+        Packaging(monkeypatch)
+        monkeypatch.setattr(release, 'BETA', beta)
+        out = tmp_path/f'out{beta}'
+        release.package(pathlib.Path('stock.zip'), out)
+        assert json.loads((out/'release.json').read_text())['tag'] == tag
+        monkeypatch.setattr(release, 'source_sha256', lambda: 'source')
+        gh = Gh(monkeypatch, out, json.dumps(published))
+        release.upload(out)
+        assert gh.calls[1][-2:] == (f'refs/tags/{tag}', f'refs/tags/{tag}^{{}}')
+        assert gh.calls[2][4:6] == ('create', tag) and gh.calls[2][-4:-2] == ('--title', tag)
+        assert {c[5] for c in gh.calls[2:]} == {tag} and not any('delete' in c for c in gh.calls)
+        assert capsys.readouterr().out.endswith(f'Verified draft: https://github.com/{release.REPO}/releases/tag/{tag}\n')
+        published.append({'tagName': tag, 'isDraft': False})
+
+
 def test_upload_updates_a_draft(repo, monkeypatch):
     out = packaged(repo)
     gh = Gh(monkeypatch, out, json.dumps([{'tagName': 'old', 'isDraft': False}, {'tagName': release.VERSION, 'isDraft': True}]))
@@ -388,7 +406,7 @@ def test_upload_takes_a_tag_on_its_own_commit(repo, monkeypatch, tag):
 
 @pytest.mark.parametrize('tag', ['beta\trefs/tags/{v}\n', 'rev\trefs/tags/{v}\nbeta\trefs/tags/{v}^{{}}\n'])
 def test_upload_refuses_a_tag_left_on_another_commit(repo, monkeypatch, tag):
-    # GitHub would keep the tag, a deleted pre-release's, and ignore --target
+    # GitHub would keep the tag, a deleted release's, and ignore --target
     out = packaged(repo)
     gh = Gh(monkeypatch, out, tag=tag.format(v=release.VERSION))
     with pytest.raises(ValueError, match=f'^Tag {release.VERSION} is on another commit: gh release delete'):

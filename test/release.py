@@ -75,7 +75,7 @@ with tempfile.TemporaryDirectory() as tmp:
         assert any('--draft=false' in c for c in calls) == (failure is None)
     # A missing one must too.
     (out/release.ASSET).unlink()
-    with patch('release.run') as gh:
+    with patch('release.run') as gh, patch('release.BETA', 0):
         try: release.upload(out)
         except OSError: pass
         else: raise AssertionError('Accepted a missing update')

@@ -23,6 +23,11 @@ GUIDES = ['Q2-Pod-User-Guide.pdf', 'Q2-Pod-User-Guide.epub', 'Q2-Pod-User-Guide.
 GUIDE_TAG = 'guide'
 
 
+def release_tag():
+    """The version, and a beta's number after it (2.2.0-beta1): each beta keeps its release and its tag."""
+    return f'{VERSION}-beta{BETA}' if BETA else VERSION
+
+
 def notes():
     """This version's entry from docs/changelog.md, so a release edits only VERSION (BETA for a pre-release) and the changelog:
     its bold version heading, then one bullet a sentence, or its nested bullets as written."""
@@ -103,7 +108,7 @@ def package(stock, out):
     check(source == source_sha256() and revision == run('git', '-C', ROOT, 'rev-parse', 'HEAD').strip(),
           'Source changed during release build')
     (out/'release-notes.md').write_text(release_body(text, checksums))
-    record = dict(tag=VERSION, revision=revision, source_sha256=source, assets=checksums, **room,
+    record = dict(tag=release_tag(), revision=revision, source_sha256=source, assets=checksums, **room,
                   guide={name: sha((out/name).read_bytes()) for name in GUIDES},
                   notes_sha256=sha((out/'release-notes.md').read_bytes()))
     (out/'release.json').write_text(json.dumps(record, indent=2)+'\n')
@@ -121,8 +126,9 @@ def landed(gh, tag, expected, out):
 
 def upload(out, publish=False):
     check(not (publish and BETA), 'A beta is a pre-release: set BETA = 0 in tools/build.py to publish')
+    tag = release_tag()
     record = json.loads((out/'release.json').read_text())
-    check(record['tag'] == VERSION and record['source_sha256'] == source_sha256(), 'Wrong release source/tag')
+    check(record['tag'] == tag and record['source_sha256'] == source_sha256(), 'Wrong release source/tag')
     check(set(record['assets']) == {ASSET}, f'The release is {ASSET} alone')
     # package() validated this tree; the update bytes and source hash prove it is unchanged.
     data = (out/ASSET).read_bytes()
@@ -136,19 +142,19 @@ def upload(out, publish=False):
     gh = ['gh', '--repo', REPO, 'release']
     # Listing distinguishes an absent tag from an authentication/network failure.
     releases = json.loads(run(*gh, 'list', '--limit', '1000', '--json', 'tagName,isDraft'))
-    existing = next((r for r in releases if r['tagName'] == VERSION), None)
+    existing = next((r for r in releases if r['tagName'] == tag), None)
     if existing:
         check(existing['isDraft'], 'Refusing to overwrite a published release')
-    # GitHub leaves an existing tag where it is and ignores --target, so a tag a deleted pre-release left behind
+    # GitHub leaves an existing tag where it is and ignores --target, so a tag a deleted release left behind
     # would put this release on that commit. The last line is an annotated tag's commit.
-    tag = run('git', 'ls-remote', f'https://github.com/{REPO}.git', f'refs/tags/{VERSION}', f'refs/tags/{VERSION}^{{}}').split()
-    check(not tag or tag[-2] == record['revision'],
-          f'Tag {VERSION} is on another commit: gh release delete {VERSION} --cleanup-tag, or delete the tag')
-    run(*gh, 'edit' if existing else 'create', VERSION, '--draft', '--target', record['revision'], '--title', VERSION,
+    placed = run('git', 'ls-remote', f'https://github.com/{REPO}.git', f'refs/tags/{tag}', f'refs/tags/{tag}^{{}}').split()
+    check(not placed or placed[-2] == record['revision'],
+          f'Tag {tag} is on another commit: gh release delete {tag} --cleanup-tag, or delete the tag')
+    run(*gh, 'edit' if existing else 'create', tag, '--draft', '--target', record['revision'], '--title', tag,
         '--notes-file', out/'release-notes.md')
-    landed(gh, VERSION, record['assets'], out)
+    landed(gh, tag, record['assets'], out)
     # Network Update installs from GitHub's own record of update.tar: its size and its digest.
-    assets = json.loads(run(*gh, 'view', VERSION, '--json', 'assets'))['assets']
+    assets = json.loads(run(*gh, 'view', tag, '--json', 'assets'))['assets']
     tar = next((a for a in assets if a['name'] == ASSET), {})
     check(tar.get('size') == len(data) and tar.get('digest') == f'sha256:{digest}',
           f"GitHub's record of {ASSET} has no matching size and digest: Network Update would refuse it")
@@ -159,8 +165,8 @@ def upload(out, publish=False):
                 'The Q2 Pod user guide for the latest release, as PDF, EPUB and Markdown.\n\n'
                 f'To install or update Q2 Pod, get update.tar from the [latest release](https://github.com/{REPO}/releases/latest).')
         landed(gh, GUIDE_TAG, record['guide'], out)
-        run(*gh, 'edit', VERSION, '--draft=false')
-    print(f'{"Published" if publish else "Verified draft"}: https://github.com/{REPO}/releases/tag/{VERSION}')
+        run(*gh, 'edit', tag, '--draft=false')
+    print(f'{"Published" if publish else "Verified draft"}: https://github.com/{REPO}/releases/tag/{tag}')
 
 
 if __name__ == '__main__':

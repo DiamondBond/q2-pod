@@ -35,17 +35,13 @@ The [web guide](https://diamondbond.github.io/q2-pod/guide/) uses the same [manu
 
 ## Betas, and the release after them
 
-A beta keeps the release's `VERSION` and so its tag. `upload --publish` refuses one (`BETA` is not 0), so a beta goes out by hand, and the flag matters: without `--prerelease` it becomes Latest, which Network Update offers to everyone.
+A beta keeps the release's `VERSION`, and its tag adds the beta's number: `BETA = 1` on 2.2.0 is `2.2.0-beta1`. `upload --publish` refuses a beta, so it goes out by hand, and the flag matters: without `--prerelease` it becomes Latest, which Network Update offers to everyone.
 
 ```sh
 python3 tools/release.py upload /tmp/q2-release
-gh release edit 1.8.0 --draft=false --prerelease
+gh release edit 2.2.0-beta1 --draft=false --prerelease
 ```
 
-Before the next beta, or the release itself, delete the published one together with its tag:
+The next beta gets the next number, and the release itself the plain version, so a published beta stays as it is: nothing is deleted and no tag is used twice. For the release set `BETA = 0`, package into a fresh directory and `upload --publish`.
 
-```sh
-gh release delete 1.8.0 --yes --cleanup-tag
-```
-
-GitHub's web page deletes the release and leaves the tag, and GitHub then keeps that tag on the beta's commit whatever `--target` says. Upload refuses a tag that is on another commit than the packaged one, so a tag left behind stops it there. For the release itself set `BETA = 0`, package into a fresh directory and `upload --publish`.
+Upload refuses a tag that is already on another commit than the packaged one, since GitHub would keep it there whatever `--target` says. GitHub's web page deletes a release and leaves its tag; `gh release delete <tag> --cleanup-tag` deletes both.
