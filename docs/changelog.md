@@ -1,6 +1,8 @@
 # Changelog
 
 - **2.1.4**:
+  - When the Q2 can’t check a song on the card, **Memory Playback** keeps the saved queue for the next startup and **My Fav** leaves favourites in place.
+  - If a track appears twice in the queue, removing one copy from a card app keeps **Play Next** on the copy you picked. Removing the one you picked cancels that choice.
   - **Export Settings** now saves **Smooth Crossfade**, **Listening Room**, **Show Action Covers** and each theme’s **Blur**, **Popup Blur**, **Full Cover** and **Blurred Background** choices.
   - **Import Playlists** keeps your existing playlist if the Q2 hits an error while reading or converting its replacement. Other files still import.
   - **DSE X** has gentler reflections. They ease down until they’re 1.5 dB quieter. Lower notes leave less sound between beats. The first 15 ms of each sound are unchanged.

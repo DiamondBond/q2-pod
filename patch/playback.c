@@ -1,6 +1,7 @@
 /* Grouped queue traversal. Indices identify occurrences, including duplicate/CUE entries.
  * Stock still owns the queue, decoder and gapless handoff. */
 #include "playback.h"
+#include "card_paths.h"
 #include "chapters.h"
 #include "offsets.inc"
 #include "peq.h"
@@ -764,16 +765,19 @@ static int rebuild(int keep) {
  * new order over the queue, as a new load gets, Play Next and the history gone. Off the UI thread
  * (headset keys, a natural change) it returns 1 and the caller takes stock's way this once; the
  * next UI pass follows. Only a size change is seen: a delete always makes one. */
-static int follow_queue(void) {
+static int follow_removal(unsigned removed) {
     if (!s.active) return 0;
     unsigned m = queue() ? deque_size(queue()) : 0, j = 0, k = 0;
     if (m == s.n) return 0;
     if (pthread_self() != ui_thread) return 1;
     leave_history();
     close_preload();
-    /* Either rebuild replaces ids. Reuse each slot as soon as its old key is consumed. */
+    /* An app names the exact occurrence, even between identical rows. For stock's
+     * unobserved deletes, match the survivors in order. Either rebuild replaces ids. */
     unsigned *map = m < s.n ? ids : 0;
-    if (map) {
+    if (map && m + 1 == s.n && removed < s.n) {
+        for (unsigned i = 0; i < s.n; ++i) map[i] = i == removed ? ~0u : j++;
+    } else if (map) {
         unsigned key = m ? rec_id(deque_at(queue(), 0)) : 0;
         for (unsigned i = 0; i < s.n; ++i) {
             if (j < m && key == map[i]) {
@@ -805,6 +809,7 @@ static int follow_queue(void) {
     s.active = rebuild(2); /* 2: an edit, the played entries stay first */
     return 0;
 }
+static int follow_queue(void) { return follow_removal(~0u); }
 int playback_option(int kind) {
     return kind == 0   ? (s.active ? s.shuffle : 0)
            : kind == 1 ? (s.active ? s.repeat : 2)
@@ -1678,12 +1683,12 @@ int playback_queue_remove(unsigned at) {
     if (back_to && (unsigned)back_to - 1 >= at)
         back_to = (unsigned)back_to - 1 == at ? 0 : back_to - 1;
     if (!s.active) {
-        if (forced > (int)at) queue_force(forced - 1);
+        if (forced >= (int)at) queue_force(forced == (int)at ? -1 : forced - 1);
         up_next_changed();
         s.dirty = QUEUE_CHANGED;
         return 1;
     }
-    follow_queue();
+    follow_removal(at);
     playback_save();
     return 1;
 }
@@ -2152,13 +2157,20 @@ static void resume_rows(void *rows, void *all, const char **paths, unsigned n, g
     }
 }
 int directory(void *path) { return toolsLoadDirectory(path); }
-/* Map each saved occurrence to a row in all, or ~0u when it is gone. */
+/* Map each saved occurrence to a row in all, or ~0u when it is gone. A card
+ * error defers the entire restore, including any batches already read. */
+enum { RESTORE_CARD_ERROR = -2 };
 static int resume_lookup(void *all, const char **paths, unsigned n, unsigned *map, int by_id) {
     group_link *lookup = calloc(n, sizeof *lookup), *folders = 0;
     if (!lookup) return 0;
     for (unsigned i = 0; i < n; ++i) {
         map[i] = ~0u;
-        if (access(paths[i], 0)) {
+        int present = card_present(paths[i]);
+        if (present < 0) {
+            free(lookup);
+            return RESTORE_CARD_ERROR;
+        }
+        if (!present) {
             paths[i] = 0;
             continue;
         }
@@ -2264,7 +2276,7 @@ static int restore_rows(snapshot *h, int list, void *q, unsigned *map, const uns
         void *all = by_id ? resume_by_id(rowids + first, count) : songs_by_path(paths, count);
         if (!all) return 0;
         int ok = resume_lookup(all, paths, count, map + first, by_id);
-        for (unsigned i = first; ok && i < first + count; ++i) {
+        for (unsigned i = first; ok > 0 && i < first + count; ++i) {
             if (map[i] == ~0u) continue;
             void *r = deque_at(all, map[i]);
             if (h->type == PLAYLIST_QUEUE) I(r, REC_DISC) = seen[i] & 2 ? -1 : list;
@@ -2272,7 +2284,8 @@ static int restore_rows(snapshot *h, int list, void *q, unsigned *map, const uns
             map[i] = kept++;
         }
         deque_destroy(all);
-        if (!ok || deque_size(q) != kept) return 0;
+        if (ok <= 0) return ok;
+        if (deque_size(q) != kept) return 0;
     }
     return kept != 0;
 }
@@ -2366,12 +2379,15 @@ static int restore_snapshot(void *out, remembered *back) {
     unsigned *played = ok ? indices + h.n * 3 : 0, *pending = ok ? played + h.hn : 0;
     if (ok && !saved_place(&h, indices, h.pos, h.cursor, played, h.hn)) ok = 0;
     void *q = 0;
+    int result = -1;
     if (ok) {
         /* Home passes a new song deque (V1.39, 0x538770). Leave an already populated list
          * alone until the whole restore succeeds. */
         q = deque_size(out) ? song_list() : out;
-        ok = restore_rows(&h, list, q, map, indices + h.n * 2, large ? pending + h.npend : 0, paths,
-                          f, buf + base, h.size - base);
+        int rows = restore_rows(&h, list, q, map, indices + h.n * 2, large ? pending + h.npend : 0,
+                                paths, f, buf + base, h.size - base);
+        if (rows < 0) result = rows;
+        ok = rows > 0;
     }
     if (f && fclose(f)) ok = 0;
     traversal *t =
@@ -2389,7 +2405,6 @@ static int restore_snapshot(void *out, remembered *back) {
         h.elapsed = back->elapsed;
         ok = h.pos < h.n;
     }
-    int result = -1;
     if (ok) {
         unsigned pos = map[h.pos], ahead = h.cursor >> 16;
         h.cursor &= 0xffff;
@@ -2483,6 +2498,8 @@ done:
 }
 int ringnav_memory(void *out) {
     int result = g_memory_play || g_carmode ? restore_snapshot(out, 0) : -1;
+    /* Loading stock's list instead would replace the saved queue at the next save. */
+    if (result == RESTORE_CARD_ERROR) return -1;
     return result >= 0 ? result : stock_memory(out);
 }
 int playback_restore_previous(void) {

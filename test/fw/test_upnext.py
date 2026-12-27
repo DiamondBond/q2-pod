@@ -700,9 +700,12 @@ def test_a_shuffle_draw_expires_when_the_queue_reuses_its_rows(fw, mcl, low, edi
     assert held() == -1 and fw.fn('playback_peek', C.c_int, C.c_uint)(0) == -1
 
 
-@pytest.mark.parametrize('removed, want', [(2, 4), (7, 5), (5, -1)])
-def test_a_remove_keeps_the_shuffle_button_s_play_next_on_its_song(fw, mcl, low, removed, want):
+@pytest.mark.parametrize('removed, want, duplicate', [(2, 4, False), (7, 5, False), (5, -1, False), (5, -1, True)])
+def test_a_remove_keeps_the_shuffle_button_s_play_next_on_its_song(fw, mcl, low, removed, want, duplicate):
     deques, _ = stock(fw, mcl, low, pos=0)
+    if duplicate:
+        queue = deques[fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value]
+        C.memmove(queue[6], queue[5], O['REC_SIZE'])
     fw.mock('fw_deque_pop_back', lambda q, *_: deques[q].pop() and 0)
     fw.fn('queue_force', None, C.c_int)(5)
     assert fw.fn('playback_queue_remove', C.c_int, C.c_uint)(removed) == 1
