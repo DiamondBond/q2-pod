@@ -940,6 +940,29 @@ def test_a_playlists_repair_stops_the_favourites_and_they_go_again_after(fw, pat
     assert len(run.threads) == 4 and run.threads[3] == run.threads[0] and run.rp.cd == FAV
 
 
+@pytest.mark.parametrize('scan_first', [False, True])
+@pytest.mark.parametrize('write', ['coverflow_delete_song', 'coverflow_refresh_art'])
+def test_favourites_go_again_after_a_write_that_leaves_the_library_whole(fw, path, write, scan_first):
+    """A deleted song or Refresh Cover Flow stops the repair, which starts over; not after a scan the user stopped, which
+    leaves part of the library."""
+    build_favs(path)
+    run, poll = Run(fw, path), fw.fn('favourites_poll', None)
+    fw.fn('favourites_scanned', None)()
+    poll()
+    if scan_first:
+        fw.mock('toolsGetUserStop', lambda *_: 1)
+        fw.fn('coverflow_scan_folder', C.c_int, C.c_void_p, C.c_void_p)(None, None)
+    fw.fn(write, None, C.c_void_p, C.c_void_p)(None, None)
+    THREAD(run.threads[0])(None)
+    run.poll()
+    assert favs_of(path)[1][0] != '/mnt/mmc/New/a.flac'  # stopped before it saved any
+    poll()
+    assert len(run.threads) == 1 + (not scan_first)
+    for thread in run.threads[1:]:
+        THREAD(thread)(None)
+    assert (favs_of(path)[1][0] == '/mnt/mmc/New/a.flac') == (not scan_first)
+
+
 def test_favourites_wait_for_a_playlist_s_repair_the_ui_polls_through(fw, path):
     """docs/internals.md: a repair of My Fav that Repair Playlist interrupted runs again afterwards."""
     build_favs(path)
