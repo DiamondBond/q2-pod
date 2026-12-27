@@ -1179,6 +1179,8 @@ static void poll_one(app_t *a) {
     if (a->source) /* running while its loop's pid file is there */
         source_poll((int)(a - ap.a), a->id, access(a->pid, 0) ? 0 : raw);
     if (a->hold) reset_poweroptions_timer(1, 1, 0); /* standby, auto power-off; not the screen's */
+    /* a login made while it runs */
+    if (!a->root) app_secrets();
     stream_poll(a);
     sleep_read(a);
     places_read(a);

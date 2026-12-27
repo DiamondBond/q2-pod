@@ -7,7 +7,7 @@ import pytest
 
 import host
 from conftest import O, Config, Game, block
-from test_addon import APP_UID, DROP, SND, ap, card, names, owned, playing_source, scan, shelf, syscalls
+from test_addon import APP_UID, DROP, SECRETS, SND, ap, card, names, owned, playing_source, scan, shelf, syscalls
 from test_addon_stream import addon_poll
 from test_headset import Hs  # each file keeps its own state's mirror
 from test_netupdate import JOB_INSTALL, Sh  # test_netupdate.py keeps netupdate.c's App Store mirror
@@ -1318,6 +1318,7 @@ def test_a_games_child_drops_root_after_closing_demos_files_unless_root_1(fw, ma
     g = CardGame(fw, snake=manifest)
     g.world.owner[b'/mnt/mmc'] = owner
     g.world.dirs[b'/dev/snd'] = [b'.', b'..', *SND]
+    g.world.files.update(dict.fromkeys(SECRETS, b'login'))
     fw.mock('fw_fork', lambda *_: 0)
     made = syscalls(fw)
     g.start()

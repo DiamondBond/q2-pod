@@ -387,11 +387,28 @@ def woken(fw, manifest, owner, fork, fail=None):
     world = card(fw, a=manifest)
     world.owner[b'/mnt/mmc'] = owner
     world.dirs[b'/dev/snd'] = [b'.', b'..', *SND]
+    world.files.update(dict.fromkeys(SECRETS, b'login'))
     scan(fw)
     fw.mock('fw_fork', lambda *_: fork)
     made = syscalls(fw, fail)
     assert fw.fn('addon_wake', C.c_int, C.c_char_p)(b'a') == 1
     return world, fw.calls(), made
+
+
+def test_a_secret_already_root_s_alone_is_not_written_again_at_a_start(fw):
+    """A chmod writes the flash even when nothing changes, so a start sets only those others can read, by any bit."""
+    mode = dict(zip(SECRETS, (0o600, 0o644, 0o640, 0o400)))
+    was = World.mode
+    fw.mock('fw_open', lambda *_: -1)
+    world = card(fw, a=b'name=A\n')
+    world.mode = lambda name: 0o100000 | mode[name] if name in mode else was(world, name)
+    world.files.update(dict.fromkeys(SECRETS, b'login'))
+    world.owner[b'/mnt/mmc'] = APP_UID
+    scan(fw)
+    fw.mock('fw_fork', lambda *_: 0)
+    made = syscalls(fw)
+    fw.fn('addon_wake', C.c_int, C.c_char_p)(b'a')
+    assert [c for c in made if c[1] in SECRETS] == [(SYS_CHMOD, f, 0o600) for f in SECRETS[1:3]]
 
 
 @pytest.mark.parametrize('manifest, owner, user', [
