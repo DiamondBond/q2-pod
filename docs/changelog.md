@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.1.4**:
+  - **Import Playlists** keeps your existing playlist if the Q2 can read the start of its file but hits an error further on.
   - **DSE X** has gentler reflections. They ease down until they’re 1.5 dB quieter. The first 15 ms of each sound are unchanged.
 - **2.1.3**:
   - Turn on **Playback → Channels → Realistic Surround** to show **Listening Room**. **DSE X** is the default room, with a wider spread of reflections. Choose **DSE 1.0** for the original sound.

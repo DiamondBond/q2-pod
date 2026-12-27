@@ -1126,6 +1126,7 @@ def test_import_playlists_paints_over_the_prompt_before_reading_the_folder(fw, s
     ui = classic(fw, st)
     page = ui.window('playlist_page')
     confirm = Confirm(fw, ui, ['Import Playlists?'])
+    fw.mock('stock_paint_bg_trampoline', lambda *_: 0)
     confirm.paint()
     ui.top = page  # the dialog has quit but its close is queued for the next idle
     wm = Wm(fw)
