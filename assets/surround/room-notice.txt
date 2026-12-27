@@ -37,75 +37,45 @@ notes closer to the reference. Copy the first two milliseconds, keep the
 LL, LR, RL, RR path order and preserve the player's original gain at both
 rates. The player convolves each room once.
 
-After fitting and resampling, reduce late reflections of centred sounds.
-At each ear, take the mean of the two speaker paths and isolate the band
-from 1100 to 6500 Hz with cosine transitions down to 600 Hz and up to
-11000 Hz. Subtract the same fraction of that signal from both paths to
-preserve their difference. The reduction fades in from 80 to 100 ms after
-the direct sound, reaches 2.5 dB and fades out from 658 to 678 ms.
+Room reference
+Hagen Wierstorf, Binaural room impulse responses of a 5.0 surround
+setup for different listening positions. Zenodo, CC BY 4.0.
+https://doi.org/10.5281/zenodo.160761
+https://creativecommons.org/licenses/by/4.0/
 
-Trim the stereo difference separately in the same band as the new room
-reflections, with the 300 to 750 Hz and 13200 to 17500 Hz transitions.
-The reduction starts at 80 ms, reaches 3 dB at 120 ms and fades out from
-658 to 678 ms. Apply it with opposite signs to the two speaker paths at
-each ear so their sum retains the centre adjustment above.
+The calibration uses energy ratios, decay slopes and correlations from
+the centre seat of TU Berlin's Calypso room. In file 6 at X+0.0m Y+0.0m
+take orientation 90 and front speakers 1 and 3, the Genelec 8030A pair
+at ±30 degrees and 2 m. These are Data.IR[90, :, 0, :] and
+Data.IR[90, :, 2, :] at 44100 Hz. The measured impulse responses and
+their absolute ear spectra are not mixed into the playback files.
 
-Apply a second reduction to the remaining stereo difference with the
-same time envelope. Fade it in from 4000 to 5000 Hz and out from 13200 to
-17500 Hz. The full 1.47 dB cut removes about a quarter of the excess
-energy over DSE 1.0 in that band, including the transitions. To measure
-it, subtract the right speaker response from the left at each ear.
-Take a 65536-point FFT from 80 ms onwards and sum the squared magnitudes
-from 4000 to 17500 Hz over both ears, before and after this reduction.
+Calibration
+Use the mean of the two near-ear peak positions, rounded to the nearest
+frame, as the time origin. Keep the relative delays. Sum and subtract
+the two front speakers separately at each ear, then sum the powers at
+the ears. Use a third-order Butterworth bandpass from 480 to 3250 Hz,
+applied forward and backward with zero padding. Compare the energy
+in 2–15, 15–45 and 45–80 ms to the energy through 2 ms. Compare the
+energy from 80 to 675 ms to everything before 80 ms. The different
+heads and direct responses make these ratios approximate targets.
 
-In the same treble band of the stereo difference, reduce the earlier
-reflections by 0.5 dB from 50 to 75 ms. Use cosine fades from 45 to
-50 ms and from 75 to 80 ms. The two time windows meet at zero so this
-adjustment leaves the initial attack and the later decay unchanged.
+Shorten the existing reflections in four overlapping frequency bands.
+Set the loss by comparing octave-band decay from 500 to 8000 Hz. Use
+backward energy integration and extrapolate the slope between -5 and
+-25 dB to a 60 dB decay. Fit the 2–36 ms reflections for tone, mirrored
+pan levels and interaural correlation over the first 80 ms at 500 to
+1500 Hz. Limit bright individual reflections. Project out changes below
+250 Hz and leave the direct paths intact.
 
-Ease all four paths down together in the band of the new room
-reflections, with the same transitions. This reduction fades in from 15 to
-80 ms, reaches 1.5 dB and fades out from 658 to 678 ms.
-
-At each ear, reduce the stereo difference by 2.4 dB from 500 to 1500 Hz,
-with cosine transitions to 300 and 2300 Hz. Fade the cut in from 50 to
-80 ms. Reduce the centre by 0.65 dB from 480 to 950 Hz, with transitions
-to 300 and 1350 Hz. Fade this cut in from 80 to 115 ms. Fade both cuts
-out from 658 to 678 ms. The first 50 ms are unchanged by this step.
-
-Reduce the remaining stereo difference by 1.5 dB from 1850 to 3350 Hz,
-with cosine transitions to 1500 and 4000 Hz.
-Fade this cut in from 80 to 105 ms and out from 658 to 678 ms. The
-centre and the first 80 ms are unchanged by this step.
-
-In the centre response, reduce the difference between the two
-ears by 20% from 600 to 3500 Hz, with cosine transitions to 300 and
-5000 Hz. Fade in from 15 to 18 ms after the direct sound and out from
-77 to 80 ms. Keep the sum at the ears and the two responses to the
-stereo difference unchanged.
-
-Adjust the reflections from 15 to 45 ms to reduce variation in level
-across frequency bands. Fit the centre and stereo difference separately
-towards their average levels, easing off in the treble. Constrain the
-near-ear advantage for opposite pans and the complex cross-spectrum
-between the ears for each speaker. Keep the first arrivals and all
-reflections from 45 ms onwards intact. At each rate, remove bass leakage
-from this adjustment by projecting out the 23 sequences in this window
-most concentrated below 250 Hz.
-
-Separate the remaining decay at 80 ms after the direct peak. Work on
-this tail alone, leaving every earlier tap in place. Ease in extra decay
-of 90, 130 and 75 dB per second with an 8 ms time constant. Use cosine
-transitions from 295 to 425 Hz out of the protected bass, 500 to 900 Hz
-into the midrange and 2700 to 8100 Hz into the treble.
-
-Use the 710 KEMAR directions to estimate how closely the ears should
-agree in a diffuse field at each frequency. Weight directions by solid
-angle and average each with its mirror. Divide the real cross-power by
-the mean power at the ears. Fit the four paths together in overlapping
-80 ms windows, retaining the relationship between the speaker inputs.
-Refine the first window in narrower bands. Taper the correction between
-330 and 530 Hz and between 12000 and 15500 Hz.
+From 80 ms onwards, use the 710 KEMAR directions to estimate how closely
+the ears agree at each frequency in a diffuse field. Weight directions
+by solid angle and average each with its mirror. Divide the real
+cross-power by the mean power at the ears. Fit the four paths together
+in overlapping 80 ms windows, retaining the relationship between the
+speaker inputs. Refine the onset, then compensate the loss from the
+overlapping windows separately for the centre and stereo difference.
+Only the existing reflections contribute to the tail.
 
 Reproduction
 From the repository root, with NumPy 2.5.4, SciPy 1.18.1 and h5py 3.16.0,
