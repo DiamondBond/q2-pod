@@ -4684,6 +4684,31 @@ def test_a_book_stopped_after_a_chapter_pick_comes_back_to_where_it_stopped(play
     assert player.seeks == [1300]
 
 
+def test_a_book_left_for_a_moment_after_a_chapter_pick_comes_back_to_its_place(player, recs, st):
+    """Next, then Previous before the other song has settled."""
+    player.play([recs(path=LONG), recs(path='/mnt/mmc/next.flac')])
+    player.poll(0), player.poll(0)
+    st('ch_key', C.c_uint).value = key_of(LONG)
+    player.poll(1200), player.poll(1300)
+    player.mcl.pos = 1
+    player.poll(0)
+    player.mcl.pos = 0
+    player.poll(0), player.poll(0), player.poll(1)
+    assert player.seeks == [1300]
+
+
+def test_a_stop_before_a_picked_book_settled_leaves_its_saved_place(player, recs, st):
+    player.card.files[RESUME_FILE] = places_file((key_of(LONG), 700))
+    player.play([recs(path=LONG)])
+    player.poll(0)
+    st('ch_key', C.c_uint).value = key_of(LONG)
+    total, player.total, player.status = player.total, 0, 1  # stopped within a second of the pick
+    player.poll()
+    player.total, player.status = total, 2
+    player.poll(0), player.poll(1)
+    assert player.seeks == [700]
+
+
 # Listens: a play count (Most Played) and a scrobble once half the track (or LISTEN_MAX_S) is heard.
 LISTEN_MAX_S, LISTEN_MIN_S = O['LISTEN_MAX_S'], O['LISTEN_MIN_S']
 

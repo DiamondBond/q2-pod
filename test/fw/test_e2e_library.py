@@ -2269,6 +2269,26 @@ def test_the_first_chapter_picked_as_a_book_starts_is_where_it_plays(q2):
     assert q.seeks == [0] and q.elapsed() == 8
 
 
+def test_a_book_stopped_within_a_second_of_a_chapter_pick_comes_back_to_the_chapter(q2):
+    files, tags = music_card()
+    tags[NOVEL]['seconds'] = 3 * 3600
+    q = q2(files, tags)
+    Ffmpeg(q, CHAPTERS)
+    q.update()
+    for start in (0, 1):  # the second time from the chapter the first came back to
+        q.folder('/mnt/mmc/Audiobooks/Novel')
+        q.pick_file('Novel.m4b')
+        q.play_for(8)
+        if not start:
+            chapters(q)
+            q.tap('The Sea')
+            assert q.seeks == [3000]
+            q.stop()  # before resume_poll's next look
+            q.play_for(1)
+            assert place(q, NOVEL) == 3000
+    assert q.seeks == [3000, 3000] and q.elapsed() > 3000
+
+
 def test_the_long_recording_playing_picked_again_goes_on_from_its_second(q2):
     """Its row in View Queue leaves it playing; its row in another list starts that list on it, then takes it back."""
     files, tags = music_card()
