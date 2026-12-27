@@ -311,10 +311,11 @@ def test_the_import_sees_only_the_files_it_named(fw):
     assert named(b'/mnt/mmc/a.m3u') == 0
 
 
-def test_stocks_own_import_gets_the_whole_folder(fw):
+@pytest.mark.parametrize('result', [0, -1])
+def test_an_empty_or_failed_playlist_listing_keeps_stocks_result(fw, result):
     World(fw)
-    fw.mock('toolsGetDirectoryM3u8', lambda *_: 5)
-    assert fw.fn('addon_m3u_dir', C.c_int, C.c_char_p, C.c_void_p)(b'/x', None) == 5
+    fw.mock('toolsGetDirectoryM3u8', lambda *_: result)
+    assert fw.fn('addon_m3u_dir', C.c_int, C.c_char_p, C.c_void_p)(LIB_DIR.encode(), None) == result
 
 
 def test_hostile_requests(fw):
@@ -691,10 +692,14 @@ SAFE = {'Gym.m3u': b'#EXTM3U\n/mnt/mmc/a.flac\n', 'Cleared.m3u': b'#EXTM3U\n', '
 BLANK = {'Empty.m3u': b'', 'Nuls.m3u': b'\0' * 4096, 'Gone.m3u': None, 'x.y.m3u8': b'', '\u6b4c\u5355 \U0001f3a7.M3U': b''}
 
 
-def own_import(fw, files, playlists):
-    """What stock's own Import Playlists gets of files ({name: bytes}, None: unreadable) over these playlists."""
+def own_import(fw, files, playlists, read_error=None):
+    """What stock's own Import Playlists gets of files ({name: bytes}, None: unreadable) over these playlists.
+    For read_error the supplied bytes end in a read error instead of EOF."""
     lib = Library(fw, *files, playlists=[p.encode() for p in playlists])
     lib.reload()
+    if read_error:
+        failed = f'{LIB_DIR}{read_error}'.encode()
+        fw.mock('fw_ferror', lambda f, *_: lib.world.names[f] == failed and lib.world.at[f] == len(lib.world.files[failed]))
     for name, data in files.items():
         path = f'{LIB_DIR}{name}'.encode()
         lib.world.files.pop(path)
@@ -721,9 +726,28 @@ def test_a_playlist_needs_more_than_a_byte_order_mark_or_blank_lines(fw, encodin
     assert own_import(fw, files, ['Mark', 'Blank', 'Songs', 'Clear']) == ['Songs.m3u', 'Clear.m3u']
 
 
-def test_a_read_error_after_the_header_leaves_the_playlist_alone(fw):
-    fw.mock('fw_ferror', lambda *_: 1)
+def test_one_byte_of_a_utf16_mark_is_still_text_in_a_single_byte_playlist(fw):
+    files = {'Thorn.m3u': b'\xfe\n', 'Y.m3u': b'\xff\n'}
+    assert own_import(fw, files, ['Thorn', 'Y']) == list(files)
+
+
+@pytest.mark.parametrize('songs', [0, 32, 100])
+def test_a_read_error_after_the_header_leaves_the_playlist_alone(fw, songs):
+    data = b'#EXTM3U\n' + b'/mnt/mmc/a.flac\n' * songs
+    files = {'Gym.m3u': data, 'Walk.m3u': data}
+    assert own_import(fw, files, ['Gym', 'Walk'], read_error='Gym.m3u') == ['Walk.m3u']
+
+
+def test_a_failed_close_leaves_the_playlist_alone(fw):
+    fw.mock('fw_fclose', lambda *_: -1)
     assert own_import(fw, {'Gym.m3u': b'#EXTM3U\n'}, ['Gym']) == []
+
+
+@pytest.mark.parametrize('encoding', ['utf-8', 'utf-16-le', 'utf-16-be'])
+def test_a_playlist_ending_on_a_block_boundary_is_read_to_the_end(fw, encoding):
+    mark = '\ufeff' if encoding.startswith('utf-16') else ''
+    data = (mark + '#EXTM3U\n').ljust(512 if mark else 1024).encode(encoding)
+    assert own_import(fw, {'Gym.m3u': data}, ['Gym']) == ['Gym.m3u']
 
 
 def test_a_blank_file_named_as_no_playlist_is_goes_on_to_stock(fw):

@@ -350,7 +350,8 @@ static void importing(void) {
 }
 
 /* Skip a byte-order mark and blank lines. Stock takes UTF-16 in either byte order.
- * A list deliberately saved with no songs still has its #EXTM3U header. */
+ * A list deliberately saved with no songs still has its #EXTM3U header. Once we
+ * see text, keep reading for errors without decoding the rest of the file. */
 static int import_text(void *f) {
     unsigned char b[512];
     unsigned n = fread(b, 1, sizeof b, f), i = 0, step = 1;
@@ -359,14 +360,15 @@ static int import_text(void *f) {
         i = step = 2;
     else if (n >= 3 && !memcmp(b, "\xef\xbb\xbf", 3))
         i = 3;
+    int text = 0;
     for (;;) {
-        if (ferror(f)) return 0;
-        for (; i + step <= n; i += step) {
+        for (; !text && i + step <= n; i += step) {
             unsigned c = b[i];
             if (step == 2) c = le ? c | b[i + 1] << 8 : c << 8 | b[i + 1];
-            if (!c || c > ' ') return c != 0;
+            if (!c) return 0;
+            text = c > ' ';
         }
-        if (n < sizeof b) return 0;
+        if (n < sizeof b) return text && !ferror(f);
         i = 0, n = fread(b, 1, sizeof b, f);
     }
 }
@@ -380,8 +382,7 @@ static int import_safe(void *r) {
     void *f = fopen(path, "rb");
     if (!f) return 0;
     int text = import_text(f);
-    fclose(f);
-    return text;
+    return !fclose(f) && text;
 }
 
 /* M3U_DIR_CALL: importPlayList's listing of LIB_DIR's playlists; while a card app's request
