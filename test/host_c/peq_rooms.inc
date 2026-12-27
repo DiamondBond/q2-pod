@@ -378,12 +378,20 @@ static void from_crossfeed(int hz) {
 static void joins(void) {
     track(48000, mode(1));
     peq_pts = 9;
-    play(2048, .1f);
+    play(2041, .1f);
     struct surround *a = d->room;
+    assert(a->detector.at == 2041 % BATCH);
     af.uninit(&af);
     track(48000, mode(1));
     assert(play(2048, 0) == 2048 && d->room == a && pcm[0] != 0); /* gapless tail */
+    assert(a->detector.at == (2041 + 2048) % BATCH);
     peq_pts = 9;
+    play(2048, 5);
+    assert(d->feed.peak > 0);
+    sought = 1;
+    quiet(); /* discard the lookahead and the held gain together */
+    sought = 0;
+    assert(a->detector.at == 1023 % BATCH && !d->feed.peak);
     play(2048, .1f);
     af.uninit(&af);
     track(44100, mode(1));
@@ -454,7 +462,7 @@ static void effects(void) {
         assert(play(4096, 5) == 4096); /* linked overload protection */
         assert(!!d->history.focus.trim.choice == (id % ROOM_COUNT == ROOM_X));
         if (id % ROOM_COUNT)
-            for (int i = 0; i < 8192; ++i) assert(fabsf(pcm[i]) <= .98f);
+            for (int i = 0; i < 8192; ++i) assert(fabsf(pcm[i]) <= x_ceiling);
     }
     stop();
     assert(!unlink(PEQ_ACTIVE));

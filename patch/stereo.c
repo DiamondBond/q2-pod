@@ -270,19 +270,90 @@ static void smart_run(stereo_dsp *d, float *a, unsigned frames, float *dry) {
     }
 }
 
+/* Extrapolate from three points on one side of a candidate hit. The
+ * weights sum to one and the weighted offsets to zero, so a constant
+ * level or a linear slope has zero error. Unequal spacing avoids a null
+ * every few kHz. The power-of-two ring also wraps negative offsets. */
+static inline float prediction_error(const attack_guard *g, unsigned at, int step, int ear) {
+    const float (*x)[2] = g->audio;
+    unsigned mask = ATTACK_RING - 1;
+    float predicted = .75f * x[(at + step) & mask][ear] + .625f * x[(at + 3 * step) & mask][ear] -
+                      .375f * x[(at + 7 * step) & mask][ear];
+    return __builtin_fabsf(x[at & mask][ear] - predicted);
+}
+
+/* Run the same delay with Dynamics off so changing its level cannot move
+ * the sound. A bass note can start or stop sharply, but will still follow
+ * the curve on one side. Require a departure on both sides in the same ear. */
+static inline float attack_frame(attack_guard *g, float *a, int step, float follow, int detect) {
+    unsigned at = g->at, now = at - ATTACK_AHEAD * step;
+    const float *c = g->audio[now & (ATTACK_RING - 1)];
+    float high = 0;
+    if (detect) {
+        float prior = 0;
+        for (int i = 0; i < 2; ++i) {
+            float p = prediction_error(g, now, -step, i);
+            float q = prediction_error(g, now, step, i);
+            float v = p < q ? p : q;
+            if (v > high) high = v;
+            float old = prediction_error(g, now - 3 * step, -step, i);
+            if (old > prior) prior = old;
+        }
+        /* Compare with the approaching crest as well as the recent one.
+         * Steady treble over a new bass note isn't a new treble attack. */
+        float future = peak(a[0], a[1]);
+        for (int i = 4; i < ATTACK_AHEAD; i += 4) {
+            const float *x = g->audio[(now + i * step) & (ATTACK_RING - 1)];
+            float top = peak(x[0], x[1]);
+            if (top > future) future = top;
+        }
+        if (high < .8f * future || high < 1.25f * g->high) high = 0;
+        g->high -= g->high * (.5f * follow);
+        if (prior > g->high) g->high = prior;
+        if (g->high < 1e-6f) g->high = 0;
+    }
+    float mix = advance(&g->timing);
+    /* Prime for the first millisecond of a live 20 ms switch. */
+    if (mix < 1) mix = mix > .05f ? (mix - .05f) / .95f : 0;
+    for (int i = 0; i < 2; ++i) {
+        g->audio[at][i] = a[i];
+        a[i] = mix == 1 ? c[i] : a[i] + (c[i] - a[i]) * mix;
+    }
+    g->at = (at + 1) & (ATTACK_RING - 1);
+    return high;
+}
+
+/* Keep the decision over zero crossings. End with the full-band attack
+ * or after 20 ms and a 5 ms fade, whichever comes first. */
+static inline float attack_lift(stereo_dsp *d, attack_guard *g, float high, float lift) {
+    if (!lift)
+        g->hold = 0;
+    else if (high > .8f * d->history.peak)
+        g->hold = d->feed.rate / 40;
+    else if (g->hold)
+        --g->hold;
+    if (g->hold >= d->feed.rate / 200) return lift;
+    float remaining = g->hold * (5 * d->follow);
+    return lift * (1 - g->timing.mix * (1 - remaining));
+}
+
 /* Detect a hit on the input. Plain width only cuts, so it can follow the lift.
  * Smart Width can add level, so apply the shared gain after widening instead. */
-static void shape_run(stereo_dsp *d, float *a, unsigned frames, float *dry) {
+static void shape_run(stereo_dsp *d, float *a, unsigned frames, float *dry, attack_guard *guard) {
     stereo_history *h = &d->history;
+    int step = 2 * (d->feed.rate / 44100); /* whole room frames at every source rate */
     for (; frames && ramp_on(&h->dynamics); --frames, a += 2) {
         float amount = advance(&h->dynamics);
         if (!amount) {
             h->peak = h->body = h->hit = h->wide = h->wait = 0;
+            if (guard) guard->high = guard->hold = 0;
             break;
         }
         a[0] = sample(a[0]);
         a[1] = sample(a[1]);
+        float high = guard ? attack_frame(guard, a, step, d->follow, 1) : 0;
         float lift = dynamics_lift(d, peak(a[0], a[1]), amount);
+        if (guard) lift = attack_lift(d, guard, high, lift);
         if (ramp_on(&h->smart)) {
             /* Both width modes run during a switch between them. */
             if (ramp_on(&d->width)) widen(a, 1 - advance(&d->width), advance(&d->cross));
@@ -299,6 +370,8 @@ static void shape_run(stereo_dsp *d, float *a, unsigned frames, float *dry) {
             if (ramp_on(&d->width)) widen(a, 1 - advance(&d->width), advance(&d->cross));
         }
     }
+    if (guard)
+        for (float *p = a; p < a + 2 * frames; p += 2) attack_frame(guard, p, step, 0, 0);
     if (ramp_on(&d->width)) width_run(d, a, frames);
     if (ramp_on(&h->smart)) smart_run(d, a, frames, dry);
 }
@@ -308,10 +381,25 @@ static void shape_run(stereo_dsp *d, float *a, unsigned frames, float *dry) {
 static void output(stereo_dsp *d, float *a, unsigned frames, int level, float *dry) {
     stereo_ramp *r = &d->history.smart;
     stereo_output out = { dry, r->choice, r->choice ? 0 : r->left, d->cut };
-    shape_run(d, a, frames, dry);
     int room = level == FEED_SURROUND;
+    attack_guard *guard = d->room || (room && !d->unavailable) ? room_begin(d, room) : 0;
+    int fade = d->started ? d->feed.rate / 50 : 0;
+    if (guard) {
+        int use = room && (!d->incoming || d->selection == ROOM_X);
+        if (use != guard->timing.choice) slide(&guard->timing, use, use, fade);
+    }
+    width_focus *lead = &d->history.focus;
+    int focus = r->choice && guard && d->selection == ROOM_X;
+    if (focus != lead->trim.choice) {
+        if (focus) {
+            if (!lead->trim.left) *lead = (width_focus){ 0 };
+            lead->trim.choice = 1;
+        } else
+            slide(&lead->trim, 0, 0, fade);
+    }
+    shape_run(d, a, frames, dry, guard);
     unsigned n = 0;
-    if (d->room || (room && !d->unavailable)) n = surround_run(d, a, frames, level, &out);
+    if (d->room) n = surround_run(d, a, frames, level, &out);
     /* Crossfeed plays on until the loader has the room. surround_run then blends the two. */
     if (room) level = d->room || d->unavailable ? 0 : d->feed.to;
     if (n < frames && (level || d->feed.on))
@@ -321,7 +409,7 @@ static void output(stereo_dsp *d, float *a, unsigned frames, int level, float *d
             d->feed.peak = 0;
             break;
         }
-        stereo_limit(&d->feed, &out, a, 0, 1, out.left, 1);
+        stereo_limit(&d->feed, &out, a, 0, 1, out.left, 1, 0);
     }
     d->started = 1;
 }
@@ -347,15 +435,6 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
 
     int percent = width ? width_percent(width - 1) : 100;
     int smart = (setting & WIDTH_SMART) && percent > 100 ? width : 0;
-    /* A pending or failed load must leave the room that's playing alone. */
-    int focus = smart && d->selection == ROOM_X && room_is_x(d);
-    if (focus != h->focus.trim.choice) {
-        if (focus) {
-            if (!h->focus.trim.left) h->focus = (width_focus){ 0 };
-            h->focus.trim.choice = 1;
-        } else
-            slide(&h->focus.trim, 0, 0, fade);
-    }
     if (smart) width = 0;
     if (width != d->width.choice) {
         int w = width ? percent : 100;

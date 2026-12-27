@@ -84,6 +84,15 @@ ears by 20% from 600 to 3500 Hz, with cosine transitions to 300 and
 77 to 80 ms. Keep the sum at the ears and the two responses to the
 stereo difference unchanged.
 
+Adjust the reflections from 15 to 45 ms to reduce variation in level
+across frequency bands. Fit the centre and stereo difference separately
+towards their average levels, easing off in the treble. Constrain the
+near-ear advantage for opposite pans and the complex cross-spectrum
+between the ears for each speaker. Keep the first arrivals and all
+reflections from 45 ms onwards intact. At each rate, remove bass leakage
+from this adjustment by projecting out the 23 sequences in this window
+most concentrated below 250 Hz.
+
 Reproduction
 From the repository root, with NumPy 2.5.4, SciPy 1.18.1 and h5py 3.16.0,
 run the command below with the path to the SOFA file. The generator
