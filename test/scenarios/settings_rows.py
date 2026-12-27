@@ -7,15 +7,18 @@ assert texts()==['Mono Audio','Crossfeed: Off','Realistic Surround: Off','Listen
 assert click(-1)==[(1,'Q2POD','SWAPLR')] and texts()[-1]=='Swap L/R' and m.get(m.flag)==1
 assert click(-1)==[(0,'Q2POD','SWAPLR')] and texts()[-1]=='Swap L/R' and m.get(m.flag)==0
 assert not m.nodes[rows[3]]['visible']
-assert click(2)==[(1,'Q2POD','SURROUND')] and m.nodes[rows[3]]['visible']
+assert click(2)==[(80,'Q2POD','DSEXDSP'),(1,'Q2POD','SURROUND')] and m.nodes[rows[3]]['visible']
 assert row_text(m,rows[3])=='Listening Room: DSE X'
-assert click(3)==[(0,'Q2POD','DSEXROOM')] and row_text(m,rows[3])=='Listening Room: DSE 1.0'
+assert texts()[4:7]==['Stereo Width: 115%','Smart Width: On','Dynamics: Low']
+assert click(3)==[(5,'Q2POD','DSE1DSP'),(0,'Q2POD','DSEXROOM')] and row_text(m,rows[3])=='Listening Room: DSE 1.0'
+assert texts()[4:7]==['Stereo Width: 100%','Smart Width: Off','Dynamics: Off']
 assert click(2)==[(0,'Q2POD','SURROUND')] and not m.nodes[rows[3]]['visible']
 assert click(2) and m.nodes[rows[3]]['visible'] and row_text(m,rows[3])=='Listening Room: DSE 1.0'
 passed()
 
 # Saved room, paused Crossfeed and route changes. A failed write keeps the audible selection.
 cfg={'SWAPLR':'1','CROSSFEED':'2','SURROUND':'1','STEREOWIDTH':'9','WIDTHMODE':'1','DYNAMICS':'2'}
+cfg.update(DSE1DSP='114',DSEXDSP='114')
 m,rows,texts,*_=settings_page('audioset','scroll_view_playset',cfg,stock_rows=13,sub=PLAY_CHANNELS)
 assert texts()[1:]==['Crossfeed: Paused','Realistic Surround: On','Listening Room','Stereo Width: 140%','Smart Width: On','Dynamics: High','Swap L/R']
 for saved,name in [('0','DSE 1.0'),('1','DSE X'),('2','DSE X'),('-1','DSE X')]:

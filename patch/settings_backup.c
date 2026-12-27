@@ -96,7 +96,8 @@ enum {
     KB_LAYOUT_SLOTS = KEYBOARD_SLOTS + 1,
     CHANNEL_SLOTS = KB_LAYOUT_SLOTS + 2,
     DSP_SLOTS = CHANNEL_SLOTS + 2,
-    SLOTS = DSP_SLOTS + 3
+    THEME_SLOTS = DSP_SLOTS + 3,
+    SLOTS = THEME_SLOTS + ROOM_COUNT
 };
 /* Each table an export was made with: a new key goes at the end, as a layout of its own. */
 enum {
@@ -112,6 +113,7 @@ enum {
     LAYOUT_CHANNELS,
     LAYOUT_DSP,
     LAYOUT_THEMES,
+    LAYOUT_ROOMS,
     LAYOUTS
 };
 static const unsigned char layouts[LAYOUTS] = { [LAYOUT_OLD] = OLD_SLOTS,
@@ -125,7 +127,8 @@ static const unsigned char layouts[LAYOUTS] = { [LAYOUT_OLD] = OLD_SLOTS,
                                                 [LAYOUT_KB_LAYOUT] = KB_LAYOUT_SLOTS,
                                                 [LAYOUT_CHANNELS] = CHANNEL_SLOTS,
                                                 [LAYOUT_DSP] = DSP_SLOTS,
-                                                [LAYOUT_THEMES] = SLOTS };
+                                                [LAYOUT_THEMES] = THEME_SLOTS,
+                                                [LAYOUT_ROOMS] = SLOTS };
 /* Night Listening's reader ignores the final two bytes. Keep its checksum and put "rm" or
  * "RM" there so an older Q2 can still restore every setting it knows. */
 enum { MOTION_OFF = 0x6d72, MOTION_ON = 0x4d52 };
@@ -173,6 +176,8 @@ static void options(option *keys, unsigned *sum) {
     const unsigned char added[] = { POD_XFADE_SMOOTH, POD_ROOM, POD_CF_CARDS };
     for (unsigned i = 0; i < sizeof added; ++i)
         keys[n++] = (option){ pod_key(added[i]), POD, pod_choices(added[i]) };
+    for (int i = 0; i < ROOM_COUNT; ++i)
+        keys[n++] = (option){ room_mix_keys[i], POD, ROOM_MIX_COUNT };
     unsigned h = FNV_SEED;
     for (int i = 0; i < n; ++i) {
         h = fnv(h, (const unsigned char *)headers[keys[i].section]);
@@ -365,14 +370,16 @@ int save_accent(const theme_t *T, int value, unsigned rgb) {
     return config_transfer(keys, &b, 1);
 }
 
-/* The newest layout uses the two bytes after slot 113 for the theme count. Both the count
- * and the records are covered. Older layouts still exclude their padding from the checksum. */
+/* The theme count follows the last fixed slot, 113 before room settings, 115 with them.
+ * Both the count and the records are covered. Older layouts exclude their padding. */
 static unsigned data_bytes(const backup *b, unsigned slots) {
-    return slots == SLOTS ? sizeof *b - 8 + b->themes * sizeof *b->blur : slots * 2;
+    if (slots < THEME_SLOTS) return slots * 2;
+    unsigned count = slots == THEME_SLOTS ? b->value[THEME_SLOTS] : b->themes;
+    return slots * 2 + 2 + count * sizeof *b->blur;
 }
 static unsigned backup_bytes(const backup *b, unsigned slots) {
     unsigned size = data_bytes(b, slots);
-    return 8 + (slots == SLOTS ? size : (size + 3) & ~3u);
+    return 8 + (slots >= THEME_SLOTS ? size : (size + 3) & ~3u);
 }
 static unsigned backup_sum(const backup *b, unsigned slots, unsigned seed) {
     return hash_bytes(seed, (const unsigned char *)b + 8, data_bytes(b, slots));
@@ -385,7 +392,7 @@ static int load_backup(backup *b, const option *keys, const unsigned *sum) {
     char extra_byte;
     unsigned bytes = fread(b, 1, BACKUP_MAX, f);
     int ok = !fread(&extra_byte, 1, 1, f) && !ferror(f);
-    if (fclose(f) || !ok || b->magic != BACKUP_MAGIC || b->themes > BLUR_MAX) return 0;
+    if (fclose(f) || !ok || b->magic != BACKUP_MAGIC) return 0;
     /* Q2S1 pads to four bytes. HIDEFAV occupies the RGB layout's padding,
      * so only the checksum distinguishes those two. Ignore any old padding. */
     int n = 0;
@@ -395,6 +402,11 @@ static int load_backup(backup *b, const option *keys, const unsigned *sum) {
             n = layouts[l];
     }
     if (!n) return 0;
+    if (n == THEME_SLOTS) {
+        if (b->value[n] > BLUR_MAX) return 0;
+        memmove(&b->themes, b->value + n, bytes - 8 - 2 * n);
+    }
+    if (b->themes > BLUR_MAX) return 0;
     for (unsigned i = 0; i < b->themes; ++i) {
         const blur_choice *c = &b->blur[i];
         if (c->base >= THEME_N || c->mask > 15 || c->id[sizeof c->id - 1] ||
@@ -469,6 +481,8 @@ static void settings_file(backup *b, int restore) {
         if (b->value[DSP_SLOTS] > 1 || b->value[DSP_SLOTS + 1] == 1 ||
             b->value[DSP_SLOTS + 2] == 1 || b->themes)
             layout = LAYOUT_THEMES;
+        for (int i = THEME_SLOTS; i < SLOTS; ++i)
+            if (b->value[i]) layout = LAYOUT_ROOMS;
         if (ok && !missing) {
             const char *ask = layout >= LAYOUT_TITLE /* 2.0.7 and earlier refuse these */
                                   ? tr("Replace backup?\nOlder versions can't import it.")
@@ -476,6 +490,8 @@ static void settings_file(backup *b, int restore) {
             if (confirm_over(ask, tr("Replace"), 0) != 10) return;
         }
         unsigned slots = layouts[layout];
+        if (slots == THEME_SLOTS)
+            memmove(b->value + slots, &b->themes, 2 + b->themes * sizeof *b->blur);
         unsigned bytes = backup_bytes(b, slots);
         b->checksum = backup_sum(b, slots, sum[layout]);
         if (slots == NIGHT_SLOTS && b->value[NIGHT_SLOTS])

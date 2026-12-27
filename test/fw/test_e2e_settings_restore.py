@@ -1,9 +1,11 @@
-"""Restore another player's display settings without taking its wired or Bluetooth levels."""
+"""Restore another player's settings without taking its wired or Bluetooth levels."""
+import ctypes as C
 from configparser import ConfigParser
 
 import pytest
 
-from conftest import pod_value
+from conftest import POD, pod_value
+from test_crossfeed import mix
 from test_e2e_system import now_playing, output
 from test_navigation import A_MAC, B_MAC, bt_device
 from test_setup import BACKUP, CONFIG, CONFIRM, PREFS, reset, saved  # noqa: F401 (fixtures)
@@ -37,6 +39,28 @@ def test_imported_hidden_playback_and_cover_choices_take_effect_on_boot(saved):
         now_playing(q)  # loads the restored theme
         keys = ('POD_XFADE_SMOOTH', 'POD_ROOM', 'POD_CF_CARDS', 'POD_BLUR', 'POD_CF_BLUR', 'POD_POPUP_BLUR')
         assert [pod_value(q.fw, key) for key in keys] == [1, 0, 0, 1, 1, 1]
+    finally:
+        q.close()
+
+
+def test_room_choices_follow_the_restored_player_through_both_rooms_and_off(saved):
+    q, said = saved
+    files = q.flash.files
+    choices = (b'SURROUND=1\nDSEXROOM=1\nSTEREOWIDTH=9\nWIDTHMODE=0\nDYNAMICS=1\n'
+               b'DSEXDSP=81\nDSE1DSP=0\nBLUR_1_=7\nBLUR_4_slate=15\n')
+    files[CONFIG] = PREFS.replace(b'[IPOD]', choices + b'[IPOD]')
+    q.tap('Export Settings')
+    assert said[-1] == 'Settings saved to SD card'
+    files[CONFIG] = PREFS.replace(b'[IPOD]', b'DSEXDSP=0\nDSE1DSP=125\nBLUR_1_=0\n[IPOD]')
+    q.tap('Import Settings')
+    assert len(q.fw.calls('stock_reboot_trampoline')) == 1
+    assert set(choices.splitlines()) <= set(files[CONFIG].splitlines())
+    try:
+        boot_imported(q)
+        step = q.fw.fn('channel_step', C.c_int, C.c_int)
+        assert mix(q.fw) == (18, 1, 1)
+        assert step(POD['POD_ROOM']) and mix(q.fw) == (0, 0, 0)
+        assert step(POD['POD_SURROUND']) and mix(q.fw) == (9, 0, 1)
     finally:
         q.close()
 

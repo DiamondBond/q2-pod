@@ -400,7 +400,7 @@ void xfade_save(void) {
     if (!xf.page || access("/mnt/data/config.ini", 0)) return;
     if (xf.ctx == XFADE_WIDTH) {
         if (value() != xf.was[0]) {
-            if (write_int_config(pod_value(POD_WIDTH), "Q2POD", pod_key(POD_WIDTH))) {
+            if (!width_save()) {
                 width_preview(width_id(xf.was[0]));
                 toast(tr("Could not save setting"));
             } else

@@ -320,6 +320,10 @@ static int width_mode __attribute__((section(".scratch")));
 static int dynamics __attribute__((section(".scratch")));
 static int xfade_smooth __attribute__((section(".scratch")));
 static int listening_room __attribute__((section(".scratch")));
+/* The last slot is the ordinary Playback settings, also used while Surround is paused. */
+static int mixes[ROOM_COUNT + 1] __attribute__((section(".scratch")));
+static int first_x __attribute__((section(".scratch")));
+const char *const room_mix_keys[ROOM_COUNT] = { [ROOM_CLASSIC] = "DSE1DSP", [ROOM_X] = "DSEXDSP" };
 static const struct {
     int *value;
     const char *key;
@@ -442,6 +446,30 @@ int pod_choices(unsigned i) {
     if (i == POD_KB_LAYOUT) return keyboard_count();
     return i == POD_ARTIST_CF || i == POD_LOCKGROUND || i == POD_LOCKSLIDER ? 3 : 2;
 }
+static int active_room(void) {
+    return surround_active(st.crossfeed, surround) ? listening_room : ROOM_COUNT;
+}
+
+/* All three choices fit in one config.ini value (0..125), including an explicit 100% / Off / Off.
+ */
+static int mix_value(int width, int smart, int dyn) {
+    return width + WIDTH_STEPS * (smart + 2 * dyn);
+}
+
+static int remembered_mix(int room) {
+    if (mixes[room] >= 0) return mixes[room];
+    return room == ROOM_X ? first_x : mixes[ROOM_COUNT];
+}
+
+static void recall_mix(int value) {
+    if (!width_editing()) stereo_width = value % WIDTH_STEPS;
+    width_mode = value / WIDTH_STEPS % 2;
+    dynamics = value / (2 * WIDTH_STEPS);
+    pod_text(POD_WIDTH);
+    pod_text(POD_WIDTH_MODE);
+    pod_text(POD_DYNAMICS);
+}
+
 void pod_settings(void) {
     if (st.pod_read) return;
     for (unsigned i = 0; i < sizeof pods / sizeof *pods; ++i)
@@ -452,15 +480,27 @@ void pod_settings(void) {
                             Songs start hidden. DSE X is selected when Surround is enabled. */
             *pods[i].value = config_value(
                 "Q2POD", pods[i].key, pod_choices(i),
-                i == POD_WIDTH
-                    ? WIDTH_NORMAL
+                i == POD_WIDTH || i == POD_WIDTH_MODE || i == POD_DYNAMICS
+                    ? -1
                     : (i == POD_KB_LAYOUT && keyboard[0]) || i == POD_ARTIST_CF ||
                           i == POD_REMIND_DAILY || i == POD_BT_RECEIVE || i == POD_LOCKRETURN ||
                           i == POD_DISC_HEADS || i == POD_BT_AUTO || i == POD_PL_CF ||
                           i == POD_SCAN_DURATIONS || i == POD_NP_ANIM || i == POD_CF_DUP_ALBUMS ||
                           i == POD_CF_DUP_SONGS || i == POD_CF_CARDS || i == POD_HIDE_FAV ||
                           i == POD_HIDE_HIRES || i == POD_HIDE_LONG || i == POD_ROOM);
+    int changed = stereo_width >= 0 || width_mode >= 0 || dynamics >= 0;
+    if (stereo_width < 0) stereo_width = WIDTH_NORMAL;
+    if (width_mode < 0) width_mode = 0;
+    if (dynamics < 0) dynamics = 0;
+    mixes[ROOM_COUNT] = mix_value(stereo_width, width_mode, dynamics);
+    for (int i = 0; i < ROOM_COUNT; ++i)
+        mixes[i] = config_value("Q2POD", room_mix_keys[i], ROOM_MIX_COUNT, -1);
+    /* An upgrade with X already playing keeps any explicit choices, even 100% / Off / Off. */
+    int room = active_room();
+    first_x =
+        room == ROOM_X && changed ? mixes[ROOM_COUNT] : mix_value(width_id((115 - 50) / 5), 1, 1);
     st.pod_read = 1;
+    if (room != ROOM_COUNT) recall_mix(remembered_mix(room));
 }
 /* A pod_rows row's value (POD_*, one with a pods entry), read once from config.ini. */
 int pod_value(int i) {
@@ -496,11 +536,57 @@ static int save_channel(int i, int value) {
 
 static void show_setting(widget_t *label, int on);
 
-/* Both headphone effects remember their choices. A click on the paused one takes over.
- * Publish the pair in one word, even when only part of a preset could be saved. */
-static int headphones(int level, int mode) {
-    if (level > 0 && mode < 0 && pod_value(POD_SURROUND)) mode = SURROUND_PAUSED;
-    int ok = save_channel(POD_CROSSFEED, level) && save_channel(POD_SURROUND, mode);
+static int save_mix(int room, int value) {
+    if (mixes[room] == value) return 1;
+    if (write_int_config(value, "Q2POD", room_mix_keys[room])) return 0;
+    mixes[room] = value;
+    return 1;
+}
+
+int width_save(void) {
+    int room = active_room();
+    if (room == ROOM_COUNT) return !write_int_config(stereo_width, "Q2POD", pod_key(POD_WIDTH));
+    return save_mix(room, mix_value(stereo_width, width_mode, dynamics));
+}
+
+/* Preset fields use zero for Keep current. Resolve them against the destination room. */
+typedef struct {
+    int width, smart, dyn;
+} mix_edit;
+
+static int headphones(int level, int mode, int room, mix_edit edit) {
+    pod_settings();
+    if (mode < 0) mode = level > 0 && surround ? SURROUND_PAUSED : surround;
+    if (level < 0) level = st.crossfeed;
+    if (room < 0) room = listening_room;
+    int from = active_room(), to = surround_active(level, mode) ? room : ROOM_COUNT;
+    if (width_editing() && (from != to || edit.width)) return 0;
+    if (from != to) {
+        if (from == ROOM_COUNT)
+            mixes[from] = mix_value(stereo_width, width_mode, dynamics);
+        else if (!save_mix(from, remembered_mix(from)))
+            return 0;
+    }
+    if (to != ROOM_COUNT) {
+        /* First visit to 1.0 inherits Playback. Keep an open slider's preview out of flash. */
+        int v = remembered_mix(to);
+        int width = edit.width ? edit.width - 1 : v % WIDTH_STEPS;
+        int smart = edit.smart ? edit.smart - 1 : v / WIDTH_STEPS % 2;
+        int dyn = edit.dyn ? edit.dyn - 1 : v / (2 * WIDTH_STEPS);
+        if (!save_mix(to, mix_value(width, smart, dyn))) return 0;
+    }
+    /* Disable a paused room first when switching both effects off. A partial save
+     * mustn't bring Surround back or apply a preset to the wrong mix. */
+    int ok = (mode || save_channel(POD_SURROUND, 0)) && save_channel(POD_CROSSFEED, level) &&
+             (!mode || save_channel(POD_SURROUND, mode)) && save_channel(POD_ROOM, room);
+    int now = active_room();
+    if (now != from || (to == from && now != ROOM_COUNT)) recall_mix(remembered_mix(now));
+    if (ok && to == ROOM_COUNT) {
+        ok = save_channel(POD_WIDTH, edit.width - 1);
+        ok &= save_channel(POD_WIDTH_MODE, edit.smart - 1);
+        ok &= save_channel(POD_DYNAMICS, edit.dyn - 1);
+    }
+    /* Publish all changes to the player together. */
     pod_text(POD_CROSSFEED);
     pod_text(POD_SURROUND);
     show_setting(sg.pod_label[POD_ROOM], surround_active(st.crossfeed, surround));
@@ -514,11 +600,10 @@ const char *eq_preset_output(const peq_preset *p) {
     int gain = p->output_gain - 1, level = p->crossfeed - 1;
     const char *error = 0;
     int effects = p->width || p->width_mode || p->dynamics;
-    int channels = !save_channel(POD_WIDTH, p->width - 1);
-    channels |= !save_channel(POD_WIDTH_MODE, p->width_mode - 1);
-    channels |= !save_channel(POD_DYNAMICS, p->dynamics - 1);
+    int channels = 0;
     if (level >= 0 || p->surround || effects) {
-        if (!headphones(level, p->surround - 1)) {
+        mix_edit edit = { p->width, p->width_mode, p->dynamics };
+        if (!headphones(level, p->surround - 1, -1, edit)) {
             if (effects || p->surround || pod_value(POD_SURROUND))
                 channels = 1;
             else
@@ -725,16 +810,21 @@ void pod_text(int i) {
 /* A paused Crossfeed takes its turn at the remembered level before cycling again. */
 int channel_step(int i) {
     pod_settings();
-    if (i == POD_WIDTH_MODE || i == POD_DYNAMICS || i == POD_ROOM) {
-        if (!save_channel(i, (pod_value(i) + 1) % pod_choices(i))) return 0;
-        crossfeed_sync();
-        return 1;
+    int level = st.crossfeed, mode = surround, room = listening_room;
+    mix_edit edit = { 0 };
+    if (i == POD_WIDTH_MODE)
+        edit.smart = !width_mode + 1;
+    else if (i == POD_DYNAMICS)
+        edit.dyn = (dynamics + 1) % DYNAMICS_LEVELS + 1;
+    else if (i == POD_ROOM)
+        room = (room + 1) % ROOM_COUNT;
+    else if (i == POD_SURROUND)
+        mode = surround_active(level, mode) ? 0 : SURROUND_ON;
+    else {
+        if (!level || mode != SURROUND_ON) level = (level + 1) % 4;
+        mode = -1;
     }
-    int level = st.crossfeed;
-    if (i == POD_SURROUND)
-        return headphones(-1, surround_active(level, surround) ? 0 : SURROUND_ON);
-    if (!level || surround != SURROUND_ON) level = (level + 1) % 4;
-    return headphones(level, -1);
+    return headphones(level, mode, room, edit);
 }
 
 void channel_shortcut(widget_t *top, int i) {

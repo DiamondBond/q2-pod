@@ -1286,7 +1286,7 @@ def altered(q, key, value):
     layouts, keys, sums = backup_options(q)
     data = bytearray(q.flash.files[BACKUP])
     kept = int.from_bytes(data[4:8], 'little')
-    ends = [len(data) if n == max(layouts) else 8 + 2 * n for n in layouts]
+    ends = [len(data) if n >= 113 else 8 + 2 * n for n in layouts]
     end, start = next((end, s) for end, s in zip(ends, sums) if fnv1a(data[8:end], s) == kept)
     at = 8 + 2 * [k.key for k in keys].index(key)
     data[at:at + 2] = (value + 1).to_bytes(2, 'little')
@@ -1313,7 +1313,7 @@ def test_a_sound_backup_with_a_value_no_row_offers_is_refused_whole(saved, key, 
 
 @pytest.mark.parametrize('line', [b'MONO=4', b'MONO=3\nMONO=3', b'MONO=', b'MONO=3x', b'MONO=-1', b'MONO=3 3', b'MONO=99999999993',
                                   b'BLUR_0_=16', b'BLUR_4_slate=-1', b'BLUR_4_slate=3\nblur_4_SLATE = 0',
-                                  b'XFADESMOOTH=2', b'DSEXROOM=2', b'CFCARDS=2'])
+                                  b'XFADESMOOTH=2', b'DSEXROOM=2', b'CFCARDS=2', b'DSE1DSP=126', b'DSEXDSP=126'])
 def test_a_setting_repeated_or_out_of_range_exports_nothing(saved, line):
     q, said = saved
     files = q.flash.files
@@ -1431,25 +1431,29 @@ def test_an_invalid_new_choice_with_a_correct_checksum_never_prompts(saved, key)
     assert q.dialogs.count(CONFIRM) == prompts and not q.fw.calls('stock_reboot_trampoline')
 
 
-def test_damaged_or_invalid_theme_choices_never_prompt_or_change_settings(saved):
+@pytest.mark.parametrize('slots, rooms', [(113, b''), (115, b'DSE1DSP=0\nDSEXDSP=80\n')])
+def test_damaged_or_invalid_theme_choices_never_prompt_or_change_settings(saved, slots, rooms):
     q, said = saved
     files = q.flash.files
-    files[CONFIG] = PREFS.replace(b'[IPOD]', b'BLUR_0_=0\nBLUR_4_slate=15\n[IPOD]')
+    files[CONFIG] = PREFS.replace(b'[IPOD]', rooms + b'BLUR_0_=0\nBLUR_4_slate=15\n[IPOD]')
     q.tap('Export Settings')
     data = files[BACKUP]
-    count_at = 8 + 113 * 2
+    count_at = 8 + slots * 2
     assert len(data) == count_at + 2 + 2 * 18
-    _, _, sums = backup_options(q)
-    assert fnv1a(data[8:], sums[-1]) == int.from_bytes(data[4:8], 'little')
+    layouts, _, sums = backup_options(q)
+    seed = sums[list(layouts).index(slots)]
+    assert fnv1a(data[8:], seed) == int.from_bytes(data[4:8], 'little')
     before, prompts = files[CONFIG], q.dialogs.count(CONFIRM)
     damaged = [data[:-1], data + b'!', data[:-18] + bytes(18)]
+    if rooms:
+        damaged.extend(altered(q, key, 126) for key in (b'DSE1DSP', b'DSEXDSP'))
     for count in (0, 1, 3, 65535):
         body = data[8:count_at] + struct.pack('<H', count) + data[count_at + 2:]
-        damaged.append(data[:4] + struct.pack('<I', fnv1a(body, sums[-1])) + body)
+        damaged.append(data[:4] + struct.pack('<I', fnv1a(body, seed)) + body)
     for base, mask, name in [(5, 0, b''), (0, 16, b''), (0, 0, b''), (4, 1, b'bad\nMONO=3'),
                              (4, 1, b'a' * 16), (4, 1, b'x\0junk'), (4, 1, b'UPPER')]:
         body = data[8:-18] + struct.pack('<BB16s', base, mask, name)
-        damaged.append(data[:4] + struct.pack('<I', fnv1a(body, sums[-1])) + body)
+        damaged.append(data[:4] + struct.pack('<I', fnv1a(body, seed)) + body)
     for bad in damaged:
         files[BACKUP] = bad
         q.tap('Import Settings')
@@ -1505,7 +1509,7 @@ def test_show_both_ends_round_trips_and_older_backups_restore_the_default(saved,
 
 
 @pytest.mark.parametrize('key', [b'KBRUSSIAN', b'KBFULL', b'KBWHEEL', b'KBLAYOUT', b'STEREOWIDTH', b'SURROUND',
-                                 b'WIDTHMODE', b'DYNAMICS'])
+                                 b'WIDTHMODE', b'DYNAMICS', b'DSE1DSP', b'DSEXDSP'])
 def test_keyboard_and_channel_settings_are_portable_and_older_backups_clear_them(saved, key):
     q, _ = saved
     files = q.flash.files

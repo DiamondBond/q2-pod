@@ -814,6 +814,20 @@ def test_width_previews_the_wheel_and_touch_and_only_saves_on_close(fw):
     assert page.config.written == [('STEREOWIDTH', 18)]
 
 
+@pytest.mark.parametrize('fail', [False, True])
+def test_room_width_saves_only_that_room_and_rolls_back_on_error(fw, fail):
+    shared = Shared(fw)
+    page = opened(fw, 8, {'SURROUND': 1, 'DSEXDSP': 80, 'STEREOWIDTH': 6})
+    assert page.label() == '115%'
+    page.key(NEXT)
+    assert page.label() == '120%' and not page.config.written
+    if fail:
+        fw.mock('write_int_config', lambda *_: -1)
+    page.fire('page', DESTROY)
+    assert page.config.written == ([] if fail else [('DSEXDSP', 70)])
+    assert shared['/tmp/q2crossfeed'] == ((18 if fail else 8) << 3) | 256 | 512
+
+
 @pytest.mark.parametrize('before, mode, word', [(5, 0, 0), (18, 0, 19 << 3), (5, 1, 0), (18, 1, 256 | (19 << 3))])
 def test_a_width_the_flash_refuses_goes_back_to_the_saved_one_and_says_so(fw, before, mode, word):
     shared, toasts = Shared(fw), []

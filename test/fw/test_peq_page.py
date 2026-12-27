@@ -1820,9 +1820,9 @@ def test_preset_width_and_headphone_priority_wait_for_apply_then_survive_a_round
     p.click('Manual 01.peq')
     assert not p.config
     p.click('Apply changes')
-    assert shared['/tmp/q2crossfeed'] == extra | (1 << 11) | 4 | (10 << 3)
+    assert shared['/tmp/q2crossfeed'] == 256 | (1 << 9) | (1 << 11) | 4 | (10 << 3)
     assert p.card.state().peq.bands[0].gain == 3
-    assert set(p.config) == {('Q2POD', 'STEREOWIDTH', 9), ('Q2POD', 'SURROUND', 1), ('Q2POD', 'CROSSFEED', 2)}
+    assert set(p.config) == {('Q2POD', 'DSEXDSP', 72), ('Q2POD', 'SURROUND', 1), ('Q2POD', 'CROSSFEED', 2)}
     p.tab(50)
     simple_presets(p)
     p.click('Manual 02.peq')
@@ -1880,8 +1880,7 @@ def test_apply_straight_after_a_save_takes_the_stereo_settings_just_saved(fw):
     p.click('Apply changes')
     s = p.card.state()
     assert (s.peq.surround, s.peq.width, s.peq.width_mode, s.peq.dynamics) == (2, 8, 0, 0)
-    assert set(p.config) == {('Q2POD', 'SURROUND', 1), ('Q2POD', 'STEREOWIDTH', 7),
-                             ('Q2POD', 'WIDTHMODE', 1), ('Q2POD', 'DYNAMICS', 2)}
+    assert set(p.config) == {('Q2POD', 'SURROUND', 1), ('Q2POD', 'DSEXDSP', 112)}
     assert shared['/tmp/q2crossfeed'] == (8 << 3) | 256 | (2 << 9)
     reopen(p).click('Presets', 'Save editor preset')
     assert p.captions()[4:7] == ['Smart Width On', 'Dynamics High', 'Update Manual 01']
@@ -1940,10 +1939,11 @@ def test_advanced_can_retry_low_gain_without_rewriting_the_eq(fw):
     assert fw.calls('mclSetGainMode')[-1][1][:2] == (0, 1) and 'Retry preset settings' not in p.captions()
 
 
-@pytest.mark.parametrize('failed, value', [('SURROUND', 1), ('STEREOWIDTH', 7), ('WIDTHMODE', 1), ('DYNAMICS', 2)])
+@pytest.mark.parametrize('failed, value', [('SURROUND', 1), ('DSEXDSP', 112), ('STEREOWIDTH', 7),
+                                           ('WIDTHMODE', 1), ('DYNAMICS', 2)])
 def test_any_stereo_setting_failing_defers_high_gain_until_retry(fw, failed, value):
     preset = peak(fw)
-    preset.output_gain, preset.surround, preset.width = 2, 2, 8
+    preset.output_gain, preset.surround, preset.width = 2, 2 if failed in ('SURROUND', 'DSEXDSP') else 0, 8
     preset.width_mode, preset.dynamics = 2, 3
     p = page(fw, files={f'{SAVED}/Pair.peq': b'Q2PEQ02\0' + bytes(preset)}).advanced()
     fw.mock('write_int_config', lambda v, s, k, *_: -int(C.string_at(k).decode() == failed))
@@ -1952,7 +1952,10 @@ def test_any_stereo_setting_failing_defers_high_gain_until_retry(fw, failed, val
     p.card.fail_writes = True
     fw.mock('write_int_config', lambda v, s, k, *_: p.config.append((C.string_at(s).decode(), C.string_at(k).decode(), v)))
     p.click('Retry preset settings')
-    assert p.title() == 'Applied' and p.config == [('Q2POD', failed, value), ('PLAYSET', 'GAIN', 1)]
+    retry = [('Q2POD', failed, value)]
+    if failed == 'DSEXDSP':
+        retry.append(('Q2POD', 'SURROUND', 1))
+    assert p.title() == 'Applied' and p.config == retry + [('PLAYSET', 'GAIN', 1)]
     assert fw.calls('mclSetGainMode')[-1][1][:2] == (1, 1)
 
 
@@ -2841,12 +2844,11 @@ def test_app_dsp_reads_and_sets_the_five_choices_without_touching_eq_or_gain(fw)
     assert not p.config and not shared.files
     choices = b'width=115 smart=on dynamics=low crossfeed=medium surround=on'
     assert ask(fw, p.card, b'b\ndsp set ' + choices + b'\r\n') == b'b ok\ndsp ' + choices + b'\n'
-    assert p.config == [('Q2POD', k, v) for k, v in [('STEREOWIDTH', 17), ('WIDTHMODE', 1), ('DYNAMICS', 1),
-                                                     ('CROSSFEED', 2), ('SURROUND', 1)]]
+    assert p.config == [('Q2POD', k, v) for k, v in [('DSEXDSP', 80), ('CROSSFEED', 2), ('SURROUND', 1)]]
     assert shared['/tmp/q2crossfeed'] == (1 << 11) | (1 << 9) | 256 | (18 << 3) | 4
     assert ask(fw, p.card, b'c\ndsp set ' + choices) == b'c ok\ndsp ' + choices + b'\n'
     assert ask(fw, p.card, b'd\ndsp get\n') == b'd ok\ndsp ' + choices + b'\n'
-    assert len(p.config) == 5 and not fw.calls('mclSetGainMode') and not fw.calls('stock_eq_trampoline')
+    assert len(p.config) == 3 and not fw.calls('mclSetGainMode') and not fw.calls('stock_eq_trampoline')
     assert p.card.files[ACTIVE] == before and ask(fw, p.card, b'e\nget').startswith(b'e ok\nmode 3eq\n')
 
 
@@ -2906,11 +2908,27 @@ def test_app_dsp_does_not_overwrite_the_open_width_slider(fw):
     xf(fw).page, xf(fw).ctx = p.page, 8  # XFADE_WIDTH
     fw.fn('width_preview', None, C.c_int)(6)
     assert ask(fw, p.card, b'a\ndsp set smart=on width=110') == b'a error The Q2 is editing Stereo Width\n'
+    assert ask(fw, p.card, b'a1\ndsp set surround=on').startswith(b'a1 error ')
     assert not p.config and shared['/tmp/q2crossfeed'] == 7 << 3
     assert ask(fw, p.card, b'b\ndsp set dynamics=low').startswith(b'b ok\ndsp width=110 smart=off dynamics=low ')
     assert p.config == [('Q2POD', 'DYNAMICS', 1)]
     xf(fw).ctx = 0  # Crossfade's slider: another setting's
     assert ask(fw, p.card, b'c\ndsp set width=125').startswith(b'c ok\ndsp width=125 ')
+
+
+def test_app_edits_the_destination_and_never_saves_a_room_width_preview(fw):
+    from test_misc import xf
+    p, shared = dsp_page(fw, STEREOWIDTH=6, WIDTHMODE=1)
+    assert ask(fw, p.card, b'a\ndsp set surround=on smart=off').startswith(b'a ok\ndsp width=115 smart=off dynamics=low ')
+    xf(fw).page, xf(fw).ctx = p.page, 8
+    fw.fn('width_preview', None, C.c_int)(9)
+    assert ask(fw, p.card, b'b\ndsp set dynamics=high').startswith(b'b ok\ndsp width=140 smart=off dynamics=high ')
+    assert p.config[-1] == ('Q2POD', 'DSEXDSP', 101)  # 115% saved
+    assert ask(fw, p.card, b'c\ndsp set crossfeed=low').startswith(b'c error ')
+    assert shared['/tmp/q2crossfeed'] == (1 << 11) | (2 << 9) | (10 << 3) | 4
+    xf(fw).ctx = 0
+    assert ask(fw, p.card, b'd\ndsp set surround=off').startswith(b'd ok\ndsp width=110 smart=on dynamics=off ')
+    assert ask(fw, p.card, b'e\ndsp set surround=on').startswith(b'e ok\ndsp width=115 smart=off dynamics=high ')
 
 
 def test_a_seq_is_acted_on_once_after_demo_restarts_too(fw):

@@ -228,18 +228,19 @@ def test_panel_taps_keep_width_and_offer_the_slider_only_when_needed(fw):
         assert p.labels(2) == ['Dynamics', level]
     p.click(3)
     assert p.labels(3) == ['Surround', 'On'] and pod_value(fw, 'POD_CROSSFEED') == 2
+    assert p.labels(1) == ['Smart Width', 'On', 'Hold · 115%'] and p.labels(2) == ['Dynamics', 'Low']
     fw.mock('write_int_config', lambda *_: -1)
     p.click(2)
-    assert p.labels(2) == ['Dynamics', 'Off'] and p.text(p.dialog.children[-1]) == 'Could not save setting'
+    assert p.labels(2) == ['Dynamics', 'Low'] and p.text(p.dialog.children[-1]) == 'Could not save setting'
 
 
 def test_panel_follows_a_running_apps_dsp_change(fw):
     p = Panel(fw, EQ_PEQ)
     assert ask(fw, p.card, b'a\ndsp set smart=on dynamics=low surround=on width=125').startswith(b'a ok\n')
     assert [p.labels(i) for i in (1, 2, 3)] == [['Smart Width', 'On', 'Hold · 125%'], ['Dynamics', 'Low'], ['Surround', 'On']]
-    fw.mock('write_int_config', lambda v, s, k, *_: -int(C.string_at(k) == b'WIDTHMODE'))
+    fw.mock('write_int_config', lambda v, s, k, *_: -int(C.string_at(k) == b'DSEXDSP'))
     assert ask(fw, p.card, b'b\ndsp set smart=off dynamics=high').startswith(b'b error ')
-    assert [p.labels(i)[:2] for i in (1, 2)] == [['Smart Width', 'On'], ['Dynamics', 'High']]  # what was saved shows
+    assert [p.labels(i)[:2] for i in (1, 2)] == [['Smart Width', 'On'], ['Dynamics', 'Low']]  # one room write
 
 
 def test_smart_explains_the_threshold_when_a_slider_is_already_open(fw):
