@@ -201,7 +201,7 @@ def test_pseudo_files_keeps_bytes_separate_from_inode_edits():
     metadata, files = build.pseudo_files(image)
     assert metadata == header and set(files) == {'a', 'b'}
     assert image[files['a']] == b'a\0b' and image[files['b']] == b'XY'
-    stream = io.BytesIO(image)
+    stream = io.BytesIO(b'# comment\n \n' + image)
     assert build.pseudo_inodes(stream) == [line.split()[:6] for line in header.splitlines()[:4]]
     assert stream.read() == b'a\0bXY'
     with pytest.raises(ValueError, match='Missing'):
@@ -1786,6 +1786,21 @@ def test_patch_m4b_cover_names_itself_in_a_mapping_error(monkeypatch):
     monkeypatch.setattr(build, 'TAG_C_SHA', build.sha(raw))
     with pytest.raises(ValueError, match='^TagLib cover: no final PT_NULL slot$'):
         build.patch_m4b_cover(bytes(raw))
+
+
+def test_patch_id3_frames_changes_only_the_two_empty_frame_checks_and_the_pic_size(monkeypatch):
+    raw = program((1, 0x1000, 0x50000, 0x50000, 0x21000, 0x21000, 5, 0x1000), size=0x22000)
+    # The three instructions in the file, at a different offset from their loaded addresses.
+    words = [(0xe2a0, 0x0040b825, 0x24570001), (0x13d0c, 0x1040005c, 0), (0x215d4, 0x00402825, 0x2445fffc)]
+    expected = raw.copy()
+    for offset, old, new in words:
+        struct.pack_into('<I', raw, offset, old)
+        struct.pack_into('<I', expected, offset, new)
+    with pytest.raises(ValueError, match='^Unexpected TagLib library$'):
+        build.patch_id3_frames(bytes(raw))
+    monkeypatch.setattr(build, 'TAGLIB_SHA', build.sha(raw))
+    out = build.patch_id3_frames(bytes(raw))
+    assert isinstance(out, bytes) and out == expected
 
 
 RANGES = ['#define BOLD_RANGES {0x20,0x7e}', '#define CLASSIC_LIGHT_RANGES {0x20,0x7e,0x2013,0x2014}']

@@ -1082,6 +1082,82 @@ def test_show_sample_rate_follows_a_new_rate_at_the_bars_next_tick(fw, st, ui):
     assert tick()
 
 
+def test_sample_rate_moves_around_the_clock_and_clears_when_neither_side_fits(fw, st, ui):
+    from test_bar_rate import Pcm
+    theme(fw, st, SAMPLERATE=1, TIMETITLE=1)
+    bar, pcm = Bar(fw, ui), Pcm(fw)
+    st.bar_slot = bar.slot
+    st.bar_state = ui.widget(bar.bar, 'play', 0, 0, 32, 30)
+    room = fw.fn('bar_rate_room', None, C.c_int)
+    paint = fw.fn('bar_rate_paint', None, C.c_void_p, C.c_void_p)
+    stale = fw.fn('bar_rate_stale', C.c_int)
+    assert stale()
+    pcm.rate = 96000  # paints keep the last tick's reading
+
+    def frame():
+        canvas = Canvas(fw)
+        paint(bar.bar, canvas.p)
+        return [(text, rect) for text, rect, *_ in canvas.texts]
+
+    room(20)  # the slot ends at 340, so the icons start at 320
+    assert frame() == [('44.1k', (32 + STATUS_GAP, 0, 47, 30))]
+    ui.run_all('bar_repaint')
+    assert frame() == [('44.1k', (32 + STATUS_GAP, 0, 47, 30))] and not ui.due('bar_repaint')
+    ui.resize(st.bar_state, 140, 30)
+    assert frame() == [('44.1k', (320 - STATUS_GAP - 47, 0, 47, 30))]
+    assert len(ui.due('bar_repaint')) == 1
+    ui.run_all('bar_repaint')
+    room(100)
+    assert not frame() and len(ui.due('bar_repaint')) == 1
+    ui.run_all('bar_repaint')
+    assert not frame() and not ui.due('bar_repaint')
+    room(20)
+    assert stale() and frame() == [('96k', (320 - STATUS_GAP - 28, 0, 28, 30))]
+    pcm.rate = 0  # no open PCM with a rate
+    assert stale() and not frame()
+
+
+def test_home_sample_rate_switches_sides_with_the_split_clock(fw, st, ui):
+    from test_bar_rate import Pcm
+    theme(fw, st, SAMPLERATE=1)
+    bar, pcm = Bar(fw, ui), Pcm(fw, 176400, b'DSD_U16_LE')
+    st.bar_slot = bar.slot
+    fw.fn('bar_rate_room', None, C.c_int)(20)
+    clock_end = fw.fn('bar_clock_end', C.c_int, C.c_int)
+    paint = fw.fn('bar_rate_paint', None, C.c_void_p, C.c_void_p)
+    stale = fw.fn('bar_rate_stale', C.c_int)
+    canvas = Canvas(fw)
+    assert stale()
+    paint(bar.bar, canvas.p)
+    assert clock_end(1) == 320 - STATUS_GAP
+    paint(bar.bar, canvas.p)
+    pcm.fmt = b'FLOAT_LE'  # same rate, no longer native DSD
+    assert stale() and clock_end(0) == 0
+    paint(bar.bar, canvas.p)
+    assert [(text, rect) for text, rect, *_ in canvas.texts] == [
+        ('DSD64', (320 - STATUS_GAP - 47, 0, 47, 30)), ('DSD64', (STATUS_GAP, 0, 47, 30)),
+        ('176.4k', (320 - STATUS_GAP - 56, 0, 56, 30))]
+
+
+@pytest.mark.parametrize('title, end', [('Mix', 20 + 2 + 28), ('A very long title', 111), ('سلام', 111)])
+def test_classics_sample_rate_leaves_the_title_its_ink_or_its_whole_box(fw, st, ui, title, end):
+    from test_bar_rate import Pcm
+    theme(fw, st, CLASSIC, SAMPLERATE=1, TIMETITLE=1)
+    bar, canvas = Bar(fw, ui, title=True), Canvas(fw)
+    st.bar_slot, st.bar_title = bar.slot, bar.title
+    ui.set_text(bar.title, title)
+    Pcm(fw, 96000)
+    assert fw.fn('bar_rate_stale', C.c_int)()
+    room = fw.fn('bar_rate_room', None, C.c_int)
+    paint = fw.fn('bar_rate_paint', None, C.c_void_p, C.c_void_p)
+    room(20)
+    paint(bar.bar, canvas.p)
+    room(100)  # too little space between the clock and the icons
+    paint(bar.bar, canvas.p)
+    assert [(text, rect) for text, rect, *_ in canvas.texts] == [
+        ('96k', (320 - STATUS_GAP - 28, 0, 28, 30)), ('96k', (end + STATUS_GAP, 0, 28, 30))]
+
+
 def test_home_s_app_rows_are_looked_for_each_second_not_at_each_paint(fw, st, ui):
     """The look reads the card: the bar paints with every frame of a moving screen."""
     theme(fw, st, PINNED_APP='foo')
