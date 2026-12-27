@@ -23,11 +23,11 @@ builtins = {
     "classic-modern": ("Classic Modern", "device/cm-home.png", "device/cm-playing.png"),
 }
 # Editorial picks. A new theme appears automatically, even before it has a caption.
-featured = "q2-prism q2-midnight vinyl-shelf after cupertino-32 carbon sorbet studio atelier marquee luminous-var unix dial vinyl-strobe winamp neo-light cassette classic bunny-bow".split()
+featured = "q2-prism q2-prism-light q2-midnight vinyl-shelf after cupertino-32 carbon sorbet atelier marquee luminous-var unix dial vinyl-strobe winamp neo-light cassette classic bunny-bow".split()
 categories = {
-    "contemporary": "cupertino cupertino-dark cupertino-32 cupertino-32d atelier studio neo neo-light q2-midnight q2-prism".split(),
+    "contemporary": "cupertino cupertino-dark cupertino-32 cupertino-32d atelier neo neo-light q2-midnight q2-prism q2-prism-light".split(),
     "retro": "walkman zune winamp luna-xp cassette".split(),
-    "type": "oled terminus paper bunny-bow atelier studio sorbet marquee carbon".split(),
+    "type": "oled terminus paper bunny-bow atelier sorbet marquee carbon".split(),
     "records": "cd-noir cd-discman vinyl-strobe vinyl-light luminous-var vinyl-shelf carbon after".split(),
 }
 # The first firmware that shows a collection as its screenshots do, when that is after 2.0.8.
@@ -43,7 +43,6 @@ captions = {
     "cupertino-32d": "Split Home puts album art beside the menu on charcoal. The 32 px rows fit nine entries on the Library menu.",
     "cupertino-32d-wine": "A flat burgundy highlight with pale pink lettering and a matching arrow. Split Home keeps the 32 px menu rows.",
     "atelier": "Space Grotesk lettering, a vermilion tab and a geometric print on warm ivory.",
-    "studio": "A split Home screen, graphite panels and a cyan time scale. Audio details appear when available.",
     "marquee": "Large Atkinson Hyperlegible lettering on midnight blue. Song details fill the width of the screen.",
     "carbon": "A dot matrix record, Doto lettering and a red indicator that changes when you pause.",
     "after": 'Five photos beside a torn paper menu. Your album cover spins on a brushed steel CD player inspired by <a href="https://after.band/music/">After’s music page</a>.',
@@ -58,6 +57,7 @@ captions = {
     "neo-light": "Blue on white, with audio details below the album. Inspired by jackngzx’s Q2 Neo.",
     "q2-midnight": "Charcoal menus beside the playing cover, with twelve accents that carry into Quick Settings.",
     "q2-prism": "Smoked glass controls over the cover’s colours, with twelve accents and album art filling half of Home.",
+    "q2-prism-light": "Glass controls over the cover’s colours on a pale page, with twelve accents and album art filling half of Home.",
     "cd-noir": "A gunmetal CD player with a dark track display.",
     "cd-discman": "A cream CD player with a pale green track display.",
     "vinyl-strobe": "A charcoal turntable with orange controls. Inspired by FiiO Music.",
@@ -193,7 +193,7 @@ def cards(key):
             else:
                 notes.append("Now Playing starts <b>Centred</b>. Choose <b>Left</b> to see the track number and queue length. For this preview, turn off <b>Coloured Background</b> and <b>Fade Buttons</b>.")
             notes.append("Updates keep your saved layout. Change it in <b>Appearance → Now Playing → Layout</b>, then reopen Now Playing.")
-        if key in ("atelier", "studio", "sorbet", "marquee", "carbon"):
+        if key in ("atelier", "sorbet", "marquee", "carbon"):
             notes.append("For this look, turn off <b>Coloured Background</b> and <b>Fade Buttons</b> in <b>Appearance → Now Playing</b>.")
         if key == "after":
             notes.append("Turn on <b>Appearance → Reduce Motion</b> to keep the cover still.")
@@ -201,7 +201,7 @@ def cards(key):
             notes.append("For spinning artwork, choose <b>Appearance → Now Playing → Layout → Left</b>.")
         if key in ("neo", "neo-light", "oled", "terminus"):
             notes.append("For audio details, choose <b>Appearance → Now Playing → Layout → Left</b>.")
-        if key in ("q2-midnight", "q2-prism"):
+        if key in ("q2-midnight", "q2-prism", "q2-prism-light"):
             notes.append("This preview shows Q2 Pod 2.1.2. Earlier versions leave out the blur and raised controls.")
         if key == "unix":
             notes.append("For this terminal layout, choose <b>Appearance → Home Screen → Layout → Full</b>.")
