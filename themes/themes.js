@@ -40,7 +40,9 @@
     button.querySelector('svg').setAttribute('aria-hidden', 'true')
     count(button, themes.filter(c => !key || c.categories.includes(key)).length)
   }
-  for (const c of collections) {
+  const noun = c => c.categories.includes('paired') ? 'look' : 'variant'
+  // Light & dark lists the bundles, so the Collections list leaves them out.
+  for (const c of collections.filter(c => noun(c) === 'variant')) {
     const button = filterButton($('#collections'), 'collection', c.package, c.name)
     count(button, variants(c.package).length)
   }
@@ -51,8 +53,7 @@
   const clean = s => s.toLowerCase().replace(/[-_·]/g, ' ')
   for (const card of cards) {
     const labels = browse.filter(b => card.categories.includes(b.dataset.category)).map(b => b.dataset.label)
-    const description = Array.from(card.node.querySelectorAll('.notes p'))
-      .filter(p => !p.querySelector('[data-pair]')).map(p => p.textContent)
+    const description = Array.from(card.node.querySelectorAll('.notes p')).map(p => p.textContent)
     card.search = clean([card.title, card.author, card.author === 'DiamondBond' ? 'Q2 Pod' : '',
       ...labels, ...description].join(' '))
     const meta = card.node.querySelector('.meta')
@@ -102,7 +103,7 @@
     const group = collections.find(c => c.package === collection)
     const selected = browse.find(b => b.dataset.category === category)
     const label = group ? group.name : category ? selected.dataset.label : ''
-    const total = visible.length + (group ? ' variant' : ' theme') + (visible.length === 1 ? '' : 's')
+    const total = visible.length + (group ? ' ' + noun(group) : ' theme') + (visible.length === 1 ? '' : 's')
     $('#summary').textContent = [label, author, total].filter(Boolean).join(' · ')
     $('.results').hidden = !category && !author && !collection && !search.value
     $('#collection').hidden = !group
@@ -205,7 +206,7 @@
     const pkg = variants(card.package)[0].node.querySelector('.package')
     if (pkg) info.append(pkg.cloneNode(true))
     if (card.variant && !collection) {
-      const all = filterButton(info, 'collection', card.package, 'View all ' + card.name + ' variants')
+      const all = filterButton(info, 'collection', card.package, 'View all ' + card.name + ' ' + noun(card) + 's')
       all.onclick = () => {
         current = null
         dialog.close()
@@ -259,11 +260,6 @@
     if (e.target === dialog) {
       const rect = dialog.getBoundingClientRect()
       if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) close()
-    }
-    if (e.target.matches('[data-pair]')) {
-      e.preventDefault()
-      show(byId(e.target.dataset.pair))
-      save()
     }
     if (e.target.matches('.help')) {
       current = null

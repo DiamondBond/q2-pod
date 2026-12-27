@@ -23,12 +23,12 @@ builtins = {
     "classic-modern": ("Classic Modern", "device/cm-home.png", "device/cm-playing.png"),
 }
 # Editorial picks. A new theme appears automatically, even before it has a caption.
-featured = "q2-prism q2-prism-light q2-midnight vinyl-shelf after cupertino-32 carbon sorbet atelier marquee luminous-var unix dial vinyl-strobe winamp neo-light cassette classic bunny-bow".split()
+featured = "q2-prism q2-midnight vinyl-shelf after cupertino-32 carbon sorbet atelier marquee luminous-var unix dial vinyl-strobe winamp neo cassette classic bunny-bow".split()
 categories = {
-    "contemporary": "cupertino cupertino-dark cupertino-32 cupertino-32d atelier neo neo-light q2-midnight q2-prism q2-prism-light".split(),
+    "contemporary": "cupertino cupertino-32 atelier neo q2-midnight q2-prism".split(),
     "retro": "walkman zune winamp luna-xp cassette".split(),
     "type": "oled terminus paper bunny-bow atelier sorbet marquee carbon".split(),
-    "records": "cd-noir cd-discman vinyl-strobe vinyl-light luminous-var vinyl-shelf carbon after".split(),
+    "records": "cd-noir vinyl-strobe luminous-var vinyl-shelf carbon after monodeck".split(),
 }
 # The first firmware that shows a collection as its screenshots do, when that is after 2.0.8.
 needs = {"vinyl-shelf": "2.1.0"}
@@ -37,11 +37,11 @@ captions = {
     "modern": "A solid selection bar, coloured icons and square album covers.",
     "classic": "The familiar iPod menus, with a tilted cover and its reflection.",
     "classic-modern": "Classic menus with flat controls and Quick Settings.",
-    "cupertino": "Inter lettering on soft white, with a full-width Home menu and 39 px rows.",
-    "cupertino-dark": "Inter lettering on charcoal, with a full-width Home menu and 39 px rows.",
-    "cupertino-32": "Split Home puts album art beside the menu on soft white. The 32 px rows fit nine entries on the Library menu.",
-    "cupertino-32d": "Split Home puts album art beside the menu on charcoal. The 32 px rows fit nine entries on the Library menu.",
-    "cupertino-32d-wine": "A flat burgundy highlight with pale pink lettering and a matching arrow. Split Home keeps the 32 px menu rows.",
+    "cupertino": "Inter lettering on charcoal, with a full-width Home menu and 39 px rows.",
+    "cupertino-light": "Inter lettering on soft white, with a full-width Home menu and 39 px rows.",
+    "cupertino-32": "Split Home puts album art beside the menu on charcoal. The 32 px rows fit nine entries on the Library menu.",
+    "cupertino-32-light": "Split Home puts album art beside the menu on soft white. The 32 px rows fit nine entries on the Library menu.",
+    "cupertino-32-wine": "A flat burgundy highlight with pale pink lettering and a matching arrow. Split Home keeps the 32 px menu rows.",
     "atelier": "Space Grotesk lettering, a vermilion tab and a geometric print on warm ivory.",
     "marquee": "Large Atkinson Hyperlegible lettering on midnight blue. Song details fill the width of the screen.",
     "carbon": "A dot matrix record, Doto lettering and a red indicator that changes when you pause.",
@@ -51,17 +51,19 @@ captions = {
     "sorbet-blueberry": "Blueberries with star-shaped centres on ice blue.",
     "sorbet-lavender": "Violet flower spikes and purple lettering on lilac.",
     "sorbet-bubblegum": "Pink and purple bubbles with a smiling face.",
-    "dial": "An orange pointer on ivory, with fine dial markings around the cover.",
-    "dial-ink": "An ivory pointer and fine dial markings on black.",
+    "dial": "An ivory pointer and fine dial markings on black.",
+    "dial-light": "An orange pointer on ivory, with fine dial markings around the cover.",
     "neo": "Blue on charcoal, with audio details below the album. Inspired by jackngzx’s Q2 Neo.",
     "neo-light": "Blue on white, with audio details below the album. Inspired by jackngzx’s Q2 Neo.",
     "q2-midnight": "Charcoal menus beside the playing cover, with twelve accents that carry into Quick Settings.",
     "q2-prism": "Smoked glass controls over the cover’s colours, with twelve accents and album art filling half of Home.",
     "q2-prism-light": "Glass controls over the cover’s colours on a pale page, with twelve accents and album art filling half of Home.",
     "cd-noir": "A gunmetal CD player with a dark track display.",
-    "cd-discman": "A cream CD player with a pale green track display.",
+    "cd-noir-light": "A cream CD player with a pale green track display.",
     "vinyl-strobe": "A charcoal turntable with orange controls. Inspired by FiiO Music.",
-    "vinyl-light": "An ivory turntable with orange controls. Inspired by FiiO Music.",
+    "vinyl-strobe-light": "An ivory turntable with orange controls. Inspired by FiiO Music.",
+    "monodeck": "Pixel lettering on black, with a spinning disc and a level meter for each channel.",
+    "monodeck-light": "Pixel lettering on pale grey-green, with a spinning disc and a level meter for each channel.",
     "bunny-bow": "Pink pixel art and a rabbit with a bow.",
     "terminus": "Monochrome pixel lettering based on the Terminus font.",
     "oled": "White lettering on pure black, with type inspired by q2-coda.",
@@ -120,7 +122,7 @@ def image(path, side, title):
 
 
 def cards(key):
-    pair, credit, link = "", "Q2 Pod", ""
+    credit, link, bundle = "Q2 Pod", "", False
     groups = [k for k, items in categories.items() if key in items]
     looks = []
     spins = False
@@ -134,13 +136,15 @@ def cards(key):
                 credit = line[7:]
             elif line.startswith("cover spin"):
                 spins = True
-            elif line.startswith("pair "):
-                pair = line[5:]
+            elif line.startswith("bundle "):
+                bundle = True
                 groups.append("paired")
             elif line.startswith("variant "):
                 looks.append(line.split(" ", 2)[1:])
-        if (level == "5") != bool(looks):
+        if (level == "6") != bundle or (level == "5") != (bool(looks) and not bundle):
             sys.exit(f"Check the level and variants for {key}")
+        if bundle:  # its first look is the default variant in dark mode, then the same in light mode
+            looks = [("dark", "Dark"), ("light", "Light"), *looks[1:]]
         url = f"https://github.com/DiamondBond/q2-pod-themes/releases/download/{key}-{version}/{key}.zip"
         if url in releases:
             link = f'<a class="download" href="{url}">Download {escape(name)} ZIP</a>'
@@ -150,8 +154,8 @@ def cards(key):
 
     author = "DiamondBond" if credit == "Q2 Pod" or credit.endswith("ported by Q2 Pod") else credit.split(", inspired by")[0]
     for i, (variant, label) in enumerate(looks or [("", "")]):
-        # A light or dark partner links to the package id. Keep the default variant there.
-        slug = f"{key}-{variant}" if variant and (i or not pair) else key
+        # A bundle's dark look keeps the package id, so older links to it still open.
+        slug = f"{key}-{variant}" if variant and (i or not bundle) else key
         title = f"{name} · {label}" if variant else name
         # A newer firmware capture can replace an older paired screenshot for this version.
         if key not in builtins:
@@ -177,18 +181,15 @@ def cards(key):
             notes.append(escape(credit) + ".")
         if key in builtins:
             notes.append("Built in. Choose it in <b>Settings → System → Appearance → Theme</b>.")
-        if key in ("dial", "dial-ink"):
-            notes.append("This preview shows Q2 Pod 2.0.8. On 2.0.7 you’ll also see list arrows.")
-        if key in ("cupertino", "cupertino-dark", "cupertino-32", "cupertino-32d"):
-            if key == "cupertino-32d":
-                if variant == "wine":
-                    notes.append("The menu and Quick Settings stay Wine. <b>Appearance → Accent</b> still changes playback progress and switches.")
-                else:
-                    notes.append("<b>Follow Accent</b> is the default. Choose from 16 colours in <b>Appearance → Accent</b> to change the menu, Quick Settings and playback progress.")
-                notes.append("Confirm <b>Restart</b> when you switch variants.")
+        if key in ("cupertino", "cupertino-32"):
+            if variant == "wine":
+                notes.append("The menu and Quick Settings stay Wine in both modes. <b>Appearance → Accent</b> still changes playback progress and switches.")
+            elif key == "cupertino-32":
+                notes.append("<b>Follow Accent</b> is the default. Choose from 16 colours in <b>Appearance → Accent</b> to change the menu, Quick Settings and playback progress.")
             else:
                 notes.append("Choose from 16 colours in <b>Appearance → Accent</b>. <b>Rose</b> is the default. <b>Wine</b> brings back the original dark highlight with white text. <b>Magenta</b> stands out more in Quick Settings.")
-            if key in ("cupertino-32", "cupertino-32d"):
+            if key == "cupertino-32":
+                notes.append("Confirm <b>Restart</b> when you switch variants. Light Mode changes at once.")
                 notes.append("Now Playing starts with the artwork on the <b>Left</b> and the track number and queue length above it.")
             else:
                 notes.append("Now Playing starts <b>Centred</b>. Choose <b>Left</b> to see the track number and queue length. For this preview, turn off <b>Coloured Background</b> and <b>Fade Buttons</b>.")
@@ -199,27 +200,27 @@ def cards(key):
             notes.append("Turn on <b>Appearance → Reduce Motion</b> to keep the cover still.")
         elif spins:
             notes.append("For spinning artwork, choose <b>Appearance → Now Playing → Layout → Left</b>.")
-        if key in ("neo", "neo-light", "oled", "terminus"):
+        if key in ("neo", "oled", "terminus"):
             notes.append("For audio details, choose <b>Appearance → Now Playing → Layout → Left</b>.")
-        if key in ("q2-midnight", "q2-prism", "q2-prism-light"):
+        if key == "q2-midnight":
             notes.append("This preview shows Q2 Pod 2.1.2. Earlier versions leave out the blur and raised controls.")
         if key == "unix":
             notes.append("For this terminal layout, choose <b>Appearance → Home Screen → Layout → Full</b>.")
-        if pair:
-            notes.append(f'Install <a href="?theme={pair}" data-pair="{pair}">{escape(rows[pair][2])}</a> too to switch with <b>Light Mode</b>.')
-        tag = f'<span class="variants">{len(looks)} variants</span>' if looks else ""
+        tag = f'<span class="variants">{len(looks)} {"looks" if bundle else "variants"}</span>' if looks else ""
         if key in builtins:
             tag = '<span class="included">Built-in</span>'
         # One download per package. Variant cards share the first card's instructions and link.
         package = ""
         if i == 0:
             if looks:
+                what = "dark and light modes" if bundle else f"all {len(looks)} variants"
                 if url in releases:
-                    count = "both" if len(looks) == 2 else f"all {len(looks)}"
-                    one = f'One {escape(name)} download includes {count} variants. Requires Q2 Pod {needs.get(key, "2.0.8")} or later.'
+                    one = f'One {escape(name)} download includes {what}. Requires Q2 Pod {needs.get(key, "2.1.3" if bundle else "2.0.8")} or later.'
                 else:
-                    one = f'All {len(looks)} variants will be available in one {escape(name)} download for Q2 Pod {needs.get(key, "2.0.8")}.'
-                one += f' Choose <b>{escape(name)}</b> in <b>Appearance → Theme</b>, then switch in <b>Appearance → Variant</b>.'
+                    one = f'One {escape(name)} download will include {what}.'
+                one += f' Choose <b>{escape(name)}</b> in <b>Appearance → Theme</b>, then switch in <b>Appearance → {"Light Mode" if bundle else "Variant"}</b>.'
+                if bundle and len(looks) > 2:
+                    one += f' Choose {" or ".join(f"<b>{escape(label)}</b>" for _, label in looks[2:])} in <b>Appearance → Variant</b>.'
                 package = f'<div class="package"><p>{one}</p>{link}</div>'
             elif link:
                 package = f'<div class="package">{link}</div>'

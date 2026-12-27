@@ -26,7 +26,7 @@
   "wheel": "Kolečko",
   "wheelText": "Čím rychleji otáčíte, tím rychleji se seznam posouvá. Nabídky si pamatují vaši pozici. Podržením tlačítka Zpět se vrátíte k přehrávání. Kolečkem můžete i psát v anglickém nebo 35 dalších rozloženích klávesnice.",
   "eq": "Ekvalizér a stereofonní zvuk",
-  "eqText": "Nastavte až 30 pásem parametrického ekvalizéru nebo importujte předvolby AutoEQ a APO. Každý {1:profil sluchátek} může uložit zesílení a prolínání kanálů. Ve verzi 2.1.2 vyzkoušejte {2} se zapnutou funkcí Smart Width a šířkou sterea 115 %. U funkce Dynamics zvolte úroveň Low. K dispozici je také pět {3:digitálních filtrů} včetně NOS.",
+  "eqText": "Nastavte až 30 pásem parametrického ekvalizéru nebo importujte předvolby AutoEQ a APO. Každý {1:profil sluchátek} může uložit zesílení a prolínání kanálů. Ve verzi 2.1.3 vyzkoušejte {2} se zapnutou funkcí Smart Width a šířkou sterea 115 %. U funkce Dynamics zvolte úroveň Low. K dispozici je také pět {3:digitálních filtrů} včetně NOS.",
   "lyrics": "Texty a obaly",
   "lyricsText": "Synchronizované texty ve formátu {1} se zobrazí při přehrávání i přes celou obrazovku. Q2 umí stahovat obaly a texty skladeb.",
   "library": "Vaše knihovna",
