@@ -593,6 +593,10 @@ static af_data *play(af_instance *af, af_data *data) {
             }
             s->ending = LENGTH > 0 && pts >= 0 && pts > LENGTH - XF_LEAD_S;
             if (s->ending) last_at = now_ns();
+            /* A sample past any sound (a damaged float file, or other data named one) is silence
+             * here: in a filter's memory or a limiter's it would hold down what plays after it. */
+            for (float *a = data->audio, *end = a + frames * data->nch; a < end; ++a)
+                if (!(__builtin_fabsf(*a) < 1e6f)) *a = 0;
         }
         /* AirPlay: the EQ is for the Q2's own output, so a speaker gets the song without it */
         cast_tap *cast = cast_live(data->rate, frames);

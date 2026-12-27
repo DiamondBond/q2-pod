@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.1.3**:
+  - With **EQ** on, a damaged WAV file no longer silences the songs that play after it.
   - A damaged FLAC file that is mostly zeros no longer holds up **Update Library**.
 - **2.1.2**:
   - Added the **Diamond Sound Engine (DSE)** for headphones and IEMs. It joins **Realistic Surround**, **Smart Width** and **Dynamics** in one chain, with a neutral room and headroom for loud songs. **Realistic Surround** plays about 4 dB quieter, so turn the volume up a little. See the [white paper](https://diamondbond.github.io/q2-pod/dse/diamond-sound-engine.pdf).
