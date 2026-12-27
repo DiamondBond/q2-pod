@@ -155,6 +155,11 @@ def main(argv):
         root = tmp/'root'
         subprocess.run(['unsquashfs', '-q', '-no-xattrs', '-d', root, build/'rootfs.squashfs'], check=True,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # The stack guard (tools/thirdparty.py ARCH). OpenSSL's two empty engines have no function with an array.
+        bare = [f for name, files in thirdparty.INSTALL.items() if name in versions for f in files
+                if not f.endswith(('/capi.so', '/padlock.so')) and
+                not any(s[0] == '__stack_chk_fail' for s in thirdparty.Elf(root/f).undefined)]
+        expect('every replacement has the stack guard', not bare, ', '.join(bare))
         (root/'usr/libexec/qemu-binfmt').mkdir(parents=True, exist_ok=True)
         (root/'usr/libexec/qemu-binfmt/mipsel-binfmt-P').touch()
         tools = tmp/'tools'
