@@ -5,10 +5,10 @@ Realistic Surround by Joe0Bloggs. The files, processing credits and terms
 are unchanged. See surround-notice.txt and surround-license.txt.
 
 DSE X
-Files modified by Q2 Pod on 2026-12-27 and 2026-12-28.
 The room-x files at 44100 and 48000 Hz use the DSE 1.0 responses.
 These four-path WAVE files retain the GNU GPL version 2 terms of the
-originals. See surround-license.txt. There is no warranty.
+originals. See surround-license.txt and surround-changes.txt.
+There is no warranty.
 
 Directional measurements
 Bill Gardner and Keith Martin, HRTF Measurements of a KEMAR Dummy-Head
