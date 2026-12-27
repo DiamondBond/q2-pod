@@ -91,7 +91,7 @@ enum {
     MAX_DELAY = (20 + WING * 4) * MAX_FACTOR
 };
 typedef struct {
-    float coeff[WING][4];
+    const float *coeff;
     unsigned k;
     float even[2 * (WING + BLOCK + 1)], odd[2 * (2 * WING + BLOCK + BATCH)];
     float low[2 * (2 * WING + BLOCK + BATCH)];
@@ -103,6 +103,21 @@ typedef struct {
     float dry[2 * (MAX_DELAY + HIGH_BLOCK + 2)];
 } high_rate;
 
+enum {
+    PEAK_DELAY = 4 * BATCH,
+    WING2 = sizeof half_176 / sizeof(float),
+    WING4 = sizeof half_352 / sizeof(float),
+    PEAK_LAG = (8 * WING + 4 * WING2 + 2 * WING4 + 7) / 8
+};
+typedef struct {
+    float audio[2 * (PEAK_DELAY + BATCH)]; /* full-rate stereo, including the group being read */
+    float twice[4 * (WING2 + BATCH)], quad[4 * (WING4 + 2 * BATCH)];
+    float prev[4], goal, from, recent;
+    int hold, cold;
+    unsigned at;
+} true_peak;
+static const float x_ceiling = .89125094f; /* 10^(-1/20), -1 dBTP */
+
 /* DSE 1.0 and DSE X share the same length and direct arrival at each rate.
  * Check the interleaved floats too, as their headers are identical. */
 typedef struct {
@@ -112,8 +127,8 @@ typedef struct {
 static const room_file files[ROOM_COUNT][2] = {
     [ROOM_CLASSIC] = { { PEQ_ROOT "/etc/surround-44100.wav", 0x2bceb7aa },
                        { PEQ_ROOT "/etc/surround-48000.wav", 0x2e914d7a } },
-    [ROOM_X] = { { PEQ_ROOT "/etc/room-x-44100.wav", 0x28d3671d },
-                 { PEQ_ROOT "/etc/room-x-48000.wav", 0x5c3375f1 } },
+    [ROOM_X] = { { PEQ_ROOT "/etc/room-x-44100.wav", 0x8a6db680 },
+                 { PEQ_ROOT "/etc/room-x-48000.wav", 0xd1fe5135 } },
 };
 
 struct surround {
@@ -128,14 +143,12 @@ struct surround {
     /* Room output, also the four-channel WAVE buffer at open. Leave space for
      * the last reconstructed group and a partial vector. */
     float samples[2 * (HIGH_BLOCK + MAX_FACTOR + 2)];
+    true_peak detector;
+    attack_guard guard;
     int wet, soft;    /* frames into the switch, and left of the input's fade in */
     unsigned factor;  /* native frames per room frame */
     high_rate high[]; /* only allocated above 48 kHz */
 };
-
-int room_is_x(const stereo_dsp *d) {
-    return d->room && d->room->key == room_key(d->feed.rate, ROOM_X);
-}
 
 typedef float four __attribute__((vector_size(16), aligned(4), may_alias));
 typedef int words __attribute__((vector_size(16)));
@@ -546,13 +559,14 @@ static void room(struct surround *s, const float *in, float *out, unsigned n) {
 
 /* Work from the outside in. Reuse each symmetric tap across 32 stereo frames.
  * The arrays have room for a partial last group, whose unused outputs are ignored. */
-static void interpolate(const halfband *f, const float *restrict x, float *restrict y, unsigned n) {
-    const float *end = x + 4 * f->k;
+static void interpolate(const float *coeff, unsigned wing, const float *restrict x,
+                        float *restrict y, unsigned n) {
+    const float *end = x + 4 * wing;
     for (unsigned i = 0; i < 2 * n; i += 2 * BATCH) {
         four sum[BATCH / 2] = { 0 };
-        for (unsigned j = 0; j < f->k; ++j) {
+        for (unsigned j = 0; j < wing; ++j) {
             const float *a = x + i + 2 * j, *b = end + i - 2 * j - 2;
-            four tap = LOAD(f->coeff[j]);
+            four tap = (four){ 0 } + coeff[j];
             for (unsigned k = 0; k < BATCH / 2; ++k)
                 sum[k] += (LOAD(a + 4 * k) + LOAD(b + 4 * k)) * tap;
         }
@@ -570,7 +584,7 @@ static float *reduce_rate(halfband *restrict f, const float *restrict x, unsigne
         STORE(f->odd + 4 * k + 2 * i, __builtin_shufflevector(u, v, 0, 1, 4, 5));
         STORE(f->even + 2 * k + 2 * i, __builtin_shufflevector(u, v, 2, 3, 6, 7));
     }
-    interpolate(f, f->odd + 2, lo, n);
+    interpolate(f->coeff, k, f->odd + 2, lo, n);
     for (unsigned i = 0; i < n; i += 2)
         STORE(lo + 2 * i, (LOAD(f->even + 2 * i) + LOAD(lo + 2 * i)) * 0.5f);
     memmove(f->odd, f->odd + 2 * n, 16 * k);
@@ -579,14 +593,18 @@ static float *reduce_rate(halfband *restrict f, const float *restrict x, unsigne
 }
 
 /* The even frame passes through the centre tap, the odd one is interpolated. */
-static void expand_rate(halfband *restrict f, float *restrict x, unsigned n) {
-    float *v = f->odd + 4 * f->k; /* reuse the space after the input history */
-    interpolate(f, f->low + 2, v, n);
+static void expand(const float *coeff, unsigned k, const float *low, float *v, float *x,
+                   unsigned n) {
+    interpolate(coeff, k, low + 2, v, n);
     for (unsigned i = 0; i < n; i += 2) {
-        four even = LOAD(f->low + 2 * (i + f->k)), odd = LOAD(v + 2 * i);
+        four even = LOAD(low + 2 * (i + k)), odd = LOAD(v + 2 * i);
         STORE(x + 4 * i, __builtin_shufflevector(even, odd, 0, 1, 4, 5));
         STORE(x + 4 * i + 4, __builtin_shufflevector(even, odd, 2, 3, 6, 7));
     }
+}
+
+static void expand_rate(halfband *restrict f, float *restrict x, unsigned n) {
+    expand(f->coeff, f->k, f->low, f->odd + 4 * f->k, x, n);
     memmove(f->low, f->low + 2 * n, 16 * f->k);
 }
 
@@ -602,8 +620,7 @@ static void high_reset(struct surround *s, int base) {
         unsigned i = h->levels++;
         halfband *f = &h->filter[i];
         f->k = lengths[i] / sizeof(float);
-        /* Broadcast once, outside the audio loop. */
-        for (unsigned j = 0; j < f->k; ++j) STORE(f->coeff[j], (four){ 0 } + filters[i][j]);
+        f->coeff = filters[i];
         /* Each filter delays by 2*k frames including the phase alignment. */
         h->delay = 2 * h->delay + 4 * f->k;
     }
@@ -631,6 +648,140 @@ static void high_run(struct surround *s, const float *a, unsigned n) {
     h->pending -= n;
 }
 
+/* Keep the vectors local. The 32-bit host tests have no SSE calling convention. */
+#ifdef __mips_msa
+#define MAX4(x, y) __builtin_msa_fmax_w((x), (y))
+#else
+#define MAX4(x, y)                                                                                 \
+    ({                                                                                             \
+        four a_ = (x), b_ = (y);                                                                   \
+        words mask_ = a_ > b_;                                                                     \
+        (four)((mask_ & (words)a_) | (~mask_ & (words)b_));                                        \
+    })
+#endif
+#define MAGNITUDE(x) ((four)((words)(x) & 0x7fffffff))
+
+/* Skip the FIRs only if every phase fits. Subtract the straight line between
+ * samples from each phase (including the slope adjustment) and sum the taps
+ * cumulatively twice. Their absolute sum is under .58, so the error is at most
+ * .58 times the largest second difference. The two alternating averages
+ * each contain one first difference at half gain, allowing another .25. */
+static int quiet_block(const float *x) {
+    four top = { 0 }, curve = { 0 };
+    for (unsigned i = 2; i < 2 * (PEAK_DELAY + BATCH) - 2; i += 4) {
+        four v = LOAD(x + i);
+        top = MAX4(top, MAGNITUDE(v));
+        curve = MAX4(curve, MAGNITUDE(2 * v - LOAD(x + i - 2) - LOAD(x + i + 2)));
+    }
+    top = MAX4(top, __builtin_shufflevector(top, top, 2, 3, 0, 1));
+    curve = MAX4(curve, __builtin_shufflevector(curve, curve, 2, 3, 0, 1));
+    four bound = top + .85f * curve;
+    return bound[0] < .89f && bound[1] < .89f;
+}
+
+/* DSE X uses the room's three 2:1 filters to measure at 8x the source rate.
+ * Keep two more phases for the slope across a batch boundary. */
+static void oversample(true_peak *p, const float *x, float *hi) {
+    float tmp[8 * BATCH];
+    STORE(hi, LOAD(p->prev));
+    expand(half_88, WING, x, tmp, p->twice + 4 * WING2, BATCH);
+    expand(half_176, WING2, p->twice, tmp, p->quad + 4 * WING4, 2 * BATCH);
+    expand(half_352, WING4, p->quad, tmp, hi + 4, 4 * BATCH);
+    STORE(p->prev, LOAD(hi + 16 * BATCH));
+    memmove(p->twice, p->twice + 4 * BATCH, 16 * WING2);
+    memmove(p->quad, p->quad + 8 * BATCH, 16 * WING4);
+}
+
+static float measure_peak(true_peak *p) {
+    if (quiet_block(p->audio)) {
+        p->cold = 1;
+        return 0;
+    }
+    float hi[16 * BATCH + 4];
+    const float *x = p->audio + 2 * (PEAK_DELAY - 2 * WING);
+    /* One previous batch supplies all the 2x and 4x history. */
+    if (p->cold) oversample(p, x - 2 * BATCH, hi);
+    p->cold = 0;
+    oversample(p, x, hi);
+    /* Reconstruction filters disagree most near Nyquist. Estimate the local
+     * amplitude there with two 24-frame averages of the alternating signal.
+     * Include half a batch to either side for the wider interpolation wings. */
+    enum { SPAN = 24 };
+    four edge = { 0 };
+    for (int j = -BATCH / 2; j <= BATCH + BATCH / 2; j += 8) {
+        const float *a = p->audio + 2 * (PEAK_DELAY - PEAK_LAG - (SPAN - 1) + j);
+        four sum = -SPAN * LOAD(a + 2 * (SPAN - 1));
+        for (int i = 0; i < SPAN - 1; ++i) {
+            float w = i & 1 ? -i - 1 : i + 1;
+            sum += w * (LOAD(a + 2 * i) + LOAD(a + 4 * (SPAN - 1) - 2 * i));
+        }
+        edge = MAX4(edge, MAGNITUDE(sum));
+    }
+    four top = { 0 };
+    /* Allow for that uncertainty between samples, up to 15%. The weights
+     * are sin(pi * phase / 8), starting one phase after a native sample. */
+    static const float weight[4][4] = { { .382683f, .382683f, .707107f, .707107f },
+                                        { .92388f, .92388f, 1, 1 },
+                                        { .92388f, .92388f, .707107f, .707107f },
+                                        { .382683f, .382683f, 0, 0 } };
+    four reserve = edge * (1.0f / (SPAN * SPAN));
+    for (unsigned i = 2; i < 16 * BATCH + 2; i += 4) {
+        four level = MAGNITUDE(LOAD(hi + i));
+        /* At a local maximum a quadratic fit adds at most 1/8 of the
+         * difference between neighbours. Round up slightly for sinusoids. */
+        four slope = MAGNITUDE(LOAD(hi + i - 2) - LOAD(hi + i + 2));
+        four add = reserve * LOAD(weight[i / 4 % 4]);
+        four allowed = level * .15f;
+        add = -MAX4(-add, -allowed);
+        top = MAX4(top, level + .13f * slope + add);
+    }
+    float peak = 0;
+    for (int j = 0; j < 4; ++j)
+        if (top[j] > peak) peak = top[j];
+    return peak;
+}
+
+/* Queue the mixed ears together. The detector lags by 48 + 9/2 + 5/4 frames.
+ * 128 frames leave a full batch to lower the gain before its earliest peak,
+ * even on single-frame reads. */
+static float anticipate(true_peak *p, float *a, int wet, int fade) {
+    unsigned i = p->at;
+    if (!i) {
+        float peak = measure_peak(p);
+        if (peak < x_ceiling) peak = x_ceiling;
+        memmove(p->audio, p->audio + 2 * BATCH, 8 * PEAK_DELAY);
+        /* Hold through bass cycles before the common 100 ms release.
+         * Track the next highest peak too, so a quieter sustained note
+         * can take over without a dip at a zero crossing. */
+        p->from = p->goal;
+        if (peak > p->recent) p->recent = peak;
+        if (peak >= p->goal || p->hold <= 0) {
+            p->goal = p->recent;
+            p->recent = 0;
+            p->hold = fade * 5 / 2;
+        } else
+            p->hold -= BATCH;
+    }
+    p->audio[2 * (PEAK_DELAY + i)] = a[0];
+    p->audio[2 * (PEAK_DELAY + i) + 1] = a[1];
+    /* Ease between the two timings while X fades in or out. The first
+     * delayed frame must already have arrived when the slide starts. */
+    float *old = p->audio + 2 * i;
+    float preview = p->from + (p->goal - p->from) * ((float)(i + 1) / BATCH);
+    if (wet >= PEAK_DELAY + fade / 4) {
+        a[0] = old[0];
+        a[1] = old[1];
+    } else if (wet > PEAK_DELAY) {
+        float w = (float)(wet - PEAK_DELAY) / (fade / 4);
+        a[0] += (old[0] - a[0]) * w;
+        a[1] += (old[1] - a[1]) * w;
+        preview *= w;
+    } else
+        preview = 0; /* release the held gain before the last dry frame */
+    p->at = (i + 1) % BATCH;
+    return preview;
+}
+
 static inline int above_limit(four l, four r, float ceiling) {
     words above = (l > ceiling) | (r > ceiling) | (l < -ceiling) | (r < -ceiling);
 #ifdef __mips_msa
@@ -643,6 +794,10 @@ static inline int above_limit(four l, four r, float ceiling) {
 
 static void reset_room(struct surround *s, int rate, int live) {
     s->wet = live ? 0 : rate / 50;
+    if (s->key % ROOM_COUNT == ROOM_X) {
+        s->detector = (true_peak){ .goal = x_ceiling };
+        s->guard = (attack_guard){ 0 };
+    }
     /* Each echo would repeat a mid-wave cut as a tick. Ease in the room's
      * own input over the first quarter of a live switch. */
     s->soft = live ? rate / 200 : 0;
@@ -740,11 +895,10 @@ static void select_room(stereo_dsp *d, int on, int fade) {
     }
 }
 
-/* Take the wet and dry signals from the same input. During the 20 ms switch the dry
- * path can be Crossfeed, but its output never goes through the room or vice versa. */
-unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stereo_output *out) {
-    int on = level == FEED_SURROUND, fade = d->feed.rate / 50;
-    select_room(d, on, fade);
+/* Choose the same room for the input detector and the convolution, even
+ * when the loader finishes during this read. A failed load changes neither. */
+attack_guard *room_begin(stereo_dsp *d, int on) {
+    select_room(d, on, d->feed.rate / 50);
     struct surround *s = d->room;
     if (!s) return 0;
     if (!d->started) {
@@ -754,6 +908,15 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
         }
         reset_room(s, d->feed.rate, 0);
     }
+    if (s->key % ROOM_COUNT != ROOM_X) s = d->incoming;
+    return s ? &s->guard : 0;
+}
+
+/* Take the wet and dry signals from the same input. During the 20 ms switch the dry
+ * path can be Crossfeed, but its output never goes through the room or vice versa. */
+unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stereo_output *out) {
+    int on = level == FEED_SURROUND, fade = d->feed.rate / 50;
+    struct surround *s = d->room;
     int timing = d->request && d->timed < (unsigned)fade;
     long long before = timing ? now_ns() : 0;
     /* Only a slide to or from Off can pass an existing input overload. Track
@@ -782,9 +945,8 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
         if (!toward && n >= (unsigned)s->wet) n = s->wet - 1;
         int settled = toward && s->wet == fade;
         struct surround *next = d->through_dry ? 0 : d->incoming;
-        /* A small reconstruction margin for DSE X. Use the same linked
-         * limiter after both returns meet. DSE 1.0 alone keeps full scale. */
-        float ceiling = s->key % ROOM_COUNT == ROOM_X || next ? .98f : 1;
+        struct surround *xroom = s->key % ROOM_COUNT == ROOM_X ? s : next;
+        float ceiling = xroom ? x_ceiling : 1;
         if (next) {
             unsigned left = fade - next->wet;
             if (n > left) n = left;
@@ -794,7 +956,7 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
         }
         render(s, a, n, fade);
         unsigned i = 0;
-        if (settled && !d->feed.peak && !d->feed.on && !out->dry) {
+        if (settled && !xroom && !d->feed.peak && !d->feed.on && !out->dry) {
             for (; i + 4 <= n; i += 4, a += 8) {
                 four u = LOAD(s->samples + 2 * i), v = LOAD(s->samples + 2 * i + 4);
                 if (h) {
@@ -839,7 +1001,16 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
             }
             int left = s->wet > d->feed.ramp ? s->wet : d->feed.ramp;
             if (active != !!level) active += (!!level - active) / (1 + (on ? fade - s->wet : left));
-            stereo_limit(&d->feed, out, a, dry, 1 - active, level ? 0 : left, ceiling);
+            float preview = 0;
+            if (xroom) {
+                int wet = s->wet;
+                if (next) {
+                    int w = xroom == next ? next->wet : fade - next->wet;
+                    if (w < wet) wet = w;
+                }
+                preview = anticipate(&xroom->detector, a, wet, fade);
+            }
+            stereo_limit(&d->feed, out, a, dry, 1 - active, level ? 0 : left, ceiling, preview);
         }
         frames -= n;
         used += n;

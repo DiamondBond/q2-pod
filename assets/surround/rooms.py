@@ -151,7 +151,46 @@ def match(h, reference):
     return irfft(y * eq[:, None], axis=0)[:len(h)]
 
 
-def fit(reference, change, mask, t):
+def reflection_loss(reference, t, n, f, hz, bands):
+    """Keep the room's width and the direction of a panned reflection through the tone fit."""
+    # Sum and difference at the ears, separately for mid and side inputs.
+    ears = np.array([[1, 1, 0, 0], [1, -1, 0, 0],
+                     [0, 0, 1, 1], [0, 0, 1, -1]]) * np.sqrt(.5)
+    paths = mid_side(reference)
+    field = rfft((paths @ ears) * window(t, 14, 15, 78, 82)[:, None], n, axis=0)
+    ranges = np.stack([window(f, 490, 700, 3200, 3900), window(f, 4400, 5700, 11500, 12900)])
+    energy = ranges @ abs(field)**2
+    level = (.6 / energy)**2
+
+    # For each speaker, preserve the complex ear cross-spectrum relative
+    # to the power at both ears. Exclude the direct arrival from this term.
+    def pair(x):
+        speakers = mid_side(x)
+        return speakers[:, ::2], speakers[:, 1::2]
+
+    early = rfft(paths * window(t, 1, 2, 78, 82)[:, None], n, axis=0)
+    band = bands[(hz > 320) & (hz < 4000)]
+    l, r = pair(early)
+    power = band @ (abs(l)**2 + abs(r)**2)
+    ratio = (band @ (2*l.conj()*r)) / power
+    weight = (.7 / power)**2 / len(power)
+
+    def loss(delta, dx):
+        x = field + delta @ ears
+        diff = ranges @ abs(x)**2 - energy
+        dx += ((ranges.T @ (level * diff)) * x) @ ears
+        l, r = pair(early + delta)
+        err = band @ (2*l.conj()*r) - ratio * (band @ (abs(l)**2 + abs(r)**2))
+        cross = band.T @ (weight * err)
+        share = band.T @ (weight * (err.conj() * ratio).real)
+        grad = np.stack((cross.conj()*r - share*l, cross*l - share*r), axis=2)
+        dx += mid_side(grad.reshape(len(f), 4))
+        return np.sum(level * diff**2) + np.sum(weight * abs(err)**2)
+
+    return loss
+
+
+def fit(reference, change, mask, t, *, flatten=False):
     """Constrain tone, left-right balance and pan contrast in overlapping auditory bands."""
     n = 32768
     f = rfftfreq(n, 1/44100)
@@ -161,7 +200,8 @@ def fit(reference, change, mask, t):
 
     grid = np.arange(erb(280), erb(17500), .36)
     hz = (10**(grid/21.4) - 1) / .00437
-    bands = np.exp(-.5*((erb(f) - grid[:, None]) / .38)**2)
+    width = .24 if flatten else .38
+    bands = np.exp(-.5*((erb(f) - grid[:, None]) / width)**2)
     bands /= bands.sum(axis=1, keepdims=True)
     bands[bands < 1e-9] = 0
     bands = csr_matrix(bands)
@@ -180,14 +220,30 @@ def fit(reference, change, mask, t):
     p, q = target[:, 0].copy(), target[:, 1].copy()
     total = p + q
     contrast = target[:, 5] / total
-    target[:, 0] *= gain(2 * .05 * window(hz, 380, 900, 1900, 4000))
-    target[:, 1] *= gain(2 * .24)
+    phase = .65*(1-fade(hz, 1150, 2300))/p
+    if flatten:
+        # Aim towards each response's own geometric mean. Ease off in
+        # the treble where the two ears' individual peaks help locate a sound.
+        use = (hz >= 500) & (hz < 14000)
+        strength = (.85 + .15*fade(hz, 450, 1100)) * (1 - .5*fade(hz, 1800, 4500))
+        for i, amount, offset in [(0, .95, .15), (1, .7, -.1)]:
+            db = 10*np.log10(target[:, i])
+            target[:, i] *= gain(2*amount*strength * (db[use].mean() + offset - db))
+        target[:, 6] *= target[:, 0]/p
+        weights = np.column_stack([2.1/p, 1.6/q, 7/p, 4/q, 4.05/total,
+                                   2.97/total/(1 - .92*contrast**2), phase])
+        limits = (375, 500, 10700, 12750)
+        spatial = reflection_loss(reference, t, n, f, hz, bands)
+    else:
+        target[:, 0] *= gain(2 * .05 * window(hz, 380, 900, 1900, 4000))
+        target[:, 1] *= gain(2 * .24)
+        target[:, 6] = 0
+        weights = np.column_stack([2.1/p, 1.6/q, 1.75/p, .8/q, 1.35/total,
+                                   .99/total/(1 - .76*contrast**2), phase])
+        limits = (290, 460, 13700, 16500)
     target[:, 2:5] = 0
     target[:, 5] = contrast * (target[:, 0] + target[:, 1])
-    target[:, 6] = 0
-    weights = np.column_stack([2.1/p, 1.6/q, 1.75/p, .8/q, 1.35/total,
-                               .99/total/(1 - .76*contrast**2), .65*(1-fade(hz, 1150, 2300))/p])
-    weights = (weights * window(hz, 290, 460, 13700, 16500)[:, None])**2 / len(hz)
+    weights = (weights * window(hz, *limits)[:, None])**2 / len(hz)
 
     # Also discourage new narrow peaks within a band.
     smooth = np.column_stack([np.interp(f, hz, r) for r in (p, q)])
@@ -198,20 +254,25 @@ def fit(reference, change, mask, t):
     point = original[:, :2]
     curve = mask[::2] * (1 - fade(f, 3250, 6750) + .03) / (f + 230)
     detail = (.175 / (.7*smooth + .3*point))**2 * (curve / curve.sum())[:, None]
-    penalty = .08 / np.sum(reference**2)
+    penalty = (.25 if flatten else .08) / np.sum(reference**2)
     base = rfft(mid_side(reference + change), n, axis=0)
-    count = np.searchsorted(t, 115.)
-    envelope = window(t[:count], 7, 14, 55, 115)[:, None]
+    times = (15, 21, 39, 45) if flatten else (7, 14, 55, 115)
+    count = np.searchsorted(t, times[-1])
+    envelope = window(t[:count], *times)[:, None]
     scale = mask[::8] * np.sqrt((rfftfreq(8192, 1/44100) + 300)/5400)
 
     def filtered(z):
         return irfft(rfft(z, 8192, axis=0) * scale[:, None], axis=0)[:count]
 
     def residual(z):
+        # Keep the final correction strictly inside 15–45 ms, even after filtering.
+        if flatten:
+            return envelope * filtered(z.reshape(count, 4))
         return filtered(z.reshape(count, 4) * envelope)
 
     def loss(z):
-        x = base + rfft(residual(z), n, axis=0)
+        delta = rfft(residual(z), n, axis=0)
+        x = base + delta
         power = features(x)
         diff = bands @ power - target
         peak = np.maximum(power[:, :2] - 1.85*smooth, 0)
@@ -226,14 +287,20 @@ def fit(reference, change, mask, t):
         a, b, c, d = x.T
         dx = np.column_stack(((m+u)*a + (w+k)*c - 1j*j*b, (m-u)*b + (w-k)*d + 1j*j*a,
                               (s+v)*c + (w+k)*a, (s-v)*d + (w-k)*b))
+        if flatten:
+            value += spatial(delta, dx)
         taps = irfft(dx, axis=0)[:count] * n
-        return .5*value, (envelope * filtered(taps)).ravel() + penalty*z
+        back = filtered(envelope * taps) if flatten else envelope * filtered(taps)
+        return .5*value, back.ravel() + penalty*z
 
     result = minimize(loss, np.zeros(count*4), jac=True, method='L-BFGS-B',
-                      options={'ftol': 1e-12, 'gtol': 5e-7, 'maxiter': 680, 'maxcor': 8})
+                      options={'ftol': 1e-12, 'gtol': 5e-7, 'maxiter': 1400, 'maxcor': 8})
     if not result.success:
         raise RuntimeError(result.message)
-    change[:count] += mid_side(residual(result.x)) * window(t[:count], 2, 5, 103, 115)[:, None]
+    correction = mid_side(residual(result.x))
+    if not flatten:
+        correction *= window(t[:count], 2, 5, 103, 115)[:, None]
+    change[:count] += correction
 
 
 def reflections(reference, head):
@@ -295,6 +362,27 @@ def trim_decay(h, rate):
     h -= mid_side(np.column_stack((body, spread)))
 
 
+def balance(rooms):
+    """Adjust only the early reflections of the finished room, at both rates."""
+    reference = rooms[44100] * .5012
+    change = np.zeros_like(reference)
+    mask = window(rfftfreq(65536, 1/44100), 370, 640, 10500, 12750)
+    fit(reference, change, mask, time_ms(reference, 44100), flatten=True)
+    change /= .5012
+    for rate, h in rooms.items():
+        delta = change
+        if rate == 48000:
+            delta = signal.resample_poly(change, 160, 147, axis=0, window=('kaiser', 12.0))
+        # The short window can leak into the bass. Project out the sequences
+        # most concentrated below 250 Hz, tapering the subtraction at both ends.
+        t = time_ms(h, rate)
+        section = slice(*np.searchsorted(t, [15, 45]))
+        x = delta[section]
+        bass = signal.windows.dpss(len(x), .030*250, 23)
+        tapered = bass.T * window(t[section], 15, 18, 42, 45)[:, None]
+        h[section] += x - tapered @ np.linalg.solve(bass @ tapered, bass @ x)
+
+
 def write(path, rate, h):
     # Four little-endian floats per frame in the same order as DSE 1.0.
     data = h.astype('<f4').tobytes()
@@ -317,14 +405,17 @@ def prepare(path):
     # Fit at 44.1 kHz in playback units, then store in the same units as
     # DSE 1.0. The player already accounts for the tap density at 48 kHz.
     change = reflections(classic[44100] * .5012, head) / .5012
+    rooms = {}
     for rate, h in classic.items():
         delta = change
         if rate == 48000:
             delta = signal.resample_poly(change, 160, 147, axis=0, window=('kaiser', 12.0))[:len(h)]
             delta[:DIRECT[rate] + 96] = 0  # remove resampler leakage into the direct sound
-        out = h + delta
-        trim_decay(out, rate)
-        out = out.astype('<f4')
+        rooms[rate] = h + delta
+        trim_decay(rooms[rate], rate)
+    balance(rooms)
+    for rate, h in classic.items():
+        out = rooms[rate].astype('<f4')
         peaks = np.argmax(abs(out), axis=0)
         assert np.array_equal(peaks, np.argmax(abs(h), axis=0))
         assert out.shape == h.shape and np.max(abs(out)) < 1

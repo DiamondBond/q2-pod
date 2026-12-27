@@ -21,18 +21,19 @@ RATES = (44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000)
 DRIVER = r'''
 #include "peq.h"
 long long now_ns(void) { return 0; }
-int run(float *x, unsigned n, int rate, int id, int flags) {
+int run(float *x, unsigned n, int rate, int id, int flags, unsigned block, float cut) {
     stereo_dsp d;
     stereo_reset(&d, rate);
     int setting = FEED_SURROUND | flags;
 #ifdef DSE_ROOMS
+    d.cut = cut;
     d.room = room_prepare(room_key(rate, id));
     if (!d.room) return 0;
     setting |= id << ROOM_SHIFT;
 #endif
     unsigned sizes[] = {1, 511, 17, 1024, 4037, 4096, 177, 2048, 3};
     for (unsigned i = 0; n; ++i) {
-        unsigned m = sizes[i % (sizeof sizes / sizeof *sizes)];
+        unsigned m = block ? block : sizes[i % (sizeof sizes / sizeof *sizes)];
         if (m > n) m = n;
         stereo_run(&d, x, m, setting);
         n -= m;
@@ -54,11 +55,12 @@ def compile_filter(folder, baseline=None):
                     patch/'surround.c', patch/'crossfeed.c', '-xc', '-', '-lm', '-pthread',
                     '-o', lib], input=DRIVER, text=True, check=True)
     run = C.CDLL(str(lib)).run
-    run.argtypes = [np.ctypeslib.ndpointer(np.float32, ndim=2, flags='C_CONTIGUOUS')] + [C.c_int]*4
+    run.argtypes = [np.ctypeslib.ndpointer(np.float32, ndim=2, flags='C_CONTIGUOUS'),
+                    C.c_uint, C.c_int, C.c_int, C.c_int, C.c_uint, C.c_float]
 
-    def process(x, rate, room, flags=0):
+    def process(x, rate, room, flags=0, block=0, cut=0):
         y = np.array(x, dtype=np.float32, order='C', copy=True)
-        assert run(y, len(y), rate, room, flags)
+        assert run(y, len(y), rate, room, flags, block, cut)
         return y
     return process
 
@@ -95,7 +97,107 @@ def reference(x, rate, room):
     y = y[:len(x)]
     if stages:
         y[delay:] += x[:-delay]
+    if room:
+        delay = 40*(rate//base) + 128  # attack detector and true-peak lookahead
+        y = np.pad(y, ((delay, 0), (0, 0)))[:len(x)]
     return y
+
+
+def true_peak_db(x):
+    # Independent 16x reconstruction with a single long windowed sinc.
+    h = signal.firwin(2*16*48+1, 1/16, window=('kaiser', 10))
+    y = signal.resample_poly(x.astype(float), 16, 1, axis=0, window=h)
+    return 20*np.log10(np.max(abs(y)))
+
+
+def intersample(process, rate, speaker):
+    # Phase a quarter-rate tone at the louder ear halfway between samples.
+    # Taper both ends so neither a click nor truncation sets the peak.
+    n = np.arange(rate)
+    wave = .1*np.sin(.5*np.pi*np.minimum(1, np.minimum(n, rate-1-n)*2.4/rate))**2
+    x = np.zeros((rate, 2))
+    x[:, speaker] = wave*np.cos(.5*np.pi*n)
+    i = rate//8*4
+    y = process(x, rate, 1)[i:i+128].T.reshape(2, -1, 4).mean(axis=1)
+    z = y[:, 0] - 1j*y[:, 1]
+    amp = z[np.argmax(abs(z))]
+    x[:, speaker] = wave*np.cos(.5*np.pi*n + np.pi/4 - np.angle(amp))*1.065/abs(amp)
+    raw = 4*process(x/4, rate, 1)
+    assert np.max(abs(raw)) < 10**(-1/20) and true_peak_db(raw) > .4
+    # A following software volume can already provide the headroom.
+    assert np.array_equal(process(x, rate, 1, cut=.5), raw)
+    y = process(x, rate, 1)
+    db = true_peak_db(y)
+    assert -1.1 < db <= -.999, (rate, speaker, db)
+    # Neither ear should change relative to the other under gain reduction.
+    a, b = y[i:i+128], raw[i:i+128]
+    assert np.max(abs(a[:, 0]*b[:, 1] - a[:, 1]*b[:, 0])) < 1e-6
+
+
+def room_balance(x, rate):
+    # Use octave fractions independent of the generator's auditory filters.
+    f = np.fft.rfftfreq(131072, 1/rate)
+    h = np.fft.rfft(x.astype(float), 131072, axis=0)
+
+    def bands(power, per_octave, start):
+        centres = 1000 * 2**(np.arange(start, 4*per_octave)/per_octave)
+        half = 2**(.5/per_octave)
+        edges = np.r_[centres[0]/half, centres[centres < 14000]*half]
+        bins = np.searchsorted(f, edges)
+        return np.array([power[i:j].mean(axis=0) for i, j in zip(bins, bins[1:])])
+
+    # Centred, side and independent speakers, summed in power at the ears.
+    mid, side = h[:, :2] + h[:, 2:], h[:, :2] - h[:, 2:]
+    levels = np.column_stack([np.sum(abs(y)**2, axis=1) for y in (mid, side, h)])
+    variation = (10*np.log10(bands(levels, 6, -6))).std(axis=0)
+    assert np.all(variation < (.41, 1.45, .84)), (rate, variation)
+
+    # The level advantage at the near ear should mirror across hard pans.
+    ll, lr, rl, rr = (10*np.log10(bands(abs(h)**2, 3, 0))).T
+    mismatch = np.sqrt(np.mean(((ll-lr) - (rr-rl))**2))
+    assert mismatch < .47, (rate, mismatch)
+
+
+def dynamics(process, rate):
+    low, high = 1 << 9, 2 << 9
+    smart = (18 << 3) | 256
+    t = np.arange(rate//4)/rate
+    w = 2*np.pi*t
+    # Abrupt and sloped onsets, both sides of a zero crossing, beating
+    # notes, harmonics and joins. Compare every frame, including the attack.
+    notes = []
+    for hz, phase, pan, rise in [(16.35, 0, 1, 0), (20, .6, -.4, .002), (37, 1, 1, .0005),
+                                 (80, .41, -1, .001), (110, -2, 1, .005), (250, 0, 1, .00025)]:
+        x = .3*np.sin(hz*w+phase)
+        if rise:
+            x *= np.minimum(1, t/rise)
+        notes.append(x[:, None]*[1, pan])
+    notes.append(.22*(np.sin(43*w) + np.sin(47*w))[:, None]*[1, .7])
+    bass = sum(.21 * .5**k * np.sin(42*(k+1)*w) for k in range(5))
+    notes.append(bass[:, None]*[1, -1])
+    notes = np.concatenate(notes)
+    for width, setting in [(0, high), (smart, low)]:
+        assert np.array_equal(process(notes, rate, 1, width | setting),
+                              process(notes, rate, 1, width)), rate
+    # A bass entrance under steady treble must not re-arm the attack.
+    line = .03*np.sin(2000*w)[:, None]*[1, -.3]
+    note = (.3*np.sin(53*w)*(t > .08))[:, None]*[1, 1]
+    added = process(line+note, rate, 1, high) - process(line, rate, 1, high)
+    assert np.max(abs(added - process(note, rate, 1))) < 1e-6, rate
+    # A real transient still gets the full linked lift in both channels.
+    hit = np.zeros_like(line)
+    hit[rate//20] = .3, -.12
+    plain = process(hit, rate, 1)
+    for setting, gain in [(low, 1.2), (high, 1.4)]:
+        assert np.max(abs(process(hit, rate, 1, setting) - gain*plain)) < 1e-6
+
+    # Even when limiting a steady 20 Hz tone, the linked gain should
+    # hold across the zero crossings. Allow the initial room decay to end.
+    loud = 3*np.sin(2*np.pi*20*np.arange(2*rate)/rate)[:, None]*[1, 1]
+    raw = 8*process(loud/8, rate, 1)[-rate//5:]
+    limited = process(loud, rate, 1, high)[-rate//5:]
+    gain = limited[abs(raw) > .25] / raw[abs(raw) > .25]
+    assert .5 < gain.mean() < .8 and np.ptp(gain) < .0001, (rate, gain.mean(), np.ptp(gain))
 
 
 def smart_width(process, rate):
@@ -155,6 +257,7 @@ def check(process, old=None):
             f = np.fft.rfftfreq(65536, 1/rate)
             return np.sum(abs(np.fft.rfft(x, 65536, axis=0)[f <= 250])**2)
         assert bass(b - a) < 1e-6 * bass(a)
+        room_balance(b, rate)
         late = peaks[0] + 80*rate//1000
 
         # Check centred vocals and the stereo difference separately.
@@ -205,8 +308,11 @@ def check(process, old=None):
 
         assert .25 < 10 * np.log10(centre_body(b) / centre_body(a)) < .45
         smart_width(process, rate)
+        for speaker in (0, 1):
+            intersample(process, rate, speaker)
 
     for rate in RATES:
+        dynamics(process, rate)
         # Separate L and R impulses, including both full decays. Exercise every
         # resampler phase and partition boundary with a stereo noise signal.
         n = rate*4//5 + 37
@@ -226,8 +332,15 @@ def check(process, old=None):
             errors.append(f'{worst:.2g}')
             # Exercise the linked limiter above both ceilings. Below the ceiling
             # the impulse and noise comparisons already check the unscaled return.
-            peak = np.max(abs(process(noise*40, rate, room)))
-            assert abs(peak - (.98 if room else 1)) < 1e-6, (rate, room, peak)
+            hot = np.pad(40*noise[:rate//8], ((0, rate//20), (0, 0)))
+            limited = process(hot, rate, room)
+            peak = np.max(abs(limited))
+            if room:
+                db = true_peak_db(limited)
+                assert peak <= 10**(-1/20) and db <= -.99, (rate, peak, db)
+                assert np.max(abs(limited-process(hot, rate, room, block=1024))) < 2e-6
+            else:
+                assert abs(peak - 1) < 1e-6, (rate, room, peak)
         if old:
             for flags in (0, (10 << 3) | 256 | (2 << 9)):
                 loud = noise*25

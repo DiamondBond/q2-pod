@@ -1268,7 +1268,11 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
     (void)d, (void)a, (void)frames, (void)level, (void)out;
     return 0;
 }
-int room_is_x(const stereo_dsp *d) { return d->selection == ROOM_X; }
+attack_guard *room_begin(stereo_dsp *d, int on) {
+    static attack_guard guard;
+    if (!d->started) guard = (attack_guard){0};
+    return on && d->selection == ROOM_X ? &guard : 0;
+}
 void room_cancel(stereo_dsp *d) { d->request = 0; }
 int underflows(int rate, int read, float rest, int dynamics, int room) {
     static float a[2 * 3840];

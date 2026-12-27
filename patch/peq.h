@@ -378,7 +378,7 @@ typedef struct {
 } stereo_output;
 unsigned xfeed_run(xfeed_dsp *d, float *audio, unsigned frames, int want, stereo_output *out);
 static inline void stereo_limit(xfeed_dsp *d, stereo_output *out, float *a, float dry, float bypass,
-                                int left, float ceiling) {
+                                int left, float ceiling, float preview) {
     if (out->dry)
         dry = *out->dry++;
     else if (out->smart)
@@ -388,6 +388,7 @@ static inline void stereo_limit(xfeed_dsp *d, stereo_output *out, float *a, floa
         --out->left;
     }
     float x = __builtin_fabsf(a[0]), y = __builtin_fabsf(a[1]), top = x > y ? x : y;
+    if (preview > top) top = preview;
     if (top <= ceiling && !d->peak) return;
     float scale = (1 - out->cut) / ceiling; /* account for the volume after the filter */
     top *= scale, dry *= scale;
@@ -402,6 +403,15 @@ typedef struct {
     int choice, left;
     float mix, to, step;
 } stereo_ramp;
+/* DSE X looks 20 steps ahead and 10 behind. A step is two frames
+ * at the room rate, up to 16 at 384 kHz. */
+enum { ATTACK_RING = 512, ATTACK_AHEAD = 20 };
+typedef struct {
+    stereo_ramp timing;
+    float audio[ATTACK_RING][2], high;
+    unsigned at;
+    int hold;
+} attack_guard;
 typedef struct {
     float band, low, last, power;
 } width_band;
@@ -442,7 +452,7 @@ static inline int room_key(int rate, int id) { return rate * ROOM_COUNT + id; }
 void room_setup(stereo_dsp *d, int continuing);
 struct surround *room_request(int key, int wait);
 struct surround *room_prepare(int key);
-int room_is_x(const stereo_dsp *d);
+attack_guard *room_begin(stereo_dsp *d, int on);
 void room_retire(struct surround *s);
 void room_cancel(stereo_dsp *d);
 static inline void stereo_discard(stereo_dsp *d) {
