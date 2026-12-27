@@ -55,8 +55,8 @@ static struct {
     widget_t *view; /* main list's scroll view */
     int content;    /* height of its shown rows only */
     int pin;        /* home.stream holds PIN_APPS, PIN_GAMES or 0 for Streaming */
-    /* CUE tracks can share the same native image. */
-    unsigned caption_pos;
+    /* Tracks can share a cover, and the player can fill in the title after advancing. */
+    unsigned caption_key;
 } home __attribute__((section(".scratch")));
 extern int ipod_home(void), ipod_home_shown(void), pinned_shown(void), shortcut_is_app(void),
     home_shortcut_open(void *, event_t *), home_pinned_open(void *, event_t *), home_lib_on(void),
@@ -1140,7 +1140,7 @@ static void cover_forget(void) {
 /* The player's cover, else the Coverflow cache of the track's album (now_tag), else the theme's
  * pane or the placeholder. The player's files belong to the track whose path it copies to
  * g_lastcover_url after writing them, so right after a track change they count only once that is
- * this track. Runs whenever a window or the status bar paints (at least once a second), for Home
+ * this track. Runs when a window or the status bar paints and on the lit status bar tick, for Home
  * in Split, and reloads only when the track, the cover it can use or its parsed tags change;
  * home_repaint then shows the new art whole. A cover that pans is kept when the player's new file
  * holds the same picture (cover_same), and until that file is written when the new track is of the
@@ -1164,20 +1164,13 @@ void coverflow_home_art(widget_t *top) {
     const char *player = cover;
     if (card_home & CARD_HOME_ART) key = card_rules_art(&cover, key); /* a card theme's turn */
     /* A blurred panel also bakes in Light Mode, even on the same paper. */
-    unsigned paper = flat_page();
-    if (blurred_cover()) {
-        paper |= 1u << (24 + ipod_light());
-        key = hash_bytes(key, (const unsigned char *)&pos, sizeof pos); /* shared CUE path */
-    }
+    unsigned paper = flat_page(), caption = 0;
+    int blur = blurred_cover();
+    if (blur) paper |= 1u << (24 + ipod_light());
+    if (blur || glass_cover())
+        caption = fnv(album ^ pos, (const unsigned char *)now_tag(r, REC_TITLE));
     int same_paper = home.paper == paper;
-    if (key == home.key && same_paper) {
-        if (pos != home.caption_pos && glass_cover() && pane_covers()) {
-            if (!home.pane_timer) rearm(&home.pane_timer, pane_after, 0);
-            if (home.pane_timer) home.caption_pos = pos;
-        }
-        return;
-    }
-    home.caption_pos = pos;
+    if (key == home.key && same_paper) goto retained;
     home.key = key;
     unsigned held = cover == player && name && *name ? album : 0;
     if (!cover && !type && home.tw && held && held == home.album && same_paper) goto retained;
@@ -1236,11 +1229,15 @@ void coverflow_home_art(widget_t *top) {
                 ? HOME_COVER_Y - (320 - ch) - (fh - HOME_COVER) / 2
                 : (ch - fh) / 2;
     widget_move_resize(home.art, HOME_SPLIT_W + (HOME_PW - fw) / 2, y, fw, fh);
+    home.caption_key = caption;
     rearm(&home.repaint, home_repaint, 0);
     return;
 retained:
     /* The title and artist can change even when we reuse the same pixels. */
-    if (home.blur) rearm(&home.pane_timer, pane_after, 0);
+    if (caption != home.caption_key && (home.blur || glass_cover()) && pane_covers()) {
+        if (!home.pane_timer) rearm(&home.pane_timer, pane_after, 0);
+        if (home.pane_timer) home.caption_key = caption;
+    }
 }
 
 /* The art paints only inside its panel and the lists only left of it, so a sliding list

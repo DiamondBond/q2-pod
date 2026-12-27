@@ -15,6 +15,7 @@
   - In **DSE X**, **Smart Width** eases back the widening around a lead voice or instrument near the centre. It holds that adjustment when the same note resumes after a short pause. Reflections in the vocal range also fade sooner.
   - In **Prism**, **Now Playing** shows the cover without an outline. The More, play mode and heart buttons have smoother edges.
   - In **Classic**, **Now Playing** no longer shows solid strips around the tilted cover and under the progress bar when **Blur** is on.
+  - **Split Home** updates the song title and artist as playback advances, even when the next song uses the same cover.
 - **2.1.3**:
   - Turn on **Playback → Channels → Realistic Surround** to show **Listening Room**. **DSE X** is the default room, with a wider spread of reflections. Choose **DSE 1.0** for the original sound.
   - **Prism**, **Neo**, **Dial**, **CD Noir**, **Vinyl Strobe**, **Cupertino** and **Cupertino Compact** each include both looks in one download. **Appearance → Light Mode** switches the colours and pictures immediately. Cupertino Compact’s **Wine** variant works in both modes. If you use the other half of a pair, such as **CD Discman** or **Prism Light**, choose the combined theme once.

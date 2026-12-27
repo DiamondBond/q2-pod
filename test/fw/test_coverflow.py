@@ -52,7 +52,7 @@ class Home(C.Structure):
                 *((k, C.c_int) for k in 'kind songs albums services games free_tenths counted counting got_songs got_albums'.split()),
                 ('count_thread', C.c_ulong), *((k, C.c_uint) for k in 'asked pane_read count_timer pane_timer'.split()),
                 ('ring', (C.c_uint * HOME_PW) * 4), ('clip', C.c_int * 4), ('clipped', C.c_int), ('playing', C.c_int),
-                ('view', C.c_void_p), ('content', C.c_int), ('pin', C.c_int), ('caption_pos', C.c_uint)]
+                ('view', C.c_void_p), ('content', C.c_int), ('pin', C.c_int), ('caption_key', C.c_uint)]
 
 
 class Row(C.Structure):
@@ -4407,6 +4407,41 @@ def test_same_art_repaints_the_split_caption_without_another_decode(fw, mcl, wri
     s.ui.fire(s.home.pane_timer)
     assert s.ui.dirty == [pane_rect(fw, s.h)]
     assert s.paint() == [] and not s.home.pane_timer
+
+
+@pytest.mark.parametrize('late', [False, True])
+def test_a_still_split_updates_the_title_without_a_pause_or_another_decode(fw, mcl, late):
+    s = HomeSongs(fw, mcl, ALBUM, BLUR_1_=1)
+    title = C.addressof(fw.var('fw_ctx_g_play_id3_info', C.c_char * 2716)) + O['ID3_TITLE']
+    C.memmove(title, b'First\0', 6)
+    s.start(JPEG)
+    s.ui.fire(s.home.repaint)
+    s.ui.dirty.clear()
+    s.bitmaps.loads.clear()
+    image = s.home.blur
+    tick = fw.fn('ringnav_showface', C.c_int, C.c_void_p)
+    lit = fw.var('g_backlight_status', C.c_ubyte)
+    s.play(1)
+    s.write(JPEG)
+    if late:  # The queue and the cover move before the title arrives.
+        s.paint()
+        s.ui.fire(s.home.pane_timer)
+        s.ui.dirty.clear()
+    C.memmove(title, b'Second\0', 7)
+    lit.value = 0
+    tick(None)
+    assert not s.home.pane_timer
+    lit.value = 1
+    tick(None)
+    assert s.home.pane_timer
+    s.ui.fire(s.home.pane_timer)
+    assert s.ui.dirty == [pane_rect(fw, s.h)]
+    canvas = Canvas(fw)
+    fw.fn('coverflow_home__home_paint', None, C.c_void_p)(canvas.p)
+    assert canvas.texts[0][0] == 'Second'
+    tick(None)
+    assert not s.home.pane_timer and not s.home.repaint
+    assert s.home.blur == image and not s.bitmaps.loads
 
 
 def test_tracks_of_one_cue_file_change_the_caption_without_another_decode(fw, mcl):
