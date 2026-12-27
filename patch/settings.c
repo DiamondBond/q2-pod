@@ -1587,7 +1587,8 @@ int theme_restart(int t) {
 int theme_setup(int t) {
     accent();
     if (t == st.theme) return 1;
-    if (theme_restart(t)) return restart_confirm(SETTING_THEME, t);
+    /* an installed theme's copy goes only with a restart, as in theme_pick */
+    if (card_theme_on() == 2 || theme_restart(t)) return restart_confirm(SETTING_THEME, t);
     return theme_switch(t, 0);
 }
 /* The Restart to apply? confirm: 1 when the user says yes. */
