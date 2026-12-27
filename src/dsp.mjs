@@ -73,6 +73,8 @@ export function listeningDemo() {
     field(canvas, mode, 0, 0);
   }
   find('fieldset').addEventListener('change', e => select(e.target.value));
+  // The browser clears the canvas if its graphics process restarts.
+  canvas.addEventListener('contextrestored', () => field(canvas, mode, 0, 0));
   level();
   volume.addEventListener('input', () => {
     level();
