@@ -140,8 +140,8 @@ static void button(canvas_t *canvas, const rect_t *box, int radius, unsigned rgb
 
     int down = pressure > 64;
     unsigned a = (unsigned)alpha * (disabled ? 95 : 255) >> 8;
-    /* Soften the rims of the eight Quick Settings tiles without fading the
-     * faces. The edge firms up under the finger. */
+    /* Soften the rims of Quick Settings' tiles and the DSP Panel's without fading
+     * the faces. The edge firms up under the finger. */
     if (tile) a = a * (down ? 3 : 2) / 4;
     unsigned top = light ? 0xa44e617f : 0x9bc4d4ed;
     unsigned side = light ? 0xae647490 : 0x669eadc5;

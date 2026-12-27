@@ -98,7 +98,7 @@ static void cell(canvas_t *canvas, int i, const rect_t *r, int on) {
     int down = !tk_strcmp(widget_get_prop_str(w, "state_for_style", ""), "pressed");
     unsigned rgb = tile_color(on);
     if (card_theme_glass()) {
-        glass_button(canvas, r, 13, rgb, on, glass_pressure(w, canvas, r, down));
+        glass_tile(canvas, r, rgb, on, glass_pressure(w, canvas, r, down));
         return;
     }
     if (down) rgb = mix(rgb, 0, 1, 6);
