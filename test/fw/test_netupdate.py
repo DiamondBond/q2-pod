@@ -5678,7 +5678,8 @@ def test_one_download_updates_the_whole_collection_and_keeps_the_selected_varian
 
 
 @pytest.mark.parametrize('case', ['good', 'missing mode', 'wrong id', 'wrong half', 'wrong accents', 'nested',
-                                  'oversize picture', 'font in mode', 'bad variant', 'pair', 'too many files'])
+                                  'oversize picture', 'font in mode', 'bad variant', 'pair', 'too many files',
+                                  'whole theme in mode', 'eight merged files', 'nine merged files'])
 def test_a_level_six_update_checks_both_modes_before_replacing_the_old_folder(fw, case):
     Config(fw, THEME_ID=b'ink')
     old = theme_txt(b'1').replace(b'end\n', b'pair chalk\ncolor bg #17171a\nend\n')
@@ -5694,6 +5695,8 @@ def test_a_level_six_update_checks_both_modes_before_replacing_the_old_folder(fw
         parts['theme.txt'] = parts['theme.txt'].replace(b'bundle chalk', b'bundle other')
     if case == 'wrong half':
         parts['light/theme.txt'] = parts['dark/theme.txt']
+    if case == 'whole theme in mode':
+        parts['light/theme.txt'] = b'q2theme 1\ncolor bg #ffffff\nend\n'
     if case == 'wrong accents':
         parts['dark/theme.txt'] += b'accent #2266dd Blue\n'
     if case == 'nested':
@@ -5709,12 +5712,16 @@ def test_a_level_six_update_checks_both_modes_before_replacing_the_old_folder(fw
         parts['theme.txt'] = parts['theme.txt'].replace(b'end\n', b'pair ink\nend\n')
     if case == 'too many files':
         parts.update({f'light/{key}.png': b'x' for key in ('playing', 'backdrop', 'mask', 'marks', 'overlay', 'select', 'motion')})
+    if case in ('eight merged files', 'nine merged files'):
+        parts.update({f'{key}.png': b'x' for key in ('bar', 'playing', 'backdrop', 'mask', 'marks', 'overlay', 'select')})
+        if case == 'nine merged files':
+            parts['light/motion.png'] = b'x'
     z = theme_zip(files={'Q2Pod/themes/chalk/' + k: v for k, v in parts.items()})
     s = theme_store(fw, previous, listed=b'chalk  2  6  Chalk\n', zip_=z)
     s.card.files[PICK] = old
     s.online_click(1)
     assert s.run() == 0
-    if case != 'good':
+    if case not in ('good', 'eight merged files'):
         assert s.toasts[-1] == 'The download is not a usable app' and s.labels() == ['Update']
         assert s.card.files[PICK] == old and all(s.card.files[p] == v for p, v in previous.items())
         return

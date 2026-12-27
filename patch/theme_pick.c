@@ -103,6 +103,7 @@ static char *variant_text(const char *root, const char *path, const char *id, in
     if (!strncmp(s, "\xef\xbb\xbf", 3)) s += 3, size -= 3;
     while (size && (s[size - 1] == '\r' || s[size - 1] == '\n')) --size;
     int footer = size >= 3 && !memcmp(s + size - 3, "end", 3) && (size == 3 || s[size - 4] == '\n');
+    if (half && footer) goto done; /* only a variant may be a whole theme */
     if (footer) size -= 3;
     if (!strncmp(s, "q2theme", 7)) {
         if (!footer || strncmp(s, "q2theme 1", 9)) goto done;
@@ -173,7 +174,7 @@ static int views(char **text, char *root, int base, const char *folder, int bund
 /* A bundle's larger download budget belongs to separate folders. Check the size of
  * each file before committing a replacement, including pictures in unselected modes. */
 enum { ROOT_FILES, MODE_FILES, VARIANT_DIRS, VARIANT_FILES };
-static int bundle_folder(const char *folder, int kind, const struct variants *v) {
+static int bundle_folder(const char *folder, int kind, const struct variants *v, unsigned *mask) {
     void *d = opendir(folder);
     if (!d) return 0;
     unsigned files = 0, bytes = 0;
@@ -205,11 +206,19 @@ static int bundle_folder(const char *folder, int kind, const struct variants *v)
                        : k <= TP_LARGE ? CT_FILE_MAX
                                        : CT_SMALL_MAX;
         if (k < TP_FILES) content = 1;
+        *mask |= 1u << k; /* one bit per filename, including the licence */
         ok = size > 0 && (unsigned long)size <= cap && ++files <= TH_FILES &&
              (bytes += (unsigned)size) <= TH_UNPACK_MAX;
     }
     closedir(d);
     return ok && (kind == VARIANT_DIRS || content);
+}
+
+/* Overriding a picture still counts once. Eight files at CT_FILE_MAX fit TH_UNPACK_MAX. */
+static int view_fits(unsigned mask) {
+    unsigned n = 0;
+    for (; mask; mask &= mask - 1) ++n;
+    return n <= TH_FILES;
 }
 
 /* Check every staged combination before replacing an installation. Only the default
@@ -222,6 +231,7 @@ int theme_package_ok(const char *folder, const char *bundle) {
     char *root = read_all(path, CT_MAX, &n);
     int base = root ? card_theme_head(root, n, name) : -1;
     int ok = base >= 0 && theme_bundle(root, bundle ? bundle : "", old) == !!bundle;
+    unsigned files[3] = { 0 };
     if (ok) {
         variants(&v, root, 0);
         ok = v.n >= 2 || (bundle && !strstr(root, "\nvariant "));
@@ -229,27 +239,33 @@ int theme_package_ok(const char *folder, const char *bundle) {
     if (ok && bundle) {
         int rows = 0;
         for (const char *q = root; (q = strstr(q, "\nvariant ")); ++q) ++rows;
-        ok = rows == v.n && !strstr(root, "\nvariant-id ") && bundle_folder(folder, ROOT_FILES, &v);
+        ok = rows == v.n && !strstr(root, "\nvariant-id ") &&
+             bundle_folder(folder, ROOT_FILES, &v, &files[0]);
         for (int i = 1; ok && i < v.n; ++i)
             for (int j = 0; j < i; ++j)
                 if (!strcmp(v.name[i], v.name[j])) ok = 0;
         for (int i = 1; ok && i <= 2; ++i) {
             tk_snprintf(path, sizeof path, "%s/%s", folder, modes[i]);
-            ok = bundle_folder(path, MODE_FILES, &v);
+            ok = bundle_folder(path, MODE_FILES, &v, &files[i]);
         }
         if (ok && v.n) {
             tk_snprintf(path, sizeof path, "%s/variants", folder);
-            ok = bundle_folder(path, VARIANT_DIRS, &v);
+            ok = bundle_folder(path, VARIANT_DIRS, &v, 0);
         }
     }
     for (int i = 0; ok && i < (v.n ? v.n : 1); ++i) {
+        unsigned shared = files[0];
         if (v.n) {
             tk_snprintf(path, sizeof path, "%s/variants/%s", folder, v.id[i]);
-            if ((i && access(path, 0)) ||
-                (bundle && (i || !card_absent(path)) && !bundle_folder(path, VARIANT_FILES, &v))) {
+            if ((i && access(path, 0)) || (bundle && (i || !card_absent(path)) &&
+                                           !bundle_folder(path, VARIANT_FILES, &v, &shared))) {
                 ok = 0;
                 break;
             }
+        }
+        if (!view_fits(shared | files[1]) || !view_fits(shared | files[2])) {
+            ok = 0;
+            break;
         }
         char *text[2];
         ok = views(text, root, base, folder, !!bundle, v.n ? v.id[i] : 0);
