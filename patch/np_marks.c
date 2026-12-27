@@ -54,11 +54,12 @@ void np_marks_page(widget_t *win) {
 }
 /* Keep the artwork and the widgets' full hit areas. Centred's stock Return
  * glyph has an optical offset within its 60 px button (tools/ipod.py). */
-static void glass_mark(widget_t *m, canvas_t *canvas, int h, int dy) {
+static rect_t glass_mark(widget_t *m, canvas_t *canvas, int h, int dy, int state) {
     rect_t box = { I(m, W_X) + (I(m, W_W) - 42) / 2, I(m, W_Y) + (I(m, W_H) - h) / 2 + dy, 42, h };
-    int down = !tk_strcmp(widget_get_prop_str(m, "state_for_style", ""), "pressed");
-    glass_button(canvas, &box, h / 2, flat_rest[ipod_light()], 0,
-                 glass_pressure(m, canvas, &box, down));
+    unsigned face = state > 0 ? flat_on() : flat_rest[ipod_light()];
+    glass_button(canvas, &box, h / 2, face, state,
+                 glass_pressure(m, canvas, &box, state >= 0 && glass_down(m)));
+    return box;
 }
 void np_marks(widget_t *w, canvas_t *canvas) {
     static const char *const glyphs[][2] = {
@@ -92,15 +93,20 @@ void np_marks(widget_t *w, canvas_t *canvas) {
                         : "play_moredown";
         }
         unsigned *art = bitmap;
-        int sx = 0;
+        int glass = !sheet && card_theme_glass() && st.np_win && window_of(m) == st.np_win;
+        int sx = 0, state = 0;
         for (unsigned k = 0; k < sizeof glyphs / sizeof *glyphs; ++k)
             if (!tk_strcmp(image, glyphs[k][0])) {
                 if (sheet) {
                     art = sheet;
                     sx = (int)(k * sheet[1]);
                 } else if (flat) {
-                    tk_snprintf(name, sizeof name, FLAT_ART "%s_%s", glyphs[k][1],
-                                ipod_light() ? "l" : "d");
+                    /* Favourites, shuffle and repeat stay lit independently of a press. */
+                    if (glass) state = glass_state(m, k == 2 || k >= 5);
+                    int dark_ink =
+                        state > 0 ? bright_tone(flat_over(flat_on())) == 0 : ipod_light();
+                    tk_snprintf(name, sizeof name, FLAT_ART "%s_%s",
+                                glyphs[glass && k == 1 ? 0 : k][1], dark_ink ? "l" : "d");
                     image = name;
                 }
                 break;
@@ -108,7 +114,8 @@ void np_marks(widget_t *w, canvas_t *canvas) {
         if (art == bitmap && widget_load_image(m, image, bitmap)) continue;
         int bh = (int)art[1], bw = art == bitmap ? (int)art[0] : bh, src[4] = { sx, 0, bw, bh },
             dst[4] = { I(m, W_X) + (I(m, W_W) - bw) / 2, I(m, W_Y) + (I(m, W_H) - bh) / 2, bw, bh };
-        if (!sheet && card_theme_glass() && st.np_win && window_of(m) == st.np_win) {
+        rect_t box = { 0 };
+        if (glass) {
             const char *key = widget_get_prop_str(m, "name", "");
             int more = !tk_strcmp(key, "img_more"), centred = np_centred();
             /* Centre the two flat glyphs on the same baseline. The stock
@@ -116,13 +123,15 @@ void np_marks(widget_t *w, canvas_t *canvas) {
             int dy = centred && !tk_strcmp(key, "img_playmode") ? 3 : 0;
             dst[1] += dy;
             unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
-            glass_mark(m, canvas, more ? (centred ? 30 : 26) : 42, dy);
+            box = glass_mark(m, canvas, more ? (centred ? 30 : 26) : 42, dy, state);
             if (more && centred) {
                 widget_t *back = widget_lookup(w, "img_return", 0);
-                if (back && widget_get_visible(back)) glass_mark(back, canvas, 30, -5);
+                if (back && widget_get_visible(back))
+                    glass_mark(back, canvas, 30, -5, glass_state(back, 0));
             }
             stock_canvas_set_fill_color(canvas, fill);
         }
         canvas_draw_image(canvas, art, src, dst);
+        if (state < 0) glass_mute(canvas, &box, box.h / 2);
     }
 }

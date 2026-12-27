@@ -63,7 +63,7 @@ int shelf_n;
 #define TH_MAX 32 /* themes.list's most (its FORMAT.md) */
 #define TH_ROW (SH_MAX + 2)
 _Static_assert(TH_MAX <= SH_MAX, "sh.map and sh.row hold a tab of themes");
-#define TH_UNPACK_MAX (1u << 20) /* one theme or one variant */
+#define TH_UNPACK_MAX (1u << 20) /* one theme, mode or variant */
 #define TH_FILES 8               /* tools/pack.py writes no folder entries */
 typedef struct {
     char id[16], version[8], name[28];
@@ -342,10 +342,11 @@ static void staged(char *out, unsigned n, int i, const char *ext) {
     snprintf(out, n, STAGING "/%s%s", sh_id(i), ext);
 }
 
-/* Only a level 5 row can bring a collection: the root and up to TV_MAX variant folders.
- * Older players skip that row. Keep the smaller limits for single themes. 0 for an app. */
+/* Collections add up to TV_MAX variant folders. A bundle can have those and both modes. */
 static unsigned theme_sets(int i) {
-    return i < TH_ROW ? 0 : shelf_themes[i - TH_ROW].level == 5 ? 1 + TV_MAX : 1;
+    if (i < TH_ROW) return 0;
+    int level = shelf_themes[i - TH_ROW].level;
+    return 1 + (level >= 5 ? TV_MAX : 0) + (level == 6 ? 2 : 0);
 }
 
 /* The most bytes row i's download may unpack to. */
@@ -1344,7 +1345,8 @@ static int th_move(int i, const char *from) {
     if (!from) return remove_dir(cmd);
     if (th_state_in(from, i) != ST_INSTALLED) return SH_BAD;
     snprintf(staged_dir, sizeof staged_dir, "%s/%s", from, sh_id(i));
-    if (shelf_themes[i - TH_ROW].level == 5 && !theme_collection_ok(staged_dir)) return SH_BAD;
+    int level = shelf_themes[i - TH_ROW].level;
+    if (level >= 5 && !theme_package_ok(staged_dir, level == 6 ? sh_id(i) : 0)) return SH_BAD;
     if (!strcmp(dir, SD_THEMES)) card_mkdir(SD_THEMES);
     snprintf(old, sizeof old, SH_DIR "/%s.theme-old", sh_id(i));
     if (!card_absent(old)) return SH_RECOVERY;

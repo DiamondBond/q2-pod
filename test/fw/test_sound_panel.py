@@ -163,6 +163,16 @@ def test_a_card_theme_paints_the_panel_in_its_material(fw, card, lines):  # noqa
     assert all(b.props['style:pressed:bg_color'] == 0 for b in p.buttons)  # not stock's square
 
 
+def test_a_glass_tile_has_quick_settings_edges(fw, card):  # noqa: F811
+    card.files[DST] = theme_file(b'panel modern', b'panel tile #304050', b'controls raised', b'material glass')
+    start(fw, THEME=INDEX['compact'])
+    p = Panel(fw, THEME=INDEX['compact'])
+    drawn, tile = p.paint().px, Canvas(fw)
+    box = (C.c_int * 4)(p.view.box[0] + 196, p.view.box[1] + 96, 135, 76)
+    fw.fn('glass_tile', None, C.c_void_p, C.c_void_p, C.c_uint, C.c_int, C.c_int)(tile.addr, box, 0x304050, 0, 0)
+    assert len(tile.px) > 134 * 75 and {at: drawn[at] for at in tile.px} == tile.px
+
+
 def test_panel_taps_keep_width_and_offer_the_slider_only_when_needed(fw):
     p = Panel(fw, CROSSFEED=2)
     p.click(1)

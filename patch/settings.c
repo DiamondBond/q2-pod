@@ -1434,11 +1434,13 @@ static void setting_put(int *value, int v, const char *key) {
  * and the Left layout. */
 static int theme_preset(const theme_t *T, const theme_t *from, int live, const char *id) {
     theme_look look;
+    int bundle = id && theme_picked_bundle(id);
     int saved = theme_recall(T, id, &look);
     int buf[11];
     if (live) st.light_day = light_day(clock_now(buf));
     for (int k = 0; k < T->n_opts; ++k) {
         const option_t *o = &T->opts[k];
+        if (bundle && o->setting == SETTING_LIGHT) continue;
         const char *key = option_key(T, o->setting);
         int *v = option_slot(T, o->setting), was = *v;
         int next = saved ? look.value[o->setting] : -1;

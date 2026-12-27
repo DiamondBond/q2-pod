@@ -321,7 +321,7 @@ static int slides(widget_t *win) {
  * reads and writes nothing. No kind reaches a dialog: a clear one's snapshot would show black
  * under its animation. */
 static void motion_hint(widget_t *win, int kind) {
-    const char *hint = theme()->motion[kind].hint;
+    const char *hint = motion_theme()->motion[kind].hint;
     if (!hint) return;
     window_split_register(); /* the payload's own animation, which a hint may name */
     if (tk_strcmp(widget_get_prop_str(win, "anim_hint", ""), hint))
@@ -336,7 +336,7 @@ static void motion_load(widget_t *root, int np) {
         if (hint && *hint) widget_set_prop_str(root, "close_anim_hint", "");
         return;
     }
-    const motion_t *M = theme()->motion;
+    const motion_t *M = motion_theme()->motion;
     if (!M[MOTION_PAGE].hint && !M[MOTION_PLAYING].hint) return;
     if (np) {
         if (pod_value(POD_NP_ANIM)) motion_hint(root, MOTION_PLAYING);
@@ -940,7 +940,7 @@ void reveal(menu_t *m, int id, int immediate) {
      * fit, rather than stopping a margin into it. Kind 1's ids are its row order. */
     if (m->kind == 1 && id == 0 && y + h + margin <= height) want = 0;
     want = clamp_step(want, scroll_end(m, sel_height(m)), 0);
-    const theme_t *T = theme();
+    const theme_t *T = motion_theme();
     if (immediate || !T->recall_ms || pod_value(POD_REDUCE_MOTION)) {
         wheel_offset(m, want);
         return;
@@ -1935,7 +1935,7 @@ static void paint_confirm_cell(canvas_t *canvas, widget_t *w, int form, int i) {
     widget_t *e = g_menu.at[i];
     rect_t cell = { I(e, W_X), I(e, W_Y), I(e, W_W), I(e, W_H) };
     if (flat_dialogs() && card_theme_glass())
-        i = glass_lit(w, canvas, &cell, 18, 0, i);
+        i = glass_lit(w, canvas, &cell, 18, glass_down(e), i);
     else if (flat_dialogs())
         confirm_lit(canvas, &cell);
     else if (form == FORM_TRAY) {
@@ -2014,7 +2014,7 @@ static void paint_selection(widget_t *w, canvas_t *canvas) {
     rect_t r = bounds(&g_menu, i), old;
     /* A boundary detent nudges the selection against the end until it springs back. */
     if (fx_live(w) && st.bump_dir && !pod_value(POD_REDUCE_MOTION))
-        r.y -= st.bump_dir * theme()->bump_px;
+        r.y -= st.bump_dir * motion_theme()->bump_px;
     if (r.w < 5 || r.h < 5 || !P(canvas, CANVAS_LCD)) return;
     void *lcd = P(canvas, CANVAS_LCD);
     unsigned fill_color = (unsigned)I(lcd, LCD_FILL_COLOR);
