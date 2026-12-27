@@ -768,6 +768,69 @@ def test_a_listen_logged_during_a_refused_batch_follows_it_on_retry(fw):
     assert batches[2] == batches[1] + [(1700000051, 'Latest', 'Song', 'Album')]
 
 
+@pytest.mark.parametrize('cut', [0, 4096, 'growth'])
+def test_a_mismatch_copying_unsent_bytes_leaves_both_logs_alone(fw, cut):
+    prefix, previous = HEADER + line(), line('Previous')
+    card = Card(fw, {LOG: prefix + b'a' * 4097, LOG + '.sent': previous})
+
+    def read(out, size, count, f, *_):
+        path, at, _ = card.open[f]
+        if path == LOG and at >= len(prefix):
+            if cut == 'growth' and at == len(prefix):
+                card.files[LOG] += b'b'
+            elif at - len(prefix) == cut:
+                return 0  # EOF without ferror, possibly after one full buffer
+        return card.fread(out, size, count, f)
+
+    fw.mock('fw_fread', read)
+    assert fw.fn('scrobble__retire', C.c_int, C.c_uint)(len(prefix)) == 0
+    expected = prefix + b'a' * 4097 + (b'b' if cut == 'growth' else b'')
+    assert card.files == {LOG: expected, LOG + '.sent': previous}
+    assert (LOG + '.sent', 'ab') not in card.opened and not card.open
+
+
+def test_short_reads_that_copy_the_whole_unsent_listen_still_retire_the_batch(fw):
+    first, pending = line(), line('Pending')
+    prefix = HEADER + first
+    card = Card(fw, {LOG: prefix + pending})
+
+    def read(out, size, count, f, *_):
+        if card.open[f][1] >= len(prefix):
+            count = min(count, 7)
+        return card.fread(out, size, count, f)
+
+    fw.mock('fw_fread', read)
+    assert fw.fn('scrobble__retire', C.c_int, C.c_uint)(len(prefix)) == 1
+    assert card.files == {LOG: HEADER + pending, LOG + '.sent': first}
+
+
+def test_a_listen_added_during_upload_survives_an_early_eof_and_retry(fw):
+    config(fw, LB_ONLY)
+    first, latest = line('First'), line('Latest', time='1700000001')
+    card = Card(fw, {LOG: HEADER + first})
+    append = fw.fn('scrobble_append', C.c_int, C.c_char_p, C.c_uint)
+
+    def reply(url, body):
+        if len(net.requests) == 1:
+            append(latest, len(latest))
+        return Net.ok(url, body)
+
+    def read(out, size, count, f, *_):
+        if card.open[f][:2] == [LOG, len(HEADER + first)] and card.files[LOG].endswith(latest):
+            return 0
+        return card.fread(out, size, count, f)
+
+    net, job = Net(fw, reply), Upload(fw)
+    fw.mock('fw_fread', read)
+    assert job.run() == (1, -1, 1)
+    assert card.files == {LOG: HEADER + first + latest}
+    fw.mock('fw_fread', card.fread)
+    assert job.run() == (1, 1, 2)
+    assert net.listens() == [[(1700000000, 'First', 'Song', 'Album')],
+                             [(1700000000, 'First', 'Song', 'Album'), (1700000001, 'Latest', 'Song', 'Album')]]
+    assert card.files == {LOG: HEADER, LOG + '.sent': first + latest}
+
+
 @pytest.mark.parametrize('fail', ('eof', 'close'))
 def test_a_sent_list_that_fails_midway_keeps_the_whole_log(fw, fail):
     """The log's second read stops short of what was uploaded, or .sent's last write fails: nothing is dropped."""
