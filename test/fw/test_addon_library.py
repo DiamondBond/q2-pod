@@ -687,6 +687,43 @@ def test_stocks_own_import_row_still_gets_the_whole_folder(fw):
     assert [string_at(r, REC_PATH) for r in lib.deques[listed]] == [f'{LIB_DIR}a.m3u'.encode(), f'{LIB_DIR}mine.m3u'.encode()]
 
 
+SAFE = {'Gym.m3u': b'#EXTM3U\n/mnt/mmc/a.flac\n', 'Cleared.m3u': b'#EXTM3U\n', 'B.O.M.m3u': b'\xef\xbb\xbf#EXTM3U\n', '\u4e2d\u6587.M3U8': b'a.mp3'}
+BLANK = {'Empty.m3u': b'', 'Nuls.m3u': b'\0' * 4096, 'Gone.m3u': None, 'x.y.m3u8': b'', '\u6b4c\u5355 \U0001f3a7.M3U': b''}
+
+
+def own_import(fw, files, playlists):
+    """What stock's own Import Playlists gets of files ({name: bytes}, None: unreadable) over these playlists."""
+    lib = Library(fw, *files, playlists=[p.encode() for p in playlists])
+    lib.reload()
+    for name, data in files.items():
+        path = f'{LIB_DIR}{name}'.encode()
+        lib.world.files.pop(path)
+        if data is not None:
+            lib.world.files[path] = data
+    listed = lib.deques.new()
+    n = fw.fn('addon_m3u_dir', C.c_int, C.c_char_p, C.c_void_p)(LIB_DIR.encode(), listed)
+    assert n == len(lib.deques[listed])
+    return [string_at(r, REC_PATH).decode()[len(LIB_DIR):] for r in lib.deques[listed]]
+
+
+def test_a_file_with_nothing_to_import_leaves_its_playlist_alone(fw):
+    """Stock deletes the playlist of the same name before it reads the file. A playlist saved with no songs in it still
+    has its header, so it goes on, as does every file with text."""
+    files = {k: v for pair in zip(BLANK.items(), [*SAFE.items(), ('Last.m3u', b'a')]) for k, v in pair}
+    assert own_import(fw, files, [name.rpartition('.')[0] for name in files]) == [*SAFE, 'Last.m3u']
+
+
+def test_a_blank_file_named_as_no_playlist_is_goes_on_to_stock(fw):
+    assert own_import(fw, BLANK, ['Empt', 'Empty2', 'nuls', 'x', 'Gone.m3u']) == list(BLANK)
+
+
+def test_a_card_app_s_blank_file_is_imported_as_it_asked(fw):
+    lib = Library(fw, 'a.m3u', playlists=[b'a'])
+    lib.request(f'7\nimport {LIB_DIR}a.m3u\n'.encode())
+    lib.poll()
+    assert lib.imports == [[b'a.m3u']] and lib.answer() == b'7 ok\n'
+
+
 def scope(fw):
     return fw.var('library_scope__scope', Scope)
 

@@ -123,18 +123,19 @@ static const char *library_parse(char *s, char *why, unsigned size) {
     return 0;
 }
 
-/* Whether Playlists' list (p_deque_playlist) has a listed file's playlist: its name before .m3u,
- * which every listed name ends in, as stock's listing (toolsGetDirectoryM3u8) cuts the file's name
- * at its last dot. */
-static int playlist_named(const char *name) {
+/* Whether Playlists' list (p_deque_playlist) has the playlist named name's first k bytes. */
+static int playlist_titled(const char *name, unsigned k) {
     void *pl = P(p_deque_playlist, 0);
-    unsigned k = strlen(name) - 4;
     for (unsigned i = 0; pl && i < deque_size(pl); ++i) {
         const char *n = P(deque_at(pl, i), REC_NAME);
         if (n && strlen(n) == k && tk_str_start_with(name, n)) return 1;
     }
     return 0;
 }
+
+/* The same for a listed file's playlist: its name before .m3u, which every listed name ends in, as
+ * stock's listing (toolsGetDirectoryM3u8) cuts the file's name at its last dot. */
+static int playlist_named(const char *name) { return playlist_titled(name, strlen(name) - 4); }
 
 /* Each add's name looked up in Playlists' list, loaded: one a playlist has already is left alone
  * ('e'), the others imported ('i'); whether any file is left to import. */
@@ -348,12 +349,28 @@ static void importing(void) {
     ringnav_wm_paint(wm);
 }
 
+/* Whether importing r's file loses nothing: importPlayList deletes the playlist of the same name
+ * before it reads the file, so one that can't be read, or has no text (a write the power or a full
+ * card cut short: empty, or NULs), would leave that playlist empty. A name no playlist has goes on
+ * to stock whatever its file holds. */
+static int import_safe(void *r) {
+    const char *path = r ? P(r, REC_PATH) : 0, *name = path ? strrchr(path, '/') : 0,
+               *dot = name ? strrchr(name, '.') : 0;
+    if (!dot || !playlist_titled(name + 1, (unsigned)(dot - name - 1))) return 1;
+    char first = 0;
+    void *f = fopen(path, "rb");
+    if (f) fread(&first, 1, 1, f), fclose(f);
+    return first != 0;
+}
+
 /* M3U_DIR_CALL: importPlayList's listing of LIB_DIR's playlists; while a card app's request
  * imports, only the files it named, so the user's own exports there aren't imported again over
- * playlists edited since. Stock's own Import Playlists row gets the whole folder. */
+ * playlists edited since. Stock's own Import Playlists row gets the whole folder, but for a file
+ * that would only empty its playlist. */
 int addon_m3u_dir(const char *dir, void *dq) {
     ringnav_wdt_long(); /* the import reads every listed song's tags next, on this thread */
     if (!libup.only) importing();
     int n = toolsGetDirectoryM3u8(dir, dq);
-    return libup.only ? (int)songs_keep(dq, deque_size(dq), import_row) : n;
+    if (libup.only) return (int)songs_keep(dq, deque_size(dq), import_row);
+    return n > 0 ? (int)songs_keep(dq, (unsigned)n, import_safe) : n;
 }
