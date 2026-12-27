@@ -92,7 +92,7 @@ def test_fuzz_lrc(fw):
         assert 0 <= n <= 1 + sum(read.count(c) for c in (b'\n', b'\r', b'['))
         cut = C.string_at(buf, len(data) + 1)
         lines = list(struct.iter_unpack('iiPII', C.string_at(lp, n * C.sizeof(Line))))
-        marks = list(struct.iter_unpack('iI', C.string_at(mp, room * C.sizeof(Mark)))) if room else []
+        marks = list(struct.iter_unpack('iI', C.string_at(mp, room * C.sizeof(Mark)))) if mp else []
         shown = collections.Counter(line[2] for line in lines)
         synced = bool(lines) and lines[0][0] != FAR
         for i, (time, at, text, mark, count) in enumerate(lines):

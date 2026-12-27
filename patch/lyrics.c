@@ -211,6 +211,7 @@ static int lrc_parse(char *text, lrc_line **lp, lrc_mark **mp) {
         s = e + (c != 0) + (c == '\r' && e[1] == '\n');
     }
     if (synced) qsort(l, n, sizeof *l, lrc_order);
+    if (!nm) free(m), *mp = 0; /* a '<' that begins no word stamp */
     return (int)n;
 }
 

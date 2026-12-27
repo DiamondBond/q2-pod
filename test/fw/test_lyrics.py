@@ -1002,9 +1002,10 @@ def test_a_synced_lrc_replaces_stocks_reading_of_it_under_its_lock(fw, mcl, stoc
     assert not fw.var('lyrics__lrc_file', C.c_void_p).value  # the copy goes with the load
 
 
-def test_a_timed_lrc_longer_than_its_copy_keeps_stocks_reading_of_the_whole_file(fw, mcl, stock_words):
-    stock = [(s, b'line %d' % s) for s in range(1, 4000)]
-    raw = b''.join(b'[%02d:%02d.00]line %d\n' % (s // 60, s % 60, s) for s in range(1, 4000))
+@pytest.mark.parametrize('words', [b'line', b'I <3 line'])  # a '<' that begins no word stamp
+def test_a_timed_lrc_longer_than_its_copy_keeps_stocks_reading_of_the_whole_file(fw, mcl, stock_words, words):
+    stock = [(s, b'%s %d' % (words, s)) for s in range(1, 4000)]
+    raw = b''.join(b'[%02d:%02d.00]%s %d\n' % (s // 60, s % 60, words, s) for s in range(1, 4000))
     assert len(raw) > TAG_MAX
     loader = Loader(fw, mcl, raw, stock)
     assert loader.load() == 1 and loader.list == stock
