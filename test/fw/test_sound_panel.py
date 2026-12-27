@@ -134,6 +134,14 @@ def test_labels_read_on_a_lit_tile_and_soften_on_one_at_rest(fw):
     assert label_inks(p, 0) == [over] * 3
 
 
+def test_auto_light_mode_inks_an_open_panels_labels_for_the_new_half(fw):
+    p = Panel(fw, THEME=MINIMAL, LIGHT=2)
+    for hour, ink, rest in [(12, 0x1c1c1e, 0xe9e9ec), (22, 0xffffff, 0x3a3a3c)]:
+        fw.fn('light_apply', None, C.c_void_p)((C.c_int * 11)(0, 0, hour))
+        assert p.faces(p.paint())[0] == rgba(rest)
+        assert label_inks(p, 0) == [mix(ink, rest, 1, 4), ink, mix(ink, rest, 1, 4)]
+
+
 @pytest.mark.parametrize('lines', [(), (b'controls raised',), (b'controls raised', b'material glass')], ids=['flat', 'raised', 'glass'])
 def test_a_card_theme_paints_the_panel_in_its_material(fw, card, lines):  # noqa: F811
     colours = b'panel bg #101820', b'panel tile #304050', b'panel tile-on #a02040', b'panel text #f0e0d0', b'panel accent #40c0a0'
@@ -150,6 +158,8 @@ def test_a_card_theme_paints_the_panel_in_its_material(fw, card, lines):  # noqa
     p.buttons[0].props['state_for_style'] = 'pressed'
     pressed = p.faces(p.paint())
     assert pressed[1:] == faces[1:] and (glass or pressed[0] == rgba(mix(0x304050, 0, 1, 6)))
+    edge = p.view.box[0] + 104, p.view.box[1] + 50  # glass gives at its edges, its centre as it was
+    assert p.paint().px[edge] != canvas.px[edge]
     assert all(b.props['style:pressed:bg_color'] == 0 for b in p.buttons)  # not stock's square
 
 

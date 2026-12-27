@@ -47,7 +47,7 @@ static const option extra[] = {
 };
 
 /* Power's warnings, output and connection policies, the Home app shortcut and pinned app,
- * Show Action Covers and each theme's blur choices stay local. */
+ * Show Action Covers, Smooth Crossfade and each theme's blur choices stay local. */
 static const unsigned char portable[] = {
     POD_WAKE,          POD_ARTIST_CF,       POD_YEAR_OLD,       POD_LOCKCLOCK,
     POD_ARTIST_AZ,     POD_VOL_GUARD,       POD_HOLD_HOME,      POD_SMART_WIFI,

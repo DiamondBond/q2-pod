@@ -291,6 +291,7 @@ void light_apply(const int *tm) {
     if (playing_blur()) np_centred_cover();
     np_fill(0);
     text_inks(window_manager());
+    sound_panel_changed(); /* its labels' inks go with the half's tiles */
     image_manager_unload_all(image_manager());
     widget_invalidate_force(window_manager(), (void *)0);
 }
