@@ -1510,7 +1510,7 @@ void fill_box(canvas_t *canvas, rect_t *r, unsigned color, unsigned radius) {
 /* A two-pixel frame in color, two concentric one-pixel rounded strokes, or a square one when the
  * box is too small to round or the canvas declines to (no vgcanvas). Leaves the stroke color set.
  */
-static void frame_box(canvas_t *canvas, const rect_t *r, unsigned color, unsigned radius) {
+void frame_box(canvas_t *canvas, const rect_t *r, unsigned color, unsigned radius) {
     rect_t in = { r->x + 1, r->y + 1, r->w - 2, r->h - 2 };
     if (r->w > 2 * (int)radius && r->h > 2 * (int)radius &&
         !canvas_stroke_rounded_rect(canvas, r, (void *)0, &color, radius, 1) &&
@@ -2985,7 +2985,7 @@ int ringnav_paint_bg(widget_t *w, canvas_t *canvas) {
         stock_canvas_set_fill_color(canvas, fill);
     }
     if (!w || P(w, W_PARENT) != wm) return result;
-    if (sound_panel_page(w)) sound_panel_paint(canvas);
+    if (sound_panel_page(w)) sound_panel_paint(w, canvas);
     if (w == st.slider_win) { /* one sliding out too */
         if (st.slider_w)
             slider_paint(w, canvas);

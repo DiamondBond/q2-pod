@@ -305,7 +305,7 @@ void quick_scrub(widget_t *w, canvas_t *canvas) {
  * page's ground, and a button or the bar at rest on a card, a step lighter in the dark half than
  * flat_rest, the pages' rest on the bare paper, so it stands off the card's grey. */
 const unsigned qs_card[2] = { 0x1c1c1e, 0xffffff };
-static const unsigned qs_rest[2] = { 0x3a3a3c, 0xe9e9ec };
+const unsigned qs_rest[2] = { 0x3a3a3c, 0xe9e9ec };
 #define QS_FLAT_W 86
 #define QS_FLAT_PX 14
 #define QS_FLAT_LINE 14 /* a line's pitch */

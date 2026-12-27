@@ -997,6 +997,7 @@ void vol_set(int v);   /* now_playing.c: an open volume dialog's bar to v */
 void theme_pictures_page(widget_t *win); /* theme_pictures.c: Now Playing's slide paged */
 /* navigation.c: a rounded box in color, or a square one when the canvas declines to round it */
 void fill_box(canvas_t *canvas, rect_t *r, unsigned color, unsigned radius);
+void frame_box(canvas_t *canvas, const rect_t *r, unsigned color, unsigned radius);
 /* flat.c: the hold menu's card, which Cover Flow's flip panel wears under the flat look: HOLD_FOOT
  * of paper under its rows, and its ring no lower than QM_FOOT (the glass hides 38 px of the
  * screen's corners: the ring is at 39) */
