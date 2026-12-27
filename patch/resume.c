@@ -213,6 +213,8 @@ void resume_poll(void) {
     if (now - st.rs_go_at > 8000) st.rs_go_key = 0; /* a Resume row's chapter never came */
     if (key != st.rs_key) {
         if (st.rs_long && !st.rs_pending) spot_save(st.rs_sec);
+        /* Even a spoken track ends a listen. Keep a private mark already on the new song. */
+        if (key != st.ls_key) st.ls_key = 0;
         st.rs_key = key;
         st.rs_long = st.rs_stopped = 0;
         st.rs_settle = 1;
@@ -251,7 +253,9 @@ void resume_poll(void) {
      * It scrobbles then too, or with [SCROBBLE] PERCENT once that share of it is heard (of all but
      * its last 2 s, which a poll a second apart may not see). */
     if (!st.rs_pending && !st.rs_spoken) {
-        if (key != st.ls_key || (sec < 2 && st.ls_sec > LISTEN_MIN_S)) {
+        /* A short repeat can wrap before a poll sees more than LISTEN_MIN_S. */
+        int wrap = total > LISTEN_MIN_S && st.ls_sec >= total - 2;
+        if (key != st.ls_key || (sec < 2 && (st.ls_sec > LISTEN_MIN_S || wrap))) {
             st.ls_key = key;
             st.ls_sec = sec;
             st.ls_heard = st.ls_done = st.ls_sent = 0;

@@ -4881,11 +4881,31 @@ def test_a_private_listen_skips_most_played_and_the_log_but_a_later_repeat_count
     assert fw.var('scrobble_ui__sa', C.c_uint).value == 1
 
 
-def test_a_repeat_counts_again(player, recs):
-    player.play([recs(path='/mnt/mmc/Music/a.flac', artist='A')], total=100)
-    for s in list(range(60)) + list(range(60)):
-        player.poll(s)
+@pytest.mark.parametrize('total, last', [(100, 59), (31, 30), (31, 29), (32, 30)])
+def test_a_repeat_counts_again(player, recs, total, last):
+    player.play([recs(path='/mnt/mmc/Music/a.flac', artist='A')], total=total)
+    for _ in range(2):
+        for s in range(last + 1):
+            player.poll(s)
     assert plays(player.card.files[PLAYS_FILE]) == [(key_of('/mnt/mmc/Music/a.flac'), 2)]
+    assert player.card.files['/mnt/mmc/.q2/data/scrobbler.log'].count(b'A\t') == 2
+
+
+def test_a_podcast_between_short_plays_of_one_song_starts_a_new_listen(player, recs):
+    song = '/mnt/mmc/Music/a.flac'
+    for name in (song, '/mnt/mmc/Podcasts/ep.mp3', song):
+        player.play([recs(path=name, artist='A')], total=100)
+        for s in range(28):
+            player.poll(s)
+    assert PLAYS_FILE not in player.card.files and '/mnt/mmc/.q2/data/scrobbler.log' not in player.card.files
+
+
+def test_a_seek_to_the_start_at_30_seconds_of_a_longer_song_keeps_the_listen(player, recs):
+    player.play([recs(path='/mnt/mmc/Music/a.flac', artist='A')], total=100)
+    for s in list(range(31)) + list(range(22)):  # 29 s before the seek, then 21 s
+        player.poll(s)
+    assert plays(player.card.files[PLAYS_FILE]) == [(key_of('/mnt/mmc/Music/a.flac'), 1)]
+    assert player.card.files['/mnt/mmc/.q2/data/scrobbler.log'].count(b'A\t') == 1
 
 
 def test_scrobble_percent_sends_at_its_share(player, recs, fw):

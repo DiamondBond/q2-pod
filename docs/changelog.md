@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.1.4**:
+  - **Most Played** and the scrobble log now count repeats of 31- and 32-second songs separately. A podcast or audiobook between two short listens to a song keeps those listens separate.
   - When the Q2 can’t check a song on the card, **Memory Playback** keeps the saved queue for the next startup and **My Fav** leaves favourites in place.
   - If a track appears twice in the queue, removing one copy from a card app keeps **Play Next** on the copy you picked. Removing the one you picked cancels that choice.
   - **Export Settings** now saves **Smooth Crossfade**, **Listening Room**, **Show Action Covers** and each theme’s **Blur**, **Popup Blur**, **Full Cover** and **Blurred Background** choices.
