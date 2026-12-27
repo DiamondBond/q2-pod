@@ -998,8 +998,13 @@ static int rc_read(const char *path, int *same) {
  * when it ends with RC_MARK. */
 static void rc_write(int whole) {
     const card_files *paths = card_ratings();
+    /* The pass spans many polls. If the card's copy changed since rc_start, read that
+     * copy on the next pass before replacing it or rotating its backup.
+     * ponytail: the hash and length cover only RC_MAX bytes. Matching pairs and edits
+     * after this read go unseen. Excluding other writers would close that window. */
+    unsigned before[2] = { rc.file[0], rc.file[1] };
     int same, lines = rc_read(paths->file, &same), now = 0;
-    if (lines < 0) {
+    if (lines < 0 || memcmp(before, rc.file, sizeof before)) {
         rc_due = 1;
         return;
     }
