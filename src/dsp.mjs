@@ -1,47 +1,42 @@
-// One loop feeds all three mixes. Keep the room running while listening to the original
-// so switching back has the same timing and reflections as uninterrupted playback.
-export function headphoneMix(ctx, source, impulse, output) {
-  const dry = ctx.createGain(), wet = ctx.createGain(), room = ctx.createConvolver();
-  source.connect(dry).connect(output);
+// Full DSE before either room: 115% width, Smart Width and Dynamics on Low, as the guide recommends.
+const settings = {width: .15, lift: .2};
+// These gains play each mix of Side Street at −22.05 LUFS. The README says how to measure them.
+const gains = {dry: .69159, dse: .71048, x: .71152};
 
-  // Smart Width and Dynamics, before the room as on the player. At 0 they change nothing.
-  const engine = new AudioWorkletNode(ctx, 'dse', {outputChannelCount: [2]});
-  source.connect(engine).connect(room);
-
-  room.normalize = false;
-  room.buffer = impulse; // LL, LR, RL, RR, with the gains from Q2 Pod's surround.c
-  // The player's room has 6 dB of headroom for loud songs. This quiet loop peaks below .4
-  // even at 150%, so it plays 4 dB louder here, and the player's limiter would never act on it.
-  const headroom = .7943;
-  const trim = new GainNode(ctx, {gain: headroom * 44100 / 48000});
-  room.connect(trim).connect(wet).connect(output);
-
-  let first = true;
-  return (mode, percent) => {
-    const now = ctx.currentTime;
-    // Match Side Street to the room alone at every width, with Dynamics on Low.
-    const dse = mode === 'wide', extra = dse ? percent / 100 - 1 : 0;
-    const gain = dse ? 1 / Math.sqrt(1.047855 + .034409 * extra + .090559 * extra * extra) : 1;
-    const levels = [mode === 'dry' ? headroom * .87069 : 0, mode === 'dry' ? 0 : gain, extra, dse ? .2 : 0];
-    [dry.gain, wet.gain, engine.parameters.get('width'), engine.parameters.get('lift')].forEach((param, i) => {
-      if (first) param.value = levels[i];
-      else param.setTargetAtTime(levels[i], now, .005);
-    });
-    first = false;
+// One loop feeds all three mixes. Both rooms keep running while another mix plays,
+// so switching has the same timing and reflections as uninterrupted playback.
+export function headphoneMix(ctx, source, rooms, output, mode) {
+  const engine = new AudioWorkletNode(ctx, 'dse', {outputChannelCount: [2], parameterData: settings});
+  source.connect(engine);
+  const levels = Object.entries(gains).map(([name, gain]) => {
+    const level = new GainNode(ctx, {gain: name === mode ? gain : 0});
+    if (name === 'dry') source.connect(level);
+    else {
+      const room = ctx.createConvolver();
+      room.normalize = false;
+      room.buffer = rooms[name]; // LL, LR, RL, RR, with the gains from Q2 Pod's surround.c
+      engine.connect(room).connect(level);
+    }
+    level.connect(output);
+    return [name, gain, level.gain];
+  });
+  return next => {
+    for (const [name, gain, level] of levels) level.setTargetAtTime(name === next ? gain : 0, ctx.currentTime, .005);
   };
 }
 
-// Two bundles of curves respond to the music and open out with the width setting.
-function field(canvas, room, percent, time, energy) {
+// Two bundles of curves respond to the music and open out with each room.
+const spans = {dry: .40, dse: .76, x: .92};
+function field(canvas, mode, time, energy) {
   const g = canvas.getContext('2d');
-  const span = room ? .66 + (percent - 100) / 150 : .40;
+  const span = spans[mode];
   g.clearRect(0, 0, 960, 440);
   g.globalCompositeOperation = 'lighter';
   g.lineWidth = 1.8;
   for (const ear of [-1, 1]) {
     const colour = g.createLinearGradient(480, 0, 480 + ear * 450, 0);
     colour.addColorStop(0, '#576abe70');
-    colour.addColorStop(.65, !room ? '#9dbaec98' : ear < 0 ? '#69aeffa8' : '#a591ffa8');
+    colour.addColorStop(.65, mode === 'dry' ? '#9dbaec98' : ear < 0 ? '#69aeffa8' : '#a591ffa8');
     colour.addColorStop(1, '#6b9ffe10');
     g.strokeStyle = colour;
     for (let n = 0; n < 24; n++) {
@@ -62,37 +57,25 @@ export function listeningDemo() {
   const deck = document.querySelector('.listening');
   const find = selector => deck.querySelector(selector);
   const play = find('#demo-play'), volume = find('.demo-volume input');
-  const width = find('#demo-width'), toggle = find('#width-on'), canvas = find('#field');
-  const clock = find('time'), error = find('.demo-error');
+  const canvas = find('#field'), clock = find('time'), error = find('.demo-error');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let ctx, mix, master, meter, started, frame, last = 0;
-  let mode = 'dry', percent = 115, visible = false;
+  let mode, visible = false;
   const bins = new Uint8Array(32);
 
-  function level(slider) {
-    slider.style.setProperty('--level', (slider.value - slider.min) * 100 / (slider.max - slider.min) + '%');
+  function level() {
+    volume.style.setProperty('--level', volume.value + '%');
   }
 
   function select(next) {
     mode = next;
-    find('[value="' + mode + '"]').checked = true;
-    toggle.checked = mode === 'wide';
-    width.value = toggle.checked ? percent : 100;
-    level(width);
-    find('output').value = width.value + '%';
-    width.setAttribute('aria-valuetext', width.value + '%');
-    mix?.(mode, percent);
-    field(canvas, mode !== 'dry', +width.value, 0, 0);
+    mix?.(mode);
+    field(canvas, mode, 0, 0);
   }
   find('fieldset').addEventListener('change', e => select(e.target.value));
-  toggle.addEventListener('change', () => select(toggle.checked ? 'wide' : 'room'));
-  width.addEventListener('input', () => {
-    if (+width.value > 100) percent = +width.value;
-    select(+width.value > 100 ? 'wide' : 'room');
-  });
-  level(volume);
+  level();
   volume.addEventListener('input', () => {
-    level(volume);
+    level();
     master?.gain.setTargetAtTime(volume.value / 100, ctx.currentTime, .01);
   });
 
@@ -103,7 +86,7 @@ export function listeningDemo() {
       clock.textContent = '0:' + String(Math.floor(elapsed)).padStart(2, '0');
       if (!reduced.matches) {
         meter.getByteFrequencyData(bins);
-        field(canvas, mode !== 'dry', +width.value, ctx.currentTime * 1.7, bins[0] / 255);
+        field(canvas, mode, ctx.currentTime * 1.7, bins[0] / 255);
       }
     }
     frame = requestAnimationFrame(animate);
@@ -132,7 +115,7 @@ export function listeningDemo() {
       } else {
         ctx = new AudioContext({sampleRate: 48000});
         await ctx.resume();
-        const [track, impulse] = await Promise.all([load('side-street.flac'), load('surround-48000.wav'), ctx.audioWorklet.addModule('audio/dse.js')]);
+        const [track, dse, x] = await Promise.all([load('side-street.flac'), load('surround-48000.wav'), load('room-x-48000.wav'), ctx.audioWorklet.addModule('audio/dse.js')]);
         const source = ctx.createBufferSource();
         source.buffer = track;
         source.loop = true;
@@ -141,8 +124,7 @@ export function listeningDemo() {
         master = ctx.createGain();
         master.gain.value = volume.value / 100;
         meter.connect(master).connect(ctx.destination);
-        mix = headphoneMix(ctx, source, impulse, meter);
-        mix(mode, percent);
+        mix = headphoneMix(ctx, source, {dse, x}, meter, mode);
         ctx.onstatechange = state;
         started = ctx.currentTime;
         source.start(started);
@@ -160,7 +142,7 @@ export function listeningDemo() {
   });
   window.addEventListener('pagehide', () => ctx?.suspend());
   deck.hidden = false;
-  select('dry');
+  select(find(':checked').value);
   if ('IntersectionObserver' in window) {
     new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; state(); }).observe(deck);
   } else visible = true;

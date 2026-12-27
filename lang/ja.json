@@ -49,7 +49,7 @@
   "dspOriginal": "オリジナル",
   "dspDry": "DSE はオフ。",
   "dspRoom": "DSE がモデリングした部屋の響き。",
-  "dspWide": "DSE のすべてを使用。",
+  "dspWide": "より広く拡散する反射音。",
   "dseWidth": "左右は広く、中央は安定",
   "dseDynamics": "アタックとトランジェントを強調",
   "dseRoom": "部屋のインパルス応答",

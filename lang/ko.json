@@ -49,7 +49,7 @@
   "dspOriginal": "원음",
   "dspDry": "DSE를 끕니다.",
   "dspRoom": "DSE가 모델링한 방의 울림입니다.",
-  "dspWide": "DSE 전체를 사용합니다.",
+  "dspWide": "반사음이 더 넓게 퍼집니다.",
   "dseWidth": "넓어진 좌우, 안정된 중앙",
   "dseDynamics": "더 강한 어택과 트랜지언트",
   "dseRoom": "방의 임펄스 응답",

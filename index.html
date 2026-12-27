@@ -185,7 +185,7 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 .track span { display: block; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--sub); }
 .demo-volume { width: 106px; min-width: 44px; margin-inline-start: auto; }
 .demo-error { color: #ffc199; font-size: 14px; margin: 12px 0 0; }
-.compare fieldset { border: none; padding: 0; margin: 0; min-width: 0; border-radius: 16px; overflow: hidden; background: #1c1c1e; }
+.compare fieldset { display: grid; height: 100%; border: none; padding: 0; margin: 0; min-width: 0; border-radius: 16px; overflow: hidden; background: #1c1c1e; }
 .compare fieldset label { padding: 15px 18px; display: flex; gap: 12px; align-items: center; }
 .compare fieldset label + label { border-top: 1px solid #373739; }
 .compare fieldset label:hover { background: #252528; }
@@ -195,14 +195,6 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 .compare b, .compare small { display: block; line-height: 1.35; }
 .compare b, .track b { font-weight: 600; }
 .compare small { margin-top: 3px; font-size: 14px; color: var(--sub); }
-.width-controls { padding: 16px 3px 0; display: grid; grid-template-columns: 1fr auto auto; align-items: center; column-gap: 12px; font-size: 15px; }
-.width-controls label { display: flex; align-items: center; min-height: 40px; font-weight: 600; }
-.width-controls output { font-variant-numeric: tabular-nums; color: var(--sub); }
-#width-on { appearance: none; border-radius: 18px; width: 40px; background: #52545c; padding: 3px; }
-#width-on::after { content: ""; display: block; border-radius: 50%; width: 18px; height: 18px; background: #fff; }
-#width-on:checked { background: var(--signal); }
-#width-on:checked::after { margin-inline-start: auto; background: #101115; }
-#demo-width { grid-column: 1 / -1; }
 /* The engine's stages, in signal order. */
 .stages { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 32px; margin: -10px 0 -12px; padding: 14px 0 0; border-top: 1px solid #373739; list-style: none; line-height: 1.4; }
 .stages li { position: relative; margin: 0; }
@@ -231,8 +223,8 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
   .compare b { font-size: 16px; }
 }
 @media (forced-colors: active) {
-  #width-on, .compare input[type=radio], .listening [type=range] { appearance: auto; }
-  #width-on::after, .compare input[type=radio]:checked::after { content: none; }
+  .compare input[type=radio], .listening [type=range] { appearance: auto; }
+  .compare input[type=radio]:checked::after { content: none; }
 }
 
 .store { background: var(--soft); border-radius: 22px; padding: 34px; }
@@ -638,15 +630,9 @@ html:lang(ar) { letter-spacing: normal; }
       <div class="compare">
         <fieldset aria-labelledby="dsp-title">
           <label><input type="radio" name="mix" value="dry" checked><span><b data-t="dspOriginal">Original</b><small data-t="dspDry">DSE off.</small></span></label>
-          <label><input type="radio" name="mix" value="room"><span><b>Realistic Surround</b><small data-t="dspRoom">Room modelled by DSE.</small></span></label>
-          <label><input type="radio" name="mix" value="wide"><span><b>DSE</b><small data-t="dspWide">The full engine.</small></span></label>
+          <label><input type="radio" name="mix" value="dse"><span><b>DSE 1.0</b><small data-t="dspRoom">Room modelled by DSE.</small></span></label>
+          <label><input type="radio" name="mix" value="x"><span><b>DSE X</b><small data-t="dspWide">A wider spread of reflections.</small></span></label>
         </fieldset>
-        <div class="width-controls">
-          <label for="width-on">Stereo Width</label>
-          <output for="demo-width" dir="ltr">100%</output>
-          <input id="width-on" type="checkbox" role="switch">
-          <input id="demo-width" type="range" min="100" max="150" step="5" value="100" aria-label="Stereo Width" dir="ltr">
-        </div>
       </div>
       <ol class="stages">
         <li><b>Smart Width</b><small data-t="dseWidth">Wider edges, stable centre</small></li>
@@ -835,6 +821,6 @@ html:lang(ar) { letter-spacing: normal; }
   <div class="wrap" data-t="license">Q2 Pod is free software under the <a href="https://github.com/DiamondBond/q2-pod/blob/main/LICENSE">GPL-3.0</a>.</div>
 </footer>
 
-<script type="module" src="app.js?v=2.1.2"></script>
+<script type="module" src="app.js?v=2.1.2-1"></script>
 </body>
 </html>

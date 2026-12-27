@@ -1,0 +1,70 @@
+DSE listening rooms
+
+DSE 1.0
+Realistic Surround by Joe0Bloggs. The files, processing credits and terms
+are unchanged. See surround-notice.txt and surround-license.txt.
+
+DSE X
+Q2 Pod modified the DSE 1.0 responses on 2026-12-27 to create room-x at
+44100 and 48000 Hz. These four-path WAVE files retain the GNU GPL version 2
+terms of the originals. See surround-license.txt. There is no warranty.
+
+Directional measurements
+Bill Gardner and Keith Martin, HRTF Measurements of a KEMAR Dummy-Head
+Microphone, MIT Media Lab, May 1994. Copyright 1994 MIT Media Laboratory.
+The authors make these measurements freely available and require citation
+for research or commercial use.
+https://sound.media.mit.edu/resources/KEMAR.html
+
+The normal-pinna SOFA file used by the generator is available at
+https://raw.githubusercontent.com/hoene/libmysofa/v1.3.5/share/MIT_KEMAR_normal_pinna.sofa
+
+Design
+The room is synthetic. Each reflection uses a measured pair of ear
+responses, with one common diffuse-field correction over the 710 measured
+directions. Each speaker sends 22 clusters of reflections around the
+listener. Seven per speaker arrive from elevations of 50 to 80 degrees.
+The later field uses 58 directions and a shorter decay at high frequencies.
+The scattered paths are fixed when the files are made.
+
+Work in the sum and difference of the speaker inputs. Give the difference
+more late energy to extend the space around a central sound. Use a smooth
+crossover from 300 to 750 Hz and back from 13200 to 17500 Hz. Constrain
+the change in overlapping auditory bands against the original tone and
+pan contrast. Limit narrow changes within those bands to keep sustained
+notes closer to the reference. Copy the first two milliseconds, keep the
+LL, LR, RL, RR path order and preserve the player's original gain at both
+rates. The player convolves each room once.
+
+After fitting and resampling, reduce late reflections of centred sounds.
+At each ear, take the mean of the two speaker paths and isolate the band
+from 1100 to 6500 Hz with cosine transitions down to 600 Hz and up to
+11000 Hz. Subtract the same fraction of that signal from both paths to
+preserve their difference. The reduction fades in from 80 to 100 ms after
+the direct sound, reaches 2.5 dB and fades out from 658 to 678 ms.
+
+Trim the stereo difference separately in the same band as the new room
+reflections, with the 300 to 750 Hz and 13200 to 17500 Hz transitions.
+The reduction starts at 80 ms, reaches 3 dB at 120 ms and fades out from
+658 to 678 ms. Apply it with opposite signs to the two speaker paths at
+each ear so their sum retains the centre adjustment above.
+
+Apply a second reduction to the remaining stereo difference with the
+same time envelope. Fade it in from 4000 to 5000 Hz and out from 13200 to
+17500 Hz. The full 1.47 dB cut removes about a quarter of the excess
+energy over DSE 1.0 in that band, including the transitions. To measure
+it, subtract the right speaker response from the left at each ear.
+Take a 65536-point FFT from 80 ms onwards and sum the squared magnitudes
+from 4000 to 17500 Hz over both ears, before and after this reduction.
+
+In the same treble band of the stereo difference, reduce the earlier
+reflections by 0.5 dB from 50 to 75 ms. Use cosine fades from 45 to
+50 ms and from 75 to 80 ms. The two time windows meet at zero so this
+adjustment leaves the initial attack and the later decay unchanged.
+
+Reproduction
+From the repository root, with NumPy 2.5.4, SciPy 1.18.1 and h5py 3.16.0,
+run the command below with the path to the SOFA file. The generator
+checks the hashes of all three inputs. Math libraries can round differently.
+
+OPENBLAS_NUM_THREADS=1 python3 -B assets/surround/rooms.py MIT_KEMAR_normal_pinna.sofa
