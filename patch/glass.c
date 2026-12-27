@@ -116,7 +116,7 @@ static void bevel(canvas_t *canvas, const rect_t *r, int radius, unsigned top, u
 /* Only the face compresses. With Reduce Motion the fill and bevel respond immediately
  * and the face stays full size. Labels, glyphs and hit boxes keep their bounds. */
 static void button(canvas_t *canvas, const rect_t *box, int radius, unsigned rgb, int state,
-                   int pressure, int alpha) {
+                   int pressure, int alpha, int tile) {
     int old[4], clip[4];
     if (!clip_within(canvas, old, clip, I(canvas, CANVAS_X) + box->x, I(canvas, CANVAS_Y) + box->y,
                      box->w, box->h))
@@ -140,6 +140,9 @@ static void button(canvas_t *canvas, const rect_t *box, int radius, unsigned rgb
 
     int down = pressure > 64;
     unsigned a = (unsigned)alpha * (disabled ? 95 : 255) >> 8;
+    /* Soften the rims of the eight Quick Settings tiles without fading the
+     * faces. The edge firms up under the finger. */
+    if (tile) a = a * (down ? 3 : 2) / 4;
     unsigned top = light ? 0xa44e617f : 0x9bc4d4ed;
     unsigned side = light ? 0xae647490 : 0x669eadc5;
     unsigned bottom = light ? 0xe150607c : 0xac60718d;
@@ -151,13 +154,17 @@ static void button(canvas_t *canvas, const rect_t *box, int radius, unsigned rgb
         int rad = radius ? radius - 1 : 0;
         unsigned highlight = light && !active ? 0xd8ffffff : 0x31ffffff;
         unsigned shadow = light && !active ? 0x90637799 : 0xac041022;
+        if (tile) a /= 2;
         face_row(canvas, &inner, rad, 0, opacity(down ? shadow : highlight, a));
         face_row(canvas, &inner, rad, inner.h - 1, opacity(down ? highlight : shadow, a));
     }
 }
 void glass_button(canvas_t *canvas, const rect_t *box, int radius, unsigned rgb, int state,
                   int pressure) {
-    button(canvas, box, radius, rgb, state, pressure, 256);
+    button(canvas, box, radius, rgb, state, pressure, 256, 0);
+}
+void glass_tile(canvas_t *canvas, const rect_t *box, unsigned rgb, int state, int pressure) {
+    button(canvas, box, 13, rgb, state, pressure, 256, 1);
 }
 int glass_state(widget_t *w, int active) {
     return w && (!widget_get_prop_bool(w, "enable", 1) ||
@@ -366,7 +373,7 @@ int glass_touch(widget_t *w, canvas_t *canvas, const rect_t *r, int radius, int 
     int pressure = glass_pressure(w, canvas, &box, down);
     if (!down && !pressure) return 0;
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
-    button(canvas, &box, radius, flat_rest[ipod_light()], 0, pressure, down ? 256 : pressure);
+    button(canvas, &box, radius, flat_rest[ipod_light()], 0, pressure, down ? 256 : pressure, 0);
     stock_canvas_set_fill_color(canvas, fill);
     return 1;
 }

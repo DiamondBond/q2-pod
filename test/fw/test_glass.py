@@ -364,7 +364,8 @@ def test_the_face_and_its_two_edges_respond_to_contact_even_without_motion(fw, c
 
 
 @pytest.mark.parametrize('light', [0, 1])
-def test_quick_tiles_keep_their_bounds_and_use_the_selected_ink_only_while_on(fw, card, world, light):
+@pytest.mark.parametrize('pressed', [None, 'img_wifiswitch', 'img_btswitch'])
+def test_quick_tiles_keep_their_bounds_and_use_the_selected_ink_only_while_on(fw, card, world, light, pressed):
     from test_nav_paint import quick_page
     lines = GLASS + (b'panel modern', b'panel tile #dde3ef' if light else b'panel tile #3b4457')
     if light:
@@ -372,18 +373,27 @@ def test_quick_tiles_keep_their_bounds_and_use_the_selected_ink_only_while_on(fw
     card.files[DST] = theme_file(*lines)
     lit = 'drop_btopen'
     names = {'img_wifiswitch': 'drop_wifi', 'img_btswitch': lit, 'img_gain': 'drop_highgaindisable'}
-    _, icons, canvas = quick_page(fw, world, names, number='4', size=54, light=str(light), REDUCEMOTION=1)
+    _, icons, canvas = quick_page(fw, world, names, pressed=pressed, number='4', size=54, light=str(light), REDUCEMOTION=1)
     faces = []
     for i, (name, icon) in enumerate(icons.items()):
         x, y, w, h = world.at(icon)
         assert (x, y, w, h) == (30 + 80 * i, 40, 54, 54)
         suffix = '_l' if light and name != 'img_btswitch' else ''
         assert canvas.art('flat_' + names[name] + suffix) == [(x, y, 20, 10)]
+        # The rim stays below half opacity at rest. Contact reverses the inner bevel even with motion off.
+        rim, top, lip, foot = [cell_ink(canvas, x + 27, y + dy) for dy in (-1, 0, 53, 54)]
+        if name == pressed:
+            assert rgb_of(top) != 0xffffff == rgb_of(lip)
+            assert rim >> 24 > 128
+        else:
+            assert rgb_of(lip) != 0xffffff == rgb_of(top)
+            assert 0 < (max(top, lip) >> 24) < (max(rim, foot) >> 24) < 128
         faces.append(next(c for l, t, width, height, c in canvas.fills if l == x - 4 and width == 62 and t <= y + 27 < t + height))
-    rest, on, disabled = faces
-    assert rgb_of(on) == fw.fn('flat_on', C.c_uint)()
-    assert rgb_of(rest) == rgb_of(disabled) != rgb_of(on)
-    assert 0 < disabled >> 24 < rest >> 24 < on >> 24
+    if not pressed:
+        rest, on, disabled = faces
+        assert rgb_of(on) == fw.fn('flat_on', C.c_uint)()
+        assert rgb_of(rest) == rgb_of(disabled) != rgb_of(on)
+        assert 0 < disabled >> 24 < rest >> 24 < on >> 24
 
 
 def cell_ink(canvas, x, y):

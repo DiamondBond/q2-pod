@@ -391,8 +391,8 @@ static void quick_page_flat(widget_t *win, canvas_t *canvas) {
         rect_t r = { I(icon, W_X), I(icon, W_Y), 54, 54 };
         rect_t tile = { r.x - 4, r.y - 1, 62, 56 };
         if (glass) {
-            glass_button(canvas, &tile, 13, c, state,
-                         glass_pressure(icon, canvas, &tile, state >= 0 && icon == quick.pressed));
+            glass_tile(canvas, &tile, c, state,
+                       glass_pressure(icon, canvas, &tile, state >= 0 && icon == quick.pressed));
         } else if (raised)
             raised_button(canvas, &tile, c, 13);
         else
