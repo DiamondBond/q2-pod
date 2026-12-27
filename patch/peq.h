@@ -403,11 +403,20 @@ typedef struct {
     float mix, to, step;
 } stereo_ramp;
 typedef struct {
+    float band, low, power;
+} width_band;
+typedef struct {
+    width_band centre, side;
+    stereo_ramp trim;
+    int frames;
+} width_focus;
+typedef struct {
     stereo_ramp smart, dynamics;
     float bass, band; /* Smart Width's shelf */
     float peak, body; /* Dynamics' linked envelopes */
     float hit, wide;  /* highest peaks of this attack before and after Smart Width */
     int wait;         /* frames left before their fast release */
+    width_focus focus;
 } stereo_history;
 typedef struct {
     xfeed_dsp feed;
@@ -420,6 +429,7 @@ typedef struct {
     stereo_ramp width, cross; /* cut from this channel and signed mix from the other */
     stereo_history history;
     float shelf, norm, follow, cut; /* cut: stereo_output's */
+    float focus_g, focus_norm;
 } stereo_dsp;
 static inline int room_rate(int rate) {
     while (rate > 48000 && !(rate & 1)) rate /= 2;
@@ -430,6 +440,7 @@ static inline int room_key(int rate, int id) { return rate * ROOM_COUNT + id; }
 void room_setup(stereo_dsp *d, int continuing);
 struct surround *room_request(int key, int wait);
 struct surround *room_prepare(int key);
+int room_is_x(const stereo_dsp *d);
 void room_retire(struct surround *s);
 void room_cancel(stereo_dsp *d);
 static inline void stereo_discard(stereo_dsp *d) {

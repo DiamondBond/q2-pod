@@ -4,6 +4,7 @@
   - **Export Settings** now saves **Smooth Crossfade**, **Listening Room**, **Show Action Covers** and each theme’s **Blur**, **Popup Blur**, **Full Cover** and **Blurred Background** choices.
   - **Import Playlists** keeps your existing playlist if the Q2 hits an error while reading or converting its replacement. Other files still import.
   - **DSE X** has gentler reflections. They ease down until they’re 1.5 dB quieter. Lower notes leave less sound between beats. The first 15 ms of each sound are unchanged.
+  - In **DSE X**, **Smart Width** adds less space around vocals when the mix is already wide. Reflections in that range also fade sooner.
   - In **Prism**, **Now Playing** shows the cover without an outline. The More, play mode and heart buttons have smoother edges.
 - **2.1.3**:
   - Turn on **Playback → Channels → Realistic Surround** to show **Listening Room**. **DSE X** is the default room, with a wider spread of reflections. Choose **DSE 1.0** for the original sound.

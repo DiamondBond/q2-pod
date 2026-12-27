@@ -98,6 +98,36 @@ def reference(x, rate, room):
     return y
 
 
+def smart_width(process, rate):
+    # Guide settings. A mono lead and a narrow mix keep all their width.
+    flags = (18 << 3) | 256  # 115%, Smart
+    low = 1 << 9
+    t = np.arange(rate) / rate
+    lead = .1 * np.sin(2 * np.pi * 2000 * t)
+    mono = np.column_stack((lead, lead))
+    assert np.array_equal(process(mono, rate, 1, flags | low), process(mono, rate, 1, low))
+
+    def added(x, room, dyn):
+        a = process(x, rate, room, flags | dyn)[-rate//4:].astype(float)
+        b = process(x, rate, room, dyn)[-rate//4:].astype(float)
+        return 10 * np.log10(np.sum(a*a) / np.sum(b*b))
+
+    side = mono * [1, -1]
+    for dyn in (0, low):
+        assert 1.20 < added(side, 0, dyn) < 1.22
+        assert .61 < added(side, 1, dyn) < .65
+    # In a narrow mix (side power below 25%), compare with the fixed shelf.
+    narrow = mono + .3 * side
+    steady = slice(-rate//4, None)
+    narrow_out = process(narrow, rate, 1, flags)[steady]
+    plain = process(mono, rate, 1)[steady]
+    delta = process(side, rate, 1)[steady]
+    assert np.max(abs(narrow_out - plain - .3 * 1.15 * delta)) < .0005
+    for hz, lo, hi in ((60, 0, .02), (10000, 1.15, 1.22)):
+        outside = .1 * np.sin(2 * np.pi * hz * t)[:, None] * [1, -1]
+        assert lo < added(outside, 1, low) < hi
+
+
 def check(process, old=None):
     rng = np.random.default_rng(129)
     for rate in RATES[:2]:
@@ -126,7 +156,7 @@ def check(process, old=None):
 
         assert -.2 < late_db(centre(b)) - late_db(centre(a)) < .8
         classic, room = (x[:, :2] - x[:, 2:] for x in (a, b))
-        assert 1.8 < late_db(room) - late_db(classic) < 2.1
+        assert 1.7 < late_db(room) - late_db(classic) < 1.8
 
         # A broadband cut can pass the total while also thinning the mids.
         f = np.fft.rfftfreq(65536, 1/rate)
@@ -142,17 +172,18 @@ def check(process, old=None):
         mids, highs = 10 * np.log10(side_bands(room[early]) / side_bands(classic[early]))
         assert -.4 < mids < .6 and .2 < highs < 1.2
         mids, highs = 10 * np.log10(side_bands(room[late:]) / side_bands(classic[late:]))
-        assert 1.4 < mids < 1.6 and 2.2 < highs < 2.5
+        assert .85 < mids < 1 and 2.2 < highs < 2.5
 
         # Match the lower-mid side decay to 1.0 without losing the wider room above it.
-        low = ((500, 1500), (2300, 3500))
-        body, upper = 10 * np.log10(bands(room[late:], low) / bands(classic[late:], low))
-        assert abs(body) < .05 and 2.5 < upper < 2.7
+        low = ((500, 1500), (2300, 3500), (1000, 4000))
+        body, upper, vocal = 10 * np.log10(bands(room[late:], low) / bands(classic[late:], low))
+        assert abs(body) < .05 and 1.4 < upper < 1.6 and 1.85 < vocal < 2
         # The gentler centre trim must leave more of the body than a side-sized cut.
         def centre_body(x):
             return bands(x[late:, :2] + x[late:, 2:], ((480, 950),))[0]
 
         assert .25 < 10 * np.log10(centre_body(b) / centre_body(a)) < .45
+        smart_width(process, rate)
 
     for rate in RATES:
         # Separate L and R impulses, including both full decays. Exercise every

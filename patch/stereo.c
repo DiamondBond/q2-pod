@@ -21,6 +21,9 @@ void stereo_reset(stereo_dsp *d, int rate) {
     d->shelf = 3.14159265f * 166 / rate;
     d->norm = 1 / (1 + d->shelf * (1.41421356f + d->shelf));
     d->follow = 40.0f / rate; /* 25 ms */
+    /* Band pass from about 1 to 4 kHz, with unity gain at 2 kHz. */
+    d->focus_g = 3.14159265f * 2000 / rate;
+    d->focus_norm = 1 / (1 + d->focus_g * (1.5f + d->focus_g));
 }
 
 static void slide(stereo_ramp *r, int choice, float to, int frames) {
@@ -119,21 +122,58 @@ static inline float extra_side(stereo_dsp *d, float side) {
     return high + 0.63567449f * band; /* 2 * (sqrt(3) - sqrt(2)) */
 }
 
+/* The shelf's two integrators again, this time taking the band output. */
+static inline float presence(const stereo_dsp *d, width_band *b, float x) {
+    float g = d->focus_g;
+    float high = (x - b->low - (1.5f + g) * b->band) * d->focus_norm;
+    float band = b->band + g * high;
+    b->band = sample(band + g * high);
+    b->low = sample(b->low + 2 * g * band);
+    float y = 1.5f * band;
+    if (__builtin_fabsf(y) > 1e-15f) b->power += y * y;
+    return y;
+}
+
+/* In DSE X back off only the extra side around a lead. At a quarter of the
+ * band power in the side start easing off, at half keep half the addition.
+ * Measure before widening. Interpolate each 5 ms step, taking about 80 ms
+ * to ease off and 320 ms to widen again. Never subtract the original side. */
+static inline float focus_side(stereo_dsp *d, float centre, float side, float amount) {
+    width_focus *f = &d->history.focus;
+    presence(d, &f->centre, centre);
+    float band = presence(d, &f->side, side);
+    if (f->trim.choice && ++f->frames >= d->feed.rate / 200) {
+        float sum = f->centre.power + f->side.power + 1e-8f * f->frames;
+        float target = 2 * f->side.power / sum - .5f;
+        if (target < 0) target = 0;
+        if (target > .5f) target = .5f;
+        float mix = f->trim.mix;
+        mix += (target - mix) * (target > mix ? .0625f : .015625f);
+        slide(&f->trim, 1, mix > 1e-6f ? mix : 0, f->frames);
+        f->centre.power = f->side.power = f->frames = 0;
+    }
+    /* Cap the change at 7.5 percentage points even at the widest setting. */
+    float trim = advance(&f->trim) * (amount < .15f ? amount : .15f);
+    return trim * band;
+}
+
 static inline void smart_frame(stereo_dsp *d, float *a, float *dry) {
     stereo_history *h = &d->history;
     float amount = advance(&h->smart);
     if (!amount) {
         if (dry) *dry = peak(a[0], a[1]);
         h->bass = h->band = 0;
+        h->focus = (width_focus){ 0 };
         return;
     }
     float l = sample(a[0]), r = sample(a[1]), side = 0.5f * (l - r);
-    side = amount * extra_side(d, side);
+    float extra = amount * extra_side(d, side);
+    if (ramp_on(&h->focus.trim)) extra -= focus_side(d, .5f * (l + r), side, amount);
     if (dry) {
         float top = peak(l, r);
         *dry = amount < 0.04f && top > 1 ? 1 + (top - 1) * (1 - 25 * amount) : 0;
     }
-    a[0] = l + side, a[1] = r - side;
+    a[0] = l + extra, a[1] = r - extra;
 }
 
 /* Spend only the part of the attack lift that widening hasn't supplied already.
@@ -155,7 +195,7 @@ static void smart_run(stereo_dsp *d, float *a, unsigned frames, float *dry) {
     for (float *end = a + 2 * frames; a < end; a += 2) {
         /* Settled: keep the filter in registers. One range check on the result also catches a bad
          * sample before it reaches the state. The careful frame below handles that one. */
-        if (!h->smart.left && h->smart.mix) {
+        if (!h->smart.left && h->smart.mix && !ramp_on(&h->focus.trim)) {
             const float amount = h->smart.mix, g = d->shelf, norm = d->norm;
             float bass = h->bass, band = h->band;
             /* Stop every 128 frames, so sample() below drops a decaying tail before denormals. */
@@ -255,6 +295,15 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
 
     int percent = width ? width_percent(width - 1) : 100;
     int smart = (setting & WIDTH_SMART) && percent > 100 ? width : 0;
+    /* A pending or failed load must leave the room that's playing alone. */
+    int focus = smart && d->selection == ROOM_X && room_is_x(d);
+    if (focus != h->focus.trim.choice) {
+        if (focus) {
+            if (!h->focus.trim.left) h->focus = (width_focus){ 0 };
+            h->focus.trim.choice = 1;
+        } else
+            slide(&h->focus.trim, 0, 0, fade);
+    }
     if (smart) width = 0;
     if (width != d->width.choice) {
         int w = width ? percent : 100;

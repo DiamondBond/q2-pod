@@ -407,6 +407,31 @@ static void joins(void) {
     stop();
 }
 
+/* A wide passage eases the extra side down gradually. A centred one
+ * releases it more slowly. A seek forgets both the filters and the trim. */
+static void width_changes(void) {
+    int flags = mode(ROOM_X) | (18 << WIDTH_SHIFT) | WIDTH_SMART | (1 << DYNAMICS_SHIFT);
+    track(48000, flags);
+    for (int i = 0; i < 160; ++i) {
+        for (int j = 0; j < 240; ++j) {
+            float x = .1f * sinf(2 * 3.14159265f * j / 24);
+            pcm[2*j] = x;
+            pcm[2*j+1] = i < 96 ? -x : x;
+        }
+        stereo_run(d, pcm, 240, flags);
+        float trim = d->history.focus.trim.mix;
+        if (i == 0) assert(trim < .001f);
+        if (i == 15) assert(trim > .29f && trim < .34f);
+        if (i == 95) assert(trim > .49f && trim <= .5f);
+        if (i == 159) assert(trim > .17f && trim < .2f);
+    }
+    sought = 1;
+    quiet();
+    sought = 0;
+    assert(!d->history.focus.trim.mix);
+    stop();
+}
+
 static void effects(void) {
     peq_preset p;
     peq_default(&p);
@@ -423,6 +448,7 @@ static void effects(void) {
         assert(!((player_state *)af.setup)->dsp.current.bypass);
         assert(d->history.smart.choice == 10 && d->history.dynamics.choice == 2 && !d->feed.on);
         assert(play(4096, 5) == 4096); /* linked overload protection */
+        assert(!!d->history.focus.trim.choice == (id % ROOM_COUNT == ROOM_X));
         if (id % ROOM_COUNT)
             for (int i = 0; i < 8192; ++i) assert(fabsf(pcm[i]) <= .98f);
     }
@@ -450,6 +476,7 @@ int main(void) {
     from_crossfeed(192000);
     failures();
     joins();
+    width_changes();
     effects();
     track(48000, mode(ROOM_COUNT)); /* obsolete room ID */
     quiet();

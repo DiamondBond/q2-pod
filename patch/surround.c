@@ -112,8 +112,8 @@ typedef struct {
 static const room_file files[ROOM_COUNT][2] = {
     [ROOM_CLASSIC] = { { PEQ_ROOT "/etc/surround-44100.wav", 0x2bceb7aa },
                        { PEQ_ROOT "/etc/surround-48000.wav", 0x2e914d7a } },
-    [ROOM_X] = { { PEQ_ROOT "/etc/room-x-44100.wav", 0x1e823711 },
-                 { PEQ_ROOT "/etc/room-x-48000.wav", 0x3e195b0d } },
+    [ROOM_X] = { { PEQ_ROOT "/etc/room-x-44100.wav", 0x4ca931e8 },
+                 { PEQ_ROOT "/etc/room-x-48000.wav", 0xe53d1e8e } },
 };
 
 struct surround {
@@ -132,6 +132,10 @@ struct surround {
     unsigned factor;  /* native frames per room frame */
     high_rate high[]; /* only allocated above 48 kHz */
 };
+
+int room_is_x(const stereo_dsp *d) {
+    return d->room && d->room->key == room_key(d->feed.rate, ROOM_X);
+}
 
 typedef float four __attribute__((vector_size(16), aligned(4), may_alias));
 typedef int words __attribute__((vector_size(16)));
