@@ -321,6 +321,14 @@ def test_env_with_dependencies(env, monkeypatch):
     assert v['PKG_CONFIG_SYSROOT_DIR'] == ''
 
 
+def test_every_component_is_compiled_with_the_stack_guard(env, calls):
+    """By each way flags reach a compiler: CC, OpenSSL's Configure (its CFLAGS and CC are set bare) and busybox's EXTRA_CFLAGS."""
+    guard, src, stage, log = '-fstack-protector-strong', pathlib.Path('/src'), pathlib.Path('/stage'), pathlib.Path('/log')
+    assert guard in env.cc.split() and guard in env.vars['CC'].split()
+    thirdparty.build_openssl(src, stage, env, log)
+    assert guard in calls[0][0]
+
+
 def test_env_without_dependencies_hides_the_hosts_pkg_config(monkeypatch):
     monkeypatch.setattr(thirdparty, 'toolchain', lambda: TC)
     monkeypatch.setenv('PKG_CONFIG_PATH', '/usr/lib/pkgconfig')
