@@ -1,4 +1,5 @@
 """Measurements for the Diamond Sound Engine white paper. See the reproducibility appendix."""
+from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from itertools import product, zip_longest
 from multiprocessing import get_context
@@ -6,6 +7,7 @@ from pathlib import Path
 import argparse
 import ctypes as C
 import hashlib
+import json
 import platform
 import subprocess
 import sys
@@ -14,7 +16,7 @@ import tempfile
 import numpy as np
 import scipy
 from scipy import signal
-from scipy.optimize import minimize_scalar
+from scipy.optimize import brentq, minimize_scalar
 
 import reference as ref
 
@@ -29,6 +31,10 @@ WIDTHS = [(p, True) for p in (100, 50, 80, 110, 120, 150)] + [(120, False), (150
 FEEDS = {1: 'Low', 3: 'High'}
 SETTINGS = list(product(WIDTHS, range(3), (0, 1, 3, 4)))
 FS = 48000
+BASS = (100, 125, 160, 200, 250, 315, 400, 500)
+TRANSITION = (630, 800)
+LEVELS = (1000, 1250, 1600, 2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500)
+PANS = np.linspace(0, 1, 21)
 WAV_HASHES = {
     44100: 'f4edf26a5fb2a5ebe5d26da3df3e0bad648f28ebe8a584fd9224d18cfe21cf05',
     48000: '88d15c2513e0dd3e899928e9b0b34b0e7a2a0197bf1d77cc0a2658af5b68b2c9',
@@ -176,8 +182,12 @@ def matrix(lib, demo, jobs):
         raise ValueError('Sample above full scale')
 
 
+def rms(x):
+    return np.sqrt(np.mean(np.square(x), axis=0))
+
+
 def room_bands(paths):
-    """Figures 2 and 3. Use the same rectangular bands for every room."""
+    """Use identical rectangular bands for every room, independently of the fit."""
     n = 262144
     f = np.fft.rfftfreq(n, 1/FS)
     h = np.fft.rfft(paths, n, axis=0)
@@ -187,7 +197,7 @@ def room_bands(paths):
         return (f >= c / 2**(1/6)) & (f < c * 2**(1/6))
 
     delays = []
-    for hz in (100, 125, 160, 200, 250, 315, 400, 500):
+    for hz in BASS + TRANSITION:
         bins = band(hz)
         cross = centre[bins, 0] * centre[bins, 1].conj()
         phase = 2j * np.pi * f[bins] / 1e6
@@ -201,25 +211,44 @@ def room_bands(paths):
         fit = minimize_scalar(lambda t: -score(t), method='bounded',
                               bounds=(max(-1000, lag-step), min(1000, lag+step)))
         delays.append(abs(fit.x))
-    print('Fig 2 |lag| in µs', np.round(delays, 3), 'max ms', max(delays)/1000)
-    errors, pans = [], []
-    for hz in (1000, 1250, 1600, 2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500):
+    errors, pans, sweep, powers = [], [], [], []
+    for hz in TRANSITION + LEVELS:
         bins = band(hz)
         ll, lr, rl, rr = np.sum(abs(h[bins])**2, axis=0)
-        left, right = np.sum(abs(centre[bins])**2, axis=0)
+        mid = centre[bins]
+        left, right = np.sum(abs(mid)**2, axis=0)
         pans.append(10*np.log10([ll/lr, rr/rl]))
         errors.append(10*np.log10([left/right, (ll/lr)/(rr/rl), (ll+lr)/(rr+rl)]))
-    print('Fig 3 |D_b| in dB', abs(np.array(errors)[:, 1]).round(3))
-    print('RMS dB (centre, mirrored ILD, total energy)', np.sqrt(np.mean(np.square(errors), axis=0)))
-    print('Near minus far in dB (left pan, right pan) by band', np.round(pans, 4))
-    print('Mean ILD by pan in dB', np.mean(pans, axis=0), 'minimum', np.min(pans))
+        if hz in LEVELS:
+            # (L,R) = (1+p,1-p). Mix coherently before summing power in a band.
+            side = h[bins, :2] - h[bins, 2:]
+            powers.append([left + right, np.sum(abs(side)**2)])
+
+            def ild(p):
+                a, b = np.sum(abs(mid + p * side)**2, axis=0)
+                return 10*np.log10(a/b)
+
+            sweep.append([ild(p) + ild(-p) for p in PANS])
+    gap = len(TRANSITION)
+    print('RMS mirror error including 630 and 800 Hz (dB)', rms(errors)[1])
+    for i, hz in enumerate(TRANSITION):
+        print(hz, 'Hz |lag| µs, centre ILD, mirror error, total mismatch dB',
+              delays[len(BASS) + i], *errors[i])
+    delays = np.array(delays[:len(BASS)])
+    errors, pans = np.array(errors[gap:]), np.array(pans[gap:])
+    np.testing.assert_allclose(np.array(sweep)[:, [0, -1]], errors[:, :2] * [2, 1], atol=1e-10)
+    print('Fig 2 |lag| in µs', delays.round(3), 'max µs', max(delays))
+    print('Fig 3 |mirror error| in dB', abs(errors[:, 1]).round(3))
+    print('RMS dB (centre, mirror error, total energy)', rms(errors))
+    print('Near minus far in dB (left pan, right pan) by band', pans.round(4))
+    print('Mean ILD by pan in dB', pans.mean(axis=0), 'minimum', pans.min())
+    print('RMS mirror error by pan in dB', rms(sweep))
     energy = np.sum(abs(centre)**2, axis=1)
     base = energy[(f >= 250) & (f < 2000)].mean()
-    levels = [10*np.log10(energy[band(hz)].mean()/base)
-              for hz in (2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500)]
-    print('Centre from 2 to 12.5 kHz in dB', np.round(levels, 3), 'RMS', np.sqrt(np.mean(np.square(levels))))
+    levels = [10*np.log10(energy[band(hz)].mean()/base) for hz in LEVELS if hz >= 2000]
+    print('Centre from 2 to 12.5 kHz in dB', np.round(levels, 3), 'RMS', rms(levels))
     print('LL at frame 20', paths[20, 0])
-    return np.square(np.array(errors)[:, 1])
+    return dict(lag=max(delays), errors=errors, powers=np.array(powers), base=base)
 
 
 def room_stages(original, paths):
@@ -228,9 +257,12 @@ def room_stages(original, paths):
     d = (ll + rl - lr - rr) / 4
     sos = signal.butter(2, 700, fs=FS, output='sos')
     e = signal.sosfiltfilt(sos, np.pad(d, 3000), padtype=None)[3000:-3000]
-    w = 1 - mirror.fade(mirror.time_ms(original, FS), 20, 40)
+    t = mirror.time_ms(original, FS)
+    w = 1 - mirror.fade(t, 20, 40)
     aligned = (original - np.outer(w * e, [1, -1, 1, -1])).astype('f').astype(float)
     fitted = mirror.mirror(aligned, FS).astype('f').astype(float)
+    fixed = (t < 2) | (t >= 80)
+    np.testing.assert_array_equal(fitted[fixed], aligned[fixed])
     eq = fitted
     for hz, q, db in [(3000, 2, -1.4), (8500, 1.2, -1.5)]:
         a = 10**(db/40)
@@ -241,7 +273,8 @@ def room_stages(original, paths):
     # Reversing LL, LR, RL, RR exchanges both speakers and both ears.
     symmetric = (original + original[:, ::-1]) / 2
     return {'Original': original, 'Aligned': aligned, 'Fitted': fitted, 'DSE': paths,
-            'Symmetric': symmetric}
+            'Symmetric': symmetric, 'Mirror left': original[:, [0, 1, 1, 0]],
+            'Mirror right': original[:, [3, 2, 2, 3]]}
 
 
 def figures():
@@ -272,17 +305,71 @@ def iacc(y):
     return np.mean(values)
 
 
-def width_table(rooms, demo):
+def response_iacc(paths):
+    """Gate the centred impulse before filtering, so no direct sound leaks into the tail."""
+    y = paths[:, :2] + paths[:, 2:]
+    t = mirror.time_ms(paths, FS)
+    for name, block in [('whole', y), ('2–80 ms', y[(t >= 2) & (t < 80)]), ('≥80 ms', y[t >= 80])]:
+        print(name, 'centred impulse IACC', iacc(np.pad(block, ((3000, 3000), (0, 0)))))
+
+
+def pink_noise():
     n = 20 * FS
     f = np.fft.rfftfreq(n, 1/FS)
     z = np.fft.rfft(np.random.default_rng(3).standard_normal(n))
     z[1:] /= np.sqrt(f[1:])
     z[(f < 60) | (f > 16000)] = 0
     mono = np.fft.irfft(z, n)
-    noise = np.repeat((.05 * mono / mono.std())[:, None], 2, axis=1)
+    return np.repeat((.05 * mono / mono.std())[:, None], 2, axis=1)
+
+
+def partial_symmetry(rooms, noise):
+    """Match only noise IACC, without fitting to the demo or the balance measurements."""
+    target = iacc(ref.room(noise, FS, rooms['DSE']))
+    start = ref.room(noise, FS, rooms['Original'])
+    change = ref.room(noise, FS, rooms['Symmetric']) - start
+    alpha = brentq(lambda a: iacc(start + a * change) - target, 0, 1, xtol=1e-9)
+    mixed = (1 - alpha) * rooms['Original'] + alpha * rooms['Symmetric']
+    np.testing.assert_allclose(iacc(ref.room(noise, FS, mixed)), target, atol=1e-8, rtol=0)
+    print('Fraction towards averaged symmetry at DSE mono IACC', alpha)
+    return mixed
+
+
+def room_results(rooms, noise):
+    print('Mirror error sweep |p|', PANS)
+    results = {}
+    for label, response in rooms.items():
+        print(label, '48 kHz')
+        results[label] = room_bands(response)
+        response_iacc(response)
+    original, dse = results['Original'], results['DSE']
+    before, after = (v['errors'][:, 1] for v in (original, dse))
+    reduction = before**2 - after**2
+    print('Lag and RMS mirror error reductions (%)',
+          100*(1 - dse['lag']/original['lag']), 100*(1 - rms(after)/rms(before)))
+    print('Fraction of squared mirror error reduction at 1.25 and 1.6 kHz',
+          reduction[1:3].sum()/reduction.sum())
+    print('Midrange reference change after alignment (dB)',
+          10*np.log10(results['Aligned']['base']/original['base']))
+
+    aligned = rooms['Aligned']
+    for weight in (.75, 1, 1.25):
+        print('Balance sensitivity, factor', weight)
+        if weight == 1:
+            fit, bands = rooms['Fitted'], results['Fitted']
+        else:
+            fit = mirror.mirror(aligned, FS, balance_weight=weight).astype('f').astype(float)
+            bands = room_bands(fit)
+        power_change = 10*np.log10(bands['powers'] / results['Aligned']['powers'])
+        print('RMS centre ILD, mirror error, mid/side power change (dB), mono IACC',
+              *rms(bands['errors'][:, :2]), *rms(power_change), iacc(ref.room(noise, FS, fit)))
+
+
+def width_table(rooms, noise, demo):
     music = song(demo, FS).astype(float)
-    if len(music) != n:
+    if music.shape != noise.shape:
         raise ValueError('Expected 20 seconds at 48 kHz')
+    print('Unprocessed mono IACC', iacc(noise), 'demo IACC', iacc(music))
     for label, paths in rooms.items():
         print(label, 'mono IACC', iacc(ref.room(noise, FS, paths)),
               'demo IACC', iacc(ref.room(music, FS, paths)))
@@ -296,8 +383,10 @@ def excerpt_iacc(path):
     """Measure one local excerpt. Keep titles and audio out of the results."""
     fmt = path.suffix.lower()[1:]
     probe = subprocess.run(['ffprobe', '-v', 'error', '-f', fmt, '-select_streams', 'a:0',
-                            '-show_entries', 'stream=channels', '-of', 'csv=p=0', path], capture_output=True)
-    if probe.returncode or probe.stdout.strip().split(b',')[0] != b'2':
+                            '-show_entries', 'stream=channels,sample_rate:format_tags=genre',
+                            '-of', 'json', path], capture_output=True)
+    info = {} if probe.returncode else json.loads(probe.stdout)
+    if not info.get('streams') or info['streams'][0]['channels'] != 2:
         return None
     audio = subprocess.run(['ffmpeg', '-v', 'error', '-xerror', '-f', fmt, '-i', path, '-ss', '30',
                             '-t', '20', '-map', '0:a:0', '-ar', str(FS), '-f', 'f32le', '-'],
@@ -313,7 +402,28 @@ def excerpt_iacc(path):
         values.append(iacc(ref.room(ref.smart_width(x, FS, width), FS, paths)))
     if not np.isfinite(values).all():
         raise ValueError('Undefined excerpt IACC')
-    return hashlib.sha256(audio.stdout).digest(), values
+    tags = info.get('format', {}).get('tags', {})
+    genre = next((v.strip().lower() for k, v in tags.items() if k.lower() == 'genre'), '')
+    return hashlib.sha256(audio.stdout).digest(), values, info['streams'][0]['sample_rate'], genre
+
+
+def excerpt_stats(data):
+    """Resample whole folders, retaining each excerpt's paired measurements."""
+    values, delta, folders = data[:, :3], data[:, 3], data[:, 4]
+    np.testing.assert_allclose(values[:, 2] - values[:, 0], delta, atol=1.51e-9, rtol=0)
+    rounded = np.round(delta, 3)
+    print('Medians', np.median(values, axis=0), 'lower, unchanged, higher to 0.001',
+          sum(rounded < 0), sum(rounded == 0), sum(rounded > 0))
+    print('Paired change, min, quartiles and max', np.quantile(delta, [0, .25, .5, .75, 1]))
+    groups = [delta[folders == k] for k in np.unique(folders)]
+    print('Excerpts per folder', list(map(len, groups)))
+    if len(groups) > 1:
+        draws = np.random.default_rng(10).integers(len(groups), size=(50000, len(groups)))
+        medians = [np.median(np.concatenate([groups[i] for i in draw])) for draw in draws]
+        print('Folder bootstrap, paired median, 95% percentile interval',
+              np.quantile(medians, [.025, .975]))
+        omitted = [np.median(delta[folders != k]) for k in np.unique(folders)]
+        print('Leaving one folder out, range of paired medians', min(omitted), max(omitted))
 
 
 def library_iacc(root, jobs):
@@ -330,29 +440,29 @@ def library_iacc(root, jobs):
         rng.shuffle(group)
     sample = [p for row in zip_longest(*groups) for p in row if p is not None]
     rows = {}
-    folders = set()
+    folders = {}
+    formats, rates, genres = Counter(), Counter(), Counter()
     with ProcessPoolExecutor(max_workers=jobs, mp_context=get_context('spawn')) as pool:
         while sample and len(rows) < 32:
             count = 32 - len(rows)
             for path, item in zip(sample, pool.map(excerpt_iacc, sample[:count])):
                 if item is not None:
-                    digest, values = item
+                    digest, values, rate, genre = item
                     if digest not in rows:
-                        rows[digest] = values
-                        folders.add(path.parent)
+                        group = folders.setdefault(path.parent, len(folders) + 1)
+                        rows[digest] = [*values, values[2] - values[0], group]
+                        formats[path.suffix.lower()] += 1
+                        rates[rate] += 1
+                        genres[genre] += 1
             sample = sample[count:]
     if not rows:
         raise ValueError('No eligible stereo excerpts')
-    values = np.array(list(rows.values()))
-    delta = values[:, 2] - values[:, 0]
-    print('Local excerpts from', len(folders), 'folders, sorted as in Figure 6')
-    np.savetxt(sys.stdout, np.column_stack([values, delta])[np.argsort(delta)],
-               delimiter=',', fmt='%.9f', comments='',
-               header='iacc_100,iacc_110,iacc_120,change_120_minus_100')
-    rounded = np.round(delta, 3)
-    print('Medians', np.median(values, axis=0), 'lower, unchanged, higher to 0.001',
-          sum(rounded < 0), sum(rounded == 0), sum(rounded > 0))
-    print('Paired change, min, quartiles and max', np.quantile(delta, [0, .25, .5, .75, 1]))
+    data = np.array(list(rows.values()))
+    print('Local excerpts by format, source rate and genre tag', formats, rates, genres)
+    print('Local excerpts from', len(folders), 'folders, sorted by paired change')
+    np.savetxt(sys.stdout, data[data[:, 3].argsort()], delimiter=',', fmt=['%.9f']*4 + ['%d'],
+               comments='', header='iacc_100,iacc_110,iacc_120,change_120_minus_100,folder')
+    excerpt_stats(data)
 
 
 def high_rates(run):
@@ -378,6 +488,13 @@ def high_rates(run):
             delta = out * np.exp(2j*np.pi*hz*delay/rate)[:, None] - reference
             db = 10*np.log10(np.sum(abs(delta)**2) / np.sum(abs(reference)**2))
             print(rate, 'extra delay ms', delay * 1000/rate, 'relative RMS error dB', db)
+            # An isolated stop-band probe, including any alias or opposite-ear output.
+            dry = np.zeros((rate, 2), dtype='f')
+            dry[:, 0] = .1 * np.sin(2*np.pi*30000*np.arange(rate)/rate)
+            y = run(np.tile(dry, (2, 1)), rate, mode=4)[rate:]
+            expected = np.roll(dry.astype(float), delay + factor * mirror.DIRECT[base], axis=0)
+            print(rate, '30 kHz vs delayed dry, relative RMS error dB',
+                  10*np.log10(np.sum((y - expected)**2) / np.sum(expected**2)))
 
 
 def shared_lift(run):
@@ -393,9 +510,11 @@ def shared_lift(run):
     mono = np.repeat(stereo[:, 1:], 2, axis=1)
     right = stereo * [0, 1]
 
+    def onsets(out):
+        return out.reshape(6, segment, 2)[:, :FS//100]
+
     def energy(out):
-        section = out.reshape(6, segment, 2)[:, :FS//100]
-        return np.sum(section**2)
+        return np.sum(onsets(out)**2)
 
     for name, x in [('centre', mono), ('right', right), ('independent', stereo)]:
         x = x.astype('f').astype(float)
@@ -405,11 +524,25 @@ def shared_lift(run):
         # Hold the detector, widening and room fixed. Vary only the post-width gain.
         wide = ref.smart_width(x, FS, 120)
         lifts = ref.attack_lift(x, FS, .2)
-        full = energy(run(wide * (1 + lifts[:, :1]), mode=4))
-        shared = energy(run(ref.share_lift(wide, lifts), mode=4))
-        player_gain = energy(run(x, width=120, dynamics=1, mode=4))
+        full_input = wide * (1 + lifts[:, :1])
+        shared_input = ref.share_lift(wide, lifts)
+        full = energy(run(full_input, mode=4))
+        shared = energy(run(shared_input, mode=4))
+        player_out = run(x, width=120, dynamics=1, mode=4)
+        player_gain = energy(player_out)
+        np.testing.assert_allclose(player_gain, shared, rtol=1e-6, atol=0)
         print(name, 'lift (width, dynamics, full, shared, player) dB',
               10*np.log10(np.array([width, dynamics, full, shared, player_gain])/base))
+        if name == 'independent':
+            signals = [x, wide, x * (1 + lifts[:, :1]), full_input, shared_input]
+            peaks = np.array([np.max(abs(onsets(y)), axis=(1, 2)) for y in signals])
+            print('Pre-room onset peaks, original, width, dynamics, full, shared', peaks)
+            print('Width peak gains dB', 20*np.log10(peaks[1]/peaks[0]))
+            print('Shared vs width alone, added onset energy dB', 10*np.log10(shared/width))
+            paths = ref.load_paths(FS)
+            before_limit = [ref.room(y, FS, paths) for y in signals]
+            print('Maximum absolute sample before limiting', np.max(np.abs(before_limit)))
+            np.testing.assert_allclose(before_limit[-1], player_out, atol=2e-5, rtol=0)
 
 
 def engine_tests(run):
@@ -483,21 +616,23 @@ def main():
     demo = local_file(args.demo, DEMO, '6f9f926c846dc82738efbf6bfe4617e514d493ea2bf6a8d7c52a634f2b670902')
     paths = ref.load_paths(FS)
     rooms = room_stages(original, paths)
-    errors = {}
-    for label, response in rooms.items():
-        print(label, '48 kHz')
-        errors[label] = room_bands(response)
-    reduction = errors['Original'] - errors['DSE']
-    print('Fraction of squared mirror error reduction at 1.25 and 1.6 kHz',
-          reduction[1:3].sum()/reduction.sum())
+    noise = pink_noise()
+    rooms['Partial'] = partial_symmetry(rooms, noise)
+    room_results(rooms, noise)
     figures()
-    width_table(rooms, demo)
+    width_table(rooms, noise, demo)
+    print('Published excerpts')
+    excerpt_stats(np.loadtxt(Path(__file__).with_name('iacc.csv'), delimiter=',', skiprows=1))
     if args.library:
         library_iacc(args.library, args.jobs)
     with tempfile.TemporaryDirectory() as tmp:
         lib = compile_player(Path(tmp))
         print('Base-rate room allocation (host bytes)', C.CDLL(str(lib)).room_bytes())
         run = player(lib)
+        print('Room targets from scaled taps, then checks against the C stage')
+        taps = paths.reshape(-1, 2, 2) * (.5012 * 44100 / FS)
+        ref.check_room(lambda x: x[0] @ taps, show_targets=True)
+        ref.check_room(lambda x: run(x, mode=4))
         shared_lift(run)
         engine_tests(run)
         high_rates(run)

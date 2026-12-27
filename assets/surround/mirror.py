@@ -32,7 +32,7 @@ def window(x, a, b, c, d):
     return fade(x, a, b) * (1 - fade(x, c, d))
 
 
-def mirror(h, rate):
+def mirror(h, rate, *, balance_weight=1.0):
     """Fit the reflections for balanced pans while retaining the mid and side spectra."""
     n = 32768
     f = rfftfreq(n, 1 / rate)
@@ -73,6 +73,8 @@ def mirror(h, rate):
     phase = 1 - fade(centers, 1370, 2210)
     weights = np.column_stack([2.2/mid, 2.2/side, 1.4/mid, .9/side, 1/np.sqrt(2*mid*side),
                                phase/mid, .6*phase/side])
+    # The white paper varies the three real cross-terms together for sensitivity tests.
+    weights[:, 2:5] *= balance_weight
     weights = (weights * gate[:, None])**2 / len(gate)
 
     # Also penalize changing the spectrum inside a band. Soften the relative

@@ -10,9 +10,9 @@
 # https://github.com/DiamondBond/q2-pod"
 """The Diamond Sound Engine in plain Python, written from the white paper beside it.
 
-It shares no code with the player. Run it to check the paper's test values. To process music,
+This reference shares no code with the player. Its tests cover both Room inputs
+and the complete decay. Run it to check the paper's test values. To process music,
 call engine() with float samples, shape (frames, 2), where 1.0 is full scale. Needs NumPy."""
-import sys
 from pathlib import Path
 
 import numpy as np
@@ -137,8 +137,39 @@ def load_paths(rate):
 
 def check(name, y, wanted):
     for n, pair in wanted.items():
-        assert np.allclose(y[n], pair, atol=2e-5, rtol=0), (name, n, y[n])
+        np.testing.assert_allclose(y[n], pair, atol=2e-5, rtol=0, err_msg=f"{name} frame {n}")
     print("ok", name)
+
+
+def check_room(process, show_targets=False):
+    """Each input excites two paths. Check LL, LR, RL, RR in that order."""
+    targets = {
+        20:    ( .09368228526,  .00018432772,  .00016844594,  .09727925110),
+        21:    ( .03896441506,  .00111062133,  .00072577714,  .04577549759),
+        1000:  (-.00114193393,  .00030271976, -.00009443882,  .00073159871),
+        2048:  (-.00008567001,  .00124622285, -.00000009903, -.00028752611),
+        4096:  (-.00029436691, -.00023766904,  .00030789135,  .00006382572),
+        8192:  ( .00003750296, -.00010483113,  .00004778998, -.00018017930),
+        31438: (-.00000257474, -.00000372306,  .00000255011, -.00000289519),
+    }
+    energy = (.0378796700727, .0052971807404, .0054320664354, .0386703067290)
+    outputs = []
+    for speaker in range(2):
+        click = np.zeros((32768, 2))
+        click[0, speaker] = .5
+        outputs.append(process(click))
+    y = np.column_stack(outputs).astype(float)
+    if y.shape != (32768, 4):
+        raise ValueError("Expected 32,768 stereo output frames per impulse")
+    for n, row in targets.items():
+        np.testing.assert_allclose(y[n], row, atol=2e-7, rtol=0, err_msg=f"Room frame {n}")
+        if show_targets:
+            print(n, *(f"{value:.11f}" for value in y[n]))
+    total = np.sum(y*y, axis=0)
+    np.testing.assert_allclose(total, energy, atol=0, rtol=1e-5, err_msg="Room energy")
+    if show_targets:
+        print("Energy", *(f"{value:.13f}" for value in total))
+    print("ok Room, both impulses and four path energies")
 
 
 if __name__ == "__main__":
@@ -159,5 +190,4 @@ if __name__ == "__main__":
           {0: (1.0, 1.0), 1: (0.33336, 0.33336), 4799: (0.42231, 0.42231)})
     check("Crossfeed Medium", engine(click, 48000, feed="Medium"),
           {0: (0.40898, 0.01462), 1: (-0.0091, 0.01334), 10: (-0.00288, 0.00585)})
-    check("Room", engine(click, 48000, paths=load_paths(48000)),
-          {20: (0.09368, 0.00018), 21: (0.03896, 0.00111), 1000: (-0.00114, 0.0003)})
+    check_room(lambda x: engine(x, 48000, paths=load_paths(48000)))
