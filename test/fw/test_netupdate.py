@@ -1036,6 +1036,7 @@ def test_a_newer_tag_is_checked_against_its_release_and_renamed_once_whole(fw):
     state, net, card = update(fw, card=slot(fw, {TAR: b'old'}))
     assert state == NU_DONE and net.urls == [LATEST, API + NEWER, ASSET]
     assert card.of('rename') == [(PART, TAR)] and card.files[TAR] == BODY and NU_JSON not in card.files
+    assert 13 not in net.opts  # no TIMEOUT, as in test_a_download_follows_redirects_to_its_file_and_verifies
 
 
 @pytest.mark.parametrize('tag', [TAG, OLDER])
@@ -3263,6 +3264,7 @@ def test_an_install_asks_for_the_list_then_the_release_and_its_zip(fw):
     s.online_click()
     assert s.run() == 0 and s.toasts == ['Foo is ready in Streaming'] and card.files[FOO_APP] == FOO['.foo/q2-foo']
     assert [u.split(b'/')[2] for u in net.urls] == [b'raw.githubusercontent.com', b'api.github.com', b'h']
+    assert 13 not in net.opts  # no TIMEOUT: a zip takes as long as it takes
     assert card.files[SOURCES] == b'me/q2-foo Foo\n' and s.labels() == ['Installed']  # the page's list is the check's to change
 
 
@@ -5606,7 +5608,7 @@ def test_a_theme_install_cancelled_while_it_asks_for_the_list_installs_nothing(f
     s = theme_store(fw)
     s.net.during = lambda k: setattr(s.sh, 'cancel', 1)
     s.online_click(1)
-    assert s.run() == 0 and s.net.urls == [THEMES_URL] and CHALK not in s.card.files
+    assert s.run() == 0 and s.net.urls == [THEMES_URL] and CHALK not in s.card.files and s.toasts[-1] == 'Download cancelled'
 
 
 def test_a_theme_takes_one_update_after_another(fw):
