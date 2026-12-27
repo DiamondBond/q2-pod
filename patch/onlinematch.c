@@ -286,6 +286,7 @@ void album_note(char *out, unsigned n, const lyr_job *job) {
 /* clang-format off */
 #define LRCLIB_MAX (512 << 10)       /* up to 20 results, each with plain and synced text */
 #define COVER_MAX (256 << 10)        /* 10 MusicBrainz releases or 5 iTunes albums: ~15 KB in all */
+#define JSON_DEPTH 32                /* a reply's levels; MusicBrainz's, the deepest, has under 10 */
 #define COVER_FILL 10                /* our candidates stop at this list size; stock's sources fill to 12 */
 /* clang-format on */
 
@@ -342,6 +343,23 @@ static char *get(const char *url, unsigned max, volatile int *cancel, void **kee
     return b.buf;
 }
 
+/* A reply as demo's cJSON reads it, which calls itself for each level: one nested deeper than any
+ * these services send would run through the match thread's stack, so it is no JSON here, 0. */
+static void *json_parse(const char *body) {
+    int depth = 0, quoted = 0;
+    for (const char *p = body; p && *p; ++p) {
+        if (*p == '"')
+            quoted = !quoted;
+        else if (quoted)
+            p += *p == '\\' && p[1]; /* an escape: the character after it too */
+        else if (*p == '[' || *p == '{') {
+            if (++depth > JSON_DEPTH) return 0;
+        } else if (*p == ']' || *p == '}')
+            --depth;
+    }
+    return cJSON_Parse(body);
+}
+
 /* A string member of a cJSON object, or 0. */
 static const char *str(void *json, const char *name) {
     void *v = json ? cJSON_GetObjectItem(json, name) : 0;
@@ -384,7 +402,7 @@ static int lrclib_search(const char *title, const char *artist, const char *out,
         free(body);
         return LRC_BUSY;
     }
-    void *json = cJSON_Parse(body);
+    void *json = json_parse(body);
     const char *synced = 0, *words = 0;
     for (int i = 0, n = json ? cJSON_GetArraySize(json) : 0; i < n && !synced; ++i) {
         void *r = cJSON_GetArrayItem(json, i);
@@ -742,7 +760,7 @@ static void covers(void) {
     /* ponytail: MusicBrainz unreachable means likely offline, so iTunes isn't tried either (one
      * timeout, not two, before stock's sources); ask iTunes anyway if one service is down alone. */
     if (mb && !body) return;
-    void *json = cJSON_Parse(body), *list = json ? cJSON_GetObjectItem(json, "releases") : 0;
+    void *json = json_parse(body), *list = json ? cJSON_GetObjectItem(json, "releases") : 0;
     n = list ? cJSON_GetArraySize(list) : 0;
     /* a release group's chosen front once; at most 4 groups asked, on one handle */
     void *caa_curl = 0;
@@ -760,7 +778,7 @@ static void covers(void) {
     cJSON_Delete(json);
     free(body);
     body = itunes_url(url, sizeof url, album, artist) ? get(url, COVER_MAX, 0, 0) : 0;
-    json = body ? cJSON_Parse(body) : 0;
+    json = body ? json_parse(body) : 0;
     list = json ? cJSON_GetObjectItem(json, "results") : 0;
     n = list ? cJSON_GetArraySize(list) : 0;
     for (int i = 0; i < n && online_getsize_coverlist() < COVER_FILL; ++i) {
