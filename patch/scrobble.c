@@ -443,10 +443,16 @@ static int retire(unsigned done) {
     void *f = size >= (long)done && !fseek(in, (long)done, 0) ? fopen(paths->tmp, "wb") : 0;
     int ok = f != 0;
     if (f) {
+        /* Count under the lock, including listens appended while the server replied.
+         * Even a clean EOF must account for all of them before .sent gains anything.
+         * A retry can send an accepted batch again, as on any failed log rewrite. */
+        unsigned long left = (unsigned long)size - done;
         ok = fwrite(header, sizeof header - 1, 1, f) == 1;
-        for (unsigned k; ok && (k = (unsigned)fread(chunk, 1, sizeof chunk, in));)
-            ok = fwrite(chunk, k, 1, f) == 1;
-        if (ferror(in) || fflush(f) || fsync(fileno(f))) ok = 0;
+        for (unsigned k; ok && (k = (unsigned)fread(chunk, 1, sizeof chunk, in));) {
+            ok = k <= left && fwrite(chunk, k, 1, f) == 1;
+            if (ok) left -= k;
+        }
+        if (left || ferror(in) || fflush(f) || fsync(fileno(f))) ok = 0;
         if (fclose(f)) ok = 0;
     }
     void *sent = ok && !fseek(in, 0, 0) ? fopen(paths->backup, "ab") : 0;
