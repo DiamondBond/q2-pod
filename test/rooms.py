@@ -99,7 +99,7 @@ def reference(x, rate, room):
 
 
 def smart_width(process, rate):
-    # Guide settings. A mono lead and a narrow mix keep all their width.
+    # Guide settings. Neither a lone tone nor pure side is a centred lead.
     flags = (18 << 3) | 256  # 115%, Smart
     low = 1 << 9
     t = np.arange(rate) / rate
@@ -115,14 +115,27 @@ def smart_width(process, rate):
     side = mono * [1, -1]
     for dyn in (0, low):
         assert 1.20 < added(side, 0, dyn) < 1.22
-        assert .61 < added(side, 1, dyn) < .65
-    # In a narrow mix (side power below 25%), compare with the fixed shelf.
+        assert 1.20 < added(side, 1, dyn) < 1.22
+    # A stationary tone keeps the fixed shelf.
     narrow = mono + .3 * side
     steady = slice(-rate//4, None)
     narrow_out = process(narrow, rate, 1, flags)[steady]
     plain = process(mono, rate, 1)[steady]
     delta = process(side, rate, 1)[steady]
     assert np.max(abs(narrow_out - plain - .3 * 1.15 * delta)) < .0005
+    # A centred line with vibrato. Subtract the same line on its own
+    # to measure what happens to a separate 2 kHz stereo component.
+    p = 2*np.pi*180*t + .55*np.sin(2*np.pi*5*t)
+    voice = .052*np.cos(4*p) + .043*np.sin(6*p) + .025*np.sin(10*p)
+    centre = np.column_stack((voice, voice))
+    dry = process(centre, rate, 1)
+    assert np.array_equal(process(centre, rate, 1, flags), dry)
+    for bias, lo, hi in ((0, .61, .65), (.7, 1.20, 1.22), (-.7, 1.20, 1.22)):
+        line = centre * [1+bias, 1-bias]
+        # The shelf is linear while the detector stays in the same state.
+        a = process(line + .12*side, rate, 1, flags)[steady]
+        b = process(line, rate, 1, flags)[steady]
+        assert lo < 10*np.log10(np.sum((a-b)**2)/np.sum((.12*delta)**2)) < hi
     for hz, lo, hi in ((60, 0, .02), (10000, 1.15, 1.22)):
         outside = .1 * np.sin(2 * np.pi * hz * t)[:, None] * [1, -1]
         assert lo < added(outside, 1, low) < hi

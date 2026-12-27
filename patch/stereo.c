@@ -129,28 +129,76 @@ static inline float presence(const stereo_dsp *d, width_band *b, float x) {
     float band = b->band + g * high;
     b->band = sample(band + g * high);
     b->low = sample(b->low + 2 * g * band);
-    float y = 1.5f * band;
-    if (__builtin_fabsf(y) > 1e-15f) b->power += y * y;
-    return y;
+    return 1.5f * band;
 }
 
-/* In DSE X back off only the extra side around a lead. At a quarter of the
- * band power in the side start easing off, at half keep half the addition.
- * Measure before widening. Interpolate each 5 ms step, taking about 80 ms
- * to ease off and 320 ms to widen again. Never subtract the original side. */
+/* The low state integrates the band. Its change over a few frames gives
+ * the band average up to a common scale, at about 8 kHz for the detector. */
+static float band_step(width_band *b) {
+    float x = b->low - b->last;
+    b->last = b->low;
+    if (__builtin_fabsf(x) < 1e-12f) return 0;
+    b->power += x * x;
+    return x;
+}
+
+/* First strong peak in the normalised autocorrelation of the centre.
+ * Interpolate between lags to distinguish a small bend from a steady note. */
+static float lead_period(const float *wave) {
+    float prev = 0, peak = 1;
+    for (int lag = 1; lag <= LEAD_LAGS; ++lag) {
+        float cross = 0, power = 1e-6f;
+        for (int i = 0; i < LEAD_LAGS; ++i) {
+            float a = wave[i], b = wave[i + lag];
+            cross += a * b;
+            power += a * a + b * b;
+        }
+        float r = 2 * cross / power;
+        if (lag > 1 && peak > .7f && peak > prev && peak >= r) {
+            if (lag < 11) return 0; /* periods below 10 samples, above about 800 Hz */
+            return lag - 1 + .5f * (r - prev) / ((peak - prev) + (peak - r));
+        }
+        prev = peak;
+        peak = r;
+    }
+    return 0;
+}
+
+/* A lead near the centre repeats with a slowly moving pitch. Wait for two
+ * such steps, then follow a held note and bridge short gaps between syllables.
+ * A sung line and a solo instrument with vibrato can both qualify. */
+static void lead_step(width_focus *f, int stride) {
+    float mid = band_step(&f->centre), side = band_step(&f->side);
+    f->wave[f->count++] = mid;
+    f->pan += mid * side;
+    if (f->count < 2 * LEAD_LAGS) return;
+    float power = f->centre.power;
+    int centred = power > f->side.power && __builtin_fabsf(f->pan) < .25f * power;
+    float period = centred ? lead_period(f->wave) : 0;
+    float change = __builtin_fabsf(period - f->period);
+    int follows = change < .1f * period;
+    int moving = follows && change > .003f * period;
+    if (follows && (f->hold || (moving && f->moving)))
+        f->hold = 16; /* about 400 ms */
+    else if (f->hold)
+        --f->hold;
+    f->moving = moving;
+    f->period = period;
+    float mix = f->trim.mix, target = f->hold ? .5f : 0;
+    mix += (target - mix) * (target > mix ? .25f : .075f);
+    slide(&f->trim, 1, mix > 1e-6f ? mix : 0, stride * f->count);
+    f->centre.power = f->side.power = f->pan = f->count = 0;
+}
+
+/* DSE X eases only the additional side in the presence band, with about
+ * 80 ms attack and 320 ms release. Measure before widening. */
 static inline float focus_side(stereo_dsp *d, float centre, float side, float amount) {
     width_focus *f = &d->history.focus;
     presence(d, &f->centre, centre);
     float band = presence(d, &f->side, side);
-    if (f->trim.choice && ++f->frames >= d->feed.rate / 200) {
-        float sum = f->centre.power + f->side.power + 1e-8f * f->frames;
-        float target = 2 * f->side.power / sum - .5f;
-        if (target < 0) target = 0;
-        if (target > .5f) target = .5f;
-        float mix = f->trim.mix;
-        mix += (target - mix) * (target > mix ? .0625f : .015625f);
-        slide(&f->trim, 1, mix > 1e-6f ? mix : 0, f->frames);
-        f->centre.power = f->side.power = f->frames = 0;
+    if (f->trim.choice && ++f->ticks >= (d->feed.rate + 4000) / 8000) {
+        lead_step(f, f->ticks);
+        f->ticks = 0;
     }
     /* Cap the change at 7.5 percentage points even at the widest setting. */
     float trim = advance(&f->trim) * (amount < .15f ? amount : .15f);

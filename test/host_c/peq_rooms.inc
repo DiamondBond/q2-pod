@@ -407,28 +407,31 @@ static void joins(void) {
     stop();
 }
 
-/* A wide passage eases the extra side down gradually. A centred one
- * releases it more slowly. A seek forgets both the filters and the trim. */
+/* A lead with vibrato settles on a note longer than the gap hold. The
+ * extra side stays steady through the note and a pause, then returns. */
 static void width_changes(void) {
     int flags = mode(ROOM_X) | (18 << WIDTH_SHIFT) | WIDTH_SMART | (1 << DYNAMICS_SHIFT);
     track(48000, flags);
-    for (int i = 0; i < 160; ++i) {
+    for (int i = 0; i < 400; ++i) {
         for (int j = 0; j < 240; ++j) {
-            float x = .1f * sinf(2 * 3.14159265f * j / 24);
-            pcm[2*j] = x;
-            pcm[2*j+1] = i < 96 ? -x : x;
+            float t = 2 * 3.14159265f * (240 * i + j) / 48000;
+            float p = 180 * t + (i < 100 ? .55f * sinf(5 * t) : 0);
+            float mid = i < 220 ? .052f * cosf(4 * p) + .043f * sinf(6 * p) + .025f * sinf(10 * p) : 0;
+            float side = .012f * sinf(2000 * t);
+            pcm[2*j] = mid + side;
+            pcm[2*j+1] = mid - side;
         }
         stereo_run(d, pcm, 240, flags);
         float trim = d->history.focus.trim.mix;
-        if (i == 0) assert(trim < .001f);
-        if (i == 15) assert(trim > .29f && trim < .34f);
-        if (i == 95) assert(trim > .49f && trim <= .5f);
-        if (i == 159) assert(trim > .17f && trim < .2f);
+        if (i < 12) assert(trim == 0);
+        if (i == 30) assert(trim > .2f && trim < .4f);
+        if (i >= 100 && i < 285) assert(trim > .49f && trim <= .5f);
+        if (i == 399) assert(trim > .08f && trim < .14f);
     }
     sought = 1;
     quiet();
     sought = 0;
-    assert(!d->history.focus.trim.mix);
+    assert(!d->history.focus.trim.mix && !d->history.focus.hold && !d->history.focus.period);
     stop();
 }
 

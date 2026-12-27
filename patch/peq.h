@@ -403,12 +403,14 @@ typedef struct {
     float mix, to, step;
 } stereo_ramp;
 typedef struct {
-    float band, low, power;
+    float band, low, last, power;
 } width_band;
+enum { LEAD_LAGS = 96 };
 typedef struct {
     width_band centre, side;
     stereo_ramp trim;
-    int frames;
+    float wave[2 * LEAD_LAGS], pan, period;
+    int count, ticks, moving, hold;
 } width_focus;
 typedef struct {
     stereo_ramp smart, dynamics;
