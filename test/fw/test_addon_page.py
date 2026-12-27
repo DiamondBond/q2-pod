@@ -1039,6 +1039,28 @@ def test_a_search_box_opened_over_a_next_page_or_an_action_lets_it_finish(fw, ou
     assert p.pg.view and [p.cell(i, 1) for i in range(1, p.top.n)] == [b'op0', b'op1', b'op2', b'op3']
 
 
+@pytest.mark.parametrize('level', ['refresh', ''])
+@pytest.mark.parametrize('reply', [dict(msg=b'Added'), {}, dict(status=b'error', msg=b'Refused'), dict(fail=SPOT_NOSOCK)])
+def test_an_actions_reply_leaves_the_search_box_open(fw, level, reply):
+    """The level's new rows are asked for once the box has closed."""
+    p = live(fw, [SEARCH, *rows_of(0, 2)])
+    p.top.live = bool(level)
+    p.click(0)
+    tap_find(p)
+    box = p.pg.edit
+    p.answer(**reply)
+    p.world.ms += 5000
+    p.tick()
+    assert p.pg.edit == box and not p.req.running and len(p.toasts) == bool(reply)
+    fw.fn('addon__search_left', C.c_int, C.c_void_p, C.c_void_p)(None, None)
+    fw.fn('addon__go', C.c_int, C.c_void_p)(None)
+    assert p.pg.view and p.cell(0, 1) == b'op0'
+    p.tick()
+    assert p.request().endswith(b'\tmenu\n')
+    p.answer(msg=level.encode(), rows=[SEARCH, *rows_of(5, 2)])
+    assert p.cell(0, 1) == b'op5' and p.top.live == bool(level)
+
+
 def test_a_refresh_with_the_same_rows_draws_nothing(fw):
     p = live(fw, rows_of(0, 2))
     drawn = len(fw.calls('list_item_create'))

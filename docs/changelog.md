@@ -37,7 +37,7 @@
   - Wi-Fi Transfer: clicking a file name no longer opens a rename box that always failed.
   - **EQ** import also lists files that end in **.TXT**. **Return** on a question goes back to the page that asked it.
   - A resumed Ogg Vorbis song runs into the next one without a gap.
-  - A search box in a card app no longer closes when its list refreshes. An app that was open when you connected USB starts again even if you reconnect the cable first. An app you deleted over USB says it isn’t on the card when you press it on Home.
+  - A search box in a card app no longer closes when its list refreshes or when the app answers an earlier press. An app that was open when you connected USB starts again even if you reconnect the cable first. An app you deleted over USB says it isn’t on the card when you press it on Home.
   - In Classic, holding **Play/Pause** with the wheel keyboard open no longer plays or pauses when you let go. With **Key Tone** on, the wheel also clicks when it moves from a Search list to the next tab.
   - Card games’ menus stay readable with a grey **Custom** accent in Light Mode.
   - If the Q2 can’t save an accent, album sort, Home Shortcut or Crossfade option, it says so and keeps your old choice.
