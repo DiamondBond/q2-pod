@@ -7,6 +7,7 @@ import pytest
 import test_nav_hold as hold_
 from test_nav_hold import recs, ui  # noqa: F401 (fixtures)
 from conftest import rgba
+from test_card_theme import parse, theme_file
 from test_nav_painters import MODERN, SETS, Canvas, Confirm, Scheme, Ui, g, layout, paint_bg, theme  # noqa: F401 (layout: a fixture)
 
 MODERN_SET = next((i for i, s in enumerate(SETS) if s.name == 'modern'), 0)
@@ -61,6 +62,31 @@ def test_the_flat_cell_that_holds_is_flat_in_what_is_on(fw, st, light):
     assert mid(confirm.enter) == rgba(flat_on(fw)) != mid(confirm.cancel)
 
 
+def test_raised_confirm_moves_the_fill_but_keeps_both_button_edges(fw, st):
+    confirm = Confirm(fw, modern(fw, st))
+    assert parse(fw, theme_file(b'controls raised'))
+    for selected in (0, 1):
+        confirm.win.props['_ringnav_index'] = selected
+        canvas = confirm.paint()
+        for i, cell in enumerate((confirm.cancel, confirm.enter)):
+            x, y, w, h = cell.box
+            mid = x + w // 2
+            assert canvas.px[mid, y + h // 2] == rgba(flat_on(fw) if i == selected else 0x2c2c2e)
+            assert canvas.px[mid, y] == 0x38ffffff and canvas.px[mid, y + h] == 0x58000000
+        assert canvas.restored()
+
+
+def test_glass_confirm_keeps_the_question_and_actions_on_one_sheet(fw, st):
+    confirm = Confirm(fw, modern(fw, st), ['Delete this song?', 'This cannot be undone.'])
+    assert parse(fw, theme_file(b'material glass'))
+    canvas = confirm.paint()
+    assert [line.box[1] for line in confirm.lines] == [166, 196]
+    assert confirm.cancel.box[1] == confirm.enter.box[1] == 250
+    assert canvas.px[187, 145] == canvas.px[187, 306] == 0xa0000000
+    assert canvas.px[187, 166] == canvas.px[187, 295] == rgba(0x191f29)
+    assert canvas.restored()
+
+
 @pytest.mark.parametrize('light', [0, 1])
 @pytest.mark.parametrize('accent', [b'1', b'4'])  # Crimson, Tidal: a dark and a bright fill
 def test_the_flat_cells_words_have_no_shadow(fw, st, light, accent):
@@ -75,14 +101,18 @@ def test_the_flat_cells_words_have_no_shadow(fw, st, light, accent):
 
 
 @pytest.mark.parametrize('light', [0, 1])
-def test_a_row_action_s_flat_tray_is_the_toast_s_box(fw, st, light):
+@pytest.mark.parametrize('glass', [False, True])
+def test_a_row_action_s_flat_tray_is_the_toast_s_box(fw, st, light, glass):
     """The toast's dark box in either half, final (flat_box), its words white and final too."""
     ui = modern(fw, st, light)
+    if glass:
+        assert parse(fw, theme_file(b'material glass'))
     seen = {}
 
     def open_dialog(name, prompt, *_):
         confirm = Confirm(fw, ui, ['Delete "Song"?'])
         canvas = confirm.paint()
+        seen['canvas'] = canvas
         seen['tray'] = (ui.text(confirm.enter), confirm.lines[0].visible, list(canvas.images), list(canvas.boxes),
                         [confirm.cancel.box, confirm.enter.box], {t: c for t, r, c in canvas.texts})
         return 1
@@ -91,6 +121,13 @@ def test_a_row_action_s_flat_tray_is_the_toast_s_box(fw, st, light):
     assert fw.fn('confirm_over', C.c_int, C.c_char_p, C.c_char_p, C.c_int)(b'', verb, 1) == 1
     text, shown, images, boxes, cells, inks = seen['tray']
     assert text == 'Delete' and not shown and images == []  # the cell says what it's for; no question, no shadow
+    if glass:
+        canvas = seen['canvas']
+        assert not boxes and canvas.restored()
+        assert canvas.px[40, 276] == rgba(0xf0f1f4 if light else 0x191f29)
+        assert (37, 276) not in canvas.px and (337, 276) not in canvas.px
+        assert all(38 <= x and x + w <= 337 and 248 <= y and y + h <= 304 for x, y, w, h in cells)
+        return
     ((bx, by, bw, bh), color, radius), = boxes
     assert color == 0xee2b2b2b and radius == 12 and 2 * bx + bw == 375  # navigation.h TOAST_RGBA, centred
     assert all(bx <= x and x + w <= bx + bw and by <= y and y + h <= by + bh for x, y, w, h in cells)
@@ -144,6 +181,28 @@ def test_flat_hold_keeps_its_header_rule_over_blur_without_covering_it(fw, st, l
     draw(canvas.addr, (C.c_int * 4)(40, 20, 294, 240), 44, 0, 1)
     assert canvas.row(63, 40, 334) == [rgba(line)] * 294
     assert len(canvas.px) == 294  # no other pixel of the blurred card was overwritten
+
+
+@pytest.mark.parametrize('light', [0, 1])
+@pytest.mark.parametrize('glass', [False, True])
+@pytest.mark.parametrize('blurred', [False, True])
+def test_hold_card_keeps_the_middle_clear_over_blur_and_frames_after_the_rows(fw, st, light, glass, blurred):
+    modern(fw, st, light)
+    assert parse(fw, theme_file(b'material glass' if glass else b'controls raised'))
+    draw = fw.fn('hold_card_flat', None, C.c_void_p, C.c_void_p, C.c_int, C.c_int, C.c_int)
+    card = (C.c_int * 4)(40, 20, 294, 240)
+    canvas = Canvas(fw)
+    draw(canvas.addr, card, 44, 0, blurred)
+    base = rgba(0xf0f1f4 if light else 0x191f29 if glass else 0x22272c)
+    assert canvas.px.get((187, 120)) == (None if blurred else base)
+    if glass:
+        assert canvas.row(62, 54, 320) == [0x24000000 if light else 0x27ffffff] * 266
+    elif blurred:
+        assert not canvas.px
+    canvas.px.clear()
+    draw(canvas.addr, card, 44, 1, blurred)
+    assert (187, 120) not in canvas.px and (187, 20) in canvas.px and (187, 259) in canvas.px
+    assert (187, 19) not in canvas.px and (187, 260) not in canvas.px
 
 
 def test_modern_s_play_mode_choices_are_the_card_s_rows(fw, ui, st, recs, mcl):

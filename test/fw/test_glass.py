@@ -161,6 +161,13 @@ def test_a_song_with_no_cover_has_the_note_over_the_whole_pane(fw, card, mcl, fu
     s.paint()
     assert s.home.pane and not s.home.blur and not s.home.tw
     assert cover.rect(s.h.art) == cover.pane_rect(fw, s.h)[1]
+    canvas = Canvas(fw)
+    fw.fn('home_pane_paint', None, C.c_void_p, C.c_int, C.c_int, C.c_int, C.c_int)(canvas.p, 5, 3, cover.HOME_PW, 290)
+    (name, box), = canvas.arts
+    assert name == 'flat_pane_note'
+    paper = rgba(0x090b10)
+    assert canvas.fills == [(5, 3, cover.HOME_PW, 290, paper), (*box, 0x60000000 | (paper & 0xffffff))]
+    assert canvas.fill == 0xff123456
 
 
 @pytest.mark.parametrize('blur', [b'blur off', b'blur on'])
@@ -328,6 +335,28 @@ def bounds(canvas):
     """Outside bounds of the visible paint calls, independent of the corner implementation."""
     rects = [(x, y, x + w, y + h) for x, y, w, h, c in canvas.fills if c >> 24]
     return tuple(f(col) for f, col in zip((min, min, max, max), zip(*rects)))
+
+
+@pytest.mark.parametrize('glass', [False, True])
+@pytest.mark.parametrize('light', [0, 1])
+@pytest.mark.parametrize('marks, pad, origins', [(0, 13, []), (1, 40, [(16, 26), (277, 23)]),
+                                                (2, 40, [(22, 31), (276, 31)])])
+def test_slider_thumb_reaches_both_ends_while_the_marks_stay_put(fw, card, glass, light, marks, pad, origins):
+    lines = GLASS if glass else (b'controls raised',)
+    if light:
+        lines += (b'color bg #f2f4fa', b'color text #12151c')
+    picked(fw, card, {}, lines=lines, LIGHT=light)
+    bar = fw.fn('flat_bar_on', None, C.c_void_p, C.c_void_p, C.c_void_p, C.c_int, C.c_uint, C.c_int, C.c_uint, C.c_int)
+    box = (C.c_int * 4)(10, 20, 300, 36)
+    for part, centre in [(0, 10 + pad), (36, 10 + pad), (168, 160), (300, 310 - pad)]:
+        canvas = Canvas(fw)
+        bar(None, canvas.p, box, part, 0x333333, marks, 0x0053bc, 0)
+        face = 0xf5f9ff if glass else 0xf4f5f7
+        spans = [(x, x + w) for x, y, w, h, c in canvas.fills if y <= 38 < y + h and rgb_of(c) == face]
+        assert spans and min(x for x, _ in spans) + max(end for _, end in spans) == 2 * centre
+        assert any(c == rgba(0x0053bc) for *_, c in canvas.fills) == (part > 36)
+        assert [r[:2] for _, r in canvas.arts] == origins
+        assert all(name.endswith('_l') == bool(light) for name, _ in canvas.arts)
 
 
 @pytest.mark.parametrize('light', [0, 1])

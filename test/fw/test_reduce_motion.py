@@ -12,7 +12,7 @@ import test_nav_display_library as D
 import test_nav_lists as L
 import test_nav_painters as P
 import test_visualizer as V
-from conftest import O, pod_value
+from conftest import O, high_halves, pod_value
 from test_card_theme import card  # noqa: F401 (a fixture)
 from test_lock_glance import Bitmaps, Clock as LockClock, Glance, Lcd, fronted, ground, now, poll as lock_poll, run, touch, DOWN, WALLS, AURORA  # noqa: F401
 from test_nav_lists import KEY_NEXT, KEY_PREV, Carousel, Page, chosen, key, paint, theme, titles, ui  # noqa: F401 (ui: a fixture)
@@ -82,6 +82,58 @@ def test_the_lock_screen_goes_at_once(fw, ui, index):
 
 
 # Windows
+def test_split_retries_until_the_factory_accepts_it_then_registers_only_once(fw):
+    register = fw.fn('window_split_register', None)
+    factory, results = iter((0, 42, 42)), iter((-1, 0))
+    fw.mock('window_animator_factory', lambda *_: next(factory))
+    fw.mock('window_animator_factory_register', lambda *_: next(results))
+    for attempts in (0, 1, 2, 2):
+        register()
+        assert len(fw.calls('window_animator_factory_register')) == attempts
+    assert len(fw.calls('window_animator_factory')) == 3
+    for _, (owner, name, create, *_) in fw.calls('window_animator_factory_register'):
+        assert owner == 42 and C.string_at(name) == b'split' and create == CF.address(fw, 'window_split__split_create')
+    fw.mock('window_animator_create', lambda *_: 123)
+    make = fw.fn('window_split__split_create', C.c_void_p, C.c_int, C.c_void_p)
+    for opening in (0, 1):
+        assert make(opening, None) == 123
+        assert fw.calls('window_animator_create')[-1][1][:2] == (opening, CF.address(fw, 'window_split__split_vt'))
+
+
+@pytest.mark.parametrize('width, percent, sides, middle', [
+    (375, 0, [(0, 187, 0), (187, 188, 187)], None),
+    (375, .5, [(94, 93, 0), (187, 94, 281)], (93, 188)),
+    (375, 1, [], (0, 375)),
+    (101, .5, [(51, 50, 0)], (50, 51))])
+def test_split_slides_the_two_sides_and_reveals_just_the_gap(fw, width, percent, sides, middle):
+    """Only the snapshot's source coordinates scale with the LCD ratio. Each window keeps its own rows."""
+    wa, canvas, draws = C.create_string_buffer(O['WA_SIZE']), Canvas(fw), []
+    C.c_void_p.from_buffer(wa, O['WA_CANVAS']).value = canvas.p
+    C.c_float.from_buffer(wa, O['WA_PERCENT']).value = percent
+    C.c_float.from_buffer(wa, O['WA_RATIO']).value = 1.5
+
+    def draw(lcd, image, src, dst, *_):
+        draws.append((lcd, image - C.addressof(wa), tuple((C.c_float * 4).from_address(src)),
+                      tuple((C.c_float * 4).from_address(dst))))
+    fw.mock('lcd_draw_image', draw)
+    # The two window pointers are four bytes apart. The previous one's high word is the current one's low word.
+    a, b = high_halves(2)
+    prev, curr = a << 32, b << 32 | a
+    with P.mapped((prev, 0x1000), (curr & ~0xfff, 0x2000)):
+        (C.c_int * 4).from_address(prev)[:] = [0, 30, width, 290]
+        (C.c_int * 4).from_address(curr)[:] = [0, 26, width, 294]
+        C.c_void_p.from_buffer(wa, O['WA_PREV_WIN']).value = prev
+        C.c_void_p.from_buffer(wa, O['WA_CURR_WIN']).value = curr
+        for name in ('split_halves', 'split_between'):
+            assert fw.fn('window_split__' + name, C.c_int, C.c_void_p)(wa) == 0
+    lcd = C.addressof(canvas.lcd)
+    expected = [(lcd, O['WA_PREV_IMG'], (x * 1.5, 45, w * 1.5, 435), (dest, 30, w, 290)) for x, w, dest in sides]
+    if middle:
+        x, w = middle
+        expected.append((lcd, O['WA_CURR_IMG'], (x * 1.5, 39, w * 1.5, 441), (x, 26, w, 294)))
+    assert draws == expected
+
+
 @pytest.mark.parametrize('np_anim', [0, 1])
 @pytest.mark.parametrize('index', THEMES)
 def test_windows_open_and_close_at_once(fw, ui, index, np_anim):
