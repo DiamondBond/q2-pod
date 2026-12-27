@@ -1552,7 +1552,7 @@ static int th_listed(int i) {
     shelf_theme now[TH_MAX];
     long code = 0;
     char *list = get(TH_URL, &code);
-    int n = shelf_themes_read(list, now, TH_MAX), r = n ? SH_MISSING : SH_NET;
+    int n = shelf_themes_read(list, now, TH_MAX), r = list ? SH_MISSING : SH_NET;
     free(list);
     for (int k = 0; k < n; ++k)
         if (!strcmp(now[k].id, sh_id(i))) r = SH_OK;
