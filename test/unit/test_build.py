@@ -21,11 +21,13 @@ import theme
 
 
 def image(size=0x400000, base=0x400000, null=False):
-    """A little MIPS ELF: one LOAD segment, at base from file offset 0x1000, and a final PT_NULL slot."""
+    """A little MIPS ELF: one LOAD segment, at base from file offset 0x1000; null: a PT_NOTE and a final PT_NULL slot too."""
     data = bytearray(0x1000 + size)
     struct.pack_into('<I', data, 28, 52)
-    struct.pack_into('<HH', data, 42, 32, 2 if null else 1)
+    struct.pack_into('<HH', data, 42, 32, 3 if null else 1)
     struct.pack_into('<8I', data, 52, 1, 0x1000, base, base, size, size, 5, 0x1000)
+    if null:
+        struct.pack_into('<8I', data, 84, 4, 0x1000, base, base, 32, 32, 4, 4)
     return data
 
 
@@ -242,15 +244,15 @@ def appendable(size=0x10001):
 def test_append_payload():
     data = appendable()
     before = bytes(data)
-    build.append_payload(data, b'\x11' * 6, 0x401001, 0x30, 'x')
-    assert struct.unpack_from('<8I', data, 52 + 64) == (1, 0x20000, 0x401001, 0x401001, 6, 0x30, 7, 0x10000)
+    build.append_payload(data, b'\x11' * 6, 0x401001, 'x')
+    assert struct.unpack_from('<8I', data, 52 + 64) == (1, 0x20000, 0x401001, 0x401001, 6, 6, 5, 0x10000)
     assert data[:52 + 64] == before[:52 + 64] and data[52 + 96:0x10001] == before[52 + 96:]
     assert data[0x10001:] == bytes(0x20000 - 0x10001) + b'\x11' * 6
 
 
 def test_append_payload_on_a_64k_boundary_pads_nothing():
     data = appendable(0x20000)
-    build.append_payload(data, b'\x22' * 4, 0x500000, 4, 'x')
+    build.append_payload(data, b'\x22' * 4, 0x500000, 'x')
     assert len(data) == 0x20004 and data[0x20000:] == b'\x22' * 4
     assert struct.unpack_from('<2I', data, 52 + 64) == (1, 0x20000)
 
@@ -258,7 +260,7 @@ def test_append_payload_on_a_64k_boundary_pads_nothing():
 @pytest.mark.parametrize('base', [0x400800, 0x401000])
 def test_append_payload_refuses_an_overlap(base):
     with pytest.raises(ValueError, match='^x: payload mapping overlaps$'):
-        build.append_payload(appendable(), b'', base, 0, 'x')
+        build.append_payload(appendable(), b'', base, 'x')
 
 
 @pytest.mark.parametrize('rows', [[(1, 0, 0x400000, 0, 0x800, 0x1000, 5, 0x1000), NULL, (2, 0x700, 0x400700, 0x400700, 0x80, 0x80, 6, 4)],
@@ -266,7 +268,37 @@ def test_append_payload_refuses_an_overlap(base):
                                   [(1, 0, 0x400000, 0, 0x800, 0x1000, 5, 0x1000)]])
 def test_append_payload_wants_one_final_null_slot(rows):
     with pytest.raises(ValueError, match='^x: no final PT_NULL slot$'):
-        build.append_payload(program(*rows), b'', 0x500000, 0, 'x')
+        build.append_payload(program(*rows), b'', 0x500000, 'x')
+
+
+LOAD, NOTE, STACK = (1, 0, 0x400000, 0, 0x800, 0x1000, 5, 0x1000), (4, 0x100, 0x400100, 0, 0x20, 0x20, 4, 4), (0x6474e551, 0, 0, 0, 0, 0, 6, 16)
+
+
+def test_append_payload_keeps_its_state_out_of_its_code():
+    """Code nothing writes, then state nothing runs: two LOADs, in address order as the kernel wants them, for the last
+    slot and PT_NOTE's; the other headers stay as they were, in their order."""
+    data = program(LOAD, NOTE, STACK, NULL, size=0x10001)
+    before = bytes(data)
+    build.append_payload(data, b'\x11' * 6, 0x500000, 'x', (0x510000, b'\x22' * 3, 0x30))
+    assert [row for _, row in build.segments(data)] == [
+        LOAD, STACK, (1, 0x20000, 0x500000, 0x500000, 6, 6, 5, 0x10000), (1, 0x30000, 0x510000, 0x510000, 3, 0x30, 6, 0x10000)]
+    assert data[:52] == before[:52] and data[52 + 128:0x10001] == before[52 + 128:]
+    assert data[0x20000:] == b'\x11' * 6 + bytes(0x10000 - 6) + b'\x22' * 3
+
+
+@pytest.mark.parametrize('rows', [[LOAD, STACK, NULL], [LOAD, NOTE, NOTE, NULL]])
+def test_append_payload_wants_one_note_to_put_its_state_in(rows):
+    with pytest.raises(ValueError, match='^x: no single PT_NOTE to replace$'):
+        build.append_payload(program(*rows), b'', 0x500000, 'x', (0x510000, b'', 4))
+
+
+@pytest.mark.parametrize('size, at, refused', [(0x10000, 0x510000, False), (0x10001, 0x510000, True), (4, 0x510800, True)])
+def test_append_payload_wants_its_state_past_the_code_on_pages_of_its_own(size, at, refused):
+    if refused:
+        with pytest.raises(ValueError, match='^x: state not on a 64 KB boundary past its payload$'):
+            build.append_payload(program(LOAD, NOTE, NULL), bytes(size), 0x500000, 'x', (at, b'', 4))
+    else:
+        build.append_payload(program(LOAD, NOTE, NULL), bytes(size), 0x500000, 'x', (at, b'', 4))
 
 
 @pytest.mark.parametrize('size,refused', [(build.SCRATCH - build.BASE - 1, False), (build.SCRATCH - build.BASE, False),
@@ -1411,7 +1443,7 @@ def test_assemble_commands(monkeypatch):
     cc, ld, objcopy = commands
     obj, elf, binary = cc[-1], ld[-1], objcopy[-1]
     assert (obj.name, elf.name, binary.name) == ('s.o', 's.elf', 's.bin') and obj.parent == elf.parent == binary.parent
-    assert cc == ('clang', '--target=mipsel-linux-gnu', '-march=mips32r2', '-mno-abicalls', '-fno-pic', '-DBUDGET=192000', '-c',
+    assert cc == ('clang', '--target=mipsel-linux-gnu', '-march=mips32r2', '-mno-abicalls', '-fno-pic', '-DBUDGET=192000', '-DSTATE=0x460000', '-c',
                   build.ROOT/'tools/bt_silence.S', '-o', obj)
     assert ld == ('ld.lld', '-m', 'elf32ltsmip', '-Ttext=0x450400', '-e', '0x450400', obj, '-o', elf)
     assert objcopy == ('llvm-objcopy', '-O', 'binary', '-j', '.text', elf, binary)
@@ -1450,6 +1482,7 @@ def test_bt_silence():
     for name in ('timeout', 'fill', 'read'):
         assert build.BT_SILENCE <= symbols[name] < build.BT_SILENCE + len(code)
     assert symbols['timeout'] == build.BT_SILENCE  # its entry
+    assert (symbols['quiet'], symbols['silent']) == (build.BT_SILENCE_STATE, build.BT_SILENCE_STATE + 4)
 
 
 def test_bt_receive_pins_the_worker_and_only_hooks_idle_close_and_successful_open(monkeypatch):
@@ -1460,16 +1493,17 @@ def test_bt_receive_pins_the_worker_and_only_hooks_idle_close_and_successful_ope
     sites = {0x406948: (0x409020, 'idle'), 0x406b88: (0x4092d0, 'ready')}
     for site, (old, _) in sites.items():
         struct.pack_into('<I', raw, build.fileoff(raw, site), build.jal(old))
-    code, symbols = build.assemble('bt_receive', 0x420000, f'-DSILENCE_BYTES={build.BT_RECEIVE_BYTES}')
+    code, symbols = build.assemble('bt_receive', 0x420000, f'-DSILENCE_BYTES={build.BT_RECEIVE_BYTES}', '-DSTATE=0x430000')
     patched = build.patch_bt_receive(raw)
-    segment = build.segments(patched)[-1][1]
-    assert segment[2] == 0x420000 and patched.endswith(code)
-    assert segment[4:6] == (len(code), len(code) + 128 * 1024)
+    (_, segment), (_, state) = build.segments(patched)[-2:]
+    assert segment[2:] == (0x420000, 0x420000, len(code), len(code), 5, 0x10000) and patched[segment[1]:][:len(code)] == code
+    assert (symbols['held'], symbols['silence']) == (0x430000, 0x430010)
+    assert state[2:] == (0x430000, 0x430000, 4, 16 + 128 * 1024, 6, 0x10000) and patched[state[1]:] == b'\xff' * 4  # held: -1
     for site, (_, name) in sites.items():
         assert build.word(patched, site) == build.jal(symbols[name])
         struct.pack_into('<I', raw, build.fileoff(raw, site), build.jal(symbols[name]))
-    header = build.segments(raw)[-1][0]
-    raw[header:header+32] = patched[header:header+32]
+    header = build.segments(raw)[1][0]  # PT_NOTE's and the last slot
+    raw[header:header+64] = patched[header:header+64]
     assert patched[:len(raw)] == raw
 
 
@@ -1491,7 +1525,7 @@ def silence(monkeypatch):
 
 
 def payload(out):
-    _, header = build.segments(out)[-1]
+    _, header = build.segments(out)[-2]
     assert header[:3] == (1, header[1], build.BT_DROP_PAYLOAD)
     return bytes(out[header[1]:header[1] + header[4]]), header
 
@@ -1499,7 +1533,9 @@ def payload(out):
 def test_patch_bluealsa_payload(silence):
     out = build.patch_bluealsa(bluealsa())
     data, header = payload(out)
-    assert header[3] == build.BT_DROP_PAYLOAD and header[6] == 7
+    assert header[3] == build.BT_DROP_PAYLOAD and header[6] == 5
+    at, state = build.segments(out)[-1]
+    assert state == (1, state[1], build.BT_SILENCE_STATE, build.BT_SILENCE_STATE, 8, 8, 6, 0x10000) and out[state[1]:] == bytes(8)
     assert len(data) == build.BT_SILENCE - build.BT_DROP_PAYLOAD + 24 and data[-24:] == b'\x11' * 24
     # tools/bt_drop.S, zero-padded to BT_SILENCE: the words patch_bluealsa listed before it
     assert build.sha(data[:-24]) == 'd01ae08d18eb2ea6bf055f2ce2337573c20262ad5c204ee5667ff7a574235886'
@@ -1553,7 +1589,7 @@ def test_patch_bluealsa_payload_may_fill_its_room(silence, monkeypatch):
 
 def test_patch_bluealsa_names_itself_in_a_mapping_error(silence):
     raw = bytearray(bluealsa())
-    struct.pack_into('<H', raw, 44, 1)  # no final PT_NULL slot
+    struct.pack_into('<H', raw, 44, 2)  # no final PT_NULL slot
     with pytest.raises(ValueError, match='^bluealsa: no final PT_NULL slot$'):
         build.patch_bluealsa(bytes(raw))
 

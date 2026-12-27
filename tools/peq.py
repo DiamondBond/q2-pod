@@ -357,7 +357,7 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
     objects = compile_common(out, binary, True, flac_fast_paths=flac_fast_paths)
     script = out/'link.ld'
     script.write_text(f'SECTIONS {{ . = {PLAYER_BASE:#x}; .text : {{ *(.text*) }} .rodata : {{ *(.rodata*) }} '
-                      '.data : { *(.data*) *(.sdata*) } .bss : { *(.bss*) *(.sbss*) } '
+                      '.data ALIGN(0x10000) : { __data = .; *(.data*) *(.sdata*) *(.got) } .bss : { *(.bss*) *(.sbss*) } '
                       '__end = .; /DISCARD/ : { *(.comment) *(.note*) *(.pdr) *(.mdebug*) '
                       '*(.MIPS.abiflags) *(.reginfo) } }')
     jal_hooks = (*DAC_RELEASE, MIXER_VOLUME, PCM16, PRELOAD_FAILED, FORCED_EOF, EXIT_HOLD, *STOP_SITES, *STOP_STORES, COLD_CLEAR)
@@ -369,7 +369,8 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
         *(f'--undefined={name}' for _, _, name in (*jal_hooks, *j_hooks)),
         *(f'--undefined={symbol}' for symbol in FLAC_EXPORTS if flac_fast_paths),
         *objects, '-o', out/'peq.elf')
-    run('llvm-objcopy', '-O', 'binary', out/'peq.elf', out/'peq.bin')
+    run('llvm-objcopy', '-O', 'binary', '-R', '.data', out/'peq.elf', out/'peq.bin')
+    run('llvm-objcopy', '-O', 'binary', '-j', '.data', out/'peq.elf', out/'peq.data')
     ps = symbols(out/'peq.elf')
     payload = (out/'peq.bin').read_bytes()
     data = bytearray(raw)
@@ -399,7 +400,7 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
         patch_word(data, address, jal(STOCK_ID3), jal(ps['id3_gain']), 'MP3 ReplayGain')
     for address, stock, patched in flac_words(flac_fast_paths, ps):
         patch_word(data, address, stock, patched, 'FLAC fast path')
-    append_payload(data, payload, PLAYER_BASE, max(len(payload), ps['__end']-PLAYER_BASE), 'player')
+    append_payload(data, payload, PLAYER_BASE, 'player', (ps['__data'], (out/'peq.data').read_bytes(), ps['__end']-ps['__data']))
     data = zero_pdr(data, 'hciplayer')
     (out/'hciplayer').write_bytes(data)
     return dict(stock_sha256=PLAYER_SHA, sha256=sha(data), payload_sha256=sha(payload),
