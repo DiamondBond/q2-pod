@@ -2,6 +2,7 @@
 
 - **2.1.3**:
   - With **EQ** on, a damaged WAV file no longer silences the songs that play after it.
+  - When a song on a streaming app’s **Now Playing**, such as Spotify’s, ends while you scrub it, the next one no longer jumps to the place you had reached.
   - A damaged FLAC file that is mostly zeros no longer holds up **Update Library**.
   - **Import Playlists** no longer empties a playlist whose file on the card is empty or can’t be read.
 - **2.1.2**:

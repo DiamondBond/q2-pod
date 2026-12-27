@@ -102,7 +102,7 @@ class Src(C.Structure):
 
 class Ui(C.Structure):
     _fields_ = [*((n, C.c_void_p) for n in 'page info msg art bar glyph title artist album elapsed remain note top detail heart'.split()),
-                *((n, C.c_uint) for n in 'timer leave shown length bar_drawn playing art_key art_left faved press press_at scrub_at'.split()),
+                *((n, C.c_uint) for n in 'timer leave shown length bar_drawn playing art_key art_left faved press press_at scrub_at scrub_track'.split()),
                 *((n, C.c_int) for n in ('slot', 'ipod', 'seek', 'scrub', 'scrub_ms')), ('name', C.c_char * 32), ('station', C.c_void_p)]
 
 
@@ -926,6 +926,75 @@ def test_a_scrub_left_any_other_way_seeks_where_the_wheel_took_it(fw, end):
         src.world.ms += 1
         np.tick()
     assert not np.ui.scrub and src.to(b'fm') == [b'S%d' % to]
+
+
+ANOTHER = {'another id': TRACK.replace(b'title=', b'track=2\ntitle='), 'another title': TRACK.replace(b'Song', b'Next')}
+
+
+@pytest.mark.parametrize('polled', [True, False], ids=['polled', 'not polled yet'])
+@pytest.mark.parametrize('end', ['3 s without a tick', 'Centre', 'Return', 'the page closing'])
+@pytest.mark.parametrize('track', ANOTHER)
+def test_a_scrub_whose_song_is_over_never_seeks_the_next_one(fw, track, end, polled):
+    """The song ends while the wheel is on it: the app's next one is left where it is, also when it came after the last poll."""
+    src, np, press = scrubbing(fw)
+    press(O['KEY_CENTER']), press(O['KEY_CENTER']), press(O['KEY_NEXT'])
+    assert np.ui.scrub
+    src.state(b'fm', ANOTHER[track])
+    if polled:
+        src.poll()
+    if end == 'Return':
+        assert released(fw, 'KEY_RETURN') == 11 and not np.ui.leave
+    elif end == 'the page closing':
+        fw.fn('source__closed', C.c_int, C.c_void_p, C.c_void_p)(None, None)
+    elif end == 'Centre':
+        assert press(O['KEY_CENTER']) == 1
+    else:
+        src.world.ms += O['SCRUB_MS']
+        np.tick()
+    assert not np.ui.scrub and src.to(b'fm') == []
+
+
+def test_the_next_song_shows_its_own_time_at_once_and_can_be_scrubbed(fw):
+    src, np, press = scrubbing(fw)
+    press(O['KEY_CENTER']), press(O['KEY_CENTER'])
+    for _ in range(30):
+        press(O['KEY_NEXT'])
+    np.tick()
+    assert np.w.text[np.ui.elapsed] == '2:35'
+    src.heard(b'fm', ANOTHER['another id'].replace(b'duration=200000', b'duration=100000'))
+    np.tick()
+    assert not np.ui.scrub and (np.w.text[np.ui.elapsed], np.w.text[np.ui.remain]) == ('0:05', '-1:35')
+    src.world.ms += O['DOUBLE_CLICK_MS'] + 1
+    press(O['KEY_CENTER']), press(O['KEY_CENTER']), press(O['KEY_NEXT']), press(O['KEY_CENTER'])
+    assert src.to(b'fm') == [b'S10000']
+
+
+@pytest.mark.parametrize('end', ['3 s without a tick', 'the page closing'])
+def test_a_scrub_never_seeks_another_app_that_took_the_sound(fw, end):
+    src = Source(fw, fm=b'name=FM Box\nsource=1\nseek=1\n', other=b'name=Other\nsource=1\nseek=1\n')
+    src.heard(b'fm', TRACK)
+    np = Np(fw, src)
+    fw.mock('timer_add', lambda *_: 1)
+    press = fw.fn('source_key', C.c_int, C.c_void_p, C.c_uint)
+    press(np.ui.page, O['KEY_CENTER']), press(np.ui.page, O['KEY_CENTER'])
+    assert np.ui.scrub
+    src.heard(b'other', TRACK)  # the same song by name
+    src.sent.clear()
+    src.world.ms += O['SCRUB_MS']
+    np.tick() if end[0] == '3' else fw.fn('source__closed', C.c_int, C.c_void_p, C.c_void_p)(None, None)
+    assert not np.ui.scrub and src.sent == []
+
+
+def test_a_station_s_start_drops_the_scrub(fw):
+    from test_station import Stn  # it imports this file
+    src, np, press = scrubbing(fw)
+    press(O['KEY_CENTER']), press(O['KEY_CENTER']), press(O['KEY_NEXT'])
+    src.world.files[b'/tmp/q2-fm.stations'] = b'#Q2STATIONS/1\nhttp://one/a\tOne\n'
+    fw.mock('fw_fork', lambda *_: 4242)
+    assert fw.fn('stations_play', C.c_int, C.c_char_p, C.c_char_p, C.c_char_p)(b'/tmp/q2-fm.stations', b'fm', b'FM')
+    np.tick()
+    assert fw.var('station__stn', Stn).pid == 4242 and np.ui.station and not np.ui.scrub
+    assert np.w.text[np.ui.elapsed] != '0:10' and src.to(b'fm') == [b's']
 
 
 def test_without_seek_1_the_page_s_keys_stay_stock_s(fw):

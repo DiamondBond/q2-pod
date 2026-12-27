@@ -41,6 +41,7 @@ static struct {
     widget_t *top, *detail, *heart;
     unsigned timer, leave, shown, length, bar_drawn, playing, art_key, art_left, faved;
     unsigned press, press_at, scrub_at;    /* scrub: Centre's double press (source_key) */
+    unsigned scrub_track;                  /* the track_key it began on */
     int slot, ipod, seek, scrub, scrub_ms; /* seek: its q2app's seek=1 */
     char name[32];
     const char *station;
@@ -222,6 +223,12 @@ static unsigned position(const src_t *s) {
     return !s->duration || p < s->duration ? p : s->duration;
 }
 
+/* The app and the track it is on, which a scrub is for: another drops it, as on Now Playing. */
+static unsigned track_key(const src_t *s) {
+    return fnv(fnv((unsigned)s->slot, (const unsigned char *)s->track),
+               (const unsigned char *)s->title);
+}
+
 /* A Now Playing field's text, set only when it differs; title (the local page's first row) takes
  * ROLE_NP's font. */
 static void stream_field(widget_t *w, const char *s, int title) {
@@ -238,6 +245,7 @@ static void refresh(void) {
     char raw[QR_RAW];
     unsigned long long at;
     if ((ui.station = station_now(raw, sizeof raw, &at))) parse(&sta, raw), sta.at = at;
+    if (ui.station || track_key(&src) != ui.scrub_track) ui.scrub = 0;
     const src_t *s = shown();
     int on = ui.station || (src.slot == ui.slot && (src.playing || src.paused));
     if (text_differs(ui.top, source_name())) widget_set_text_utf8(ui.top, source_name());
@@ -302,11 +310,17 @@ static void refresh(void) {
     }
 }
 
-/* A scrub's place sent to the app as S and the ms (q2app seek=1, docs/librespot.md). */
+/* A scrub's place sent to the app as S and the ms (q2app seek=1, docs/librespot.md), unless its
+ * track is over: the app's file is read again, as the last poll can be ADDON_POLL_MS old. */
 static void scrub_commit(void) {
-    char c[16], path[48];
+    char c[16], path[48], raw[QR_RAW];
     int n = tk_snprintf(c, sizeof c, "S%d", ui.scrub_ms);
+    src_t now;
     ui.scrub = 0;
+    path_of(src.id, ".state", path, sizeof path);
+    state_read(path, raw, sizeof raw);
+    now.slot = src.slot, parse(&now, raw);
+    if (track_key(&now) != ui.scrub_track) return;
     path_of(src.id, ".sock", path, sizeof path);
     dgram_send(&src.sock, path, c, (unsigned)n);
 }
@@ -340,7 +354,7 @@ int source_key(widget_t *top, unsigned key) {
         if (ui.scrub)
             scrub_commit();
         else
-            ui.scrub = 1, ui.scrub_ms = (int)position(&src);
+            ui.scrub = 1, ui.scrub_ms = (int)position(&src), ui.scrub_track = track_key(&src);
     } else if (ui.scrub && (key == KEY_NEXT || key == KEY_PREV)) {
         int ms = ui.scrub_ms + (key == KEY_NEXT ? SRC_STEP_MS : -SRC_STEP_MS);
         ui.scrub_ms = ms<0 ? 0 : ms>(int) src.duration ? (int)src.duration : ms;
