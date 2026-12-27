@@ -286,15 +286,23 @@ static void stale_room(void) {
 static void bad_headers(void) {
     int fd = open(files[ROOM_X][1].path, O_RDWR);
     assert(fd >= 0);
-    const int words[] = {1, 7, 9, 10, 11}; /* RIFF size, byte rate, fact tag, size and frames */
-    for (unsigned i = 0; i < sizeof words / sizeof *words; ++i) {
+    for (int offset = 0; offset < 56; offset += 4) {
         unsigned saved, bad = 0;
-        int offset = words[i] * 4;
         assert(pread(fd, &saved, 4, offset) == 4);
         assert(pwrite(fd, &bad, 4, offset) == 4);
         assert(!room_prepare(room_key(48000, ROOM_X)) && !live);
         assert(pwrite(fd, &saved, 4, offset) == 4);
     }
+    /* A valid header with a non-finite or missing last tap must also
+     * release the partly prepared room. */
+    off_t last = lseek(fd, -4, SEEK_END);
+    float saved, bad = NAN;
+    assert(pread(fd, &saved, 4, last) == 4);
+    assert(pwrite(fd, &bad, 4, last) == 4);
+    assert(!room_prepare(room_key(48000, ROOM_X)) && !live);
+    assert(!ftruncate(fd, last));
+    assert(!room_prepare(room_key(48000, ROOM_X)) && !live);
+    assert(pwrite(fd, &saved, 4, last) == 4);
     assert(!close(fd));
 }
 
@@ -437,10 +445,86 @@ static void width_changes(int after) {
         if (i >= 100 && i < 285) assert(trim > .49f && trim <= .5f);
         if (i == 399) assert(after == 180 ? trim > .49f : trim > .08f && trim < .14f);
     }
+    if (after == 180) {
+        /* Reverse the switch to plain width before the lead has faded. */
+        memset(pcm, 0, sizeof pcm);
+        stereo_run(d, pcm, 240, flags & ~WIDTH_SMART);
+        assert(d->history.focus.trim.left && !d->history.focus.trim.choice);
+        stereo_run(d, pcm, 240, flags);
+        assert(d->history.focus.hold && d->history.focus.trim.choice);
+    }
     sought = 1;
     quiet();
     sought = 0;
     assert(!d->history.focus.trim.mix && !d->history.focus.hold && !d->history.focus.period);
+    stop();
+}
+
+/* At one quarter the sample rate the peak is the hypotenuse of two
+ * successive samples. Phase the left speaker so both samples fall below
+ * the ceiling at the near ear, with an overload between them. */
+static void intersample(void) {
+    int setting = mode(ROOM_X);
+    track(48000, setting);
+    float wave[4] = {.125f, 0, -.125f, 0};
+    for (int pass = 0; pass < 3; ++pass) {
+        d->cut = pass == 1 ? .5f : 0; /* following volume gives enough headroom on pass 1 */
+        for (int block = 0; block < 12; ++block) {
+            for (int i = 0; i < 4096; ++i) {
+                pcm[2*i] = wave[i%4];
+                pcm[2*i+1] = 0;
+            }
+            stereo_run(d, pcm, 4096, setting);
+        }
+        float a = pcm[0], b = pcm[2];
+        if (pass == 0) {
+            float scale = .75f * wave[0] / (a*a + b*b);
+            wave[0] = (a+b)*scale;
+            wave[1] = (a-b)*scale;
+            wave[2] = -wave[0];
+            wave[3] = -wave[1];
+        } else if (pass == 1)
+            assert(fabsf(a-.75f) < 1e-5f && fabsf(b-.75f) < 1e-5f);
+        else {
+            float peak = hypotf(a, b);
+            assert(peak > .88f && peak <= x_ceiling);
+        }
+    }
+    stop();
+}
+
+/* The same attack detector and delay must work with Smart Width on or off.
+ * A bass onset is unchanged, a sharp hit gets lift, and turning Dynamics
+ * off clears the hold even when the ramp ends in the middle of a read. */
+static void attack(int width) {
+    float plain[4096 * 2];
+    for (int high = 0; high <= 1; ++high) {
+        int setting = mode(ROOM_X) | width | (high * 2 << DYNAMICS_SHIFT);
+        track(48000, setting);
+        for (int i = 0; i < 4096; ++i) {
+            pcm[2*i] = .3f * sinf(.5f + 2 * 3.14159265f * 20 * i / rate);
+            pcm[2*i+1] = .4f * pcm[2*i];
+        }
+        stereo_run(d, pcm, 4096, setting);
+        if (!high) memcpy(plain, pcm, sizeof plain);
+        else assert(!memcmp(plain, pcm, sizeof plain));
+        assert(!d->room->guard.hold);
+        stop();
+    }
+    int setting = mode(ROOM_X) | width;
+    track(48000, setting | (2 << DYNAMICS_SHIFT));
+    memset(pcm, 0, sizeof pcm);
+    pcm[0] = pcm[1] = .3f;
+    stereo_run(d, pcm, 256, *feed);
+    assert(d->room->guard.hold && d->room->guard.high);
+    memset(pcm, 0, sizeof pcm);
+    stereo_run(d, pcm, 1024, mode(ROOM_X));
+    assert(!d->room->guard.hold && !d->room->guard.high && !d->history.hit);
+    /* A bad final frame can reach both paths during the slide to dry. */
+    pcm[0] = NAN;
+    pcm[1] = INFINITY;
+    stereo_run(d, pcm, 1, 0);
+    assert(isfinite(pcm[0]) && isfinite(pcm[1]));
     stop();
 }
 
@@ -491,6 +575,9 @@ int main(void) {
     width_changes(0);
     width_changes(180);
     width_changes(310);
+    intersample();
+    attack(0);
+    attack((18 << WIDTH_SHIFT) | WIDTH_SMART);
     effects();
     track(48000, mode(ROOM_COUNT)); /* obsolete room ID */
     quiet();
@@ -504,5 +591,6 @@ int main(void) {
     quiet();
     assert(!d->room && !d->request);
     stop();
+    assert(!room_prepare(room_key(48000 * 16, ROOM_X))); /* beyond the final half-band stage */
     return 0;
 }

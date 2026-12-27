@@ -648,16 +648,18 @@ static void high_run(struct surround *s, const float *a, unsigned n) {
     h->pending -= n;
 }
 
-static inline four max4(four x, four y) {
+/* Keep the vectors local. The 32-bit host tests have no SSE calling convention. */
 #ifdef __mips_msa
-    return __builtin_msa_fmax_w(x, y);
+#define MAX4(x, y) __builtin_msa_fmax_w((x), (y))
 #else
-    words mask = x > y;
-    return (four)((mask & (words)x) | (~mask & (words)y));
+#define MAX4(x, y)                                                                                 \
+    ({                                                                                             \
+        four a_ = (x), b_ = (y);                                                                   \
+        words mask_ = a_ > b_;                                                                     \
+        (four)((mask_ & (words)a_) | (~mask_ & (words)b_));                                        \
+    })
 #endif
-}
-
-static inline four magnitude(four x) { return (four)((words)x & 0x7fffffff); }
+#define MAGNITUDE(x) ((four)((words)(x) & 0x7fffffff))
 
 /* Skip the FIRs only if every phase fits. Subtract the straight line between
  * samples from each phase (including the slope adjustment) and sum the taps
@@ -668,11 +670,11 @@ static int quiet_block(const float *x) {
     four top = { 0 }, curve = { 0 };
     for (unsigned i = 2; i < 2 * (PEAK_DELAY + BATCH) - 2; i += 4) {
         four v = LOAD(x + i);
-        top = max4(top, magnitude(v));
-        curve = max4(curve, magnitude(2 * v - LOAD(x + i - 2) - LOAD(x + i + 2)));
+        top = MAX4(top, MAGNITUDE(v));
+        curve = MAX4(curve, MAGNITUDE(2 * v - LOAD(x + i - 2) - LOAD(x + i + 2)));
     }
-    top = max4(top, __builtin_shufflevector(top, top, 2, 3, 0, 1));
-    curve = max4(curve, __builtin_shufflevector(curve, curve, 2, 3, 0, 1));
+    top = MAX4(top, __builtin_shufflevector(top, top, 2, 3, 0, 1));
+    curve = MAX4(curve, __builtin_shufflevector(curve, curve, 2, 3, 0, 1));
     four bound = top + .85f * curve;
     return bound[0] < .89f && bound[1] < .89f;
 }
@@ -713,7 +715,7 @@ static float measure_peak(true_peak *p) {
             float w = i & 1 ? -i - 1 : i + 1;
             sum += w * (LOAD(a + 2 * i) + LOAD(a + 4 * (SPAN - 1) - 2 * i));
         }
-        edge = max4(edge, magnitude(sum));
+        edge = MAX4(edge, MAGNITUDE(sum));
     }
     four top = { 0 };
     /* Allow for that uncertainty between samples, up to 15%. The weights
@@ -724,14 +726,14 @@ static float measure_peak(true_peak *p) {
                                         { .382683f, .382683f, 0, 0 } };
     four reserve = edge * (1.0f / (SPAN * SPAN));
     for (unsigned i = 2; i < 16 * BATCH + 2; i += 4) {
-        four level = magnitude(LOAD(hi + i));
+        four level = MAGNITUDE(LOAD(hi + i));
         /* At a local maximum a quadratic fit adds at most 1/8 of the
          * difference between neighbours. Round up slightly for sinusoids. */
-        four slope = magnitude(LOAD(hi + i - 2) - LOAD(hi + i + 2));
+        four slope = MAGNITUDE(LOAD(hi + i - 2) - LOAD(hi + i + 2));
         four add = reserve * LOAD(weight[i / 4 % 4]);
         four allowed = level * .15f;
-        add = -max4(-add, -allowed);
-        top = max4(top, level + .13f * slope + add);
+        add = -MAX4(-add, -allowed);
+        top = MAX4(top, level + .13f * slope + add);
     }
     float peak = 0;
     for (int j = 0; j < 4; ++j)
