@@ -93,6 +93,20 @@ reflections from 45 ms onwards intact. At each rate, remove bass leakage
 from this adjustment by projecting out the 23 sequences in this window
 most concentrated below 250 Hz.
 
+Separate the remaining decay at 80 ms after the direct peak. Work on
+this tail alone, leaving every earlier tap in place. Ease in extra decay
+of 90, 130 and 75 dB per second with an 8 ms time constant. Use cosine
+transitions from 295 to 425 Hz out of the protected bass, 500 to 900 Hz
+into the midrange and 2700 to 8100 Hz into the treble.
+
+Use the 710 KEMAR directions to estimate how closely the ears should
+agree in a diffuse field at each frequency. Weight directions by solid
+angle and average each with its mirror. Divide the real cross-power by
+the mean power at the ears. Fit the four paths together in overlapping
+80 ms windows, retaining the relationship between the speaker inputs.
+Refine the first window in narrower bands. Taper the correction between
+330 and 530 Hz and between 12000 and 15500 Hz.
+
 Reproduction
 From the repository root, with NumPy 2.5.4, SciPy 1.18.1 and h5py 3.16.0,
 run the command below with the path to the SOFA file. The generator
