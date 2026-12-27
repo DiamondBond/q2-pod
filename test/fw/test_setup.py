@@ -8,6 +8,7 @@ import struct
 
 import pytest
 
+import faults
 import host
 from conftest import O, dir_readdir, fnv1a, in_fork
 from test_e2e_system import EVT_CLICK, KEY_RETURN, Flash, Q2, appearance, boot, controls, dark, lit
@@ -1083,6 +1084,30 @@ def saved(reset):
     return q, said
 
 
+class TestBackupNoRoom(faults.NoRoom):
+    @pytest.mark.parametrize('action, after_prompt', [('Export', False), ('Import', False), ('Import', True)])
+    def test_a_failed_allocation_keeps_both_files_and_releases_the_backup(self, saved, monkeypatch, action, after_prompt):
+        q, said = saved
+        files = q.flash.files
+        files[CONFIG] = PREFS.replace(b'[IPOD]', b'BLUR_4_slate=15\n[IPOD]')
+        before, held, failed = files.copy(), faults.held(q.fw), faults.failed(q.fw)
+        if after_prompt:
+            dialog = q.dialog
+
+            def confirm(name):
+                if name == CONFIRM:
+                    faults.arm(q.fw, calloc_from=32768)  # the merged config
+                return dialog(name)
+
+            monkeypatch.setattr(q, 'dialog', confirm)
+        else:
+            faults.arm(q.fw, calloc_from=32768)  # the backup itself
+        q.tap(action + ' Settings')
+        assert faults.failed(q.fw) == failed + 1 and faults.held(q.fw) == held
+        assert said[-1] == f'Could not {action.lower()} settings' and files == before
+        assert (CONFIRM in q.dialogs) == after_prompt and not q.fw.calls('stock_reboot_trampoline')
+
+
 @pytest.mark.parametrize('interruption', ['unmount', 'usb'])
 def test_a_card_lost_during_export_confirmation_keeps_the_old_backup_until_retry(saved, monkeypatch, interruption):
     q, said = saved
@@ -1412,11 +1437,15 @@ def test_damaged_or_invalid_theme_choices_never_prompt_or_change_settings(saved)
     files[CONFIG] = PREFS.replace(b'[IPOD]', b'BLUR_0_=0\nBLUR_4_slate=15\n[IPOD]')
     q.tap('Export Settings')
     data = files[BACKUP]
-    assert len(data) == 8 + 113 * 2 + 2 + 2 * 18
+    count_at = 8 + 113 * 2
+    assert len(data) == count_at + 2 + 2 * 18
     _, _, sums = backup_options(q)
     assert fnv1a(data[8:], sums[-1]) == int.from_bytes(data[4:8], 'little')
     before, prompts = files[CONFIG], q.dialogs.count(CONFIRM)
     damaged = [data[:-1], data + b'!', data[:-18] + bytes(18)]
+    for count in (0, 1, 3, 65535):
+        body = data[8:count_at] + struct.pack('<H', count) + data[count_at + 2:]
+        damaged.append(data[:4] + struct.pack('<I', fnv1a(body, sums[-1])) + body)
     for base, mask, name in [(5, 0, b''), (0, 16, b''), (0, 0, b''), (4, 1, b'bad\nMONO=3'),
                              (4, 1, b'a' * 16), (4, 1, b'x\0junk'), (4, 1, b'UPPER')]:
         body = data[8:-18] + struct.pack('<BB16s', base, mask, name)
