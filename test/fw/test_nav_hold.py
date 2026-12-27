@@ -4672,6 +4672,18 @@ def test_the_chapters_page_suppresses_a_jump(player, recs, st):
     assert player.seeks == []
 
 
+def test_a_book_stopped_after_a_chapter_pick_comes_back_to_where_it_stopped(player, recs, st):
+    player.play([recs(path=LONG)])
+    player.poll(0), player.poll(0)
+    st('ch_key', C.c_uint).value = key_of(LONG)  # a chapter picked at 20 minutes
+    player.poll(1200), player.poll(1300)
+    total, player.total, player.status = player.total, 0, 1  # stopped
+    player.poll()
+    player.total, player.status = total, 2
+    player.poll(1)
+    assert player.seeks == [1300]
+
+
 # Listens: a play count (Most Played) and a scrobble once half the track (or LISTEN_MAX_S) is heard.
 LISTEN_MAX_S, LISTEN_MIN_S = O['LISTEN_MAX_S'], O['LISTEN_MIN_S']
 
