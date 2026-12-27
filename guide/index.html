@@ -562,7 +562,7 @@
     <tbody>
       <tr><td>Browse</td><td>Turn the wheel and lift your thumb to settle on a cover. Or swipe and tap to stop a flick.</td></tr>
       <tr><td>Move a cover to the middle</td><td>Turn slowly until it is in the middle, or tap it.</td></tr>
-      <tr><td>See an album’s songs</td><td>Push Centre, or tap the middle cover. In Minimal and Modern, the line with the song length shows the song’s artist. If that tag is empty, it shows the album artist.</td></tr>
+      <tr><td>See an album’s songs</td><td>Push Centre, or tap the middle cover. Prism and Classic Modern turn the cover over to show a compact list. Press Return to close it. With Reduce Motion on, the list opens and closes immediately. In Minimal and Modern, the line with the song length shows the song’s artist. If that tag is empty, it shows the album artist.</td></tr>
       <tr><td>Move quickly</td><td>Turn quickly. The speed increases to 20 albums a second, and the Album and Artist sorts go by first letter, shown large. Turn slowly to go album by album.</td></tr>
       <tr><td>Rate, queue or add an album to favourites</td><td>Hold Play/Pause on it. You can also go to the album’s artist.</td></tr>
       <tr><td>Find a random album</td><td>Hold Play/Pause on a cover and choose <b>Random Album</b>. Another album moves to the middle without changing playback or sort order.</td></tr>
@@ -908,6 +908,7 @@
       <tr><td>EQ</td><td>Adjust the sound with the <a href="#eq3">Simple</a> or <a href="#eq">Advanced</a> equaliser.</td></tr>
       <tr><td>Gapless</td><td>Plays albums without gaps. The Q2 removes encoder padding from MP3 (with a gapless tag), AAC in M4A, Opus and Vorbis. Gaps that are part of the music stay. Keep it on. It stays on while Crossfade is on: to set it off, set Crossfade off first.</td></tr>
       <tr><td>Crossfade</td><td>Fades one song into the next, 1–15 s (5 s by default). Turn fully down for Off. Centre sets it on or off. It fades only between different albums, thus albums stay gapless. On sets Gapless on, because a fade must have it. Off by default.</td></tr>
+      <tr><td>Smooth Crossfade</td><td>Appears only when Crossfade is on. Eases the start and end of each fade without changing its length. Off by default. A settings backup does not include this choice.</td></tr>
       <tr><td><a href="#resume-skip">Resume &amp; Skip</a></td><td>Choose where to resume and whether to continue into the next folder or album.</td></tr>
       <tr><td><a href="#volume">Volume</a></td><td>Set the volume limit, starting volume, gain, ReplayGain and Night Listening.</td></tr>
       <tr><td><a href="#channels">Channels</a></td><td>Adjust balance, stereo width and dynamics, choose a headphone effect, listen in mono or swap left and right.</td></tr>
@@ -949,7 +950,7 @@
   <div class="sec">
   <h3 id="dsp">Recommended DSP pipeline</h3>
   <ol>
-    <li><b>Realistic Surround:</b> On</li>
+    <li><b>Realistic Surround:</b> On, with <b>Listening Room</b> set to DSE X (default)</li>
     <li><b>Stereo Width:</b> 115%, with <b>Smart Width</b> On</li>
     <li><b>Dynamics:</b> Low</li>
     <li><b>Digital filter:</b> NOS (optional, for wired headphones)</li>
@@ -970,6 +971,7 @@
       <tr><td>Mono Audio</td><td>Push Centre to cycle through <b>Off</b> (stereo), <b>Both</b> (mix), <b>Left</b> and <b>Right</b>. On a split backing track, choose the side with the piano to hear it in both ears. Swap L/R comes after this choice. DSD and AirPlay stay stereo.</td></tr>
       <tr><td>Crossfeed</td><td>Blends a little of each channel into the other. Try <b>Low</b> if an instrument plays entirely in one ear. Push Centre to cycle through Off (default), Low, Medium and High.</td></tr>
       <tr><td>Realistic Surround</td><td>Gives headphones the sound of two speakers in a room. Push Centre to turn it on or off (default). It lowers the level by 6 dB to leave room for loud peaks, so turn the volume up a little when you compare. It works with stereo music at 44.1, 48, 88.2, 96, 176.4, 192, 352.8 and 384 kHz. Playback stays at the original rate. Other rates play without the effect.</td></tr>
+      <tr><td>Listening Room</td><td>Appears while Realistic Surround is on. Push Centre to switch between <b>DSE X</b> (default), which spreads reflections farther to the sides, and <b>DSE 1.0</b>, the original room. The player remembers your choice across songs and EQ presets. A settings backup does not include it.</td></tr>
       <tr><td>Stereo Width</td><td>Turn the wheel or drag the slider from 50% to 150% in steps of 5%. Start at <b>100%</b> (original). Try <b>80%</b> to bring instruments closer together or <b>115%</b> to spread them out. Push Centre or Return to save.</td></tr>
       <tr><td>Smart Width</td><td>Push Centre to switch between <b>Off</b> (default) and <b>On</b>. Above 100% Stereo Width, Off makes the centre quieter. On keeps the centre level and widens mids and treble more than bass. Peaks that would clip are eased back in both channels. At 100% or below, both sound the same.</td></tr>
       <tr><td>Dynamics</td><td>Push Centre to cycle through <b>Off</b> (default), <b>Low</b> and <b>High</b>. Try Low to bring out the start of a drum hit. If Smart Width already makes a hit louder, Dynamics adds less. Sustained notes return to their original level.</td></tr>
@@ -1411,7 +1413,8 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   <h3 id="themes">Themes and colours</h3>
   <p><b>Switch themes.</b> Open <b>System settings → Appearance → Theme</b>. Switching between Minimal and Modern or between the two Classics takes effect immediately. Other changes restart the Q2. Tidal keeps the Minimal look.</p>
   <p><b>Card themes.</b> Themes from the <a href="#apps">App Store</a> follow the four built-ins. Choose <b>Theme</b> for the Theme Studio file when it’s active or on the card alongside an active App Store theme. If the theme sets Accent, Battery or Light Mode, the row shows <b>Theme</b>. Press it to see <b>Set by theme</b>. Resetting settings turns off a card theme. After two failed starts the Q2 returns to the built-in theme it’s based on.</p>
-  <p><b>Switch automatically.</b> Install both halves of a pair, select either and choose <b>Light Mode → Auto</b>. Try CD Noir with CD Discman or Vinyl Strobe with Vinyl Light. For a spinning disc or record, choose <b>Now Playing → Layout → Left</b>. A theme with a fixed background and no partner keeps its own colours.</p>
+  <p><b>Switch between dark and light.</b> Prism, Neo, Dial, CD Noir, Vinyl Strobe, Cupertino and Cupertino Compact each include both modes. Install one theme and select it, then choose <b>Light Mode → Off</b> for dark, <b>On</b> for light or <b>Auto</b> for your schedule. Colours and pictures change immediately. Your accent, layout and variant stay selected.</p>
+  <p><b>Updating a pair.</b> Install or update the single listing and restart once if the theme is in use. If you use the other half, such as CD Discman or Prism Light, select the new theme once. Older separate themes still work. For a spinning disc or record in CD Noir or Vinyl Strobe, choose <b>Now Playing → Layout → Left</b>.</p>
   <p><b>Set a custom accent.</b> Open <b>Accent → Custom</b>. Turn the wheel between Hue, Strength, Hex and Apply. Press Centre to edit a value, turn to adjust it and press again to finish. In Hex, Centre moves to the next digit. You can also tap the colour strips or a digit. Apply previews the colour and shows its adjusted hex code if text needs more contrast. Choose <b>Apply</b> to save or press Return to cancel. Custom remembers your colour when you pick a preset.</p>
   </div>
 
@@ -1488,7 +1491,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
 
   <div class="sec">
   <h3 id="sound-shortcuts">Sound shortcuts</h3>
-  <p>In <a href="#settings-controls">System settings → Controls → Shortcut Gesture</a>, choose <b>DSP Panel</b>. Press and release <b>Centre + Return</b> to open four controls over your current screen. Tap a control or turn the wheel and press Centre. The outline follows the wheel. A short line under a control means the effect is active.</p>
+  <p>In <a href="#settings-controls">System settings → Controls → Shortcut Gesture</a>, choose <b>DSP Panel</b>. Press and release <b>Centre + Return</b> to open four controls over your current screen. Tap a control or turn the wheel and press Centre. The outline follows the wheel. A control lights up while its effect is active.</p>
   <p>The wheel starts on <b>EQ</b> at the top. Turn clockwise for <b>Smart Width</b> on the right, <b>Dynamics</b> at the bottom and <b>Surround</b> on the left. Tap <b>EQ</b> or press Centre once to switch EQ off or back on. Hold <b>EQ</b> on the screen or hold Centre with EQ selected to open <a href="#eq3">Presets</a>. Your saved presets come first.</p>
   <p>Hold <b>Smart Width</b> on the screen or hold Centre with it selected to change the <a href="#channels">Stereo Width</a>. Turning on Smart Width at 100% or below opens the same slider. If another slider is already open, the panel shows a reminder instead. Try 115%, press Return and tap Smart Width to compare On and Off. Tap a <b>Bypassed</b> control to see why it’s unavailable.</p>
   <p>The panel closes after five seconds of inactivity. You can also press Return or Centre + Return, tap × or tap outside it. The preset list and width slider stay open until you finish.</p>
