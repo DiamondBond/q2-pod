@@ -969,6 +969,17 @@ def test_the_next_song_shows_its_own_time_at_once_and_can_be_scrubbed(fw):
     assert src.to(b'fm') == [b'S10000']
 
 
+def test_a_centre_press_as_the_song_ends_the_scrub_leaves_the_screen_on(fw):
+    src, np, press = scrubbing(fw)
+    press(O['KEY_CENTER']), press(O['KEY_CENTER']), press(O['KEY_NEXT'])
+    src.world.ms += O['DOUBLE_CLICK_MS'] + 1
+    src.heard(b'fm', ANOTHER['another id'])
+    np.tick()
+    assert not np.ui.scrub and press(O['KEY_CENTER']) == 1 and not np.ui.press
+    src.world.ms += O['DOUBLE_CLICK_MS'] + 1
+    assert press(O['KEY_CENTER']) == 1 and np.ui.press  # a later one is a single press again
+
+
 @pytest.mark.parametrize('end', ['3 s without a tick', 'the page closing'])
 def test_a_scrub_never_seeks_another_app_that_took_the_sound(fw, end):
     src = Source(fw, fm=b'name=FM Box\nsource=1\nseek=1\n', other=b'name=Other\nsource=1\nseek=1\n')

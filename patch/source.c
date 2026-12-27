@@ -245,7 +245,9 @@ static void refresh(void) {
     char raw[QR_RAW];
     unsigned long long at;
     if ((ui.station = station_now(raw, sizeof raw, &at))) parse(&sta, raw), sta.at = at;
-    if (ui.station || track_key(&src) != ui.scrub_track) ui.scrub = 0;
+    /* its track is over: a press meant to end it is no single one (center_press) */
+    if (ui.scrub && (ui.station || track_key(&src) != ui.scrub_track))
+        ui.scrub = 0, ui.press_at = time_now_ms();
     const src_t *s = shown();
     int on = ui.station || (src.slot == ui.slot && (src.playing || src.paused));
     if (text_differs(ui.top, source_name())) widget_set_text_utf8(ui.top, source_name());
