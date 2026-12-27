@@ -417,7 +417,7 @@ for each frame:
 <p>The limiter follows the last active effect. It checks sample peaks. The reconstructed waveform can still exceed full scale between samples. With all DSE effects off, the stereo stage passes the input through unchanged.</p>
 
 <h3>Crossfeed</h3>
-<p>Crossfeed mixes a filtered copy of each channel into the opposite ear. It uses Boris Mikhaylov’s bs2b design.<sup><a href="#r12">12</a></sup> Crossfeed and the room are alternative headphone effects. During a switch the player crossfades their outputs.</p>
+<p>Crossfeed is optional in <span class="n">DSE 1.0</span>. It uses Boris Mikhaylov’s bs2b design to mix a filtered copy of each channel into the opposite ear.<sup><a href="#r12">12</a></sup> Q2 Pod offers Crossfeed and Room as alternatives and crossfades between them when switching.</p>
 <pre>lowdb  = -5/6 * feed - 3        low  = 10^(lowdb / 20)
 highdb = feed / 6 - 3           high = 1 - 10^(highdb / 20)
 a = exp(-2 pi cut / rate)
@@ -464,6 +464,7 @@ right ear = (highs[R] + lows[L]) / (1 - high + low)</pre>
 <p>Each 2:1 stage uses a symmetric half-band filter. The stage nearest the base rate has 191 taps at 88.2 kHz or 111 at 96 kHz and passes up to 20 kHz. The outer stages have 35 and 19 taps and pass up to 23 kHz. To compute the room contribution, apply the room gain, then subtract 1 from LL and RR at the direct peak.</p>
 
 <h3 id="vectors">Reference tests at 48 kHz</h3>
+<p>Five tests apply to all versions. The Crossfeed Medium test applies only to versions that include Crossfeed.</p>
 <p>Start from rest with settled settings and unspecified effects off. For Crossfeed, process 20 ms of silence before frame 0. A left impulse is (0.5, 0) followed by silence. The <a href="https://github.com/DiamondBond/q2-pod/blob/8bf57db04380afe4713665fc5053108a5c25f390/docs/dse/reference.py">reference tests</a> allow ±0.00002 per unrounded sample against each printed target, with no relative tolerance.</p>
 <table>
 <tr><th style="width:28%">Settings</th><th style="width:25%">Input</th><th colspan="2">Frame and output pair (left, right)</th></tr>
@@ -615,7 +616,7 @@ right ear = (highs[R] + lows[L]) / (1 - high + low)</pre>
 <h2><small>08</small>Credits and references</h2>
 <p>The room uses the Realistic Surround responses by <b>Joe0Bloggs</b> and path gains from <b>JamesDSP</b>. JamesDSP and <b>RootlessJamesDSP</b> use the original responses. JamesDSP credits Joseph Young for its impulse responses. Q2 Pod added low-frequency alignment, reflection balancing and treble equalisation.</p>
 <p>Crossfeed uses <b>Boris Mikhaylov’s</b> bs2b design as adapted by Xin for M1+ Music. The room files use the GNU GPL version 2 and the DSE code uses version 3. When sharing the room files, include the licence and the <a href="https://github.com/DiamondBond/q2-pod/blob/8bf57db04380afe4713665fc5053108a5c25f390/assets/surround/surround-notice.txt">notice describing the changes</a>.</p>
-<p>If you implement this design, please credit it as “Based on the Diamond Sound Engine”. Use the name <span class="n">DSE 1.0</span> only if your implementation passes the <a href="#vectors">reference tests</a>.</p>
+<p>If you implement this design, please credit it as “Based on the Diamond Sound Engine”. Use the name <span class="n">DSE 1.0</span> only if your implementation passes all applicable <a href="#vectors">reference tests</a>. Crossfeed is optional. Versions that include it must also pass the Crossfeed Medium test.</p>
 <h3>References for DSE</h3>
 <ol class="refs">
 <li id="r1">JamesDSP Manager, CCConv impulse responses and path gains. <a href="https://github.com/timschneeb/JamesDSPManager/tree/1b9f89dbd4b332a07724beb41d58bc2ffcb05395/Main">Source code</a>.</li>
@@ -691,7 +692,7 @@ Side Street · 72a93541884f06c1a935c144665b32db62f674d7
 <tr><td>Dynamics (3)</td><td>Off, Low, High</td></tr>
 <tr><td>Headphone mode (4)</td><td>Off, Crossfeed Low, Crossfeed High, Room</td></tr>
 </table>
-<p>For Crossfeed, start both implementations with 20 ms of silence. Compare every stimulus frame in all modes. Report the largest absolute difference across both channels. The ±0.00002 tolerance applies only to the <a href="#vectors">six reference cases</a>.</p>
+<p>For Crossfeed, start both implementations with 20 ms of silence. Compare every stimulus frame in all modes. Report the largest absolute difference across both channels. The ±0.00002 tolerance applies only to the <a href="#vectors">reference tests</a>. Q2 Pod includes Crossfeed, so all six apply.</p>
 <p>An earlier comparison skipped the first second to let Crossfeed settle, excluding two thirds of the burst input. Rerun all 384 cases without leading silence. Report the <a href="#startup">maximum difference</a> before 20 ms, from <span class="n">20 ms</span> to 1 s and thereafter.</p>
 <p>For the <a href="#validation">historical comparison</a>, run <code>compile_player</code> and <code>matrix</code> with revision <code>950ae88f</code>’s C code, WAVs and Python reference. Keep the same inputs and flags.</p>
 
