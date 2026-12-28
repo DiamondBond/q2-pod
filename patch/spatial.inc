@@ -53,8 +53,8 @@ typedef struct spatial {
     double power[FREQ + 1][4];
     covariance dc;
     four gain[FREQ], angle[FREQ];
-    unsigned contrast;
-    four contour[SHORT_BINS], presence[SHORT_BINS], notch[SHORT_BINS], response[SHORT_BINS];
+    const four *response;
+    four contour[SHORT_BINS], presence[SHORT_BINS];
     spatial_stream stream;
 } spatial;
 
@@ -266,7 +266,10 @@ static void spatial_synthesize(struct surround *s, const pair *spectrum, float *
 static void spatial_hop(struct surround *s, unsigned at, unsigned start) {
     spatial *x = s->spatial;
     spatial_stream *v = &x->stream;
-    const float *in = v->signal + 2 * (DIRECT + start);
+    int id = s->key % ROOM_LIMIT;
+    /* With no speaker FIR, take its arrival delay from the input history. */
+    unsigned delay = id == ROOM_DIRECT ? x->direct : 0;
+    const float *in = v->signal + 2 * (DIRECT + start - delay);
     for (unsigned i = 0; i < WINDOW; i += 4) {
         vector a = stereo_pair(in + 2 * i);
         a.re = spatial_flush(a.re, spatial_floor);
@@ -278,10 +281,11 @@ static void spatial_hop(struct surround *s, unsigned at, unsigned start) {
     split_fft(s, s->sum, WINDOW);
     spatial_power(x, s->sum);
     spatial_impact(x);
-    studio_split(x, s->sum, s->past, in, s->key % ROOM_LIMIT == ROOM_SPATIAL);
+    studio_split(x, s->sum, s->past, in, id);
     const pair *paths[] = { s->sum, s->past };
     float *inputs[] = { s->input, v->side };
-    for (unsigned i = 0; i < 2; ++i) {
+    unsigned paths_used = id == ROOM_DIRECT ? 1 : 2;
+    for (unsigned i = 0; i < paths_used; ++i) {
         float *out = inputs[i] + 2 * at;
         spatial_synthesize(s, paths[i], v->overlap[i], out);
         if (v->skip) memset(out, 0, 2 * HOP * sizeof *out);

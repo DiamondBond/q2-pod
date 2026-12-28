@@ -10,7 +10,6 @@
  * https://github.com/DiamondBond/q2-pod" */
 
 /* Spectral Contrast. Both ears and both room sends get the same real gain.
- * Phase Cancellation sets the depth of a dip in the magnitude curve.
  * Build the two shapes on the loader thread. The points are extrema, so each
  * interval has zero slope at both ends in log frequency. */
 static const struct {
@@ -58,33 +57,7 @@ static void contrast_prepare(spatial *x, unsigned rate) {
                     contour[i - 1].db + (contour[i].db - contour[i - 1].db) * t * t * (3 - 2 * t);
                 x->contour[k][j] = pow(10, db * .05);
             }
-            /* The upper contour starts at 8.06 kHz. The separate dip
-             * remains available with either range. */
             x->presence[k][j] = f <= 7075 ? x->contour[k][j] : 1;
-            /* Gaussian in octaves, 0.12667 octave wide at half depth. */
-            if (f > 5500 && f < 11000) {
-                double z = log_ratio(f, 7729.6) / (.126666666666667 * .6931471805599453);
-                /* Below float gain resolution, drop the tail before its
-                 * square can underflow at small slider settings. */
-                double weight = pow(2, -4 * z * z);
-                if (weight >= 1e-12) x->notch[k][j] = weight;
-            }
         }
-    }
-}
-
-/* Change depth without reloading the room or clearing its tail. The four
- * overlapping windows fade between settings. Only a control change needs
- * the Padé approximation of exp(-a), with 0 <= a <= 1.119. */
-static void contrast_set(spatial *x, unsigned word) {
-    if (x->contrast == word) return;
-    x->contrast = word;
-    if (!word) return;
-    const four *curve = word & CONTRAST_PRESENCE ? x->presence : x->contour;
-    float depth = ((word & ~CONTRAST_PRESENCE) - 1) * (.00005f * 2.302585093f);
-    for (unsigned k = 0; k < SHORT_BINS; ++k) {
-        four a = x->notch[k] * depth, square = a * a;
-        four even = 120.f + 12.f * square, odd = a * (60.f + square);
-        x->response[k] = curve[k] * ((even - odd) / (even + odd));
     }
 }

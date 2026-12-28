@@ -3643,7 +3643,7 @@ from ipod import imagemagick
 
 # Sub-pages of stock's display_page (navigation.h) and playset_page (settings.c).
 DISPLAY_HOME, DISPLAY_STATUS, DISPLAY_PLAYING, DISPLAY_CHARGING, DISPLAY_TAGS, DISPLAY_KEYBOARD = range(17, 23)
-PLAY_RESUME, PLAY_VOLUME, PLAY_CHANNELS, PLAY_OUTPUT, PLAY_LIBRARY = range(1, 6)
+PLAY_RESUME, PLAY_VOLUME, PLAY_DSE, PLAY_CHANNELS, PLAY_OUTPUT, PLAY_LIBRARY = range(1, 7)
 
 from ipod import AUDIT, VALUE_NAMES
 

@@ -78,7 +78,7 @@ def test_panel_keeps_the_caller_and_visits_four_buttons_clockwise(fw):
     p = Panel(fw, EQ_PEQ, STEREOWIDTH=6, WIDTHMODE=1, DSESTDSP=69, SURROUND=1)
     assert not p.dialog.child('stock').visible and p.caller.visible
     assert [p.labels(i) for i in range(4)] == [['EQ', 'On', 'Hold for presets'], ['Smart Width', 'On', 'Hold · 110%'],
-                                              ['Dynamics', 'Low'], ['Surround', 'Studio']]
+                                              ['Dynamics', 'Low'], ['DSE', 'Studio']]
     x, y = p.view.box[:2]
     assert [b.box for b in p.buttons] == [(104, 12, 135, 76), (196, 96, 135, 76), (104, 180, 135, 76),
                                           (12, 96, 135, 76), (294, 1, 48, 48)]
@@ -92,11 +92,11 @@ def test_panel_keeps_the_caller_and_visits_four_buttons_clockwise(fw):
         assert p.faces(canvas) == faces
         assert p.key('NEXT')
     assert p.key('PREV') and p.key('PREV')
-    assert p.key('CENTER') and p.labels(3) == ['Surround', 'Spatial']
-    assert p.key('CENTER') and p.labels(3) == ['Surround', 'Off']
+    assert p.key('CENTER') and p.labels(3) == ['DSE', 'Spatial']
+    assert p.key('CENTER') and p.labels(3) == ['DSE', 'Studio']
     assert not p.key('PLAY') and not p.key('BACK_BTN') and not p.key('FWD_BTN')
     p.pressed = 1
-    assert p.key('CENTER') and p.labels(3) == ['Surround', 'Off']
+    assert p.key('CENTER') and p.labels(3) == ['DSE', 'Studio']
     p.pressed = 0
     p.window('equalizer_page')
     p.click(1)
@@ -228,7 +228,7 @@ def test_panel_taps_keep_width_and_offer_the_slider_only_when_needed(fw):
         p.click(2)
         assert p.labels(2) == ['Dynamics', level]
     p.click(3)
-    assert p.labels(3) == ['Surround', 'Studio'] and pod_value(fw, 'POD_CROSSFEED') == 2
+    assert p.labels(3) == ['DSE', 'Studio'] and pod_value(fw, 'POD_CROSSFEED') == 2
     assert p.labels(1) == ['Smart Width', 'On', 'Hold · 115%'] and p.labels(2) == ['Dynamics', 'Low']
     fw.mock('write_int_config', lambda *_: -1)
     p.click(2)
@@ -238,7 +238,7 @@ def test_panel_taps_keep_width_and_offer_the_slider_only_when_needed(fw):
 def test_panel_follows_a_running_apps_dsp_change(fw):
     p = Panel(fw, EQ_PEQ)
     assert ask(fw, p.card, b'a\ndsp set smart=on dynamics=low surround=on width=125').startswith(b'a ok\n')
-    assert [p.labels(i) for i in (1, 2, 3)] == [['Smart Width', 'On', 'Hold · 125%'], ['Dynamics', 'Low'], ['Surround', 'Studio']]
+    assert [p.labels(i) for i in (1, 2, 3)] == [['Smart Width', 'On', 'Hold · 125%'], ['Dynamics', 'Low'], ['DSE', 'Studio']]
     fw.mock('write_int_config', lambda v, s, k, *_: -int(C.string_at(k) == b'DSESTDSP'))
     assert ask(fw, p.card, b'b\ndsp set smart=off dynamics=high').startswith(b'b error ')
     assert [p.labels(i)[:2] for i in (1, 2)] == [['Smart Width', 'On'], ['Dynamics', 'Low']]  # one room write
@@ -547,28 +547,26 @@ def test_dsd_and_another_players_sound_bypass_every_control(fw, mcl, records, li
 @pytest.mark.parametrize('crossfeed, mode', [(2, 0), (2, 2), (0, 0)])
 def test_surround_tile_cycles_both_rooms_and_only_announces_crossfeed_changes(fw, crossfeed, mode):
     p = Panel(fw, CROSSFEED=crossfeed, SURROUND=mode, DSEXROOM=3, STEREOWIDTH=6, DYNAMICS=2)
-    assert p.labels(3) == ['Surround', 'Paused' if mode else 'Off']
-    for name, said in [('Studio', 'Crossfeed: Paused'), ('Spatial', None), ('Off', 'Crossfeed resumed'),
-                       ('Studio', 'Crossfeed: Paused')]:
+    assert p.labels(3) == ['DSE', 'Paused' if mode else 'Off']
+    for i, name in enumerate(('Spatial', 'Studio', 'Spatial', 'Studio')):
         timers = len(fw.calls('timer_add'))
         p.click(3)
-        assert p.labels(3) == ['Surround', name] and pod_value(fw, 'POD_CROSSFEED') == crossfeed
-        if said and crossfeed:
-            assert p.text(p.dialog.children[-1]) == said
+        assert p.labels(3) == ['DSE', name] and pod_value(fw, 'POD_CROSSFEED') == crossfeed
+        if i == 0 and crossfeed:
+            assert p.text(p.dialog.children[-1]) == 'Crossfeed: Paused'
         else:
             assert len(fw.calls('timer_add')) == timers
-        if name == 'Off':
-            assert p.labels(1)[1:] == ['Off', 'Hold · 110%'] and p.labels(2)[1] == 'High'
-        else:
-            assert p.labels(1)[1:] == ['On', 'Hold · 115%'] and p.labels(2)[1] == 'Low'
-            assert pod_value(fw, 'POD_ROOM') == (3 if name == 'Spatial' else 4)
+        assert p.labels(1)[1:] == ['On', 'Hold · 115%'] and p.labels(2)[1] == 'Low'
+        assert pod_value(fw, 'POD_ROOM') == (3 if name == 'Spatial' else 4)
+        assert pod_value(fw, 'POD_SURROUND') == 1
 
 
-def test_surround_tile_cannot_enable_the_wrong_room_on_a_failed_write(fw):
-    p = Panel(fw, DSEXROOM=3)
-    fw.mock('write_int_config', lambda v, s, k, *_: -int(C.string_at(k) == b'DSEXROOM'))
+@pytest.mark.parametrize('mode, key, label', [(0, b'SURROUND', 'Off'), (1, b'DSEXROOM', 'Spatial')])
+def test_surround_tile_keeps_power_and_room_on_a_failed_write(fw, mode, key, label):
+    p = Panel(fw, DSEXROOM=3, SURROUND=mode)
+    fw.mock('write_int_config', lambda v, s, k, *_: -int(C.string_at(k) == key))
     p.click(3)
-    assert p.labels(3) == ['Surround', 'Off'] and pod_value(fw, 'POD_ROOM') == 3
+    assert p.labels(3) == ['DSE', label] and pod_value(fw, 'POD_ROOM') == 3
     assert p.text(p.dialog.children[-1]) == 'Could not save setting'
 
 
@@ -576,12 +574,12 @@ def test_panel_tracks_the_output_and_resumes_surround_without_a_write(fw):
     fw.mock('mclGetPlayStatus', lambda *_: 2)
     fw.mock('mclGetOutputWay', lambda *_: 2)
     p = Panel(fw, SURROUND=1, DYNAMICS=1)
-    assert p.labels(3) == ['Surround', 'Bypassed'] and p.labels(2) == ['Dynamics', 'Low']
+    assert p.labels(3) == ['DSE', 'Bypassed'] and p.labels(2) == ['Dynamics', 'Low']
     p.click(3)
     assert p.text(p.dialog.children[-1]) == 'Connect headphones'
     fw.mock('mclGetOutputWay', lambda *_: 1)
     p.poll(500)
-    assert p.labels(3) == ['Surround', 'Studio'] and not fw.calls('write_int_config')
+    assert p.labels(3) == ['DSE', 'Studio'] and not fw.calls('write_int_config')
 
 
 @pytest.mark.parametrize('result', ['open', 'back', 'home', 'refused', 'empty'])

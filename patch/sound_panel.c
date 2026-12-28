@@ -3,7 +3,7 @@
 #include "navigation.h"
 
 enum { EQ, WIDTH, DYNAMICS, SURROUND, CELLS };
-static const int channels[] = { 0, POD_WIDTH_MODE, POD_DYNAMICS };
+static const int channels[] = { 0, POD_WIDTH_MODE, POD_DYNAMICS, POD_SURROUND };
 /* The touch targets and the painted tiles share a 12 px margin and 8 px row gaps. */
 static const rect_t places[] = {
     { 104, 12, 135, 76 }, { 196, 96, 135, 76 }, { 104, 180, 135, 76 }, { 12, 96, 135, 76 }
@@ -78,8 +78,8 @@ static void refresh(void) {
     panel.route = route();
     panel.eq = g_equalizer_flag;
     show(EQ, panel.eq ? tr("On") : tr("Off"), panel.eq);
-    const char *name = pod_value(POD_ROOM) == ROOM_STUDIO ? "Studio" : "Spatial";
-    show(SURROUND, active ? name : room ? tr("Paused") : tr("Off"), active);
+    const char *choice = pod_value(POD_ROOM) == ROOM_DIRECT ? tr("On") : room_name();
+    show(SURROUND, active ? choice : room ? tr("Paused") : tr("Off"), active);
     show(WIDTH, width ? tr("On") : tr("Off"), width && percent > 100);
     show(DYNAMICS, level ? tr_key(level == 1 ? "gain_low" : "gain_high") : tr("Off"), level);
     char foot[48];
@@ -225,18 +225,17 @@ static void activate(int i) {
     panel.at = i;
     panel.used = time_now_ms();
     panel.route = route();
-    int was_on = pod_value(POD_SURROUND) == SURROUND_ON;
+    int feed = pod_value(POD_CROSSFEED);
+    int resume = i == SURROUND && !surround_active(feed, pod_value(POD_SURROUND));
     const char *reason = blocked(i);
     if (reason)
         shortcut_notice(page, reason);
     else if (i == EQ)
         sound_eq_toggle(page);
-    else if (!(i == SURROUND ? room_cycle() : channel_step(channels[i])))
+    else if (!(i == SURROUND && !resume ? room_step(0) : channel_step(channels[i])))
         shortcut_notice(page, tr("Could not save setting"));
-    else if (i == SURROUND && pod_value(POD_CROSSFEED) &&
-             was_on != (pod_value(POD_SURROUND) == SURROUND_ON))
-        shortcut_notice(page, pod_value(POD_SURROUND) == SURROUND_ON ? tr("Crossfeed: Paused")
-                                                                     : tr("Crossfeed resumed"));
+    else if (resume && feed)
+        shortcut_notice(page, tr("Crossfeed: Paused"));
     else if (i == WIDTH && pod_value(POD_WIDTH_MODE) && width_percent(pod_value(POD_WIDTH)) <= 100)
         width_slider(tr("Set Stereo Width above 100%"));
     sound_panel_changed();
@@ -335,8 +334,7 @@ void sound_panel_open(widget_t *top) {
     widget_t *card =
         widget_factory_create_widget(widget_factory(), "view", page, box.x, box.y, box.w, box.h);
     if (!card) goto failed;
-    static const char *const titles[] = { N_("EQ"), N_("Smart Width"), N_("Dynamics"),
-                                          N_("Surround") };
+    static const char *const titles[] = { N_("EQ"), N_("Smart Width"), N_("Dynamics"), N_("DSE") };
     for (int i = 0; i < CELLS; ++i) {
         widget_t *b = button(card, i, &places[i]);
         if (!b) goto failed;

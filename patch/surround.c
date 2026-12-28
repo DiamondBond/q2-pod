@@ -117,6 +117,7 @@ typedef struct {
     unsigned at;
 } true_peak;
 static const float x_ceiling = .89125094f; /* 10^(-1/20), -1 dBTP */
+static const float dse_gain = .5012f;      /* 6 dB headroom, including Room Off */
 
 /* Check the interleaved floats too. The two rooms have identical headers. */
 typedef struct {
@@ -447,7 +448,7 @@ static int load(struct surround *s, int fd, int rate, unsigned expected, bank *r
      * quieter 44.1 kHz. 6 dB below that, the limiter has next to nothing to do even in loud
      * songs. */
     unsigned length = frames;
-    float gain = 0.5012f * 44100 / rate;
+    float gain = dse_gain * 44100 / rate;
     while (frames) {
         int head = early->count < SPLIT;
         bank *part = head ? early : room;
@@ -478,27 +479,30 @@ struct surround *room_prepare(int key) {
     int rate = room_rate(native);
     if (id < ROOM_SPATIAL || !rate || native > rate * MAX_FACTOR) return 0;
     const room_file *file = files[id];
-    int fd = open(file->path, 0);
-    if (fd < 0) return 0;
+    int direct = id == ROOM_DIRECT;
+    int fd = direct ? -1 : open(file->path, 0);
+    if (!direct && fd < 0) return 0;
     /* One short partition for the front, five blocks for the room with
      * the first split in four. Resample in the empty histories at 44.1 kHz. */
     enum { LATE = (ROOM_BLOCKS - 1) * BINS, TOTAL = (1 + SPLIT) * SHORT_BINS + LATE };
     _Static_assert(TOTAL * sizeof(pair) >= (4 * ROOM_BLOCKS * BLOCK + LOBE + 1) * sizeof(float),
                    "room resampling workspace");
     unsigned factor = native / rate, high = high_bytes(factor);
-    struct surround *s =
-        calloc(1, sizeof *s + high + sizeof(spatial) + TOTAL * (sizeof(response) + sizeof(pair)));
+    unsigned banks = direct ? 0 : TOTAL * (sizeof(response) + sizeof(pair));
+    struct surround *s = calloc(1, sizeof *s + high + sizeof(spatial) + banks);
     if (!s) {
-        close(fd);
+        if (fd >= 0) close(fd);
         return 0;
     }
     s->key = key;
     s->factor = factor;
     spatial *x = s->spatial = (void *)((char *)s->high + high);
     spatial_prepare(x, rate);
+    prepare(s);
+    if (factor > 1) high_reset(s, rate);
+    if (direct) return s;
     response *h = (void *)(x + 1);
     pair *history = (void *)(h + TOTAL);
-    prepare(s);
     s->front.h = h;
     s->front.history = history;
     x->room.h = h + SHORT_BINS;
@@ -517,7 +521,6 @@ struct surround *room_prepare(int key) {
         free(s);
         return 0;
     }
-    if (factor > 1) high_reset(s, rate);
     return s;
 }
 
@@ -574,11 +577,22 @@ static void spatial_block(struct surround *s, unsigned at) {
     spatial *x = s->spatial;
     spatial_stream *r = &x->stream;
     for (unsigned i = 0; i < EARLY; i += HOP) spatial_hop(s, at + i, i);
-    convolve(s, &s->front, s->input + 2 * at, r->ready, EARLY);
-    convolve(s, &x->early, r->side + 2 * at, r->wet_early, EARLY);
     /* High-rate playback adds the delayed native signal after interpolation.
      * Remove the original, equally delayed room-rate signal exactly once. */
     const float *dry = r->signal + 2 * (DIRECT - x->direct);
+    if (s->key % ROOM_LIMIT == ROOM_DIRECT) {
+        /* No speaker filters, cross-ear feed or reflections. At high rates
+         * add just the change to the attenuated native signal. */
+        for (unsigned i = 0; i < 2 * EARLY; i += 4) {
+            four v = LOAD(s->input + 2 * at + i);
+            if (s->factor > 1) v -= LOAD(dry + i);
+            STORE(r->ready + i, v * dse_gain);
+        }
+        memmove(r->signal, r->signal + 2 * EARLY, 8 * (DIRECT + PRE));
+        return;
+    }
+    convolve(s, &s->front, s->input + 2 * at, r->ready, EARLY);
+    convolve(s, &x->early, r->side + 2 * at, r->wet_early, EARLY);
     for (unsigned i = 0; i < 2 * EARLY; i += 4) {
         four v = LOAD(r->ready + i);
         v += LOAD(r->wet_early + i) + LOAD(r->wet_late + 2 * at + i);
@@ -702,6 +716,8 @@ static void high_run(struct surround *s, const float *a, unsigned n) {
         h->pending += count * s->factor;
     }
     h->pending -= n;
+    if (s->key % ROOM_LIMIT == ROOM_DIRECT)
+        for (unsigned i = 0; i < 2 * n; ++i) h->dry[i] *= dse_gain;
 }
 
 /* Keep the vectors local. The 32-bit host tests have no SSE calling convention. */
@@ -1038,9 +1054,12 @@ int room_controls(stereo_dsp *d, int on, float width, float dynamics) {
     }
     struct surround *s = d->incoming ? d->incoming : d->room;
     if (!on || !s) return 0;
-    s->spatial->width = width;
-    s->spatial->dynamics = dynamics;
-    contrast_set(s->spatial, d->contrast);
+    spatial *x = s->spatial;
+    x->width = width;
+    x->dynamics = dynamics;
+    x->response = d->contrast == SPECTRAL_FULL       ? x->contour
+                  : d->contrast == SPECTRAL_PRESENCE ? x->presence
+                                                     : 0;
     return 1;
 }
 

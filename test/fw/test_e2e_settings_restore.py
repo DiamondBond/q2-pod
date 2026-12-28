@@ -43,7 +43,7 @@ def test_imported_hidden_playback_and_cover_choices_take_effect_on_boot(saved):
         q.close()
 
 
-@pytest.mark.parametrize('contrast', [b'', b'DSECONTRAST=2\nDSEPHASE=0\nDSEDEPTH=7\n'])
+@pytest.mark.parametrize('contrast', [b'', b'DSECONTRAST=0\n', b'DSECONTRAST=2\n'])
 def test_room_choices_follow_the_restored_player_through_all_rooms_and_off(saved, contrast):
     q, said = saved
     files = q.flash.files
@@ -60,12 +60,28 @@ def test_room_choices_follow_the_restored_player_through_all_rooms_and_off(saved
         boot_imported(q)
         step = q.fw.fn('channel_step', C.c_int, C.c_int)
         assert pod_value(q.fw, 'POD_ROOM') == 4 and mix(q.fw) == (18, 1, 2)
-        assert tuple(pod_value(q.fw, k) for k in ('POD_CONTRAST', 'POD_PHASE', 'POD_DEPTH')) == (
-            (2, 0, 7) if contrast else (0, 2, 20))
-        for expected in (3, 4):
+        assert pod_value(q.fw, 'POD_CONTRAST') == (int(contrast.split(b'=')[1]) if contrast else 1)
+        for expected in (3, 5, 4):
             assert step(POD['POD_ROOM']) and pod_value(q.fw, 'POD_ROOM') == expected
             assert mix(q.fw) == (17, 1, 1)
         assert step(POD['POD_SURROUND']) and mix(q.fw) == (9, 0, 1)
+    finally:
+        q.close()
+
+
+def test_room_off_and_spectral_contrast_survive_backup_without_reactivating_speakers(saved):
+    q, _ = saved
+    files = q.flash.files
+    settings = b'SURROUND=1\nDSEXROOM=7\nDSEDIRECT=93\nDSECONTRAST=2\nBLUR_4_slate=15\n'
+    files[CONFIG] = PREFS.replace(b'[IPOD]', settings + b'[IPOD]')
+    q.tap('Export Settings')
+    files[CONFIG] = PREFS
+    q.tap('Import Settings')
+    assert set(settings.splitlines()) <= set(files[CONFIG].splitlines())
+    try:
+        boot_imported(q)
+        assert pod_value(q.fw, 'POD_ROOM') == 5 and mix(q.fw) == (9, 0, 2)
+        assert pod_value(q.fw, 'POD_CONTRAST') == 2
     finally:
         q.close()
 

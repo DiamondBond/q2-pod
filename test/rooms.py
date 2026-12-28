@@ -211,8 +211,7 @@ def room_response(process, rate, room):
 
 
 def contrast(process, rate, room, impulse):
-    # Divide out the room at each ear. With cancellation at zero the
-    # contour still applies. The two shoulders are half depth in dB.
+    # Divide out the room at each ear. The gap between contours stays flat.
     hz = [1000, 3063, 4581, 5470, 6236, 7398, 7730, 8076, 13028]
 
     def response(word):
@@ -223,14 +222,12 @@ def contrast(process, rate, room, impulse):
     # The peak follows the neighbouring crests in dB over log frequency.
     t = np.log(5469.824 / 4004.223) / np.log(6696.937 / 4004.223)
     peak = .403342 + t * (.303810 - .403342)
-    for cut in (0, 1500, 4859, 9717):
-        depth = cut/1000
-        for presence in (False, True):
-            ratio = response((cut+1) | (presence << 14))/off
-            db = 20*np.log10(abs(ratio))
-            target = [0, .389, -.752, peak, -.807, -depth/2, -depth, -depth/2, 0 if presence else .298]
-            assert np.max(abs(db.T-target)) < .05, (rate, room, cut, db)
-            assert np.max(abs(np.angle(ratio))) < .001
+    for mode in (1, 2):
+        ratio = response(mode)/off
+        db = 20*np.log10(abs(ratio))
+        target = [0, .389, -.752, peak, -.807, 0, 0, 0, .298 if mode == 1 else 0]
+        assert np.max(abs(db.T-target)) < .05, (rate, room, mode, db)
+        assert np.max(abs(np.angle(ratio))) < .001
 
 
 def balance(process, rate, room):
@@ -283,6 +280,26 @@ def balance(process, rate, room):
         assert np.max(abs(off[steady]-high[steady])) < .0001
 
 
+def direct(process, rate, noise, impulse):
+    # Room Off keeps the DSE preamp and delay but has no cross-ear filter,
+    # reflections or bass compensation. Check independent broadband channels.
+    base = 44100 if rate % 44100 == 0 else 48000
+    delay = 1280 + (19 if base == 44100 else 20)
+    for k in ((48 if base == 44100 else 28), 9, 5)[:int(np.log2(rate//base))]:
+        delay = 2*delay + 4*k
+    delay += 128
+    y = process(noise, rate, 5)
+    assert np.max(abs(y[:delay])) < 1e-6
+    assert np.max(abs(y[delay:] - .5012*noise[:-delay])) < 1e-6, rate
+    assert np.array_equal(y, process(noise, rate, 5, block=1024))
+    contrast(process, rate, 5, impulse)
+    left = impulse.copy()
+    left[:, 1] = 0
+    for mode in (0, 1, 2):
+        y = process(left, rate, 5, mode << 14)
+        assert np.max(abs(y[:, 1])) < 1e-6
+
+
 def check(process, old=None):
     rng = np.random.default_rng(129)
     for rate in RATES:
@@ -292,6 +309,8 @@ def check(process, old=None):
         noise = rng.uniform(-.1, .1, (n, 2)).astype('f')
         hot = np.pad(60*noise[:rate//8], ((0, rate//20), (0, 0)))
         flags = (11 << 3) | 256 | (2 << 9)
+        probe = np.roll(impulse, rate//10, axis=0)
+        direct(process, rate, noise, probe)
         for room, name in ROOMS.items():
             room_response(process, rate, room)
             if rate in RATES[:2]:
@@ -304,7 +323,8 @@ def check(process, old=None):
                 y = process(x, rate, room)
                 error = abs(y-reference(x, rate, room)).max()
                 assert error < 1e-6, (rate, room, error)
-            for setting in (0, flags, flags | (9718 << 14)):
+        for room, name in (*ROOMS.items(), (5, 'direct')):
+            for setting in (0, flags, flags | (1 << 14), flags | (2 << 14)):
                 limited = process(hot, rate, room, setting)
                 assert np.array_equal(limited, process(hot, rate, room, setting, block=1024))
                 peak = true_peak_db(limited)

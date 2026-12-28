@@ -227,10 +227,9 @@ unsigned long long now_ms_on(int clock);
 #define MONO_FILE PEQ_ROOT "/tmp/q2mono"
 #define SWAP_FILE PEQ_ROOT "/tmp/q2swap"
 /* The headphone effect in bits 0..2, width ID plus one in 3..7 (zero at 100%),
- * Smart widening in bit 8, Dynamics in 9..10 and the listening room in bits 11..13
- * only while Surround is active. Bits 14..27 are zero for Spectral Contrast
- * off, else one plus the dip in thousandths of a dB. Bit 28 omits the air
- * contour without changing the dip. */
+ * Smart widening in bit 8 and Dynamics in 9..10. Only an active room sets
+ * the room ID in 11..13 and the Spectral Contrast range in 14..15. */
+enum { SPECTRAL_OFF, SPECTRAL_FULL, SPECTRAL_PRESENCE, SPECTRAL_MODES };
 enum {
     FEED_SURROUND = 4,
     WIDTH_SHIFT = 3,
@@ -241,20 +240,16 @@ enum {
     ROOM_SHIFT = 11,
     ROOM_MASK = 7,
     CONTRAST_SHIFT = 14,
-    CONTRAST_PRESENCE = 1 << 14, /* in the shifted contrast word */
-    CANCEL_LIGHT = 1500,
-    CANCEL_FULL = 9717,
-    DEPTH_STEPS = 20,
     /* Keep DSEXROOM, backup slots and the player word in step. IDs 0–2
      * belong to retired rooms and must never be reused. */
     ROOM_SPATIAL = 3,
     ROOM_STUDIO,
+    ROOM_DIRECT,
     ROOM_LIMIT
 };
 static inline unsigned room_id(unsigned word) {
     unsigned id = (word >> ROOM_SHIFT) & ROOM_MASK, contrast = word >> CONTRAST_SHIFT;
-    unsigned depth = contrast & ~CONTRAST_PRESENCE;
-    if (contrast && (id < ROOM_SPATIAL || !depth || depth > CANCEL_FULL + 1)) return ROOM_LIMIT;
+    if (contrast && (id < ROOM_SPATIAL || contrast >= SPECTRAL_MODES)) return ROOM_LIMIT;
     return id;
 }
 #define CROSSFEED_FILE PEQ_ROOT "/tmp/q2crossfeed"
@@ -747,16 +742,11 @@ enum {
     POD_XFADE_SMOOTH,
     POD_ROOM,
     POD_CONTRAST,
-    POD_PHASE,
-    POD_DEPTH,
     POD_COUNT
 };
 /* The original ten-percent choices keep their IDs in settings, backups and presets.
  * IDs 11..20 fill the gaps. Only the slider and the picker use consecutive 5% steps. */
 enum { WIDTH_NORMAL = 5, WIDTH_STEPS = 21, SURROUND_ON = 1, SURROUND_PAUSED = 2 };
-enum { SPECTRAL_OFF, SPECTRAL_FULL, SPECTRAL_PRESENCE, SPECTRAL_MODES };
-/* Keep Full at its original saved value. */
-enum { PHASE_OFF, PHASE_LIGHT, PHASE_FULL, PHASE_HALF, PHASE_MODES };
 enum { ROOM_MIX_COUNT = WIDTH_STEPS * 2 * DYNAMICS_LEVELS };
 extern const char *const room_mix_keys[ROOM_LIMIT];
 static inline int width_step(int id) { return id < 11 ? 2 * id : 2 * (id - 11) + 1; }
@@ -766,7 +756,6 @@ static inline int width_percent(int id) { return 50 + 5 * width_step(id); }
 static inline int surround_active(int level, int mode) {
     return mode == SURROUND_ON || (mode == SURROUND_PAUSED && !level);
 }
-void depth_preview(int step);
 void width_preview(int step);
 int width_save(void);
 int width_editing(void); /* crossfade.c: the slider owns the width until it closes */
@@ -813,8 +802,7 @@ enum {
     XFADE_RESUME,
     XFADE_NIGHT,
     XFADE_AUTO,
-    XFADE_WIDTH = XFADE_AUTO + 4,
-    XFADE_DEPTH
+    XFADE_WIDTH = XFADE_AUTO + 4
 };
 void light_now(void); /* theme_engine.c: Light Mode's Auto asked again */
 void night_set(int on, int kelvin), night_save(void), night_paint(canvas_t *canvas),

@@ -1,70 +1,156 @@
 """Settings rows: Swap L/R, Folder Root, Crossfade, Resume Songs, wheel sensitivity, Hold Return and Night Shift."""
 from q2emu import *
+from unicorn import UC_HOOK_MEM_WRITE
 
-# Swap L/R uses its own persistent flag, after the stereo effects.
+# Balance is stock's first row. Swap L/R has its own persistent flag.
 m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',stock_rows=13,sub=PLAY_CHANNELS,cls=MonoMachine)
-assert texts()==['Mono Audio','Crossfeed: Off','Realistic Surround: Off','Listening Room','Spectral Contrast','Phase Cancellation','Cancellation Depth','Stereo Width: 100%','Smart Width: Off','Dynamics: Off','Swap L/R']
+assert texts()==['Mono Audio','Crossfeed: Off','Stereo Width','Swap L/R']
+assert row_text(m,rows[2])=='Stereo Width: 100%'
 assert click(-1)==[(1,'Q2POD','SWAPLR')] and texts()[-1]=='Swap L/R' and m.get(m.flag)==1
 assert click(-1)==[(0,'Q2POD','SWAPLR')] and texts()[-1]=='Swap L/R' and m.get(m.flag)==0
-assert not m.nodes[rows[3]]['visible']
-assert click(2)==[(80,'Q2POD','DSESTDSP'),(1,'Q2POD','SURROUND')] and m.nodes[rows[3]]['visible']
-assert row_text(m,rows[3])=='Listening Room: DSE Studio'
-assert [m.nodes[rows[i]]['visible'] for i in (4,5,6)]==[True,False,False]
-assert click(4)==[(1,'Q2POD','DSECONTRAST')] and row_text(m,rows[4])=='Spectral Contrast: Full range'
-assert click(4)==[(2,'Q2POD','DSECONTRAST')] and row_text(m,rows[4])=='Spectral Contrast: Presence only'
-assert row_text(m,rows[5])=='Phase Cancellation: Full' and row_text(m,rows[6])=='Cancellation Depth: 100%'
-assert m.nodes[rows[5]]['visible'] and m.nodes[rows[6]]['visible']
-assert click(5)==[(0,'Q2POD','DSEPHASE')] and not m.nodes[rows[6]]['visible']
-assert row_text(m,rows[5])=='Phase Cancellation: Off'
-assert click(5)==[(1,'Q2POD','DSEPHASE')] and m.nodes[rows[6]]['visible']
-assert row_text(m,rows[5])=='Phase Cancellation: Light'
-assert click(5)==[(3,'Q2POD','DSEPHASE')] and row_text(m,rows[5])=='Phase Cancellation: Half'
-assert click(5)==[(2,'Q2POD','DSEPHASE')]
-assert click(4)==[(0,'Q2POD','DSECONTRAST')] and not any(m.nodes[rows[i]]['visible'] for i in (5,6))
-assert texts()[7:10]==['Stereo Width: 115%','Smart Width: On','Dynamics: Low']
-assert click(3)==[(80,'Q2POD','DSEFDSP'),(3,'Q2POD','DSEXROOM')] and row_text(m,rows[3])=='Listening Room: DSE Spatial'
-assert texts()[7:10]==['Stereo Width: 115%','Smart Width: On','Dynamics: Low']
-assert click(3)==[(4,'Q2POD','DSEXROOM')] and row_text(m,rows[3])=='Listening Room: DSE Studio'
-assert texts()[7:10]==['Stereo Width: 115%','Smart Width: On','Dynamics: Low']
-assert click(2)==[(0,'Q2POD','SURROUND')] and not m.nodes[rows[3]]['visible']
-assert click(2) and m.nodes[rows[3]]['visible'] and row_text(m,rows[3])=='Listening Room: DSE Studio'
 passed()
 
-# Saved room, paused Crossfeed and route changes. A failed write keeps the audible selection.
-cfg={'SWAPLR':'1','CROSSFEED':'2','SURROUND':'1','STEREOWIDTH':'9','WIDTHMODE':'1','DYNAMICS':'2'}
-cfg.update(DSE1DSP='114',DSEXDSP='114',DSESPDSP='114',DSEFDSP='114',DSESTDSP='114')
-m,rows,texts,*_=settings_page('audioset','scroll_view_playset',cfg,stock_rows=13,sub=PLAY_CHANNELS)
-assert texts()[1:]==['Crossfeed: Paused','Realistic Surround: On','Listening Room','Spectral Contrast','Phase Cancellation','Cancellation Depth','Stereo Width: 140%','Smart Width: On','Dynamics: High','Swap L/R']
-for saved in ['0','1','2','3','4','5','-1']:
-    name='DSE Spatial' if saved=='3' else 'DSE Studio'
-    m,rows,texts,*_=settings_page('audioset','scroll_view_playset',dict(cfg,DSEXROOM=saved),stock_rows=13,sub=PLAY_CHANNELS)
-    assert m.nodes[rows[3]]['visible'] and row_text(m,rows[3])=='Listening Room: '+name
 class RoomMachine(MonoMachine):
     refuse=False
+    def __init__(self):
+        super().__init__()
+        self.handlers.pop(syms['mclGetOutputWay'])  # run stock's getter, initially Bluetooth
+        self.word(OUTPUT_WAY,1)
+        self.updates=[]
+        self.u.hook_add(UC_HOOK_MEM_WRITE,lambda u,a,p,n,v,data:data.append(v),self.updates,begin=self.flag,end=self.flag+3)
     def hook(self,u,address,size,unused):
         if self.refuse and address==syms['write_int_config']:
             self.returns(-1); return
         return super().hook(u,address,size,unused)
-m,rows,texts,_,click=settings_page('audioset','scroll_view_playset',cfg,stock_rows=13,sub=PLAY_CHANNELS,cls=RoomMachine)
-m.handlers.pop(syms['mclGetOutputWay'])  # run the stock getter
+
+# Power and room are independent. Prepare contrast while off, then listen to the selected mix.
+effects=(18<<3)|(1<<8)|(1<<9)  # 115%, Smart, Low
+studio=effects|4|(4<<11)
+spatial=effects|4|(3<<11)
+direct=effects|4|(5<<11)  # config.ini uses 7 to avoid old trial rooms 5 and 6
+full=1<<14
+presence=2<<14
+m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',stock_rows=13,sub=PLAY_DSE,cls=RoomMachine)
+assert texts()==['DSE','Room','Stereo Width','Smart Width','Dynamics','Spectral Contrast']
+assert [row_text(m,r) for r in rows]==['DSE: Off','Room: Studio','Stereo Width: 100%','Smart Width','Dynamics: Off','Spectral Contrast: Full range']
+assert all(m.nodes[r]['visible'] for r in rows) and switch_image(m,rows[3])=='switch_off'
+for room,name in [(3,'Spatial'),(7,'Off'),(4,'Studio')]:
+    assert click(1)==[(room,'Q2POD','DSEXROOM')] and row_text(m,rows[1])=='Room: '+name
+    assert row_text(m,rows[0])=='DSE: Off' and not m.updates
+for level,name in [(2,'Presence only'),(0,'Off'),(1,'Full range')]:
+    assert click(5)==[(level,'Q2POD','DSECONTRAST')] and row_text(m,rows[5])=='Spectral Contrast: '+name and not m.updates
+assert click(0)==[(80,'Q2POD','DSESTDSP'),(1,'Q2POD','SURROUND')] and row_text(m,rows[0])=='DSE: On'
+assert m.get(m.flag)==studio|full
+assert row_text(m,rows[2])=='Stereo Width: 115%' and switch_image(m,rows[3])=='switch_on' and row_text(m,rows[4])=='Dynamics: gain_low'
+assert click(5)==[(2,'Q2POD','DSECONTRAST')] and row_text(m,rows[5])=='Spectral Contrast: Presence only'
+assert m.get(m.flag)==studio|presence
+assert click(5)==[(0,'Q2POD','DSECONTRAST')] and row_text(m,rows[5])=='Spectral Contrast: Off' and m.get(m.flag)==studio
+assert click(1)==[(80,'Q2POD','DSEFDSP'),(3,'Q2POD','DSEXROOM')] and row_text(m,rows[1])=='Room: Spatial'
+assert row_text(m,rows[2])=='Stereo Width: 115%' and switch_image(m,rows[3])=='switch_on' and row_text(m,rows[4])=='Dynamics: gain_low'
+m.updates.clear()
+assert click(1)==[(80,'Q2POD','DSEDIRECT'),(7,'Q2POD','DSEXROOM')] and m.updates==[direct]
+assert row_text(m,rows[0])=='DSE: On' and row_text(m,rows[1])=='Room: Off'
+for room,word in [(4,studio),(3,spatial),(7,direct)]*2:
+    m.updates.clear()
+    assert click(1)==[(room,'Q2POD','DSEXROOM')] and row_text(m,rows[0])=='DSE: On'
+    assert m.updates==[word]  # no intermediate bypass or ordinary width
+assert click(0)==[(0,'Q2POD','SURROUND')] and row_text(m,rows[0])=='DSE: Off' and not m.get(m.flag)
+assert click(0)==[(1,'Q2POD','SURROUND')] and row_text(m,rows[1])=='Room: Off' and m.get(m.flag)==direct
+passed()
+
+# The left tile resumes the selected room, then alternates rooms without switching off.
+for config,initial,first,contrast in [({},'Off',studio,full),
+                                      ({'DSEXROOM':'7','DSEDIRECT':'93'},'Off',direct,full),
+                                      ({'SURROUND':'2','CROSSFEED':'2','DSEXROOM':'3','DSECONTRAST':'0'},'Paused',spatial,0)]:
+    m,rows,texts,_,click=settings_page('audioset','scroll_view_playset',config,stock_rows=13,sub=PLAY_DSE,cls=RoomMachine)
+    m.stack=[m.top]; m.nodes[m.wm]=dict(type='window_manager',name='',children=m.stack,visible=1)
+    m.call(address=payload_syms['sound_panel_open'],args=(m.top,0,0,0),gap=0)
+    card=m.nodes[m.top]['children'][-1]
+    left=min(m.nodes[card]['children'],key=lambda b:wbox(m,b)[0])
+    def tile(key):
+        m.updates.clear()
+        assert m.call(address=payload_syms['sound_panel_key'],args=(m.top,O[key],0,0),gap=0)==1
+        return [m.nodes[c]['text'] for c in m.nodes[left]['children']]
+    assert tile('KEY_PREV')==['DSE',initial]
+    pair=[spatial,studio] if first==studio else [studio,spatial]
+    for word in [first]+pair*2:
+        name={studio:'Studio',spatial:'Spatial',direct:'Off'}[word]
+        assert tile('KEY_CENTER')==['DSE','On' if word==direct else name] and m.updates==[word|contrast]
+        assert row_text(m,rows[0])=='DSE: On' and row_text(m,rows[1])=='Room: '+name
+    m.refuse=True
+    assert tile('KEY_CENTER')==['DSE',name] and not m.updates and m.get(m.flag)==word|contrast
+passed()
+
+# A saved mix survives reopening. Retired and unknown rooms fall back to Studio.
+cfg={'SWAPLR':'1','CROSSFEED':'2','SURROUND':'1','STEREOWIDTH':'9','WIDTHMODE':'1','DYNAMICS':'2'}
+cfg.update(DSE1DSP='114',DSEXDSP='114',DSESPDSP='114',DSEFDSP='114',DSESTDSP='114',DSEDIRECT='114')
+for saved in ['0','1','2','3','4','5','6','7','8','-1']:
+    name={'3':'Spatial','7':'Off'}.get(saved,'Studio')
+    m,rows,texts,*_=settings_page('audioset','scroll_view_playset',dict(cfg,DSEXROOM=saved),stock_rows=13,sub=PLAY_DSE)
+    assert row_text(m,rows[0])=='DSE: On' and row_text(m,rows[1])=='Room: '+name
+    assert row_text(m,rows[2])=='Stereo Width: 140%' and switch_image(m,rows[3])=='switch_on' and row_text(m,rows[4])=='Dynamics: gain_high'
+
+# Room Off keeps Spatial's 140%, Smart off, High and contrast. DSE Off restores the ordinary mix.
+config={'SURROUND':'1','DSEXROOM':'3','DSEFDSP':'93','DSEDIRECT':'80'}
+m,rows,texts,_,click=settings_page('audioset','scroll_view_playset',config,stock_rows=13,sub=PLAY_DSE,cls=RoomMachine)
+m.call(address=payload_syms['crossfeed_sync'],args=(0,0,0,0),gap=0)
+custom=(10<<3)|(2<<9)|4|full
+assert m.get(m.flag)==custom|(3<<11)
+m.updates.clear(); m.refuse=True
+assert not click(1) and not m.updates and row_text(m,rows[1])=='Room: Spatial'
+m.refuse=False
+assert click(1)==[(93,'Q2POD','DSEDIRECT'),(7,'Q2POD','DSEXROOM')] and m.updates==[custom|(5<<11)]
+assert row_text(m,rows[2])=='Stereo Width: 140%' and switch_image(m,rows[3])=='switch_off' and row_text(m,rows[4])=='Dynamics: gain_high'
+assert click(0)==[(0,'Q2POD','SURROUND')] and not m.get(m.flag)
+assert click(0)==[(80,'Q2POD','DSEDIRECT'),(1,'Q2POD','SURROUND')] and m.get(m.flag)==direct|full
+assert click(3)==[(59,'Q2POD','DSEDIRECT')] and switch_image(m,rows[3])=='switch_off'
+assert click(4)==[(101,'Q2POD','DSEDIRECT')] and row_text(m,rows[4])=='Dynamics: gain_high'
+assert click(5)==[(2,'Q2POD','DSECONTRAST')] and m.get(m.flag)==(18<<3)|(2<<9)|4|(5<<11)|presence
+assert row_text(m,rows[0])=='DSE: On' and row_text(m,rows[1])=='Room: Off'
+passed()
+
+# Every route change keeps the stereo mix. Only headphones get a room and its contrast.
+# Old cancellation keys must not affect the sound, even at their former maximum.
+config=dict(cfg,DSECONTRAST='2',DSEPHASE='2',DSEDEPTH='20')
+m,rows,texts,_,click=settings_page('audioset','scroll_view_playset',config,stock_rows=13,sub=PLAY_DSE,cls=RoomMachine)
 ordinary=(10<<3)|(1<<8)|(2<<9)  # saved 140%, Smart, High
-effects=(18<<3)|(1<<8)|(1<<9)  # reset to 115%, Smart, Low
-for choice,(way,jack,po,bal,line,phones) in enumerate([
+for i,(way,jack,po,bal,line,phones) in enumerate([
         (1,0,0,0,0,1),(0,0,1,0,0,1),(0,1,0,1,0,1),  # Bluetooth and both jacks
-        (0,0,1,0,1,0),(2,0,1,0,0,0),(0,0,0,0,0,0),(0,0,1,0,0,1),(1,0,0,0,0,1),(0,1,0,1,0,1),
-        (0,0,1,0,1,0),(2,0,1,0,0,0),(1,0,0,0,0,1),(0,0,1,0,0,1),(0,1,0,1,0,1),(1,0,0,0,0,1)]):
+        (0,0,1,0,1,0),(2,0,1,0,0,0),(0,0,0,0,0,0),(0,0,1,0,0,1)]):
     m.word(OUTPUT_WAY,way)
     for key,value in [('g_headset_output',jack),('g_po_status',po),('g_bal_status',bal),('g_output_way',line)]:
         m.byte(syms[key],value)
-    room=3+choice%2
-    reset={0:[(80,'Q2POD','DSEFDSP')],1:[(80,'Q2POD','DSESTDSP')]}.get(choice,[])
-    assert click(3)==reset+[(room,'Q2POD','DSEXROOM')]
-    assert m.get(m.flag)==effects|((4|(room<<11)) if phones else 0)
+    m.call(address=payload_syms['crossfeed_sync'],args=(0,0,0,0),gap=0)
+    if i: assert m.get(m.flag)==(studio|presence if phones else effects)
+    for room,key,word in [(3,'DSEFDSP',spatial),(7,'DSEDIRECT',direct),(4,'DSESTDSP',studio)]:
+        reset=[] if i else [(80,'Q2POD',key)]
+        m.updates.clear()
+        assert click(1)==reset+[(room,'Q2POD','DSEXROOM')]
+        assert m.get(m.flag)==(word|presence if phones else effects)
+        assert m.updates==([word|presence] if phones else [])
+assert not any(r[2] in ('DSEPHASE','DSEDEPTH') for r in m.config_reads)
+m.updates.clear()
 m.refuse=True
-assert not click(3) and row_text(m,rows[3])=='Listening Room: DSE Spatial' and m.get(m.flag)==effects|4|(3<<11)
+for index in (0,1,5):
+    assert not click(index) and not m.updates and m.get(m.flag)==studio|presence
+assert [row_text(m,rows[i]) for i in (0,1,5)]==['DSE: On','Room: Studio','Spectral Contrast: Presence only']
 m.refuse=False
-assert click(1) and m.get(m.flag)==ordinary|2 and not m.nodes[rows[3]]['visible']
-assert click(2) and m.get(m.flag)==effects|4|(3<<11) and m.nodes[rows[3]]['visible']
+# Opening Channels shares DSE's width. Crossfeed pauses DSE and restores the ordinary mix.
+m,rows,texts,_,click=settings_page('audioset','scroll_view_playset',stock_rows=13,sub=PLAY_CHANNELS,cls=lambda:m)
+assert texts()[1]=='Crossfeed: Paused' and row_text(m,rows[2])=='Stereo Width: 115%'
+assert click(1)==[(2,'Q2POD','SURROUND')] and m.get(m.flag)==ordinary|2 and row_text(m,rows[2])=='Stereo Width: 140%'
+m,rows,texts,_,click=settings_page('audioset','scroll_view_playset',stock_rows=13,sub=PLAY_DSE,cls=lambda:m)
+assert row_text(m,rows[0])=='DSE: Paused' and row_text(m,rows[2])=='Stereo Width: 140%'
+m.updates.clear()
+assert click(1)==[(3,'Q2POD','DSEXROOM')] and row_text(m,rows[1])=='Room: Spatial'
+assert click(1)==[(7,'Q2POD','DSEXROOM')] and row_text(m,rows[1])=='Room: Off'
+for level in (0,1):
+    assert click(5)==[(level,'Q2POD','DSECONTRAST')]
+assert row_text(m,rows[0])=='DSE: Paused' and m.get(m.flag)==ordinary|2 and not m.updates
+assert click(0)==[(1,'Q2POD','SURROUND')] and m.updates==[direct|full]
+assert click(0)==[(0,'Q2POD','SURROUND')] and m.get(m.flag)==ordinary|2 and row_text(m,rows[0])=='DSE: Off'
+assert click(3)==[(0,'Q2POD','WIDTHMODE')] and switch_image(m,rows[3])=='switch_off'
+assert click(4)==[(0,'Q2POD','DYNAMICS')] and m.get(m.flag)==(10<<3)|2
 passed()
 
 # Folder Root (#49): the row cycles the card's top-level folders, case aside, then the card, saving Q2POD
@@ -139,6 +225,17 @@ m.nodes[m.slider]['value']=300; assert press(m.slider,O['EVT_VALUE_CHANGING'])==
 assert texts()[0]=='Wheel Sensitivity: 200%' and m.nodes[m.switch]['visible']==0
 assert m.confirm()==11 and [c[0] for c in m.calls].count('navigator_back')==1
 assert press(m.top,O['EVT_DESTROY'])==[(200,*W)]; passed()  # the page goes: the one change, once
+# Edit the active mix from either page and check the other opens at the new value.
+for room,key in [('4','DSESTDSP'),('3','DSEFDSP'),('7','DSEDIRECT')]:
+    m=RoomMachine()
+    for sub,start,saved in [(PLAY_CHANNELS,115,70),(PLAY_DSE,120,81),(PLAY_CHANNELS,125,71)]:
+        m,rows,texts,_,click=settings_page('audioset','scroll_view_playset',{'SURROUND':'1','DSEXROOM':room},stock_rows=13,sub=sub,cls=lambda:m)
+        m.stack=[m.top]; m.nodes[m.wm]=dict(type='window_manager',name='',children=m.stack,visible=1)
+        assert row_text(m,rows[2])==f'Stereo Width: {start}%'
+        assert click(2)==[] and m.nodes[m.title]['text']=='Stereo Width' and m.nodes[m.vol]['text']==f'{start}%'
+        assert turn()==[] and row_text(m,rows[2])==f'Stereo Width: {start+5}%'
+        assert press(m.top,O['EVT_DESTROY'])==[(saved,'Q2POD',key)]
+passed()
 # Resume Songs' row opens the same page: no switch, Off below 20, then 20-120 min in fives, live, saved
 # as the page closes; Centre goes back.
 m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',stock_rows=13,sub=PLAY_RESUME)

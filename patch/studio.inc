@@ -51,7 +51,7 @@ static float studio_attack(spatial_bin *b, float power, float total, int bass, f
     return b->rise;
 }
 
-static void studio_split(spatial *x, pair *front, pair *room, const float *in, int wide) {
+static void studio_split(spatial *x, pair *front, pair *room, const float *in, int id) {
     /* About two auditory bands per interval. The first four FFT lines
      * share a detector. Interpolate between centres before synthesis. */
     static const unsigned short edges[] = {
@@ -97,7 +97,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         /* Most protection from about 1 to 4.5 kHz at either base rate. */
         float guard = smooth_level((lo + hi) / 28.f - .6f) * smooth_level(3.05f - (lo + hi) / 99.f);
         /* Spatial uses less contrast between the vocal range and the sides. */
-        float amount = wide ? .68f - .05f * guard : 1 - .78f * guard;
+        float amount = id == ROOM_SPATIAL ? .68f - .05f * guard : 1 - .78f * guard;
         float width = x->width * detail * (1 - s->lag) * (1 - rise) * amount;
         b->width = track_power(b->width, width, width > b->width ? .14f : .52f);
         float lift = 1 + x->dynamics * rise * (j < 4 ? 1.09f : j < 13 ? .94f : .66f);
@@ -106,7 +106,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
          * needs the correction on the difference component alone. */
         static const float bass[] = { .19f, .16f, .139f, .115f, .086f, .042f, .007f };
         float mid = lift, side = lift;
-        if (j < sizeof bass / sizeof *bass) {
+        if (id != ROOM_DIRECT && j < sizeof bass / sizeof *bass) {
             float pan = unit(rank - __builtin_fabsf(common)) * rank;
             mid *= 1 + bass[j] * pan;
             side *= 1 + bass[j] * (1.4f - .4f * pan);
@@ -152,7 +152,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
              edge = x->gain[HOP - k];
         transpose(&send, &body, &width, &edge);
         vector l = unpack(&front[k].l), r = unpack(&front[k].r);
-        if (x->contrast) {
+        if (x->response) {
             l = spatial_scale(l, x->response[k]);
             r = spatial_scale(r, x->response[k]);
         }
@@ -162,11 +162,13 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         /* Keep the common reflection path fixed. A change in the backing
          * must not change the response to a held centre. Only the side
          * send uses the estimate, before widening or transient lift. */
-        four residual = { .38f, .38f, .38f, .38f };
         vector ambient = sub(side, ps);
-        vector ws = spatial_scale(add(ps, spatial_scale(ambient, residual)), send);
-        pack(&room[k].l, add(mid, ws));
-        pack(&room[k].r, sub(mid, ws));
+        if (id != ROOM_DIRECT) {
+            four residual = { .38f, .38f, .38f, .38f };
+            vector ws = spatial_scale(add(ps, spatial_scale(ambient, residual)), send);
+            pack(&room[k].l, add(mid, ws));
+            pack(&room[k].r, sub(mid, ws));
+        }
         side = add(side, spatial_scale(ambient, width));
         mid = spatial_scale(mid, body);
         side = spatial_scale(side, edge);

@@ -2365,6 +2365,7 @@ def playset(fw, ui, view):
             ui.add('button', item, (20, 0, 335, 70), str(i)).clickable()
         return 0
     fw.mock('stock_audioset_trampoline', build)
+    fw.mock('stock_locale_tr_trampoline', lambda loc, key, *_: ui.c({b'gain_low': 'Low', b'gain_high': 'High'}[C.string_at(key)]))
 
 
 def icon(item):
@@ -2378,7 +2379,7 @@ def test_playback_orders_its_rows_and_ends_on_library_and_folders(fw, crossfade)
     fw.fn('ringnav_audioset', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
     rows = view.children
     assert [r.name or ui.text(label_of(r)).split(': ')[0] for r in rows] == [
-        's3', 's2', 's7', 'Crossfade', 'Smooth Crossfade', 'Resume & Skip', 'Volume', 'Channels', 'Audio Output', 'Library & Folders']
+        's3', 's2', 's7', 'Crossfade', 'Smooth Crossfade', 'Resume & Skip', 'Volume', 'DSE', 'Channels', 'Audio Output', 'Library & Folders']
     assert all('list_into' in [c.props.get('image') for c in r.walk()] for r in rows[3:4] + rows[5:])
     assert rows[4].visible == bool(crossfade) and switch(rows[4]) == 'switch_off'
     if crossfade:
@@ -2444,9 +2445,8 @@ def test_now_playing_enlarged_art_is_stocks_switch(fw):
 @pytest.mark.parametrize('group, order', [
     ('Resume & Skip', ['s6', 'Resume Songs', 's12', 'Album Skip']),
     ('Volume', ['playset_maxvol', 'playset_bootvol', 's0', 's9', 'Night Listening']),
-    ('Channels', ['s10', 'Mono Audio', 'Crossfeed', 'Realistic Surround', 'Listening Room',
-                  'Spectral Contrast', 'Phase Cancellation', 'Cancellation Depth',
-                  'Stereo Width', 'Smart Width', 'Dynamics', 'Swap L/R']),
+    ('DSE', ['DSE', 'Room', 'Stereo Width', 'Smart Width', 'Dynamics', 'Spectral Contrast']),
+    ('Channels', ['s10', 'Mono Audio', 'Crossfeed', 'Stereo Width', 'Swap L/R']),
     ('Audio Output', ['s8', 's1', 'DAC Boost (+1 dB)', 's4', 's5']),
     ('Library & Folders', ['Album View', 'Artist View', 'Playlist View', 'Recently Added', 'Show in Library',
                            'Tags & Sorting', 'Folder Root', 'Folder Album Cover']),
@@ -2476,18 +2476,20 @@ def test_playback_group_opens_stocks_page_again_and_keeps_stock_button_ids(fw, g
     rows = sub['rows']
     assert [r.name or ui.text(label_of(r)).split(': ')[0] or icon(r) for r in rows] == order
     assert all(r.children[0].name == r.name[1:] for r in rows if r.name)
-    if group == 'Channels':
-        assert not rows[4].visible
-        click(ui, rows[3])
-        assert rows[4].visible and value(ui, rows[4]) == 'DSE Studio'
-        click(ui, rows[4])
-        assert value(ui, rows[4]) == 'DSE Spatial'
-        click(ui, rows[4])
-        assert value(ui, rows[4]) == 'DSE Studio'
-        click(ui, rows[3])
-        assert not rows[4].visible and settings.written == [
-            ('DSESTDSP', 80), ('SURROUND', 1), ('DSEFDSP', 80), ('DSEXROOM', 3),
-            ('DSEXROOM', 4), ('SURROUND', 0)]
+    if group == 'DSE':
+        power, room, width, smart, dynamics, contrast = rows
+        assert all(r.visible for r in rows)
+        assert value(ui, power) == 'Off' and value(ui, room) == 'Studio'
+        assert value(ui, contrast) == 'Full range' and value(ui, width) == '100%'
+        for choice, on, selected in [(power, True, 'Studio'), (room, True, 'Spatial'), (power, False, 'Spatial')]:
+            click(ui, choice)
+            assert value(ui, power) == ('On' if on else 'Off') and value(ui, room) == selected
+            assert value(ui, width) == ('115%' if on else '100%')
+            assert switch(smart) == ('switch_on' if on else 'switch_off')
+            assert value(ui, dynamics) == ('Low' if on else 'Off')
+            assert contrast.visible
+        assert settings.written == [('DSESTDSP', 80), ('SURROUND', 1), ('DSEFDSP', 80),
+                                    ('DSEXROOM', 3), ('SURROUND', 0)]
     if group == 'Library & Folders':
         art = rows[-1]
         assert icon(art) == 'playset_foldercover' and C.string_at(fw.calls('widget_set_tr_text')[-1][1][1]) == b'playset_foldercover'
@@ -2508,7 +2510,7 @@ def test_playback_group_opens_stocks_page_again_and_keeps_stock_button_ids(fw, g
     again = ui.add('scroll_view', ui.window('playset_page'), (0, 26, 375, 294), 'scroll_view_playset')
     playset(fw, ui, again)
     audioset(ui.top.addr, None)
-    assert len(again.children) == 10  # the next open is the main page again
+    assert len(again.children) == 11  # the next open is the main page again
 
 
 @pytest.mark.parametrize('saved,shown', [(None, 'On'), (b'1', 'On'), (b'0', 'Off'), (b'bad', 'On')])
@@ -2569,20 +2571,20 @@ def test_selecting_one_headphone_effect_pauses_the_other_and_off_brings_it_back(
         pod_rows(fw, win, 'scroll_view_playset', POD[key], 1)
     feed, room = view.children
     def levels():
-        return [ui.text(label_of(row)) for row in (feed, room)]
-    assert levels() == ['Crossfeed: Medium', 'Realistic Surround: Off']
+        return [ui.text(label_of(feed)), value(ui, room)]
+    assert levels() == ['Crossfeed: Medium', 'Off']
     click(ui, room)
-    assert levels() == ['Crossfeed: Paused', 'Realistic Surround: On']
+    assert levels() == ['Crossfeed: Paused', 'On']
     click(ui, room)
-    assert levels() == ['Crossfeed: Medium', 'Realistic Surround: Off']
+    assert levels() == ['Crossfeed: Medium', 'Off']
     click(ui, room)
     click(ui, feed)
-    assert levels() == ['Crossfeed: Medium', 'Realistic Surround: Paused']
+    assert levels() == ['Crossfeed: Medium', 'Paused']
     click(ui, feed)
     click(ui, feed)
-    assert levels() == ['Crossfeed: Off', 'Realistic Surround: On']
+    assert levels() == ['Crossfeed: Off', 'On']
     click(ui, feed)
-    assert levels() == ['Crossfeed: Low', 'Realistic Surround: Paused']
+    assert levels() == ['Crossfeed: Low', 'Paused']
 
 
 def test_crossfeed_shows_its_level_and_steps_through_off_low_medium_and_high(fw):
@@ -2603,20 +2605,21 @@ def test_smart_width_and_dynamics_only_change_the_live_sound_if_saved(fw):
     shared = Shared(fw)
     pod_rows(fw, win, 'scroll_view_playset', POD['POD_WIDTH_MODE'], 2)
     mode, dynamics = view.children
+    fw.mock('stock_locale_tr_trampoline', lambda loc, key, *_: ui.c({b'gain_low': 'Low', b'gain_high': 'High'}[C.string_at(key)]))
     click(ui, mode)
-    assert ui.text(label_of(mode)) == 'Smart Width: On'
+    assert switch(mode) == 'switch_on'
     width = 256 | (7 << 3)
     assert shared['/tmp/q2crossfeed'] == width
     for level, name in [(1, 'Low'), (2, 'High'), (0, 'Off')]:
         click(ui, dynamics)
-        assert ui.text(label_of(dynamics)) == 'Dynamics: ' + name
+        assert value(ui, dynamics) == name
         assert shared['/tmp/q2crossfeed'] == width | (level << 9)
     assert settings.written == [('WIDTHMODE', 1), ('DYNAMICS', 1), ('DYNAMICS', 2), ('DYNAMICS', 0)]
     fw.mock('write_int_config', lambda *_: -1)
     click(ui, mode)
     click(ui, dynamics)
     assert shared['/tmp/q2crossfeed'] == width
-    assert [ui.text(label_of(item)) for item in (mode, dynamics)] == ['Smart Width: On', 'Dynamics: Off']
+    assert switch(mode) == 'switch_on' and value(ui, dynamics) == 'Off'
 
 
 def test_night_listening_is_off_until_chosen_and_steps_through_low_and_high(fw):

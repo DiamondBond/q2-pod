@@ -316,6 +316,8 @@ static void high_room(int base, int factor, int delay, int setting) {
     int rate = base * factor;
     delay += 1280 * factor + 128; /* analysis and full-rate limiter lookahead */
     double w = 2 * M_PI * 30000 / rate;
+    /* Room Off applies the same direct gain across the entire native bandwidth. */
+    double gain = room_id(setting) == ROOM_DIRECT ? .5012 : 1;
     af_instance af;
     *feed_file = 0;
     track(&af, rate);
@@ -340,7 +342,7 @@ static void high_room(int base, int factor, int delay, int setting) {
         for (int i = 0; i < n; ++i) {
             if (at + i < rate) continue;
             assert(fabs(a[2 * i]) < 1e-6);
-            assert(fabs(a[2 * i + 1] - .125 * sin(w * (at + i - delay))) < 1e-6);
+            assert(fabs(a[2 * i + 1] - gain * .125 * sin(w * (at + i - delay))) < 1e-6);
         }
         at += n;
         if (!joined && at >= rate) { /* carry the partial block and both filter phases */

@@ -83,7 +83,8 @@ static void track(int hz, int setting) {
     peq_pts = 0;
 }
 static int play(int frames, float gain) {
-    for (int i = 0; i < 2 * frames; ++i) pcm[i] = gain * ((i * 37 % 257) - 128) / 128;
+    /* Match the positive zeros used by the end-of-track drain. */
+    for (int i = 0; i < 2 * frames; ++i) pcm[i] = gain ? gain * ((i * 37 % 257) - 128) / 128 : 0;
     peq_pts += (double)frames / rate;
     af_data data = {pcm, 8 * frames, rate, 2, 0x1d, 4};
     playing = 1;
@@ -377,7 +378,7 @@ static void failures(void) {
         fail = 1;
         *feed = mode(id);
         settled(id);
-        assert(!fail && opens == before + 3);
+        assert(!fail && opens == before + (id == ROOM_DIRECT ? 0 : 3));
         stop();
     }
     track(48000, mode(ROOM_SPATIAL));
@@ -487,7 +488,10 @@ static void endings(int hz, int id) {
                 int peak = 0;
                 for (int i = 1; i < frames; ++i)
                     if (fabsf(reference[2*i+c]) > fabsf(reference[2*peak+c])) peak = i;
-                assert(peak < n && reference[2*peak+c] != 0);
+                if (id == ROOM_DIRECT && c == 1)
+                    assert(fabsf(reference[2*peak+c]) < 1e-6f);
+                else
+                    assert(peak < n && reference[2*peak+c] != 0);
             }
             assert(!finish(0));
         }
@@ -502,7 +506,7 @@ static void spatial_routing(int hz, int id) {
     int base = mode(id);
     track(hz, base);
     float reference[4][4096 * 2];
-    for (int pass = 0; pass < 5; ++pass) {
+    for (int pass = 0; pass < (id == ROOM_DIRECT ? 4 : 5); ++pass) {
         int flags[] = {low, low | width, 0, low, low};
         *feed = base | flags[pass];
         sought = pass != 0;
@@ -718,7 +722,7 @@ static void joins(void) {
  * should control them, even on a short read or a return to plain width. */
 static void live_controls(int id) {
     int base = mode(id) | (18 << WIDTH_SHIFT);
-    track(48000, base | ((CANCEL_FULL + 1) << CONTRAST_SHIFT));
+    track(48000, base | (SPECTRAL_FULL << CONTRAST_SHIFT));
     assert(d->room && d->room->key == room_key(rate, id));
     int flags[] = {0, WIDTH_SMART, WIDTH_SMART | (2 << DYNAMICS_SHIFT),
                    1 << DYNAMICS_SHIFT, WIDTH_SMART, 0};
@@ -750,18 +754,19 @@ static void room_reset(int hz, int id) {
         memcpy(first[i], pcm, sizeof pcm);
     }
     struct surround *s = d->room;
-    /* Moving the depth slider must keep the room and its queued audio.
+    /* Changing the contrast range must keep the room and its queued audio.
      * A seek with Contrast off must reproduce the original samples. */
     int before = opens;
-    unsigned words[] = {1, 2, CANCEL_LIGHT + 1, CANCEL_FULL + 1, CONTRAST_PRESENCE | 1,
-                        CONTRAST_PRESENCE | (CANCEL_FULL + 1), 0};
+    unsigned words[] = {SPECTRAL_FULL, SPECTRAL_PRESENCE, SPECTRAL_OFF};
+    spatial *x = s->spatial;
+    const four *curves[] = {x->contour, x->presence, NULL};
     int errors = FE_INVALID | FE_OVERFLOW | FE_UNDERFLOW;
     feclearexcept(errors);
     for (unsigned i = 0; i < sizeof words / sizeof *words; ++i) {
         *feed = base | (words[i] << CONTRAST_SHIFT);
         assert(play(4093, .1f) == 4093);
         assert(d->room == s && !d->incoming && !d->request && opens == before);
-        assert(s->spatial->contrast == words[i] && s->detector.at == (i+1)*4093 % BATCH);
+        assert(x->response == curves[i] && s->detector.at == (i+1)*4093 % BATCH);
     }
     assert(!fetestexcept(errors));
     sought = 1;
@@ -950,13 +955,14 @@ int main(void) {
     bad_headers(ROOM_STUDIO);
     loader_start();
     late_setting();
-    for (int from = ROOM_SPATIAL; from < ROOM_LIMIT; ++from) {
-        int to = from == ROOM_SPATIAL ? ROOM_STUDIO : ROOM_SPATIAL;
-        switch_level(from, to, 1000, 1);
-        switch_level(from, to, 885, 1);
-        switch_level(from, to, 1600, 0);
-        switch_level(from, to, 497, -1);
-    }
+    for (int from = ROOM_SPATIAL; from < ROOM_LIMIT; ++from)
+        for (int to = ROOM_SPATIAL; to < ROOM_LIMIT; ++to) {
+            if (from == to) continue;
+            switch_level(from, to, 1000, 1);
+            switch_level(from, to, 885, 1);
+            switch_level(from, to, 1600, 0);
+            switch_level(from, to, 497, -1);
+        }
     interrupt_switch();
     format_gap();
     int rates[] = {44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000};
@@ -974,8 +980,7 @@ int main(void) {
     joins();
     for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) {
         for (int id = ROOM_SPATIAL; id < ROOM_LIMIT; ++id) endings(rates[i], id);
-        room_silence(rates[i], ROOM_SPATIAL);
-        room_silence(rates[i], ROOM_STUDIO);
+        for (int id = ROOM_SPATIAL; id < ROOM_LIMIT; ++id) room_silence(rates[i], id);
     }
     for (int i = 0; i < 2; ++i) {
         for (int id = ROOM_SPATIAL; id < ROOM_LIMIT; ++id) {
@@ -1013,8 +1018,8 @@ int main(void) {
     /* Invalid control words leave the samples untouched. */
     int bad[] = {2 | ROOM_SPATIAL << ROOM_SHIFT, 2 | (1 << CONTRAST_SHIFT),
                  mode(0) | (1 << CONTRAST_SHIFT),
-                 mode(ROOM_STUDIO) | (CONTRAST_PRESENCE << CONTRAST_SHIFT),
-                 mode(ROOM_STUDIO) | ((CANCEL_FULL + 2) << CONTRAST_SHIFT)};
+                 mode(ROOM_STUDIO) | (SPECTRAL_MODES << CONTRAST_SHIFT),
+                 mode(ROOM_STUDIO) | (1 << 28)};
     for (unsigned i = 0; i < sizeof bad / sizeof *bad; ++i) {
         track(48000, bad[i]);
         assert(!d->room && play(1024, .5f) == 1024 && !d->feed.on && !d->room && !d->request);
