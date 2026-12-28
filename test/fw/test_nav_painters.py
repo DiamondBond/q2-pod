@@ -2478,12 +2478,12 @@ def test_playback_group_opens_stocks_page_again_and_keeps_stock_button_ids(fw, g
     if group == 'Channels':
         assert not rows[4].visible
         click(ui, rows[3])
-        assert rows[4].visible and value(ui, rows[4]) == 'DSE X'
+        assert rows[4].visible and value(ui, rows[4]) == 'DSE Pro'
         click(ui, rows[4])
         assert value(ui, rows[4]) == 'DSE 1.0'
         click(ui, rows[3])
         assert not rows[4].visible and settings.written == [
-            ('DSEXDSP', 80), ('SURROUND', 1), ('DSE1DSP', 5), ('DSEXROOM', 0), ('SURROUND', 0)]
+            ('DSEXDSP', 73), ('SURROUND', 1), ('DSE1DSP', 80), ('DSEXROOM', 0), ('SURROUND', 0)]
     if group == 'Library & Folders':
         art = rows[-1]
         assert icon(art) == 'playset_foldercover' and C.string_at(fw.calls('widget_set_tr_text')[-1][1][1]) == b'playset_foldercover'

@@ -518,13 +518,50 @@ static void width_changes(int after) {
         memset(pcm, 0, sizeof pcm);
         stereo_run(d, pcm, 240, flags & ~WIDTH_SMART);
         assert(d->history.focus.trim.left && !d->history.focus.trim.choice);
+        width_focus *lead = &d->history.focus;
+        assert(!lead->low.to && !lead->voice.to && !lead->high.to);
         stereo_run(d, pcm, 240, flags);
         assert(d->history.focus.hold && d->history.focus.trim.choice);
+    } else if (!after) {
+        /* Change Smart Width both ways during the slide out of DSE Pro. */
+        int wide = flags & ~mode(ROOM_X);
+        width_focus *lead = &d->history.focus;
+        memset(pcm, 0, sizeof pcm);
+        stereo_run(d, pcm, 240, wide & ~WIDTH_SMART);
+        stereo_run(d, pcm, 240, wide);
+        assert(lead->left && lead->low.to == 1 && lead->voice.to == 1 && lead->high.to == 1);
+        stereo_run(d, pcm, 240, wide & ~WIDTH_SMART);
+        assert(lead->left && !lead->low.to && !lead->voice.to && !lead->high.to);
     }
     sought = 1;
     quiet();
     sought = 0;
     assert(!d->history.focus.trim.mix && !d->history.focus.hold && !d->history.focus.period);
+    stop();
+}
+
+/* The FFTs of the adjustable partitions survive a seek. Nothing from
+ * the preceding recording should survive in their first output. */
+static void room_reset(int hz) {
+    track(hz, mode(ROOM_X) | (18 << WIDTH_SHIFT) | WIDTH_SMART);
+    float first[4][4096 * 2];
+    for (int i = 0; i < 4; ++i) {
+        assert(play(4096, .1f) == 4096);
+        memcpy(first[i], pcm, sizeof pcm);
+    }
+    struct surround *s = d->room;
+    s->air.evidence = 1;
+    s->air.lift = .18f;
+    for (int i = 0; i < 5; ++i) assert(play(4096, .1f) == 4096);
+    assert(s->applied[0] > 0 && s->lifted[0] > 0);
+    sought = 1;
+    for (int i = 0; i < 4; ++i) {
+        assert(play(4096, .1f) == 4096);
+        sought = 0;
+        assert(!memcmp(first[i], pcm, sizeof pcm));
+    }
+    assert(d->room == s && !s->air.cut && !s->applied[0]);
+    assert(!s->air.lift && !s->lifted[0]);
     stop();
 }
 
@@ -743,6 +780,8 @@ int main(void) {
     width_changes(0);
     width_changes(180);
     width_changes(310);
+    room_reset(48000);
+    room_reset(384000);
     intersample();
     limiter_batches(44100);
     limiter_batches(384000);

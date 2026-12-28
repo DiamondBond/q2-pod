@@ -477,7 +477,7 @@ static void settings_file(backup *b, int restore) {
             b->value[KB_LAYOUT_SLOTS + 1] > 1)
             layout = LAYOUT_CHANNELS;
         if (b->value[CHANNEL_SLOTS] > 1 || b->value[CHANNEL_SLOTS + 1] > 1) layout = LAYOUT_DSP;
-        /* Smooth Crossfade defaults off, Listening Room to DSE X and Show Action Covers on. */
+        /* Smooth Crossfade defaults off, Listening Room to DSE Pro and Show Action Covers on. */
         if (b->value[DSP_SLOTS] > 1 || b->value[DSP_SLOTS + 1] == 1 ||
             b->value[DSP_SLOTS + 2] == 1 || b->themes)
             layout = LAYOUT_THEMES;

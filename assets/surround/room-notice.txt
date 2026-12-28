@@ -4,7 +4,7 @@ DSE 1.0
 Realistic Surround by Joe0Bloggs. The files, processing credits and terms
 are unchanged. See surround-notice.txt and surround-license.txt.
 
-DSE X
+DSE Pro
 The room-x files at 44100 and 48000 Hz use the DSE 1.0 responses.
 These four-path WAVE files retain the GNU GPL version 2 terms of the
 originals. See surround-license.txt and surround-changes.txt.
@@ -33,9 +33,9 @@ more late energy to extend the space around a central sound. Use a smooth
 crossover from 300 to 750 Hz and back from 13200 to 17500 Hz. Constrain
 the change in overlapping auditory bands against the original tone and
 pan contrast. Limit narrow changes within those bands to keep sustained
-notes closer to the reference. Copy the first two milliseconds, keep the
-LL, LR, RL, RR path order and preserve the player's original gain at both
-rates. The player convolves each room once.
+notes closer to the reference. Keep the LL, LR, RL, RR path order and
+preserve the player's original gain at both rates. The player convolves
+each room once.
 
 Room reference
 Hagen Wierstorf, Binaural room impulse responses of a 5.0 surround
@@ -56,17 +56,21 @@ frame, as the time origin. Keep the relative delays. Sum and subtract
 the two front speakers separately at each ear, then sum the powers at
 the ears. Use a third-order Butterworth bandpass from 480 to 3250 Hz,
 applied forward and backward with zero padding. Compare the energy
-in 2–15, 15–45 and 45–80 ms to the energy through 2 ms. Compare the
+in 2–7, 7–15, 15–45 and 45–80 ms to the energy through 2 ms. Compare the
 energy from 80 to 675 ms to everything before 80 ms. The different
 heads and direct responses make these ratios approximate targets.
 
-Shorten the existing reflections in four overlapping frequency bands.
-Set the loss by comparing octave-band decay from 500 to 8000 Hz. Use
-backward energy integration and extrapolate the slope between -5 and
--25 dB to a 60 dB decay. Fit the 2–36 ms reflections for tone, mirrored
-pan levels and interaural correlation over the first 80 ms at 500 to
-1500 Hz. Limit bright individual reflections. Project out changes below
-250 Hz and leave the direct paths intact.
+Shorten the existing reflections in overlapping frequency bands. Use
+backward energy integration in octaves from 63 to 8000 Hz. Extrapolate
+the slope between -5 and -25 dB to a 60 dB decay. Fit the 2–36 ms
+reflections for tone and mirrored pan levels. Limit bright individual
+reflections. Measure interaural correlation in the first 80 ms from
+500 to 1500 Hz. At higher frequencies, align the ears by the phase
+difference of the direct sound in each pair. Compare the correlation
+with and without reflections for the centre, the difference and each
+speaker. Hold the first 2 ms fixed during this reflection fit. Allow for
+the treble lift on the stereo difference at 115% Smart Width.
+Keep the same room files at other widths.
 
 From 80 ms onwards, use the 710 KEMAR directions to estimate how closely
 the ears agree at each frequency in a diffuse field. Weight directions
@@ -76,6 +80,34 @@ in overlapping 80 ms windows, retaining the relationship between the
 speaker inputs. Refine the onset, then compensate the loss from the
 overlapping windows separately for the centre and stereo difference.
 Only the existing reflections contribute to the tail.
+
+Fit the bass separately. Reduce the long low-frequency decay and
+unwanted conversion between the centre and stereo difference. Use
+windowed cosines from 2 to 80 ms to even out the bass and retain low
+notes in the stereo difference. The measured difference is strongest
+relative to the centre around 120 to 250 Hz. Fit this broad trend and
+the decay slope in each octave. Constrain the times for the energy
+to drop by 5, 10, 15, 20 and 25 dB. Start the fit with the sum and
+difference arriving together. Constrain their relative phase to keep
+the bass attack early and the nearer ear louder on a pan. Apply the
+44100 Hz correction at both rates, gating it again after resampling.
+
+Match equal-power pans to the centre, with the greatest weight around
+1100 to 1800 Hz. Adjust the stereo difference at both ears, including
+the first arrival. Fit the centre from 2 to 31 ms at the same time to
+reduce narrow dips. In the treble, constrain both the total power and
+the difference between the ears to smooth narrow peaks and dips.
+Retain the interaural level contrast and all four peak times. Ease the
+cut on the stereo difference above 250 Hz and add 0.3 dB to all paths
+from 260 to 520 Hz, tapering the boost at either end.
+Average the powers of the centre and independent speakers.
+Use the same minimum-phase correction on all paths, limiting the change
+in the voice band to 2.5 dB. Shorten the 1 kHz decay between 21 and
+77 ms. Leave headphone equalisation to the listener.
+
+During playback, repeated diffuse stereo decays in a recording can
+reduce part of the added reflections between 11.5 and 42 ms. This
+adjustment leaves the direct sound and the long decay alone.
 
 Reproduction
 From the repository root, with NumPy 2.5.4, SciPy 1.18.1 and h5py 3.16.0,

@@ -112,23 +112,25 @@ static inline float dynamics_lift(stereo_dsp *d, float top, float amount) {
 /* The extra side for a second-order shelf. Two trapezoidal integrators keep the
  * low corner accurate even at 384 kHz. At full width the numerator is
  * 1.5 s^2 + sqrt(3) s + 1 over s^2 + sqrt(2) s + 1. Blend in just the difference. */
-static inline float extra_side(stereo_dsp *d, float side) {
+static inline float extra_side(stereo_dsp *d, float side, int focus) {
     stereo_history *h = &d->history;
     float g = d->shelf;
     float high = (side - h->bass - (1.41421356f + g) * h->band) * d->norm;
     float band = h->band + g * high;
-    h->band = sample(band + g * high);
-    h->bass = sample(h->bass + 2 * g * band);
+    h->band = band + g * high;
+    h->bass += 2 * g * band;
+    if (!focus) h->band = sample(h->band), h->bass = sample(h->bass);
     return high + 0.63567449f * band; /* 2 * (sqrt(3) - sqrt(2)) */
 }
 
 /* The shelf's two integrators again, this time taking the band output. */
-static inline float presence(const stereo_dsp *d, width_band *b, float x) {
+static inline float presence(const stereo_dsp *d, width_band *b, float x, float *top) {
     float g = d->focus_g;
     float high = (x - b->low - (1.5f + g) * b->band) * d->focus_norm;
     float band = b->band + g * high;
-    b->band = sample(band + g * high);
-    b->low = sample(b->low + 2 * g * band);
+    b->band = band + g * high;
+    b->low += 2 * g * band;
+    *top = high;
     return 1.5f * band;
 }
 
@@ -137,9 +139,7 @@ static inline float presence(const stereo_dsp *d, width_band *b, float x) {
 static float band_step(width_band *b) {
     float x = b->low - b->last;
     b->last = b->low;
-    if (__builtin_fabsf(x) < 1e-12f) return 0;
-    b->power += x * x;
-    return x;
+    return __builtin_fabsf(x) < 1e-12f ? 0 : x;
 }
 
 /* First strong peak in the normalised autocorrelation of the centre.
@@ -148,6 +148,9 @@ static float lead_period(const float *wave) {
     float prev = 0, peak = 1;
     for (int lag = 1; lag <= LEAD_LAGS; ++lag) {
         float cross = 0, power = 1e-6f;
+#ifdef __clang__
+#pragma clang loop unroll_count(8)
+#endif
         for (int i = 0; i < LEAD_LAGS; ++i) {
             float a = wave[i], b = wave[i + lag];
             cross += a * b;
@@ -164,16 +167,101 @@ static float lead_period(const float *wave) {
     return 0;
 }
 
+static void measure(width_energy *p, float mid, float side) {
+    if (__builtin_fabsf(mid) < 1e-12f) mid = 0;
+    if (__builtin_fabsf(side) < 1e-12f) side = 0;
+    p->mid += mid * mid;
+    p->side += side * side;
+    p->cross += mid * side;
+}
+
+static float correlation(float a, float b, float cross) {
+    return a > 1e-10f && b > 1e-10f && __builtin_fabsf(cross) > 1e-15f ? (cross * cross) / (a * b)
+                                                                       : 0;
+}
+
+/* Use one ramp clock for all three bands. */
+static inline float weight(const width_range *r, int left) { return r->to - left * r->step; }
+
+static void width_slide(width_range *r, int left, float to, int frames) {
+    r->step = frames ? (to - weight(r, left)) / frames : 0;
+    r->to = to;
+}
+
+/* Follow the stereo balance over about 45 ms. Independent parts can
+ * coincide for a few cycles. A panned source keeps the same signed
+ * projection of side onto mid. Still catch a new pan in one window. */
+static void width_target(width_range *r, int left, int frames, float delay) {
+    width_energy p = r->energy;
+    r->energy = (width_energy){ 0 };
+    float pan = correlation(p.mid, p.side, p.cross);
+    width_energy *q = &r->recent;
+    if (p.mid > 1e-10f && p.side > 1e-10f) {
+        q->mid += .125f * (p.mid - q->mid);
+        q->side += .125f * (p.side - q->side);
+        q->cross += .125f * (p.cross - q->cross);
+        if (__builtin_fabsf(q->cross) < 1e-15f) q->cross = 0;
+    } else
+        *q = (width_energy){ 0 };
+    float target = 0;
+    if (q->side < .8f * q->mid) {
+        float projection = q->cross / q->mid;
+        float bias = 32 * projection * projection;
+        float bound = bias > pan ? bias : pan;
+        if (delay > bound) bound = delay;
+        target = (.8f - q->side / q->mid) * 3;
+        if (target > (.7f - bound) * 3) target = (.7f - bound) * 3;
+        if (target > 1) target = 1;
+        if (target < 0) target = 0;
+    }
+    float mix = weight(r, left);
+    mix += (target > mix ? .25f : .125f) * (target - mix);
+    if (pan > .97f || p.side > 4 * p.mid || mix < .001f) mix = 0;
+    width_slide(r, left, mix, frames);
+}
+
 /* A lead near the centre repeats with a slowly moving pitch. Wait for two
  * such steps, then follow a held note and bridge short gaps between syllables.
  * A sung line and a solo instrument with vibrato can both qualify. */
-static void lead_step(width_focus *f, int stride) {
+static __attribute__((noinline)) void lead_step(width_focus *f, int stride, float high_mid,
+                                                float high_side) {
+    float pair = f->side.low + f->side.last;
     float mid = band_step(&f->centre), side = band_step(&f->side);
+    /* Across a small interchannel delay the difference follows the
+     * slope of the centre. Use the existing band integrator for it. */
+    float slope = f->centre.band - f->last_band;
+    f->last_band = f->centre.band;
+    if (__builtin_fabsf(slope) > 1e-12f) {
+        f->slope += slope * slope;
+        f->delay += slope * side;
+    }
+    /* For longer delays test the low band at the midpoint of the
+     * difference. The sum of two samples gives this cue extra weight. */
+    f->low_delay += mid * pair;
+    measure(&f->low.energy, f->centre.low, f->side.low);
+    measure(&f->voice.energy, mid, side);
+    measure(&f->high.energy, high_mid, high_side);
     f->wave[f->count++] = mid;
-    f->pan += mid * side;
+    enum { WINDOW = LEAD_LAGS / 2 };
+    if (f->count % WINDOW) return;
+    /* Update width every 6 ms. Keep four windows for pitch. */
+    width_energy p = f->voice.energy;
+    f->lead.mid += p.mid;
+    f->lead.side += p.side;
+    f->lead.cross += p.cross;
+    float delay = 4 * correlation(f->slope, p.side, f->delay) - .25f;
+    float bass = correlation(p.mid, f->low.energy.side, f->low_delay);
+    /* A longer delay can leave the bass apparently narrow while the
+     * two channels are already independent in the presence band. */
+    if (f->voice.recent.side > .7f * f->voice.recent.mid) bass = 1;
+    width_target(&f->low, f->left, stride * WINDOW, bass > delay ? bass : delay);
+    width_target(&f->voice, f->left, stride * WINDOW, delay);
+    width_target(&f->high, f->left, stride * WINDOW, delay);
+    f->left = stride * WINDOW;
+    f->slope = f->delay = f->low_delay = 0;
     if (f->count < 2 * LEAD_LAGS) return;
-    float power = f->centre.power;
-    int centred = power > f->side.power && __builtin_fabsf(f->pan) < .25f * power;
+    float power = f->lead.mid;
+    int centred = power > f->lead.side && __builtin_fabsf(f->lead.cross) < .25f * power;
     float period = centred ? lead_period(f->wave) : 0;
     float change = __builtin_fabsf(period - f->period);
     int follows = change < .1f * period;
@@ -191,25 +279,42 @@ static void lead_step(width_focus *f, int stride) {
     float mix = f->trim.mix, target = f->hold ? .5f : 0;
     mix += (target - mix) * (target > mix ? .25f : .075f);
     slide(&f->trim, 1, mix > 1e-6f ? mix : 0, stride * f->count);
-    f->centre.power = f->side.power = f->pan = f->count = 0;
+    f->lead = (width_energy){ 0 };
+    f->count = 0;
 }
 
-/* DSE X eases only the additional side in the presence band, with about
- * 80 ms attack and 320 ms release. Measure before widening. */
-static inline float focus_side(stereo_dsp *d, float centre, float side, float amount) {
+static inline int focused(const width_focus *f) { return ramp_on(&f->trim) || f->left; }
+
+/* Split only the extra side, reusing the lead detector's filter. Slight
+ * overlap through the presence band keeps the crossovers smooth. At
+ * equal weights the three parts add back to the original shelf. */
+static inline float focus_side(stereo_dsp *d, float centre, float side, float amount, float shelf) {
     width_focus *f = &d->history.focus;
-    presence(d, &f->centre, centre);
-    float band = presence(d, &f->side, side);
-    if (f->trim.choice && ++f->ticks >= (d->feed.rate + 4000) / 8000) {
-        lead_step(f, f->ticks);
+    float mid_high, high;
+    presence(d, &f->centre, centre, &mid_high);
+    float band = presence(d, &f->side, side, &high);
+    if (++f->ticks >= (d->feed.rate + 4000) / 8000) {
+        /* Clear the six integrators once a millisecond, well before
+         * they can decay into denormals. The counter stops on fade-out. */
+        if (!f->trim.choice || !(f->count & 7)) {
+            d->history.bass = sample(d->history.bass);
+            d->history.band = sample(d->history.band);
+            f->centre.low = sample(f->centre.low);
+            f->centre.band = sample(f->centre.band);
+            f->side.low = sample(f->side.low);
+            f->side.band = sample(f->side.band);
+        }
+        if (f->trim.choice) lead_step(f, f->ticks, mid_high, high);
         f->ticks = 0;
     }
-    /* Cap the change at 7.5 percentage points even at the widest setting. */
+    if (f->left) --f->left;
+    float lo = weight(&f->low, f->left), hi = weight(&f->high, f->left);
+    float mid = .6f * weight(&f->voice, f->left) + .2f * (lo + hi);
     float trim = advance(&f->trim) * (amount < .15f ? amount : .15f);
-    return trim * band;
+    return amount * (lo * shelf + (hi - lo) * high) + ((amount - trim) * mid - amount * lo) * band;
 }
 
-static inline void smart_frame(stereo_dsp *d, float *a, float *dry) {
+static inline __attribute__((always_inline)) void smart_frame(stereo_dsp *d, float *a, float *dry) {
     stereo_history *h = &d->history;
     float amount = advance(&h->smart);
     if (!amount) {
@@ -219,8 +324,9 @@ static inline void smart_frame(stereo_dsp *d, float *a, float *dry) {
         return;
     }
     float l = sample(a[0]), r = sample(a[1]), side = 0.5f * (l - r);
-    float extra = amount * extra_side(d, side);
-    if (ramp_on(&h->focus.trim)) extra -= focus_side(d, .5f * (l + r), side, amount);
+    int focus = focused(&h->focus);
+    float shelf = extra_side(d, side, focus);
+    float extra = focus ? focus_side(d, .5f * (l + r), side, amount, shelf) : amount * shelf;
     if (dry) {
         float top = peak(l, r);
         *dry = amount < 0.04f && top > 1 ? 1 + (top - 1) * (1 - 25 * amount) : 0;
@@ -247,7 +353,7 @@ static void smart_run(stereo_dsp *d, float *a, unsigned frames, float *dry) {
     for (float *end = a + 2 * frames; a < end; a += 2) {
         /* Settled: keep the filter in registers. One range check on the result also catches a bad
          * sample before it reaches the state. The careful frame below handles that one. */
-        if (!h->smart.left && h->smart.mix && !ramp_on(&h->focus.trim)) {
+        if (!h->smart.left && h->smart.mix && !focused(&h->focus)) {
             const float amount = h->smart.mix, g = d->shelf, norm = d->norm;
             float bass = h->bass, band = h->band;
             /* Stop every 128 frames, so sample() below drops a decaying tail before denormals. */
@@ -407,12 +513,25 @@ static void output(stereo_dsp *d, float *a, unsigned frames, int level, float *d
     if (guard && !guard->fade) guard->mix = 1;
     width_focus *lead = &d->history.focus;
     int focus = r->choice && guard && d->selection == ROOM_X;
-    if (focus != lead->trim.choice) {
+    float shelf = r->choice ? 1 : 0;
+    /* On the way out all three bands share a target. Smart Width can
+     * change again before they reach it, even outside DSE Pro. */
+    if (focus != lead->trim.choice || (!focus && lead->left && lead->low.to != shelf)) {
         if (focus) {
-            if (!lead->trim.left) *lead = (width_focus){ 0 };
+            if (!focused(lead)) {
+                *lead = (width_focus){ 0 };
+                if (d->started && r->mix) lead->low.to = lead->voice.to = lead->high.to = 1;
+            }
             lead->trim.choice = 1;
-        } else
+        } else {
+            /* Only restore the full shelf when Smart Width stays on outside
+             * DSE Pro. Fading to Off mustn't briefly widen a protected pan. */
             slide(&lead->trim, 0, 0, fade);
+            width_slide(&lead->low, lead->left, shelf, fade);
+            width_slide(&lead->voice, lead->left, shelf, fade);
+            width_slide(&lead->high, lead->left, shelf, fade);
+            lead->left = fade;
+        }
     }
     shape_run(d, a, frames, dry, guard);
     unsigned n = 0;
@@ -472,6 +591,7 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
         unsigned n = h->smart.left;
         if (n > frames) n = frames;
         if (n > BLOCK) n = BLOCK;
+        memset(dry, 0, sizeof *dry * n);
         output(d, a, n, level, dry);
         a += 2 * n;
         frames -= n;
