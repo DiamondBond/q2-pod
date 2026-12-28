@@ -12,7 +12,7 @@ from test_nav_painters import MINIMAL, click, playset, row, settings_page, value
 
 
 PRO_DEFAULT = (1 << 11) | (1 << 9) | 256 | (11 << 3) | 4  # Pro, Low, Smart, 150%, Surround
-SPATIAL_DEFAULT = (2 << 11) | 4  # DSE X, 100%, Smart and Dynamics off
+SPATIAL_DEFAULT = (2 << 11) | (1 << 9) | 256 | (18 << 3) | 4  # DSE X, Low, Smart, 115%
 
 
 def mix(fw):
@@ -22,7 +22,8 @@ def mix(fw):
 @pytest.mark.parametrize('settings, expected', [
     ({}, (10, 1, 1)),  # no previous choices
     ({'DSEXROOM': 0}, (17, 1, 1)),
-    ({'DSEXROOM': 2}, (5, 0, 0)),
+    ({'DSEXROOM': 2}, (17, 1, 1)),
+    ({'DSEXROOM': 2, 'STEREOWIDTH': 8}, (17, 1, 1)),
     ({'DSEXROOM': 2, 'DSESPDSP': 115}, (10, 1, 2)),
     ({'DSEXDSP': 126}, (10, 1, 1)),  # out of range
     ({'DSEXDSP': 0}, (0, 0, 0)),  # 50%, Off, Off
@@ -47,7 +48,8 @@ def test_room_edits_and_the_original_playback_choices_are_independent(fw):
     fw.fn('width_preview', None, C.c_int)(8)
     assert fw.fn('width_save', C.c_int)() and mix(fw) == (8, 0, 2)
     assert step(POD['POD_ROOM']) and shared['/tmp/q2crossfeed'] == SPATIAL_DEFAULT
-    assert step(POD['POD_DYNAMICS']) and mix(fw) == (5, 0, 1)
+    assert step(POD['POD_DYNAMICS']) and mix(fw) == (17, 1, 2)
+    assert step(POD['POD_WIDTH_MODE']) and mix(fw) == (17, 0, 2)
     assert step(POD['POD_ROOM']) and mix(fw) == (17, 1, 1)  # first visit to 1.0
     assert step(POD['POD_DYNAMICS']) and mix(fw) == (17, 1, 2)
     assert step(POD['POD_ROOM']) and shared['/tmp/q2crossfeed'] == PRO_DEFAULT
@@ -55,7 +57,7 @@ def test_room_edits_and_the_original_playback_choices_are_independent(fw):
     assert step(POD['POD_SURROUND']) and mix(fw) == (6, 0, 2)
     assert step(POD['POD_WIDTH_MODE']) and step(POD['POD_SURROUND'])
     assert mix(fw) == (10, 1, 1)
-    assert step(POD['POD_ROOM']) and mix(fw) == (5, 0, 1)
+    assert step(POD['POD_ROOM']) and shared['/tmp/q2crossfeed'] == SPATIAL_DEFAULT
     assert step(POD['POD_ROOM']) and mix(fw) == (17, 1, 2)
     assert step(POD['POD_SURROUND']) and mix(fw) == (6, 1, 2)
 
@@ -101,7 +103,8 @@ def test_width_follows_all_outputs_and_only_the_active_headphone_effect_follows_
 @pytest.mark.parametrize('choice', [0, 1, 2])
 def test_smart_width_and_dynamics_stay_on_when_surround_leaves_the_jack(fw, choice):
     player, shared, way = Player(fw), Shared(fw), [HEADPHONE]
-    Config(fw, STEREOWIDTH=b'16', WIDTHMODE=b'1', DYNAMICS=b'2', SURROUND=b'1', DSEXROOM=str(choice).encode())
+    Config(fw, STEREOWIDTH=b'16', WIDTHMODE=b'1', DYNAMICS=b'2', SURROUND=b'1', DSEXROOM=str(choice).encode(),
+           DSESPDSP=b'121')
     fw.var('g_po_status', C.c_ubyte).value = 1
     fw.mock('mclGetOutputWay', lambda *_: way[0])
     active = 4 | choice << 11
@@ -160,7 +163,8 @@ def test_the_room_follows_surround_through_a_crossfeed_pause_without_losing_the_
     assert mapped.value == (11 << 3) | (2 << 9) | 4 | (1 << 11)
     click(ui, room)
     assert value(ui, room) == 'DSE X' and mapped.value == SPATIAL_DEFAULT
-    assert row(ui, view, 'Stereo Width: 100%') and row(ui, view, 'Dynamics: Off')
+    assert row(ui, view, 'Stereo Width: 115%') and row(ui, view, 'Dynamics: Low')
+    assert row(ui, view, 'Smart Width: On')
     click(ui, row(ui, view, 'Realistic Surround: On'))
     assert not room.visible and mapped.value == width and row(ui, view, 'Stereo Width: 110%')
 

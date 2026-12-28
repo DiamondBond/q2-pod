@@ -459,7 +459,6 @@ static int mix_value(int width, int smart, int dyn) {
 }
 
 static int default_mix(int room) {
-    if (room == ROOM_SPATIAL) return mix_value(WIDTH_NORMAL, 0, 0);
     int percent = room == ROOM_X ? 150 : 115;
     return mix_value(width_id((percent - 50) / 5), 1, 1);
 }
@@ -503,9 +502,9 @@ void pod_settings(void) {
     mixes[ROOM_COUNT] = mix_value(stereo_width, width_mode, dynamics);
     for (int i = 0; i < ROOM_COUNT; ++i)
         mixes[i] = config_value("Q2POD", room_mix_keys[i], ROOM_MIX_COUNT, -1);
-    /* On upgrade only the room already playing inherits explicit Playback choices. */
+    /* Only a room available before per-room mixes can inherit Playback choices. */
     int room = active_room();
-    upgrade_room = changed ? room : ROOM_COUNT;
+    upgrade_room = changed && room != ROOM_SPATIAL ? room : ROOM_COUNT;
     st.pod_read = 1;
     if (room != ROOM_COUNT) recall_mix(remembered_mix(room));
 }
@@ -576,8 +575,8 @@ static int headphones(int level, int mode, int room, mix_edit edit) {
             return 0;
     }
     if (to != ROOM_COUNT) {
-        /* Reset Pro on entry. Edits within a room use its saved mix, never a slider preview. */
-        int v = to == ROOM_X && from != to ? default_mix(to) : remembered_mix(to);
+        /* Enter Pro and X with their defaults. In-room edits use the saved mix. */
+        int v = to != ROOM_CLASSIC && from != to ? default_mix(to) : remembered_mix(to);
         int width = edit.width ? edit.width - 1 : v % WIDTH_STEPS;
         int smart = edit.smart ? edit.smart - 1 : v / WIDTH_STEPS % 2;
         int dyn = edit.dyn ? edit.dyn - 1 : v / (2 * WIDTH_STEPS);
