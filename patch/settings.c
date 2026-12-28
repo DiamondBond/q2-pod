@@ -325,7 +325,8 @@ static int mixes[ROOM_COUNT + 1] __attribute__((section(".scratch")));
 static int upgrade_room __attribute__((section(".scratch")));
 const char *const room_mix_keys[ROOM_COUNT] = { [ROOM_CLASSIC] = "DSE1DSP",
                                                 [ROOM_X] = "DSEXDSP",
-                                                [ROOM_SPATIAL] = "DSESPDSP" };
+                                                [ROOM_SPATIAL] = "DSESPDSP",
+                                                [ROOM_FIELD] = "DSEFDSP" };
 static const struct {
     int *value;
     const char *key;
@@ -504,7 +505,7 @@ void pod_settings(void) {
         mixes[i] = config_value("Q2POD", room_mix_keys[i], ROOM_MIX_COUNT, -1);
     /* Only a room available before per-room mixes can inherit Playback choices. */
     int room = active_room();
-    upgrade_room = changed && room != ROOM_SPATIAL ? room : ROOM_COUNT;
+    upgrade_room = changed && room < ROOM_SPATIAL ? room : ROOM_COUNT;
     st.pod_read = 1;
     if (room != ROOM_COUNT) recall_mix(remembered_mix(room));
 }
@@ -575,7 +576,7 @@ static int headphones(int level, int mode, int room, mix_edit edit) {
             return 0;
     }
     if (to != ROOM_COUNT) {
-        /* Enter Pro and X with their defaults. In-room edits use the saved mix. */
+        /* Enter Pro, X and Field with their defaults. In-room edits use the saved mix. */
         int v = to != ROOM_CLASSIC && from != to ? default_mix(to) : remembered_mix(to);
         int width = edit.width ? edit.width - 1 : v % WIDTH_STEPS;
         int smart = edit.smart ? edit.smart - 1 : v / WIDTH_STEPS % 2;
@@ -761,7 +762,8 @@ void pod_text(int i) {
     if (i == POD_ROOM) {
         static const char *const rooms[] = { [ROOM_CLASSIC] = "DSE 1.0",
                                              [ROOM_X] = "DSE Pro",
-                                             [ROOM_SPATIAL] = "DSE X" };
+                                             [ROOM_SPATIAL] = "DSE X",
+                                             [ROOM_FIELD] = "DSE Field" };
         _Static_assert(sizeof rooms / sizeof *rooms == ROOM_COUNT, "one name per room");
         value_row(sg.pod_label[i], tr(name), rooms[listening_room], 104);
         return;

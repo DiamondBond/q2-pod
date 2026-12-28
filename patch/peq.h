@@ -240,6 +240,7 @@ enum {
     ROOM_CLASSIC = 0,
     ROOM_X,       /* DSE Pro keeps its original file names and saved ID */
     ROOM_SPATIAL, /* DSE X */
+    ROOM_FIELD,
     ROOM_COUNT
 };
 #define CROSSFEED_FILE PEQ_ROOT "/tmp/q2crossfeed"

@@ -12,6 +12,8 @@ assert row_text(m,rows[3])=='Listening Room: DSE Pro'
 assert texts()[4:7]==['Stereo Width: 150%','Smart Width: On','Dynamics: Low']
 assert click(3)==[(80,'Q2POD','DSESPDSP'),(2,'Q2POD','DSEXROOM')] and row_text(m,rows[3])=='Listening Room: DSE X'
 assert texts()[4:7]==['Stereo Width: 115%','Smart Width: On','Dynamics: Low']
+assert click(3)==[(80,'Q2POD','DSEFDSP'),(3,'Q2POD','DSEXROOM')] and row_text(m,rows[3])=='Listening Room: DSE Field'
+assert texts()[4:7]==['Stereo Width: 115%','Smart Width: On','Dynamics: Low']
 assert click(3)==[(80,'Q2POD','DSE1DSP'),(0,'Q2POD','DSEXROOM')] and row_text(m,rows[3])=='Listening Room: DSE 1.0'
 assert texts()[4:7]==['Stereo Width: 115%','Smart Width: On','Dynamics: Low']
 assert click(2)==[(0,'Q2POD','SURROUND')] and not m.nodes[rows[3]]['visible']
@@ -20,10 +22,10 @@ passed()
 
 # Saved room, paused Crossfeed and route changes. A failed write keeps the audible selection.
 cfg={'SWAPLR':'1','CROSSFEED':'2','SURROUND':'1','STEREOWIDTH':'9','WIDTHMODE':'1','DYNAMICS':'2'}
-cfg.update(DSE1DSP='114',DSEXDSP='114',DSESPDSP='114')
+cfg.update(DSE1DSP='114',DSEXDSP='114',DSESPDSP='114',DSEFDSP='114')
 m,rows,texts,*_=settings_page('audioset','scroll_view_playset',cfg,stock_rows=13,sub=PLAY_CHANNELS)
 assert texts()[1:]==['Crossfeed: Paused','Realistic Surround: On','Listening Room','Stereo Width: 140%','Smart Width: On','Dynamics: High','Swap L/R']
-for saved,name in [('0','DSE 1.0'),('1','DSE Pro'),('2','DSE X'),('3','DSE Pro'),('-1','DSE Pro')]:
+for saved,name in [('0','DSE 1.0'),('1','DSE Pro'),('2','DSE X'),('3','DSE Field'),('4','DSE Pro'),('-1','DSE Pro')]:
     m,rows,texts,*_=settings_page('audioset','scroll_view_playset',dict(cfg,DSEXROOM=saved),stock_rows=13,sub=PLAY_CHANNELS)
     assert m.nodes[rows[3]]['visible'] and row_text(m,rows[3])=='Listening Room: '+name
 class RoomMachine(MonoMachine):
@@ -39,14 +41,15 @@ pro=(11<<3)|(1<<8)|(1<<9)  # reset to 150%, Smart, Low
 spatial=(18<<3)|(1<<8)|(1<<9)  # reset to 115%, Smart, Low
 for choice,(way,jack,po,bal,line,phones) in enumerate([
         (1,0,0,0,0,1),(0,0,1,0,0,1),(0,1,0,1,0,1),  # Bluetooth and both jacks
-        (0,0,1,0,1,0),(2,0,1,0,0,0),(0,0,0,0,0,0),(0,0,1,0,0,1),(1,0,0,0,0,1),(0,1,0,1,0,1)]):
+        (0,0,1,0,1,0),(2,0,1,0,0,0),(0,0,0,0,0,0),(0,0,1,0,0,1),(1,0,0,0,0,1),(0,1,0,1,0,1),
+        (0,0,1,0,1,0),(2,0,1,0,0,0),(1,0,0,0,0,1)]):
     m.word(OUTPUT_WAY,way)
     for key,value in [('g_headset_output',jack),('g_po_status',po),('g_bal_status',bal),('g_output_way',line)]:
         m.byte(syms[key],value)
-    room=(choice+2)%3
-    reset={0:[(80,'Q2POD','DSESPDSP')],2:[(73,'Q2POD','DSEXDSP')]}.get(choice,[])
+    room=(choice+2)%4
+    reset={0:[(80,'Q2POD','DSESPDSP')],1:[(80,'Q2POD','DSEFDSP')],3:[(73,'Q2POD','DSEXDSP')]}.get(choice,[])
     assert click(3)==reset+[(room,'Q2POD','DSEXROOM')]
-    effects=(classic,pro,spatial)[room]
+    effects=(classic,pro,spatial,spatial)[room]
     assert m.get(m.flag)==effects|((4|(room<<11)) if phones else 0)
 m.refuse=True
 assert not click(3) and row_text(m,rows[3])=='Listening Room: DSE Pro' and m.get(m.flag)==effects|4|(1<<11)
