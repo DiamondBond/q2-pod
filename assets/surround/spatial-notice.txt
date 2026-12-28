@@ -1,0 +1,49 @@
+DSE X listening room
+
+spatial-48000.wav contains the Meridian front response with CABS bass.
+spatial-side-48000.wav contains early side and elevated arrivals.
+spatial-zenith-48000.wav contains the short reflection field.
+Each contains four paths in LL, LR, RL, RR order, input first.
+The adapted responses are licensed under CC BY-SA 4.0.
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Source measurements and changes
+
+Copyright Jon Francombe, 2017, Institute of Sound Recording, University of Surrey, UK
+IoSR Listening Room Multichannel BRIR dataset
+https://doi.org/10.15126/surreydata.00813511
+https://github.com/IoSR-Surrey/IoSR_ListeningRoom_BRIRs
+CC BY 4.0  https://creativecommons.org/licenses/by/4.0/
+Front pair at 352.5 degrees of head rotation, side and elevated pairs at
+zero degrees. The first arrivals are aligned, the reflections tapered and
+the timing and levels of the paths adjusted together. Additional zero-degree
+front and centre measurements are aligned and equalised for the Meridian
+front. The side response is tapered over 11.5 to 18.5 ms. Filtered,
+mirrored and delayed side, elevated and rear paths form the Zenith field.
+
+Philipp Stade, Benjamin Bernschütz and Maximilian Rühl, 2012
+A Spatial Audio Impulse Response Compilation Captured at the WDR Broadcast Studios
+Cologne University of Applied Sciences. Published in SOFA format by TH Köln.
+https://zenodo.org/records/3930833
+https://audiogroup.web.th-koeln.de/FILES/VDT2012_WDRIRC.pdf
+The SOFA files and paper specify CC BY-SA 3.0 Unported.
+https://creativecommons.org/licenses/by-sa/3.0/
+Zenodo lists CC BY 4.0. https://creativecommons.org/licenses/by/4.0/
+The WDR CR7 B&W 803D stereo pair recorded with the KU100 at zero degrees
+contributes to the later stereo difference response. The recording has
+been aligned, filtered and combined with the Surrey responses.
+
+Fabian Brinkmann, Manoj Dinakaran, Robert Pelzer, Jan Joschka Wohlgemuth,
+Fabian Seipel, Daniel Voss, Peter Grosche and Stefan Weinzierl, 2019
+Technical University of Berlin
+The HUTUBS head-related transfer function (HRTF) database
+https://doi.org/10.14279/depositonce-8487
+Methods https://doi.org/10.17743/jaes.2019.0024
+CC BY 4.0  https://creativecommons.org/licenses/by/4.0/
+Averages of measured interaural coherence for pp5 through pp19 informed the
+diffuse response after 80 ms.
+
+The bass model adds two simulated subwoofers in a 2.25 x 8.00 x 2.30 m room.
+The rear source is inverted, delayed by 23.324 ms and attenuated by 2.18 dB.
+The original measurements do not include this simulation. No endorsement
+by any measurement provider is implied.

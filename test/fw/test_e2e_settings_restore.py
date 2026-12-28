@@ -47,7 +47,7 @@ def test_room_choices_follow_the_restored_player_through_both_rooms_and_off(save
     q, said = saved
     files = q.flash.files
     choices = (b'SURROUND=1\nDSEXROOM=1\nSTEREOWIDTH=9\nWIDTHMODE=0\nDYNAMICS=1\n'
-               b'DSEXDSP=81\nDSE1DSP=0\nBLUR_1_=7\nBLUR_4_slate=15\n')
+               b'DSEXDSP=81\nDSE1DSP=0\nDSESPDSP=115\nBLUR_1_=7\nBLUR_4_slate=15\n')
     files[CONFIG] = PREFS.replace(b'[IPOD]', choices + b'[IPOD]')
     q.tap('Export Settings')
     assert said[-1] == 'Settings saved to SD card'
@@ -59,6 +59,7 @@ def test_room_choices_follow_the_restored_player_through_both_rooms_and_off(save
         boot_imported(q)
         step = q.fw.fn('channel_step', C.c_int, C.c_int)
         assert mix(q.fw) == (18, 1, 1)
+        assert step(POD['POD_ROOM']) and mix(q.fw) == (17, 1, 1)
         assert step(POD['POD_ROOM']) and mix(q.fw) == (0, 0, 0)
         assert step(POD['POD_SURROUND']) and mix(q.fw) == (9, 0, 1)
     finally:

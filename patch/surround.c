@@ -37,10 +37,13 @@ typedef struct {
 typedef struct {
     pair left, right;
 } response;
-typedef struct {
+typedef struct bank {
     response *h;
     pair *history;
     unsigned next, count, filled; /* write slot, number of partitions, history in use */
+    /* Additional inputs share this output transform and overlap. */
+    struct bank *extra;
+    const float *input;
     group overlap[BLOCK / 4];
 } bank;
 
@@ -100,8 +103,8 @@ typedef struct {
     float late[2 * BLOCK];
     halfband filter[LEVELS];
     unsigned levels, delay, pending;
-    float dry[2 * (MAX_DELAY + HIGH_BLOCK + 2)];
-} high_rate;
+    float *dry;
+} __attribute__((aligned(8))) high_rate;
 
 enum {
     PEAK_DELAY = 4 * BATCH,
@@ -127,11 +130,15 @@ typedef struct {
     const char *path;
     unsigned checksum;
 } room_file;
-static const room_file files[ROOM_COUNT][2] = {
+static const room_file files[ROOM_COUNT][3] = {
     [ROOM_CLASSIC] = { { PEQ_ROOT "/etc/surround-44100.wav", 0x2bceb7aa },
                        { PEQ_ROOT "/etc/surround-48000.wav", 0x2e914d7a } },
     [ROOM_X] = { { PEQ_ROOT "/etc/room-x-44100.wav", 0x16bf0f3a },
                  { PEQ_ROOT "/etc/room-x-48000.wav", 0x703ed733 } },
+    /* Convert all three DSE X paths once at load for the 44.1 family. */
+    [ROOM_SPATIAL] = { { PEQ_ROOT "/etc/spatial-48000.wav", 0x8cb1171c },
+                       { PEQ_ROOT "/etc/spatial-zenith-48000.wav", 0xc4f7e0dd },
+                       { PEQ_ROOT "/etc/spatial-side-48000.wav", 0x499f199b } },
 };
 
 typedef struct {
@@ -143,11 +150,11 @@ typedef struct {
 
 struct surround {
     int key;
-    const room_file *file;
     pair past[BINS], sum[BINS];
     group work[N / 4], phase[N / 4];
     unsigned rev[N / 4];
     bank room, early;
+    struct spatial *spatial;
     response *reflections;
     float applied[SPLIT - 1], lifted[SPLIT - 1];
     ambience air;
@@ -310,24 +317,13 @@ static inline vector stereo_pair(const float *a) {
  * A group holds k, k+N/4, k+N/2 and k+3N/4. The group at N/4-k, reversed,
  * contains their negative frequencies (at DC, leave the first lane in place).
  * The 1024-point FFT drops one base-four digit from the reversal table. */
-static __attribute__((noinline)) void forward(struct surround *s, const float *in, pair *out,
-                                              unsigned size) {
-    unsigned shift = size == N ? 0 : 2;
+static void split_fft(struct surround *s, pair *out, unsigned size) {
+    unsigned shift = size == N ? 0 : 2, mask = (N / 4 >> shift) - 1;
     group *x = s->work;
-    /* First stage: the other half of the block is all zero. */
-    for (unsigned i = 0; i < size / 16; ++i) {
-        const group *p = &s->phase[size / 16 + 3 * i];
-        vector u = stereo_pair(in + 8 * i), v = stereo_pair(in + 8 * i + size / 2);
-        pack(&x[i], add(u, v));
-        pack(&x[i + size / 16], product(add(u, turn(v)), unpack(p)));
-        pack(&x[i + 2 * size / 16], product(sub(u, v), unpack(p + 1)));
-        pack(&x[i + 3 * size / 16], product(sub(u, turn(v)), unpack(p + 2)));
-    }
     for (unsigned step = size / 64; step; step /= 4) stage(x, s->phase, step, 0, size);
     fft4(x, size);
     for (unsigned k = 0; k < size / 8 + 1; ++k) {
-        const group *first = &x[s->rev[k] >> shift],
-                    *last = &x[s->rev[(size / 4 - k) & (size / 4 - 1)] >> shift];
+        const group *first = &x[s->rev[k] >> shift], *last = &x[s->rev[-k & mask] >> shift];
         four ar = LOAD(first->re), ai = LOAD(first->im), br = LOAD(last->re), bi = LOAD(last->im);
         br = REVERSE(br, !k);
         bi = REVERSE(bi, !k);
@@ -338,15 +334,31 @@ static __attribute__((noinline)) void forward(struct surround *s, const float *i
         STORE(o->r.im, br - ar);
     }
 }
+
+static __attribute__((noinline)) void forward(struct surround *s, const float *in, pair *out,
+                                              unsigned size) {
+    group *x = s->work;
+    /* First stage: the other half of the block is all zero. */
+    for (unsigned i = 0; i < size / 16; ++i) {
+        const group *p = &s->phase[size / 16 + 3 * i];
+        vector u = stereo_pair(in + 8 * i), v = stereo_pair(in + 8 * i + size / 2);
+        pack(&x[i], add(u, v));
+        pack(&x[i + size / 16], product(add(u, turn(v)), unpack(p)));
+        pack(&x[i + 2 * size / 16], product(sub(u, v), unpack(p + 1)));
+        pack(&x[i + 3 * size / 16], product(sub(u, turn(v)), unpack(p + 2)));
+    }
+    split_fft(s, out, size);
+}
+
 /* Conjugate the combined spectrum for the inverse. The final conjugation is the
  * minus sign on the right channel when reading the result. */
-static __attribute__((noinline)) void inverse(struct surround *s, unsigned size) {
-    unsigned shift = size == N ? 0 : 2;
+static __attribute__((noinline)) void inverse(struct surround *s, const pair *spectrum,
+                                              unsigned size) {
+    unsigned shift = size == N ? 0 : 2, mask = (N / 4 >> shift) - 1;
     group *x = s->work;
     for (unsigned k = 0; k < size / 8 + 1; ++k) {
-        group *first = &x[s->rev[k] >> shift],
-              *last = &x[s->rev[(size / 4 - k) & (size / 4 - 1)] >> shift];
-        const pair *p = &s->sum[k];
+        group *first = &x[s->rev[k] >> shift], *last = &x[s->rev[-k & mask] >> shift];
+        const pair *p = &spectrum[k];
         four ar = LOAD(p->l.re), ai = LOAD(p->l.im), br = LOAD(p->r.re), bi = LOAD(p->r.im);
         STORE(first->re, ar - bi);
         STORE(first->im, -ai - br);
@@ -439,83 +451,167 @@ static void reflections(struct surround *s, unsigned block, float gain, int rate
     }
 }
 
+static inline void interleave(float *a, four l, four r) {
+#ifdef __mips_msa
+    STORE(a, (four)__builtin_msa_ilvr_w((words)r, (words)l));
+    STORE(a + 4, (four)__builtin_msa_ilvl_w((words)r, (words)l));
+#else
+    STORE(a, __builtin_shufflevector(l, r, 0, 4, 1, 5));
+    STORE(a + 4, __builtin_shufflevector(l, r, 2, 6, 3, 7));
+#endif
+}
+
+#include "spatial.inc"
+
+/* Validate the original floats before changing either the rate or the gain. */
+static int read_taps(int fd, float *raw, unsigned n, unsigned *checksum) {
+    if (read(fd, raw, 16 * n) != (int)(16 * n)) return 0;
+    unsigned value = *checksum;
+    for (unsigned i = 0; i < 4 * n; ++i) {
+        if (!(__builtin_fabsf(raw[i]) <= 1)) return 0;
+        unsigned bits;
+        __builtin_memcpy(&bits, raw + i, sizeof bits);
+        value = 33 * value + bits;
+    }
+    *checksum = value;
+    return 1;
+}
+
 /* Only the fixed IEEE float WAVE files in the read-only firmware. */
-static int load(struct surround *s, int fd, int rate) {
-    unsigned header[14], frames = room_frames(rate);
-    unsigned checksum = 0;
+static int load(struct surround *s, int fd, int rate, unsigned expected, bank *room, bank *early,
+                unsigned frames) {
+    unsigned header[14], recorded = s->spatial ? 48000 : (unsigned)rate;
+    unsigned source_frames = frames, checksum = 0;
     if (read(fd, header, sizeof header) != sizeof header || memcmp(header, "RIFF", 4) ||
         memcmp(header + 2, "WAVEfmt ", 8) || header[4] != 16 || header[5] != 0x00040003 ||
-        header[6] != (unsigned)rate || header[8] != 0x00200010 || memcmp(header + 12, "data", 4) ||
+        header[6] != recorded || header[8] != 0x00200010 || memcmp(header + 12, "data", 4) ||
         header[13] != frames * 16)
         return 0;
-    if (header[1] != 48 + 16 * frames || header[7] != 16u * rate || memcmp(header + 9, "fact", 4) ||
-        header[10] != 4 || header[11] != frames)
+    if (header[1] != 48 + 16 * frames || header[7] != 16u * recorded ||
+        memcmp(header + 9, "fact", 4) || header[10] != 4 || header[11] != frames)
         return 0;
-    prepare(s);
+    /* The histories are contiguous and empty until the first audio block. */
+    float *source = 0, *kernel = 0;
+    if (recorded != (unsigned)rate) {
+        source = (void *)s->room.history;
+        if (!read_taps(fd, source, frames, &checksum) || checksum != expected) return 0;
+        kernel = source + 4 * frames;
+        spatial_kernel(kernel);
+        /* Short banks already have enough padding for either rate. */
+        if (frames == room_frames(recorded)) frames = room_frames(rate);
+    }
     /* The same recording has more samples to add up at 48 kHz, 0.74 dB louder. Match the
      * quieter 44.1 kHz. 6 dB below that, the limiter has next to nothing to do even in loud
      * songs. */
+    unsigned length = frames;
     float gain = 0.5012f * 44100 / rate;
     while (frames) {
-        int head = s->factor > 1 && s->early.count < SPLIT;
-        bank *part = head ? &s->early : &s->room;
+        int head = (s->factor > 1 || s->spatial) && early->count < SPLIT;
+        bank *part = head ? early : room;
         unsigned block = head ? EARLY : BLOCK;
         unsigned bins = block / 4 + 1;
         unsigned n = frames < BLOCK ? frames : BLOCK;
         float *raw = s->samples;
-        if (read(fd, raw, 16 * n) != (int)(16 * n)) return 0;
-        for (unsigned i = 0; i < 4 * n; ++i) {
-            if (!(__builtin_fabsf(raw[i]) <= 1)) return 0;
-            unsigned bits;
-            __builtin_memcpy(&bits, raw + i, sizeof bits);
-            checksum = 33 * checksum + bits;
-        }
+        if (source)
+            spatial_convert(source, kernel, raw, length - frames, n, source_frames);
+        else if (!read_taps(fd, raw, n, &checksum))
+            return 0;
         if (n < BLOCK) memset(raw + 4 * n, 0, 16 * (BLOCK - n));
-        /* At higher rates the delayed direct signal is already present. Subtract
-         * its unit impulse from the two same-ear paths to get just the change. */
-        if (head) {
+        /* DSE X removes the delayed direct signal after recombining both sends. */
+        if (head && !s->spatial) {
             unsigned i = 4 * direct_frame(rate);
             raw[i] -= 1 / gain;
             raw[i + 3] -= 1 / gain;
         }
-        for (unsigned i = 0; i < BLOCK; i += block) {
+        for (unsigned i = 0; i < n; i += block)
             response_fft(s, part->h + bins * part->count++, raw + 4 * i, block, gain);
-        }
         if (s->reflections && frames == room_frames(rate)) reflections(s, block, gain, rate);
         frames -= n;
     }
-
-    return checksum == s->file->checksum;
+    return checksum == expected;
 }
 
 static void high_reset(struct surround *s, int base);
+static unsigned high_bytes(unsigned factor, int spatial_room) {
+    if (factor == 1) return 0;
+    return sizeof(high_rate) +
+           8 * (MAX_DELAY + HIGH_BLOCK + 2 + spatial_room * SPATIAL_DELAY * factor);
+}
+
 struct surround *room_prepare(int key) {
-    int native = key / ROOM_COUNT;
+    int native = key / ROOM_COUNT, id = key % ROOM_COUNT;
     int rate = room_rate(native);
     if (!rate || native > rate * MAX_FACTOR) return 0;
-    unsigned factor = native / rate;
-    const room_file *file = &files[key % ROOM_COUNT][rate == 48000];
+    unsigned factor = native / rate, spatial_room = id == ROOM_SPATIAL;
+    const room_file *file = &files[id][!spatial_room && rate == 48000];
     int fd = open(file->path, 0);
     if (fd < 0) return 0;
-    /* One allocation. Pay only for the partitions this recording uses. */
-    unsigned high = factor > 1, long_bins = ((room_frames(rate) + BLOCK - 1) / BLOCK - high) * BINS;
-    unsigned bins = long_bins + high * SPLIT * SHORT_BINS;
-    unsigned extra = key % ROOM_COUNT == ROOM_X ? (high ? (SPLIT - 1) * SHORT_BINS : BINS) : 0;
-    struct surround *s = calloc(1, sizeof *s + high * sizeof(high_rate) +
-                                       (bins + 2 * extra) * sizeof(response) + bins * sizeof(pair));
+    /* One allocation. DSE X shares front coefficients with the rotation.
+     * The side speakers need two short partitions and Zenith needs four
+     * short and two long ones. All use the same transform workspace. */
+    enum { LATERAL = 2 * SHORT_BINS, ZENITH = SPLIT * SHORT_BINS + 2 * BINS };
+    unsigned split = factor > 1 || spatial_room;
+    unsigned long_bins = ((room_frames(rate) + BLOCK - 1) / BLOCK - split) * BINS;
+    unsigned bins = long_bins + split * SPLIT * SHORT_BINS;
+    unsigned extra = id == ROOM_X ? (split ? (SPLIT - 1) * SHORT_BINS : BINS) : 0;
+    unsigned high = high_bytes(factor, spatial_room);
+    unsigned total = bins + spatial_room * (ZENITH + LATERAL);
+    unsigned histories = total + spatial_room * bins;
+    struct surround *s =
+        calloc(1, sizeof *s + high + spatial_room * sizeof(spatial) +
+                      (total + 2 * extra) * sizeof(response) + histories * sizeof(pair));
     if (s) {
         s->key = key;
-        s->file = file;
-        s->room.h = (void *)(s->high + high);
-        s->room.history = (void *)(s->room.h + bins);
-        if (extra) s->reflections = (void *)(s->room.history + bins);
-        s->early.h = s->room.h + long_bins;
-        s->early.history = s->room.history + long_bins;
         s->factor = factor;
-        if (!load(s, fd, rate)) free(s), s = 0;
-    }
-    close(fd);
-    if (s && high) high_reset(s, rate);
+        spatial *x = (void *)((char *)s->high + high);
+        if (spatial_room) {
+            s->spatial = x;
+            spatial_prepare(x, rate);
+        }
+        response *h = (void *)(x + spatial_room);
+        pair *history = (void *)(h + total);
+        if (extra) s->reflections = (void *)(history + total);
+        prepare(s);
+        s->room.h = h;
+        s->room.history = history;
+        s->early.h = h + long_bins;
+        s->early.history = history + long_bins;
+        int ok = load(s, fd, rate, file->checksum, &s->room, &s->early,
+                      room_frames(spatial_room ? 48000 : rate));
+        close(fd);
+        if (ok && spatial_room) {
+            x->room.h = h + bins;
+            x->room.history = history + bins;
+            x->early.h = x->room.h + 2 * BINS;
+            x->early.history = x->room.history + 2 * BINS;
+            x->lateral.h = h + bins + ZENITH;
+            x->lateral.history = history + bins + ZENITH;
+            for (unsigned i = 1; ok && i <= 2; ++i) {
+                fd = open(file[i].path, 0);
+                ok = fd >= 0 &&
+                     load(s, fd, rate, file[i].checksum, &x->room, i == 1 ? &x->early : &x->lateral,
+                          i == 1 ? 3 * BLOCK : 2 * EARLY);
+                if (fd >= 0) close(fd);
+            }
+            x->change_room.h = s->room.h;
+            x->change_room.history = history + total;
+            x->change_room.count = s->room.count;
+            x->change_early.h = s->early.h;
+            x->change_early.history = history + total + long_bins;
+            x->change_early.count = s->early.count;
+            x->change_room.input = x->change_early.input = x->stream.change;
+            x->lateral.input = x->stream.lateral;
+            x->room.extra = &x->change_room;
+            x->early.extra = &x->change_early;
+            x->change_early.extra = &x->lateral;
+        }
+        if (!ok) {
+            free(s);
+            return 0;
+        }
+        if (factor > 1) high_reset(s, rate);
+    } else
+        close(fd);
     return s;
 }
 
@@ -529,18 +625,8 @@ static void clean(float *in, const float *a, unsigned n) {
     for (; i < 2 * n; ++i) in[i] = __builtin_isfinite(a[i]) ? a[i] : 0;
 }
 
-static inline void interleave(float *a, four l, four r) {
-#ifdef __mips_msa
-    STORE(a, (four)__builtin_msa_ilvr_w((words)r, (words)l));
-    STORE(a + 4, (four)__builtin_msa_ilvl_w((words)r, (words)l));
-#else
-    STORE(a, __builtin_shufflevector(l, r, 0, 4, 1, 5));
-    STORE(a + 4, __builtin_shufflevector(l, r, 2, 6, 3, 7));
-#endif
-}
-
 static void clear(bank *b) {
-    b->next = b->filled = 0;
+    for (bank *p = b; p; p = p->extra) p->next = p->filled = 0;
     memset(b->overlap, 0, sizeof b->overlap);
 }
 
@@ -553,11 +639,18 @@ static void history_sum(const bank *b, pair *past, unsigned bins, unsigned first
         pack(&sum[i].l, z);
         pack(&sum[i].r, z);
     }
-    unsigned j = b->next;
-    for (unsigned k = 1; k <= b->filled; ++k) {
-        j = j ? j - 1 : b->count - 1;
-        accumulate(sum, sum, b->history + j * bins + first, b->h + k * bins + first, count);
+    for (; b; b = b->extra) {
+        unsigned j = b->next;
+        for (unsigned k = 1; k <= b->filled; ++k) {
+            j = j ? j - 1 : b->count - 1;
+            accumulate(sum, sum, b->history + j * bins + first, b->h + k * bins + first, count);
+        }
     }
+}
+
+static void advance_bank(bank *b) {
+    if (++b->next == b->count) b->next = 0;
+    if (b->filled + 1 < b->count) ++b->filled;
 }
 
 /* Keep both ears of each reflection. Give their difference twice the lift
@@ -598,14 +691,26 @@ static void reflect(struct surround *s, bank *b, unsigned bins) {
 static void convolve(struct surround *s, bank *b, const float *input, float *out, unsigned block,
                      unsigned at, unsigned n) {
     unsigned bins = block / 4 + 1;
+    spatial *sp = s->spatial;
+    bank *extra = sp ? b->extra : 0;
+    pair *past = extra ? sp->pending : s->past;
     if (!at) {
         if (s->reflections) reflect(s, b, bins);
-        history_sum(b, s->past, bins, 0, s->factor > 1 ? SHORT_BINS : bins);
+        history_sum(b, past, bins, 0, s->factor > 1 || sp ? SHORT_BINS : bins);
     }
     pair *p = b->history + b->next * bins;
     forward(s, input, p, 2 * block);
-    accumulate(s->sum, s->past, p, b->h, bins);
-    inverse(s, 2 * block);
+    accumulate(s->sum, past, p, b->h, bins);
+    /* Only whole partitions from spatial_block have extra inputs. Sum
+     * the early cues, the change to the front and Zenith before the
+     * inverse so one linked envelope can attenuate all three together. */
+    for (bank *a = extra; a; a = a->extra) {
+        p = a->history + a->next * bins;
+        forward(s, a->input + (input - sp->stream.side), p, 2 * block);
+        accumulate(s->sum, s->sum, p, a->h, bins);
+        advance_bank(a);
+    }
+    inverse(s, s->sum, 2 * block);
     unsigned i = 0;
     if (!(at % 4)) {
         for (; i + 4 <= n; i += 4) {
@@ -622,8 +727,7 @@ static void convolve(struct surround *s, bank *b, const float *input, float *out
     }
     if (at + n < block) return;
     for (unsigned k = 0; k < block / 4; ++k) pack(&b->overlap[k], unpack(&s->work[k + block / 4]));
-    if (++b->next == b->count) b->next = 0;
-    if (b->filled + 1 < b->count) ++b->filled;
+    advance_bank(b);
 }
 
 /* A time-panned instrument can look diffuse at zero lag. Check the delay
@@ -707,6 +811,33 @@ static void room_listen(ambience *a, const float *in) {
     if (!a->width || a->lift < .0001f) a->lift = 0;
 }
 
+static void spatial_block(struct surround *s, unsigned at) {
+    spatial *x = s->spatial;
+    spatial_stream *r = &x->stream;
+    for (unsigned i = 0; i < EARLY; i += HOP) spatial_hop(s, at + i, i);
+    convolve(s, &s->early, s->input + 2 * at, r->ready, EARLY, 0, EARLY);
+    convolve(s, &x->early, r->side + 2 * at, r->wet_early, EARLY, 0, EARLY);
+    mix_return(r, at);
+    /* High-rate playback adds the delayed native signal after interpolation.
+     * Remove the original, equally delayed room-rate signal exactly once. */
+    const float *dry = r->signal + 2 * (DIRECT - x->direct);
+    for (unsigned i = 0; i < 2 * EARLY; i += 4) {
+        four v = LOAD(r->ready + i) + LOAD(r->late + 2 * at + i);
+        if (s->factor > 1) v -= LOAD(dry + i);
+        STORE(r->ready + i, v);
+    }
+    memmove(r->signal, r->signal + 2 * EARLY, 8 * (DIRECT + PRE));
+    /* The short transforms leave upper bins free. Spread the long history
+     * over the first three reads to avoid a burst on the fourth. */
+    if (at + EARLY < BLOCK) {
+        history_sum(&s->room, s->past, BINS, SHORT_BINS + at / 4, EARLY / 4);
+        history_sum(&x->room, x->pending, BINS, SHORT_BINS + at / 4, EARLY / 4);
+    } else {
+        convolve(s, &s->room, s->input, r->late, BLOCK, 0, BLOCK);
+        convolve(s, &x->room, r->side, r->wet_late, BLOCK, 0, BLOCK);
+    }
+}
+
 /* The high-rate player often supplies only ten milliseconds at a time. Divide the
  * first 2048 taps into short partitions. Everything later can wait until the whole
  * input block is ready. The short FFT leaves the upper part of past unused.
@@ -714,10 +845,23 @@ static void room_listen(ambience *a, const float *in) {
  * it doesn't land on the same read as the pair of long FFTs. */
 static void room(struct surround *s, const float *in, float *out, unsigned n) {
     unsigned at = s->have;
+    s->have = (at + n) % BLOCK;
+    if (s->spatial) {
+        spatial_stream *r = &s->spatial->stream;
+        while (n) {
+            unsigned pos = at % EARLY, count = EARLY - pos;
+            if (count > n) count = n;
+            clean(r->signal + 2 * (DIRECT + PRE + pos), in, count);
+            memcpy(out, r->ready + 2 * pos, 8 * count);
+            at += count;
+            if (!(at % EARLY)) spatial_block(s, at - EARLY);
+            in += 2 * count, out += 2 * count, n -= count;
+        }
+        return;
+    }
     if (!at && s->reflections && s->room.filled) room_listen(&s->air, s->input);
     if (!at && n < BLOCK) memset(s->input + 2 * n, 0, 8 * (BLOCK - n));
     clean(s->input + 2 * at, in, n);
-    s->have = (at + n) % BLOCK;
     if (s->factor == 1) {
         convolve(s, &s->room, s->input, out, BLOCK, at, n);
         return;
@@ -790,12 +934,13 @@ static void expand_rate(halfband *restrict f, float *restrict x, unsigned n) {
 
 static void high_reset(struct surround *s, int base) {
     high_rate *h = s->high;
-    if (h->levels) memset(h, 0, sizeof *h); /* already clear at allocation */
+    if (h->levels) memset(h, 0, high_bytes(s->factor, !!s->spatial));
+    h->dry = (void *)(h + 1);
     clear(&s->early);
     const float *filters[] = { base == 48000 ? half_96 : half_88, half_176, half_352 };
     const unsigned lengths[] = { base == 48000 ? sizeof half_96 : sizeof half_88, sizeof half_176,
                                  sizeof half_352 };
-    h->delay = direct_frame(base);
+    h->delay = direct_frame(base) + (s->spatial ? SPATIAL_DELAY : 0);
     for (unsigned m = 1; m < s->factor; m *= 2) {
         unsigned i = h->levels++;
         halfband *f = &h->filter[i];
@@ -819,8 +964,11 @@ static void high_run(struct surround *s, const float *a, unsigned n) {
         for (unsigned i = h->levels; i--;) p = reduce_rate(&h->filter[i], p, count << i);
         room(s, p, p, count);
         for (unsigned i = 0; i < h->levels; ++i) {
-            halfband *next = &h->filter[i + 1];
-            float *out = i + 1 == h->levels ? s->samples + 2 * h->pending : next->low + 4 * next->k;
+            float *out = s->samples + 2 * h->pending;
+            if (i + 1 < LEVELS && i + 1 < h->levels) {
+                halfband *next = &h->filter[i + 1];
+                out = next->low + 4 * next->k;
+            }
             expand_rate(&h->filter[i], out, count << i);
         }
         h->pending += count * s->factor;
@@ -1039,9 +1187,14 @@ static void limit_batch(struct surround *s, xfeed_dsp *d, stereo_output *out, fl
     }
 }
 
+static unsigned arrival(const struct surround *s, int rate) {
+    if (s->factor > 1) return s->high->delay;
+    return direct_frame(rate) + (s->spatial ? SPATIAL_DELAY : 0);
+}
+
 static void reset_room(struct surround *s, int rate, int live) {
     s->wet = live ? 0 : rate / 50;
-    if (s->key % ROOM_COUNT == ROOM_X) {
+    if (s->key % ROOM_COUNT != ROOM_CLASSIC) {
         s->detector = (true_peak){ .goal = x_ceiling };
         s->guard = (attack_guard){ 0 };
         s->air = (ambience){ 0 };
@@ -1049,6 +1202,14 @@ static void reset_room(struct surround *s, int rate, int live) {
     /* Each echo would repeat a mid-wave cut as a tick. Ease in the room's
      * own input over the first quarter of a live switch. */
     s->soft = live ? rate / 200 : 0;
+    if (s->spatial) {
+        if (live) s->wet = -(int)arrival(s, rate) - s->soft;
+        memset(&s->spatial->stream, 0, sizeof s->spatial->stream);
+        s->spatial->stream.skip = PRE / HOP;
+        clear(&s->early);
+        clear(&s->spatial->early);
+        clear(&s->spatial->room);
+    }
     /* The loader has already initialized both banks and the resampler. */
     if (!s->have && !s->room.filled) return;
     clear(&s->room);
@@ -1068,7 +1229,9 @@ static unsigned available(const struct surround *s) {
 static void render(struct surround *s, const float *in, unsigned n, int fade) {
     if (s->soft) {
         int quarter = fade / 4;
-        float *b = memcpy(s->work, in, 8 * n);
+        /* A spatial hop can reuse the FFT workspace before this read ends. */
+        float *b =
+            memcpy(s->spatial && s->factor == 1 ? (void *)s->samples : (void *)s->work, in, 8 * n);
         for (unsigned i = 0; i < n && s->soft; ++i) {
             float gain = 1 - (float)s->soft-- / quarter;
             b[2 * i] *= gain, b[2 * i + 1] *= gain;
@@ -1136,29 +1299,40 @@ static void select_room(stereo_dsp *d, int on, int fade) {
      * needs over 35% of the audio duration, leave headroom for the decoder
      * and the other effects by using the two existing 20 ms dry ramps. */
     d->incoming = s;
-    d->through_dry = d->cost * d->feed.rate > 350000000LL * d->timed;
+    /* Avoid ever running a second room beside DSE X's two banks. */
+    d->through_dry =
+        s->spatial || d->room->spatial || d->cost * d->feed.rate > 350000000LL * d->timed;
     if (!d->through_dry) {
         /* Prime through the direct arrival before giving the new room weight. */
-        unsigned delay = s->factor > 1 ? s->high->delay : direct_frame(d->feed.rate);
-        s->wet = -(int)delay - s->soft;
+        s->wet = -(int)arrival(s, d->feed.rate) - s->soft;
     }
 }
 
 /* One millisecond past the near peak lets the final direct pulse reach
  * both ears. Leave the room decay behind. */
+static unsigned end_delay(const struct surround *s, int rate) {
+    if (!s || s->key % ROOM_COUNT == ROOM_CLASSIC) return 0;
+    unsigned attack = s->spatial ? 0 : 2 * ATTACK_AHEAD * s->factor;
+    return attack + arrival(s, rate) + PEAK_DELAY + rate / 1000;
+}
 unsigned room_delay(const stereo_dsp *d) {
-    const struct surround *s = d->room;
-    if (s->key % ROOM_COUNT != ROOM_X) s = d->incoming;
-    if (!s || s->key % ROOM_COUNT != ROOM_X) return 0;
-    unsigned direct = s->factor > 1 ? s->high->delay : direct_frame(d->feed.rate);
-    return 2 * ATTACK_AHEAD * s->factor + direct + PEAK_DELAY + d->feed.rate / 1000;
+    unsigned a = end_delay(d->room, d->feed.rate), b = end_delay(d->incoming, d->feed.rate);
+    return a > b ? a : b;
 }
 
-/* Choose the same room for the input detector and the convolution, even
- * when the loader finishes during this read. A failed load changes neither. */
+/* Poll once before choosing the input controls. Only hand them to DSE X
+ * when its filters are ready. A pending or failed load keeps the old path. */
+int room_controls(stereo_dsp *d, int on, float width, float dynamics) {
+    select_room(d, on, d->feed.rate / 50);
+    struct surround *s = d->incoming ? d->incoming : d->room;
+    if (!on || !s || !s->spatial) return 0;
+    s->spatial->width = width;
+    s->spatial->dynamics = dynamics;
+    return 1;
+}
+
 attack_guard *room_begin(stereo_dsp *d, int on) {
     int fade = d->feed.rate / 50;
-    select_room(d, on, fade);
     struct surround *s = d->room;
     if (!s) return 0;
     if (!d->started) {
@@ -1169,8 +1343,8 @@ attack_guard *room_begin(stereo_dsp *d, int on) {
         reset_room(s, d->feed.rate, 0);
     }
     struct surround *x = s->key % ROOM_COUNT == ROOM_X ? s : d->incoming;
-    if (!x) return 0;
-    x->air.width = d->selection == ROOM_X ? d->history.smart.to : 0;
+    if (!x || x->key % ROOM_COUNT != ROOM_X) return 0;
+    x->air.width = d->selection != ROOM_CLASSIC ? d->history.smart.to : 0;
     attack_guard *g = &x->guard;
     if (on && !d->incoming && s->wet == fade) {
         g->fade = 0;
@@ -1217,7 +1391,7 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
             if (on) {
                 replace_room(d, d->incoming);
                 s = d->room;
-                s->wet = -1; /* the first frame is fully dry */
+                if (!s->spatial) s->wet = -1; /* the first frame is fully dry */
                 continue;
             }
             room_retire(d->incoming);
@@ -1231,7 +1405,7 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
         if (!toward && n >= (unsigned)s->wet) n = s->wet - 1;
         int settled = toward && s->wet == fade;
         struct surround *next = d->through_dry ? 0 : d->incoming;
-        struct surround *xroom = s->key % ROOM_COUNT == ROOM_X ? s : next;
+        struct surround *xroom = s->key % ROOM_COUNT != ROOM_CLASSIC ? s : next;
         float ceiling = xroom ? x_ceiling : 1;
         if (next) {
             unsigned left = fade - next->wet;
@@ -1286,7 +1460,7 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
                 a[0] = l, a[1] = r;
             } else {
                 s->wet += toward ? 1 : -1;
-                float mix = (float)s->wet / fade;
+                float mix = s->wet > 0 ? (float)s->wet / fade : 0;
                 if (!__builtin_isfinite(a[0])) a[0] = 0;
                 if (!__builtin_isfinite(a[1])) a[1] = 0;
                 a[0] += (l - a[0]) * mix;

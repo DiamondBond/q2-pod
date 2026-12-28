@@ -3,6 +3,7 @@
 #include "peq.h"
 #include <assert.h>
 #include <errno.h>
+#include <fenv.h>
 #include <pthread.h>
 #include <stdatomic.h>
 
@@ -115,7 +116,8 @@ static void changing(int id) {
         assert(play(233, 1) == 233);
         if (d->request) usleep(100);
     }
-    assert(d->incoming && d->incoming->key == room_key(rate, id) && d->through_dry == slow);
+    assert(d->incoming && d->incoming->key == room_key(rate, id) );
+    assert(d->through_dry == !!(slow || d->room->spatial || d->incoming->spatial));
 }
 static void settled(int id) {
     for (int i = 0; i < 1000; ++i) {
@@ -137,6 +139,18 @@ static void loader_start(void) {
     assert(play(2048, .2f) == 2048 && d->room && d->room->key == room_key(rate, 0));
     assert(!d->incoming && d->request == room_key(rate, 1));
     stop();
+    /* A failed DSE X load leaves control of width and attacks with the
+     * playing path, whether dry or a previously prepared room. */
+    for (int i = 0; i < 2; ++i) {
+        track(48000, i ? mode(ROOM_X) : 0);
+        quiet();
+        struct surround *old = d->room;
+        *feed = mode(ROOM_SPATIAL) | WIDTH_SMART | (18 << WIDTH_SHIFT) | (1 << DYNAMICS_SHIFT);
+        assert(play(2048, .2f) == 2048 && d->room == old && !d->incoming);
+        assert(d->request == room_key(rate, ROOM_SPATIAL));
+        assert(d->history.smart.choice == 18 && d->history.dynamics.choice == 1);
+        stop();
+    }
     fail_start = 0;
     track(48000, mode(0));
     quiet();
@@ -315,7 +329,7 @@ static void failures(void) {
         fail = 1;
         *feed = mode(id);
         settled(id);
-        assert(!fail && opens == before + 2);
+        assert(!fail && opens == before + 2 + 2 * (id == ROOM_SPATIAL));
         stop();
     }
     track(48000, mode(0));
@@ -394,28 +408,36 @@ static int finish(const void *next) {
 
 /* A last-frame impulse is still wholly inside the room at EOF. At every
  * rate its last block must match letting the same filter keep playing. */
-static void endings(int hz) {
-    float reference[4096 * 2];
+static void endings(int hz, int id) {
+    float reference[16384 * 2];
     for (int pass = 0; pass < 2; ++pass) {
-        track(hz, mode(ROOM_X));
+        track(hz, mode(id));
         peq_pts = 9;
         pcm[0] = .75f, pcm[1] = 0;
         af_data data = {pcm, 8, hz, 2, 0x1d, 4};
         af.play(&af, &data);
         assert(!pcm[0] && !pcm[1]);
+        int frames = id == ROOM_SPATIAL ? 16384 : 4096;
         if (!pass) {
-            assert(play(4096, 0) == 4096);
-            memcpy(reference, pcm, sizeof reference);
+            for (int i = 0; i < frames; i += 4096) {
+                assert(play(4096, 0) == 4096);
+                memcpy(reference + 2*i, pcm, sizeof pcm);
+            }
         } else {
             peq_next_flag = 1;
             assert(!finish(0));
             peq_next_flag = 0;
             int next[52] = {[0x3c/4] = 48000, [0x44/4] = 2};
-            int n = finish(hz == 48000 ? 0 : next);
-            assert(n > 0 && n < hz / 100 && !memcmp(pcm, reference, 8 * n));
+            /* Force DSE X to drain into its own buffer, even at 44.1 kHz. */
+            int cap = id == ROOM_SPATIAL ? 8 : (int)sizeof pcm;
+            data.len = 0;
+            assert(peq_finish(&af, &data, cap, hz == 48000 ? 0 : (const char *)next) == &data);
+            int n = data.len / 8;
+            assert(n > 0 && n < (id == ROOM_SPATIAL ? hz / 25 : hz / 100));
+            assert(n <= frames && !memcmp(data.audio, reference, 8 * n));
             for (int c = 0; c < 2; ++c) {
                 int peak = 0;
-                for (int i = 1; i < 4096; ++i)
+                for (int i = 1; i < frames; ++i)
                     if (fabsf(reference[2*i+c]) > fabsf(reference[2*peak+c])) peak = i;
                 assert(peak < n && reference[2*peak+c] != 0);
             }
@@ -423,6 +445,152 @@ static void endings(int hz) {
         }
         stop();
     }
+}
+
+/* A mono signal and a wall of independent noise both keep Zenith closed.
+ * Width can still change the stereo part on the direct path. */
+static void spatial_routing(int hz) {
+    int width = WIDTH_SMART | (18 << WIDTH_SHIFT), low = 1 << DYNAMICS_SHIFT;
+    int base = mode(ROOM_SPATIAL);
+    track(hz, base);
+    float reference[4][4096 * 2];
+    for (int pass = 0; pass < 5; ++pass) {
+        int flags[] = {low, low | width, 0, low, low};
+        *feed = base | flags[pass];
+        sought = pass != 0;
+        if (pass == 4) {
+            spatial *x = d->room->spatial;
+            memset(x->early.h, 0, x->early.count * SHORT_BINS * sizeof(response));
+            memset(x->room.h, 0, x->room.count * BINS * sizeof(response));
+        }
+        unsigned seed = 74;
+        double delta[2] = {0};
+        for (int block = 0; block < 4; ++block) {
+            for (int i = 0; i < 8192; ++i) {
+                seed = 1664525u * seed + 1013904223u;
+                pcm[i] = block < 2 && (i & 1) ? pcm[i-1] : (int)seed * 0x1p-34f;
+            }
+            af_data data = {pcm, sizeof pcm, hz, 2, 0x1d, 4};
+            assert(af.play(&af, &data) == &data && data.len == sizeof pcm);
+            sought = 0;
+            if (!pass) memcpy(reference[block], pcm, sizeof pcm);
+            for (int i = 0; i < 8192; ++i) {
+                double diff = pcm[i] - reference[block][i];
+                delta[block / 2] += diff * diff;
+            }
+        }
+        if (pass == 1) assert(delta[0] < 1e-10 && delta[1] > 1e-4);
+        if (pass == 4) assert(!delta[0] && !delta[1]);
+        if (pass == 2) assert(delta[0] > 1e-4); /* Dynamics changed the attack */
+        if (pass == 3) assert(!delta[0] && !delta[1]); /* seek resets both histories */
+    }
+    stop();
+}
+
+/* Mute Zenith and then the side speakers in turn. Both must come through
+ * on sparse stereo, disappear on a crash and recover after the hold. */
+static void spatial_protection(int hz) {
+    struct surround *s = room_prepare(room_key(hz, ROOM_SPATIAL));
+    assert(s);
+    spatial *x = s->spatial;
+    x->width = .15f;
+    x->dynamics = .20f;
+    enum { HIT = 84, PARTS_TO_PLAY = 180 };
+    double energy[2][3] = {{0}};
+    float input[2 * EARLY], out[2 * EARLY], reference[PARTS_TO_PLAY][2 * EARLY];
+    for (int pass = 0; pass < 3; ++pass) {
+        reset_room(s, hz, 0);
+        if (pass == 1) {
+            memset(x->early.h, 0, x->early.count * SHORT_BINS * sizeof(response));
+            memset(x->room.h, 0, x->room.count * BINS * sizeof(response));
+        }
+        if (pass == 2) memset(x->lateral.h, 0, x->lateral.count * SHORT_BINS * sizeof(response));
+        unsigned seed = 114;
+        float noise[2] = {0};
+        for (int k = 0; k < PARTS_TO_PLAY; ++k) {
+            for (int i = 0; i < EARLY; ++i) {
+                float centre = .20f * sinf(2 * 3.14159265f * (k * EARLY + i) / 104);
+                for (int ch = 0; ch < 2; ++ch) {
+                    seed = 1664525u * seed + 1013904223u;
+                    float v = (int)seed * 0x1p-31f;
+                    noise[ch] = .88f * noise[ch] + .12f * v;
+                    input[2*i+ch] = centre + .24f * noise[ch] + (k == HIT ? .79f * v : 0);
+                }
+            }
+            room(s, input, out, EARLY);
+            if (k == HIT + 3) assert(x->stream.scene.hold > 0 && !x->stream.scene.return_gain);
+            int interval = k < HIT && k > 48 ? 0 : k >= HIT + 3 && k <= HIT + 6 ? 1 :
+                           k >= PARTS_TO_PLAY - 30 ? 2 : -1;
+            for (int i = 0; i < 2 * EARLY; ++i) {
+                if (pass && interval >= 0) {
+                    double d = out[i] - reference[k][i];
+                    energy[pass-1][interval] += d*d;
+                }
+                reference[k][i] = out[i];
+            }
+        }
+    }
+    for (int i = 0; i < 2; ++i) {
+        assert(energy[i][0] > 1e-5 && !energy[i][1] && energy[i][2] > 1e-5);
+    }
+    checked_free(s);
+}
+
+/* Measure the new attack and a held tone separately in the same output.
+ * The two lower tones start together to trigger the shared detector. */
+static void spatial_dynamics(int hz) {
+    const double step = 2 * 3.141592653589793 / 512;
+    double power[2][2];
+    for (int low = 0; low <= 1; ++low) {
+        int flags = mode(ROOM_SPATIAL) | WIDTH_SMART | (18 << WIDTH_SHIFT) | (low << DYNAMICS_SHIFT);
+        track(hz, flags);
+        for (int block = 0; block < 2; ++block) {
+            for (int i = 0; i < 4096; ++i) {
+                double t = step * (i % 512);
+                float v = .05 * sin(32 * t);
+                if (block && i >= 2048) v += .16 * sin(t) + .10 * sin(4 * t);
+                pcm[2*i] = pcm[2*i+1] = v;
+            }
+            stereo_run(d, pcm, 4096, flags);
+        }
+        unsigned start = 2048 + arrival(d->room, hz) + PEAK_DELAY;
+        assert(start + 512 <= 4096);
+        for (int held = 0; held <= 1; ++held) {
+            double re = 0, im = 0;
+            for (int i = 0; i < 512; ++i) {
+                double t = step * i;
+                double v = pcm[2*(start+i)] * (1 - cos(t));
+                re += v * cos((held ? 32 : 4) * t);
+                im += v * sin((held ? 32 : 4) * t);
+            }
+            power[low][held] = re*re + im*im;
+        }
+        stop();
+    }
+    assert(power[0][0] > 0 && power[1][0] > 1.12 * power[0][0]);
+    assert(fabs(power[1][1] - power[0][1]) < .02 * power[0][1]);
+}
+
+/* Let one or both channels go silent while the coherence estimates decay. */
+static void spatial_tail(void) {
+    struct surround *s = room_prepare(room_key(48000, ROOM_SPATIAL));
+    assert(s);
+    s->spatial->width = .15f;
+    s->spatial->dynamics = .2f;
+    float *in = s->spatial->stream.signal + 2 * DIRECT;
+    for (int keep = 0; keep <= 1; ++keep) {
+        for (int i = 0; i < WINDOW; ++i)
+            in[2*i] = in[2*i+1] = .1f * sinf(2 * 3.14159265f * i / 48);
+        for (int i = 0; i < 20; ++i) spatial_hop(s, 0, 0);
+        for (int i = 0; i < WINDOW; ++i) {
+            if (!keep) in[2*i] = 0;
+            in[2*i+1] = 0;
+        }
+        feclearexcept(FE_UNDERFLOW);
+        for (int i = 0; i < 320; ++i) spatial_hop(s, 0, 0);
+        assert(!fetestexcept(FE_UNDERFLOW));
+    }
+    checked_free(s);
 }
 
 static void joins(void) {
@@ -746,7 +914,12 @@ static void effects(void) {
         *feed = mode(id % ROOM_COUNT) | flags;
         settled(id % ROOM_COUNT);
         assert(!((player_state *)af.setup)->dsp.current.bypass);
-        assert(d->history.smart.choice == 10 && d->history.dynamics.choice == 2 && !d->feed.on);
+        assert(!d->feed.on);
+        if (id % ROOM_COUNT == ROOM_SPATIAL) {
+            assert(fabsf(d->room->spatial->width - .4f) < .0001f && fabsf(d->room->spatial->dynamics - .4f) < .0001f);
+            assert(!d->history.smart.choice && !d->history.dynamics.choice);
+        } else
+            assert(d->history.smart.choice == 10 && d->history.dynamics.choice == 2);
         assert(play(4096, 5) == 4096); /* linked overload protection */
         assert(!!d->history.focus.trim.choice == (id % ROOM_COUNT == ROOM_X));
         if (id % ROOM_COUNT)
@@ -776,7 +949,17 @@ int main(void) {
     from_crossfeed(192000);
     failures();
     joins();
-    for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) endings(rates[i]);
+    for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) {
+        endings(rates[i], ROOM_X);
+        endings(rates[i], ROOM_SPATIAL);
+    }
+    spatial_routing(44100);
+    spatial_routing(48000);
+    spatial_protection(44100);
+    spatial_protection(48000);
+    spatial_dynamics(44100);
+    spatial_dynamics(48000);
+    spatial_tail();
     width_changes(0);
     width_changes(180);
     width_changes(310);

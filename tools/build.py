@@ -4501,7 +4501,9 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
                                SCROBBLE_CA: ('etc/hosts', (ROOT/'assets/scrobble-ca.pem').read_bytes()),
                                **{'etc/' + n: ('etc/hosts', (ROOT/'assets/surround'/n).read_bytes()) for n in
                                   ('surround-44100.wav', 'surround-48000.wav', 'surround-license.txt', 'surround-notice.txt',
-                                   'room-x-44100.wav', 'room-x-48000.wav', 'room-notice.txt', 'surround-changes.txt')},
+                                   'room-x-44100.wav', 'room-x-48000.wav', 'room-notice.txt', 'surround-changes.txt',
+                                   'spatial-48000.wav', 'spatial-side-48000.wav',
+                                   'spatial-zenith-48000.wav', 'spatial-notice.txt')},
                                Q2MOUNT: ('etc/init.d/S20urandom', Q2MOUNT_SH),  # an executable script's (wifi_connect.sh's is swapped)
                                Q2WLAN: ('etc/init.d/S20urandom', Q2WLAN_SH),
                                BOOT: (HELPER_LIKE, compile_helper(out, cat, 'boot', 'q2boot', HELPER_LIBS[:1])),
