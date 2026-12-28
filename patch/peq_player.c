@@ -274,6 +274,13 @@ static int watch(watched *w, const char *path, int rate, unsigned frames) {
     return w->f && *w->f > 0 ? *w->f : 0;
 }
 
+/* A sample past any sound (a damaged float file, or other data named one)
+ * could overflow a mix or hold down later audio in a filter's memory. */
+static void clean_pcm(float *a, unsigned frames, int nch) {
+    for (float *end = a + frames * nch; a < end; ++a)
+        if (!(__builtin_fabsf(*a) < 1e6f)) *a = 0;
+}
+
 /* n frames between a and the ring's frame at (of cap), into the ring if put: two spans where it
  * wraps. */
 static void ring_copy(float *a, unsigned at, unsigned n, unsigned cap, int nch, int put) {
@@ -334,6 +341,7 @@ static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, i
             int hn = xf.nch; /* the ring holds the holder's channels */
             unsigned hcap = XF_FLOATS / (unsigned)hn;
             unsigned n = frames < xf.left ? frames : xf.left;
+            clean_pcm(a, n, nch);
             float release = 1 - 10.0f / rate;
             /* The gains turn by a fixed angle a frame: exact at each block's start, rotated after,
              * in double (and cos d as 1 - 2 sin^2 d/2) or a long fade's rounding drifts to 1e-4. */
@@ -394,6 +402,7 @@ static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, i
         xf.smooth = said & XF_SMOOTH;
     }
     if (s->stereo.cut > 0) xf.over = 1;
+    clean_pcm(a, frames, nch);
     ring_copy(a, (xf.head + xf.len) % cap, frames, cap, nch, 1);
     xf.len += frames;
     unsigned k = (frames + 1) / 2;
@@ -624,10 +633,7 @@ static af_data *play(af_instance *af, af_data *data) {
             if (sought || (fresh && xf.len)) drop_history(s);
             s->ending = LENGTH > 0 && pts >= 0 && pts > LENGTH - XF_LEAD_S;
             if (s->ending) last_at = now_ns();
-            /* A sample past any sound (a damaged float file, or other data named one) is silence
-             * here: in a filter's memory or a limiter's it would hold down what plays after it. */
-            for (float *a = data->audio, *end = a + frames * data->nch; a < end; ++a)
-                if (!(__builtin_fabsf(*a) < 1e6f)) *a = 0;
+            clean_pcm(data->audio, frames, data->nch);
         }
         /* AirPlay: the EQ is for the Q2's own output, so a speaker gets the song without it */
         cast_tap *cast = cast_live(data->rate, frames);

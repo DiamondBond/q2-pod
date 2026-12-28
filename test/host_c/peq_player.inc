@@ -1,5 +1,6 @@
 
 #include <assert.h>
+#include <fenv.h>
 #include <malloc.h>
 #include "peq.h"
 int mp3_toc(const unsigned char *h, unsigned n, double t, double *frac, double *length);
@@ -2039,11 +2040,34 @@ static void past_sound_check(void) {
         assert(!memcmp(got[0], got[1], sizeof got[0]));
     }
     unlink(PEQ_ACTIVE);
-    /* The shared gain lets go of any peak, for the mix and the volume after a held tail, which take samples no EQ saw. */
-    static const float tops[] = { 1.5f, 1e6f, 3.4e38f, INFINITY };
+    /* Crossfade alone sees both tracks before any other filter checks the samples. */
+    int length = peq_length;
+    peq_length = 10;
+    af_instance a;
+    xfade_view(1000);
+    track(&a, 48000);
+    for (int k = 0; k < 2; ++k) {
+        for (int i = 0; i < 1024; ++i) in[2 * i] = 3.4e38f, in[2 * i + 1] = 0;
+        assert(feed_play(&a, in, 9 * 48000 + k * 1024, 48000) == 512);
+    }
+    a.uninit(&a);
+    xfade_view(0);
+    track(&a, 48000);
+    for (int i = 0; i < 1024; ++i) in[2 * i] = 0, in[2 * i + 1] = -3.4e38f;
+    feclearexcept(FE_INVALID | FE_OVERFLOW | FE_UNDERFLOW);
+    assert(feed_play(&a, in, 1024, 48000) == 1024);
+    assert(!fetestexcept(FE_INVALID | FE_OVERFLOW | FE_UNDERFLOW));
+    for (int i = 0; i < 2048; ++i) assert(in[i] == 0);
+    a.uninit(&a);
+    peq_length = length;
+    /* The shared gain lets go of any peak, including one whose reciprocal would be subnormal. */
+    static const float tops[] = { 1.5f, 1e6f, 1e37f, 3.4e38f, INFINITY };
     for (unsigned t = 0; t < sizeof tops / sizeof *tops; ++t) {
+        feclearexcept(FE_UNDERFLOW);
         float held = 0, release = 1 - 10.0f / 44100, gain = peak_gain(&held, tops[t], release, 0);
-        assert(gain > 0 && gain < 1);
+        assert(!fetestexcept(FE_UNDERFLOW));
+        if (tops[t] >= 0x1p126f) assert(gain == 0);
+        else assert(gain > 0 && gain < 1 && tops[t] * gain <= 1);
         for (int i = 0; i < 2 * 44100; ++i) gain = peak_gain(&held, 0.25f, release, 0);
         assert(gain > 0.99f);
     }
@@ -2097,6 +2121,38 @@ static void eq_limit_check(void) {
         a.uninit(&a);
     }
     peq_volume = 1;
+    /* A stack of valid boosts can exceed one million even with Auto
+     * at its full cut. Limit both channels using the actual peak. */
+    peq_default(&p);
+    p.bypass = 0;
+    p.automatic = 1;
+    for (int i = 0; i < p.count; ++i) p.bands[i] = (peq_band){1, 0, 1000, 24, 1};
+    assert(peq_save(PEQ_ACTIVE, &p, 1) == 1);
+    track(&a, 44100);
+    memcpy(got[0], in, sizeof in);
+    for (int at = 0; at < 8 * 1024; at += 1024) feed_play(&a, got[0] + 2 * at, at, 44100);
+    peak = 0;
+    for (int i = 0; i < 8 * 1024; ++i) {
+        assert(fabsf(got[0][2 * i]) <= 1 && got[0][2 * i + 1] * 2 == got[0][2 * i]);
+        peak = fmax(peak, fabsf(got[0][2 * i]));
+    }
+    assert(peak > .99);
+    a.uninit(&a);
+    /* All the boost on the left. The shared cut must not send the quiet side into denormals. */
+    p.automatic = 2;
+    p.preamp = 0;
+    p.count = PEQ_BANDS;
+    for (int i = 0; i < p.count; ++i) p.bands[i] = (peq_band){2, 0, 1000, 24, 1};
+    assert(peq_save(PEQ_ACTIVE, &p, 1) == 1);
+    track(&a, 44100);
+    for (int i = 0; i < 8 * 1024; ++i) in[2 * i + 1] = 1e-10f;
+    feclearexcept(FE_UNDERFLOW);
+    for (int at = 0; at < 8 * 1024; at += 1024) feed_play(&a, in + 2 * at, at, 44100);
+    assert(!fetestexcept(FE_UNDERFLOW));
+    /* A retained right sample starts at 1e-20 or more before the limiter's 1e-6 cut. */
+    for (int i = 1; i < 2 * 8 * 1024; i += 2) assert(!in[i] || fabsf(in[i]) > 1e-27f);
+    assert(fabsf(in[2 * 8000]) > .9f && in[2 * 8000 + 1] == 0);
+    a.uninit(&a);
     /* Switched off inside a block: its 20 ms slide out lies in that block, and the limiter must hold the boosted
      * peaks there under full scale too, though the EQ is off by the time the slide has ended. */
     p = active(0, 6);

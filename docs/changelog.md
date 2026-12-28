@@ -21,6 +21,7 @@
   - Selecting **DSE Pro** sets Stereo Width to 150%, Smart Width to On and Dynamics to Low. **DSE 1.0** starts at 115%, On and Low and remembers your changes. Both rooms let you adjust all three settings. Turning Surround off or pausing it restores your other settings.
   - In **DSE Pro**, **Smart Width** adjusts the bass, midrange and treble separately. Above 100%, it brings out some early reflections in drier stereo mixes. It leaves a single panned instrument in place and eases back around a lead voice near the centre, even across a short pause.
   - Fixed a click when switching **DSE Pro** on and off quickly or changing rooms before the previous switch finished.
+  - **Advanced EQ** keeps loud peaks under control even when several bands boost the same frequency by the maximum amount.
   - In **Prism**, **Now Playing** shows the cover without an outline. The More, play mode and heart buttons have smoother edges.
   - In **Classic**, **Now Playing** no longer shows solid strips around the tilted cover and under the progress bar when **Blur** is on.
   - In **Luminous**, **Carbon** and other card themes with a thin progress bar, you can tap or drag just above or below the line to seek. This works with themes already on the card.
