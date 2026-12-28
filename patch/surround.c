@@ -1330,7 +1330,11 @@ static void select_room(stereo_dsp *d, int on, int fade) {
     /* Run only one room at a time when either uses spectral analysis. */
     d->through_dry =
         s->spatial || d->room->spatial || d->cost * d->feed.rate > 350000000LL * d->timed;
-    if (!d->through_dry) {
+    if (d->through_dry) {
+        /* Keep dry playback down until the incoming direct sound is ready. */
+        if (!s->spatial) s->wet = -1; /* the first frame is fully dry */
+        d->hold = fade - 1 - s->wet;
+    } else {
         /* Prime through the direct arrival before giving the new room weight. */
         s->wet = -(int)arrival(s, d->feed.rate) - s->soft;
     }
@@ -1419,7 +1423,6 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
             if (on) {
                 replace_room(d, d->incoming);
                 s = d->room;
-                if (!s->spatial) s->wet = -1; /* the first frame is fully dry */
                 continue;
             }
             room_retire(d->incoming);
@@ -1469,8 +1472,8 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
                 l += h->dry[2 * i];
                 r += h->dry[2 * i + 1];
             }
-            /* Two independent wet returns. Complementary weights cannot add
-             * gain to a correlated signal. Limit their sum only once. */
+            /* Ease down by 4 dB halfway between the two wet returns.
+             * Limit their sum only once. */
             if (next && ++next->wet > 0) {
                 float u = next->samples[2 * i], v = next->samples[2 * i + 1];
                 if (h) {
@@ -1478,8 +1481,9 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
                     v += next->high->dry[2 * i + 1];
                 }
                 float mix = (float)next->wet / fade;
-                l += (u - l) * mix;
-                r += (v - r) * mix;
+                float gain = 1 - 1.5f * mix * (1 - mix);
+                l = (l + (u - l) * mix) * gain;
+                r = (r + (v - r) * mix) * gain;
             }
             float x = __builtin_fabsf(a[0]), y = __builtin_fabsf(a[1]);
             float dry = x > y ? x : y;

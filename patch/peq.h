@@ -456,6 +456,7 @@ typedef struct {
     struct surround *room;
     struct surround *incoming;
     int selection, request, through_dry;
+    int hold, dip; /* room change via dry: frames to release, depth in frames */
     unsigned timed;
     long long cost;
     int started, unavailable;
