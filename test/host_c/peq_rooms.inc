@@ -3,6 +3,7 @@
 #include "peq.h"
 #include <assert.h>
 #include <errno.h>
+#include <fenv.h>
 #include <pthread.h>
 #include <stdatomic.h>
 
@@ -520,6 +521,28 @@ static void spatial_dynamics(int hz) {
     assert(fabs(power[1][1] - power[0][1]) < .02 * power[0][1]);
 }
 
+/* Let one or both channels go silent while the coherence estimates decay. */
+static void spatial_tail(void) {
+    struct surround *s = room_prepare(room_key(48000, ROOM_SPATIAL));
+    assert(s);
+    s->spatial->width = .15f;
+    s->spatial->dynamics = .2f;
+    float *in = s->spatial->stream.signal + 2 * DIRECT;
+    for (int keep = 0; keep <= 1; ++keep) {
+        for (int i = 0; i < WINDOW; ++i)
+            in[2*i] = in[2*i+1] = .1f * sinf(2 * 3.14159265f * i / 48);
+        for (int i = 0; i < 20; ++i) spatial_hop(s, 0, 0);
+        for (int i = 0; i < WINDOW; ++i) {
+            if (!keep) in[2*i] = 0;
+            in[2*i+1] = 0;
+        }
+        feclearexcept(FE_UNDERFLOW);
+        for (int i = 0; i < 320; ++i) spatial_hop(s, 0, 0);
+        assert(!fetestexcept(FE_UNDERFLOW));
+    }
+    checked_free(s);
+}
+
 static void joins(void) {
     track(48000, mode(1));
     peq_pts = 9;
@@ -884,6 +907,7 @@ int main(void) {
     spatial_routing(48000);
     spatial_dynamics(44100);
     spatial_dynamics(48000);
+    spatial_tail();
     width_changes(0);
     width_changes(180);
     width_changes(310);

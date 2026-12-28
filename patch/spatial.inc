@@ -149,12 +149,18 @@ static void spatial_impact(spatial *x) {
     if (s->impact < 1e-5f) s->impact = 0;
 }
 
+/* Each component can decay alone. Keep its square in the normal float
+ * range when computing coherence, even with one channel still playing. */
+static inline float follow_component(float old, float sample) {
+    float v = .73f * old + .27f * sample;
+    return __builtin_fabsf(v) < 1e-18f ? 0 : v;
+}
+
 static inline void follow_power(covariance *v, covariance a) {
-    v->l = .73f * v->l + .27f * a.l;
-    v->r = .73f * v->r + .27f * a.r;
-    v->re = .73f * v->re + .27f * a.re;
-    v->im = .73f * v->im + .27f * a.im;
-    if (v->l + v->r < 1e-22f) *v = (covariance){ 0 };
+    v->l = follow_component(v->l, a.l);
+    v->r = follow_component(v->r, a.r);
+    v->re = follow_component(v->re, a.re);
+    v->im = follow_component(v->im, a.im);
 }
 
 static inline float coherence(const covariance *v, float geo) {
