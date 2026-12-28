@@ -14,6 +14,7 @@
   - **DSE X** uses less CPU during playback and spreads the work out more evenly at high sample rates.
   - Each **Listening Room** remembers Stereo Width, Smart Width and Dynamics. DSE X starts at 115%, On and Low. DSE 1.0 starts with your settings from before Surround. Turning Surround off or pausing it brings those settings back.
   - In **DSE X**, **Smart Width** eases back the widening around a lead voice or instrument near the centre. It holds that adjustment when the same note resumes after a short pause. Reflections in the vocal range also fade sooner.
+  - Fixed a click when switching **DSE X** on and off quickly or changing rooms before the previous switch finished.
   - In **Prism**, **Now Playing** shows the cover without an outline. The More, play mode and heart buttons have smoother edges.
   - In **Classic**, **Now Playing** no longer shows solid strips around the tilted cover and under the progress bar when **Blur** is on.
   - In **Luminous**, **Carbon** and other card themes with a thin progress bar, you can tap or drag just above or below the line to seek. This works with themes already on the card.
