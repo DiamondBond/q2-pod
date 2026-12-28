@@ -261,10 +261,11 @@ static void output(stereo_dsp *d, float *a, unsigned frames, int level, float *d
 }
 
 void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
-    unsigned id = (unsigned)setting >> ROOM_SHIFT;
+    unsigned id = room_id(setting);
     if (id >= ROOM_LIMIT || (id && (setting & ((1 << WIDTH_SHIFT) - 1)) != FEED_SURROUND))
         setting = 0;
-    d->selection = setting >> ROOM_SHIFT;
+    d->selection = room_id(setting);
+    d->contrast = (unsigned)setting >> CONTRAST_SHIFT;
     setting &= (1 << ROOM_SHIFT) - 1;
     int level = setting & ((1 << WIDTH_SHIFT) - 1), width = (setting >> WIDTH_SHIFT) & WIDTH_MASK;
     int dynamics = setting >> DYNAMICS_SHIFT;

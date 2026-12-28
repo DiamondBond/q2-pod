@@ -152,6 +152,10 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
              edge = x->gain[HOP - k];
         transpose(&send, &body, &width, &edge);
         vector l = unpack(&front[k].l), r = unpack(&front[k].r);
+        if (x->contrast) {
+            l = spatial_scale(l, x->response[k]);
+            r = spatial_scale(r, x->response[k]);
+        }
         vector mid = spatial_scale(add(l, r), (four){ .5f, .5f, .5f, .5f });
         vector side = spatial_scale(sub(l, r), (four){ .5f, .5f, .5f, .5f });
         vector ps = add(spatial_scale(side, d), product(mid, (vector){ re, im }));

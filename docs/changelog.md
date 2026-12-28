@@ -4,6 +4,7 @@
   - **Listening Room** now offers two choices. **DSE Studio** (default) keeps vocals close. **DSE Spatial** gives instruments more space with stronger, longer reflections. Both keep a focused voice steady as the backing widens. Earlier room selections open in Studio.
   - Each room starts at **115% Stereo Width**, **Smart Width On** and **Dynamics Low**. Dynamics can bring out a drum hit under a sustained note. Restarting the player keeps your adjustments.
   - Tap **Surround** on the **DSP Panel** to cycle through **Studio → Spatial → Off**. Playback dips briefly when you switch rooms to soften the change.
+  - Try **Spectral Contrast** in either room to shape the upper mids and treble. **Phase Cancellation** adjusts a dip near 7.73 kHz. Switch it off to keep only the smaller peaks and dips.
   - **Bluetooth AAC** keeps packet numbers consecutive when you resume music, so a long pause no longer looks like lost audio to your headphones.
   - **Update Library** now picks up edits to CUE tracks even when only the track or disc number changes.
   - Previewing the first CUE chapter of an audiobook keeps your place in the whole file. **Resume** skips a jump if the chapter is missing from the list or the book is now too short.
@@ -12,7 +13,7 @@
   - When the Q2 can’t check a song on the card, **Memory Playback** keeps the saved queue for the next startup and **My Fav** leaves favourites in place.
   - If a track appears twice in the queue, removing one copy from a card app keeps **Play Next** on the copy you picked. Removing the one you picked cancels that choice.
   - Changing **Mono Audio** during **Crossfade** also switches the end of the outgoing song to Both, Left or Right.
-  - **Export Settings** now saves **Smooth Crossfade**, **Listening Room**, **Show Action Covers** and each theme’s **Blur**, **Popup Blur**, **Full Cover** and **Blurred Background** choices.
+  - **Export Settings** now saves **Smooth Crossfade**, **Listening Room**, **Spectral Contrast** settings, **Show Action Covers** and each theme’s **Blur**, **Popup Blur**, **Full Cover** and **Blurred Background** choices.
   - If the audio format changes unexpectedly during a track, **EQ**, **Crossfeed**, **Realistic Surround** and **Crossfade** no longer replay a fragment of the earlier sound.
   - **Import Playlists** keeps your existing playlist if the Q2 hits an error while reading or converting its replacement. Other files still import.
   - **Advanced EQ** keeps loud peaks under control even when several bands boost the same frequency by the maximum amount.

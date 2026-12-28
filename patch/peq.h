@@ -228,7 +228,8 @@ unsigned long long now_ms_on(int clock);
 #define SWAP_FILE PEQ_ROOT "/tmp/q2swap"
 /* The headphone effect in bits 0..2, width ID plus one in 3..7 (zero at 100%),
  * Smart widening in bit 8, Dynamics in 9..10 and the listening room in bits 11..13
- * only while Surround is active. Zero leaves the chain idle. */
+ * only while Surround is active. Above it, zero bypasses Spectral Contrast.
+ * Otherwise subtract one for the cancellation depth in thousandths of a dB. */
 enum {
     FEED_SURROUND = 4,
     WIDTH_SHIFT = 3,
@@ -237,12 +238,22 @@ enum {
     DYNAMICS_SHIFT = 9,
     DYNAMICS_LEVELS = 3,
     ROOM_SHIFT = 11,
+    ROOM_MASK = 7,
+    CONTRAST_SHIFT = 14,
+    CANCEL_LIGHT = 1500,
+    CANCEL_FULL = 9717,
+    DEPTH_STEPS = 20,
     /* Keep DSEXROOM, backup slots and the player word in step. IDs 0–2
      * belong to retired rooms and must never be reused. */
     ROOM_SPATIAL = 3,
     ROOM_STUDIO,
     ROOM_LIMIT
 };
+static inline unsigned room_id(unsigned word) {
+    unsigned id = (word >> ROOM_SHIFT) & ROOM_MASK, contrast = word >> CONTRAST_SHIFT;
+    if (contrast && (id < ROOM_SPATIAL || contrast > CANCEL_FULL + 1)) return ROOM_LIMIT;
+    return id;
+}
 #define CROSSFEED_FILE PEQ_ROOT "/tmp/q2crossfeed"
 /* Night Listening (night_listening.c, docs/internals.md#night-listening): demo writes an int, the
  * level (0 Off, 1 Low, 2 High); hciplayer's filter maps it read-only. */
@@ -423,6 +434,7 @@ typedef struct {
     struct surround *room;
     struct surround *incoming;
     int selection, request;
+    unsigned contrast;
     int hold, dip;           /* room change via dry: frames to release, depth in frames */
     unsigned pending_frames; /* settle the current room before switching again */
     int started, unavailable;
@@ -731,6 +743,9 @@ enum {
     POD_FULL_COVER,
     POD_XFADE_SMOOTH,
     POD_ROOM,
+    POD_CONTRAST,
+    POD_PHASE,
+    POD_DEPTH,
     POD_COUNT
 };
 /* The original ten-percent choices keep their IDs in settings, backups and presets.
@@ -745,6 +760,7 @@ static inline int width_percent(int id) { return 50 + 5 * width_step(id); }
 static inline int surround_active(int level, int mode) {
     return mode == SURROUND_ON || (mode == SURROUND_PAUSED && !level);
 }
+void depth_preview(int step);
 void width_preview(int step);
 int width_save(void);
 int width_editing(void); /* crossfade.c: the slider owns the width until it closes */
@@ -791,7 +807,8 @@ enum {
     XFADE_RESUME,
     XFADE_NIGHT,
     XFADE_AUTO,
-    XFADE_WIDTH = XFADE_AUTO + 4
+    XFADE_WIDTH = XFADE_AUTO + 4,
+    XFADE_DEPTH
 };
 void light_now(void); /* theme_engine.c: Light Mode's Auto asked again */
 void night_set(int on, int kelvin), night_save(void), night_paint(canvas_t *canvas),

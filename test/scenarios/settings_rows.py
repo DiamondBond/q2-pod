@@ -3,17 +3,27 @@ from q2emu import *
 
 # Swap L/R uses its own persistent flag, after the stereo effects.
 m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',stock_rows=13,sub=PLAY_CHANNELS,cls=MonoMachine)
-assert texts()==['Mono Audio','Crossfeed: Off','Realistic Surround: Off','Listening Room','Stereo Width: 100%','Smart Width: Off','Dynamics: Off','Swap L/R']
+assert texts()==['Mono Audio','Crossfeed: Off','Realistic Surround: Off','Listening Room','Spectral Contrast','Phase Cancellation','Cancellation Depth','Stereo Width: 100%','Smart Width: Off','Dynamics: Off','Swap L/R']
 assert click(-1)==[(1,'Q2POD','SWAPLR')] and texts()[-1]=='Swap L/R' and m.get(m.flag)==1
 assert click(-1)==[(0,'Q2POD','SWAPLR')] and texts()[-1]=='Swap L/R' and m.get(m.flag)==0
 assert not m.nodes[rows[3]]['visible']
 assert click(2)==[(80,'Q2POD','DSESTDSP'),(1,'Q2POD','SURROUND')] and m.nodes[rows[3]]['visible']
 assert row_text(m,rows[3])=='Listening Room: DSE Studio'
-assert texts()[4:7]==['Stereo Width: 115%','Smart Width: On','Dynamics: Low']
+assert [m.nodes[rows[i]]['visible'] for i in (4,5,6)]==[True,False,False]
+assert click(4)==[(1,'Q2POD','DSECONTRAST')]
+assert row_text(m,rows[5])=='Phase Cancellation: Full' and row_text(m,rows[6])=='Cancellation Depth: 100%'
+assert m.nodes[rows[5]]['visible'] and m.nodes[rows[6]]['visible']
+assert click(5)==[(0,'Q2POD','DSEPHASE')] and not m.nodes[rows[6]]['visible']
+assert row_text(m,rows[5])=='Phase Cancellation: Off'
+assert click(5)==[(1,'Q2POD','DSEPHASE')] and m.nodes[rows[6]]['visible']
+assert row_text(m,rows[5])=='Phase Cancellation: Light'
+assert click(5)==[(2,'Q2POD','DSEPHASE')]
+assert click(4)==[(0,'Q2POD','DSECONTRAST')] and not any(m.nodes[rows[i]]['visible'] for i in (5,6))
+assert texts()[7:10]==['Stereo Width: 115%','Smart Width: On','Dynamics: Low']
 assert click(3)==[(80,'Q2POD','DSEFDSP'),(3,'Q2POD','DSEXROOM')] and row_text(m,rows[3])=='Listening Room: DSE Spatial'
-assert texts()[4:7]==['Stereo Width: 115%','Smart Width: On','Dynamics: Low']
+assert texts()[7:10]==['Stereo Width: 115%','Smart Width: On','Dynamics: Low']
 assert click(3)==[(4,'Q2POD','DSEXROOM')] and row_text(m,rows[3])=='Listening Room: DSE Studio'
-assert texts()[4:7]==['Stereo Width: 115%','Smart Width: On','Dynamics: Low']
+assert texts()[7:10]==['Stereo Width: 115%','Smart Width: On','Dynamics: Low']
 assert click(2)==[(0,'Q2POD','SURROUND')] and not m.nodes[rows[3]]['visible']
 assert click(2) and m.nodes[rows[3]]['visible'] and row_text(m,rows[3])=='Listening Room: DSE Studio'
 passed()
@@ -22,7 +32,7 @@ passed()
 cfg={'SWAPLR':'1','CROSSFEED':'2','SURROUND':'1','STEREOWIDTH':'9','WIDTHMODE':'1','DYNAMICS':'2'}
 cfg.update(DSE1DSP='114',DSEXDSP='114',DSESPDSP='114',DSEFDSP='114',DSESTDSP='114')
 m,rows,texts,*_=settings_page('audioset','scroll_view_playset',cfg,stock_rows=13,sub=PLAY_CHANNELS)
-assert texts()[1:]==['Crossfeed: Paused','Realistic Surround: On','Listening Room','Stereo Width: 140%','Smart Width: On','Dynamics: High','Swap L/R']
+assert texts()[1:]==['Crossfeed: Paused','Realistic Surround: On','Listening Room','Spectral Contrast','Phase Cancellation','Cancellation Depth','Stereo Width: 140%','Smart Width: On','Dynamics: High','Swap L/R']
 for saved in ['0','1','2','3','4','5','-1']:
     name='DSE Spatial' if saved=='3' else 'DSE Studio'
     m,rows,texts,*_=settings_page('audioset','scroll_view_playset',dict(cfg,DSEXROOM=saved),stock_rows=13,sub=PLAY_CHANNELS)

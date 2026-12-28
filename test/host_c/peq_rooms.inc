@@ -718,7 +718,8 @@ static void joins(void) {
  * should control them, even on a short read or a return to plain width. */
 static void live_controls(int id) {
     int base = mode(id) | (18 << WIDTH_SHIFT);
-    track(48000, base);
+    track(48000, base | ((CANCEL_FULL + 1) << CONTRAST_SHIFT));
+    assert(d->room && d->room->key == room_key(rate, id));
     int flags[] = {0, WIDTH_SMART, WIDTH_SMART | (2 << DYNAMICS_SHIFT),
                    1 << DYNAMICS_SHIFT, WIDTH_SMART, 0};
     for (unsigned i = 0; i < sizeof flags / sizeof *flags; ++i) {
@@ -741,14 +742,27 @@ static void live_controls(int id) {
 /* The room filters survive a seek. Nothing from
  * the preceding recording should survive in their first output. */
 static void room_reset(int hz, int id) {
-    track(hz, mode(id) | (18 << WIDTH_SHIFT) | WIDTH_SMART);
+    int base = mode(id) | (18 << WIDTH_SHIFT) | WIDTH_SMART;
+    track(hz, base);
     float first[4][4096 * 2];
     for (int i = 0; i < 4; ++i) {
         assert(play(4096, .1f) == 4096);
         memcpy(first[i], pcm, sizeof pcm);
     }
     struct surround *s = d->room;
-    for (int i = 0; i < 5; ++i) assert(play(4096, .1f) == 4096);
+    /* Moving the depth slider must keep the room and its queued audio.
+     * A seek with Contrast off must reproduce the original samples. */
+    int before = opens;
+    unsigned words[] = {1, 2, CANCEL_LIGHT + 1, CANCEL_FULL + 1, 0};
+    int errors = FE_INVALID | FE_OVERFLOW | FE_UNDERFLOW;
+    feclearexcept(errors);
+    for (unsigned i = 0; i < sizeof words / sizeof *words; ++i) {
+        *feed = base | (words[i] << CONTRAST_SHIFT);
+        assert(play(4093, .1f) == 4093);
+        assert(d->room == s && !d->incoming && !d->request && opens == before);
+        assert(s->spatial->contrast == words[i] && s->detector.at == (i+1)*4093 % BATCH);
+    }
+    assert(!fetestexcept(errors));
     sought = 1;
     for (int i = 0; i < 4; ++i) {
         assert(play(4096, .1f) == 4096);
@@ -995,10 +1009,16 @@ int main(void) {
     quiet();
     assert(!d->room && !d->request);
     stop();
-    track(48000, 2 | ROOM_SPATIAL << ROOM_SHIFT); /* a room bit on ordinary Crossfeed */
-    assert(play(1024, .5f) == 1024 && !d->feed.on && !d->room && !d->request);
-    for (int i = 0; i < 2048; ++i) assert(pcm[i] == .5f * ((i * 37 % 257) - 128) / 128);
-    stop();
+    /* Invalid control words leave the samples untouched. */
+    int bad[] = {2 | ROOM_SPATIAL << ROOM_SHIFT, 2 | (1 << CONTRAST_SHIFT),
+                 mode(0) | (1 << CONTRAST_SHIFT),
+                 mode(ROOM_STUDIO) | ((CANCEL_FULL + 2) << CONTRAST_SHIFT)};
+    for (unsigned i = 0; i < sizeof bad / sizeof *bad; ++i) {
+        track(48000, bad[i]);
+        assert(!d->room && play(1024, .5f) == 1024 && !d->feed.on && !d->room && !d->request);
+        for (int j = 0; j < 2048; ++j) assert(pcm[j] == .5f * ((j * 37 % 257) - 128) / 128);
+        stop();
+    }
     track(32000, mode(ROOM_STUDIO));
     quiet();
     assert(!d->room && !d->request);

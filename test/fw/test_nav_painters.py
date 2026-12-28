@@ -2445,6 +2445,7 @@ def test_now_playing_enlarged_art_is_stocks_switch(fw):
     ('Resume & Skip', ['s6', 'Resume Songs', 's12', 'Album Skip']),
     ('Volume', ['playset_maxvol', 'playset_bootvol', 's0', 's9', 'Night Listening']),
     ('Channels', ['s10', 'Mono Audio', 'Crossfeed', 'Realistic Surround', 'Listening Room',
+                  'Spectral Contrast', 'Phase Cancellation', 'Cancellation Depth',
                   'Stereo Width', 'Smart Width', 'Dynamics', 'Swap L/R']),
     ('Audio Output', ['s8', 's1', 'DAC Boost (+1 dB)', 's4', 's5']),
     ('Library & Folders', ['Album View', 'Artist View', 'Playlist View', 'Recently Added', 'Show in Library',

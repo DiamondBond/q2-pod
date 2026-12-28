@@ -151,6 +151,7 @@ def room_response(process, rate, room):
     x = np.zeros((rate//2, 2), dtype='f')
     at = rate//10 + 43
     x[at, 0] = .3
+    contrast(process, rate, room, x+x[:, ::-1])
     width = (18 << 3) | 256  # 115%, Smart
     flags = width | (1 << 9)  # Dynamics Low
     left, right, centre = (process(v, rate, room, flags) for v in (x, x[:, ::-1], x+x[:, ::-1]))
@@ -207,6 +208,25 @@ def room_response(process, rate, room):
             i = near-20+start
             b = np.column_stack((left[i:i+2048], right[i:i+2048]))
             assert np.corrcoef(a.ravel(), b.ravel())[0, 1] > .999, start
+
+
+def contrast(process, rate, room, impulse):
+    # Divide out the room at each ear. With cancellation at zero the
+    # contour still applies. The two shoulders are half depth in dB.
+    hz = [1000, 3063, 4581, 5470, 6236, 7398, 7730, 8076, 13028]
+
+    def response(word):
+        y = process(impulse, rate, room, word << 14)
+        return np.fft.rfft(y, n=rate, axis=0)[hz]
+
+    off = response(0)
+    for cut in (0, 1500, 4859, 9717):
+        ratio = response(cut+1)/off
+        db = 20*np.log10(abs(ratio))
+        depth = cut/1000
+        target = [0, .389, -.752, .150, -.807, -depth/2, -depth, -depth/2, .298]
+        assert np.max(abs(db.T-target)) < .05, (rate, room, cut, db)
+        assert np.max(abs(np.angle(ratio))) < .001
 
 
 def balance(process, rate, room):
@@ -280,12 +300,12 @@ def check(process, old=None):
                 y = process(x, rate, room)
                 error = abs(y-reference(x, rate, room)).max()
                 assert error < 1e-6, (rate, room, error)
-            for setting in (0, flags):
+            for setting in (0, flags, flags | (9718 << 14)):
                 limited = process(hot, rate, room, setting)
                 assert np.array_equal(limited, process(hot, rate, room, setting, block=1024))
                 peak = true_peak_db(limited)
                 assert peak <= -.99, (rate, room, peak)
-                if old and name == 'studio':
+                if old and name == 'studio' and setting in (0, flags):
                     assert np.array_equal(limited, old(hot, rate, room, setting))
             print(rate, name, 'passed', flush=True)
 

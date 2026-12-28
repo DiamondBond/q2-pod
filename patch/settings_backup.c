@@ -100,7 +100,8 @@ enum {
     ROOM_SLOTS = THEME_SLOTS + 2,
     SPATIAL_SLOTS = THEME_SLOTS + 3,
     FIELD_SLOTS = THEME_SLOTS + 4,
-    SLOTS = THEME_SLOTS + ROOM_LIMIT
+    STUDIO_SLOTS = THEME_SLOTS + ROOM_LIMIT,
+    SLOTS = STUDIO_SLOTS + 3
 };
 /* Each table an export was made with: a new key goes at the end, as a layout of its own. */
 enum {
@@ -120,6 +121,7 @@ enum {
     LAYOUT_SPATIAL,
     LAYOUT_FIELD,
     LAYOUT_STUDIO,
+    LAYOUT_CONTRAST,
     LAYOUTS
 };
 static const unsigned char layouts[LAYOUTS] = { [LAYOUT_OLD] = OLD_SLOTS,
@@ -137,7 +139,8 @@ static const unsigned char layouts[LAYOUTS] = { [LAYOUT_OLD] = OLD_SLOTS,
                                                 [LAYOUT_ROOMS] = ROOM_SLOTS,
                                                 [LAYOUT_SPATIAL] = SPATIAL_SLOTS,
                                                 [LAYOUT_FIELD] = FIELD_SLOTS,
-                                                [LAYOUT_STUDIO] = SLOTS };
+                                                [LAYOUT_STUDIO] = STUDIO_SLOTS,
+                                                [LAYOUT_CONTRAST] = SLOTS };
 /* Night Listening's reader ignores the final two bytes. Keep its checksum and put "rm" or
  * "RM" there so an older Q2 can still restore every setting it knows. */
 enum { MOTION_OFF = 0x6d72, MOTION_ON = 0x4d52 };
@@ -187,6 +190,8 @@ static void options(option *keys, unsigned *sum) {
         keys[n++] = (option){ pod_key(added[i]), POD, pod_choices(added[i]) };
     for (int i = 0; i < ROOM_LIMIT; ++i)
         keys[n++] = (option){ room_mix_keys[i], POD, ROOM_MIX_COUNT };
+    for (int i = POD_CONTRAST; i <= POD_DEPTH; ++i)
+        keys[n++] = (option){ pod_key(i), POD, pod_choices(i) };
     unsigned h = FNV_SEED;
     for (int i = 0; i < n; ++i) {
         h = fnv(h, (const unsigned char *)headers[keys[i].section]);
@@ -499,6 +504,8 @@ static void settings_file(backup *b, int restore) {
             layout = LAYOUT_FIELD;
         if (b->value[DSP_SLOTS + 1] == ROOM_STUDIO + 1 || b->value[THEME_SLOTS + ROOM_STUDIO])
             layout = LAYOUT_STUDIO;
+        for (int i = STUDIO_SLOTS; i < SLOTS; ++i)
+            if (b->value[i]) layout = LAYOUT_CONTRAST;
         if (ok && !missing) {
             const char *ask = layout >= LAYOUT_TITLE /* 2.0.7 and earlier refuse these */
                                   ? tr("Replace backup?\nOlder versions can't import it.")

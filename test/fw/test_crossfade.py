@@ -815,6 +815,26 @@ def test_width_previews_the_wheel_and_touch_and_only_saves_on_close(fw):
 
 
 @pytest.mark.parametrize('fail', [False, True])
+def test_cancellation_depth_previews_every_step_and_saves_once_or_restores(fw, fail):
+    shared = Shared(fw)
+    page = opened(fw, 9, {'SURROUND': 1, 'DSECONTRAST': 1})
+    fw.mock('mclGetOutputWay', lambda *_: 1)  # Bluetooth
+    assert page.text[page.title] == 'Cancellation Depth' and page.label() == '100%'
+    assert [fw.doubles(f'slider_set_{k}')[-1] for k in ('min', 'max', 'step', 'value')] == [0, 20, 1, 20]
+    for pos in (*range(20), 20, 7):
+        page.shows = pos
+        page.fire('slider_bootvol', CHANGING)
+        assert page.label() == f'{5 * pos}%'
+        assert shared['/tmp/q2crossfeed'] >> 14 == 1 + (9717 * pos + 10) // 20
+    assert not page.config.written
+    if fail:
+        fw.mock('write_int_config', lambda *_: -1)
+    page.fire('page', DESTROY)
+    assert page.config.written == ([] if fail else [('DSEDEPTH', 7)])
+    assert shared['/tmp/q2crossfeed'] >> 14 == (9718 if fail else 3402)
+
+
+@pytest.mark.parametrize('fail', [False, True])
 def test_room_width_saves_only_that_room_and_rolls_back_on_error(fw, fail):
     shared = Shared(fw)
     page = opened(fw, 8, {'SURROUND': 1, 'DSESTDSP': 80, 'STEREOWIDTH': 6})

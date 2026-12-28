@@ -53,8 +53,12 @@ typedef struct spatial {
     double power[FREQ + 1][4];
     covariance dc;
     four gain[FREQ], angle[FREQ];
+    unsigned contrast;
+    four contour[SHORT_BINS], notch[SHORT_BINS], response[SHORT_BINS];
     spatial_stream stream;
 } spatial;
+
+#include "contrast.inc"
 
 /* The files store full-precision 48 kHz taps. On the loader thread convert
  * all four paths together, centring frame 20 on frame 19. As in the offline
@@ -111,6 +115,7 @@ static void spatial_prepare(spatial *x, unsigned rate) {
         float f = (float)(k * rate) / WINDOW;
         x->taper[k] = raised((f - 190) / 265) * raised((17800 - f) / 5600);
     }
+    contrast_prepare(x, rate);
     x->stream.skip = PRE / HOP;
 }
 

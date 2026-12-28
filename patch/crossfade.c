@@ -276,7 +276,15 @@ void crossfeed_sync(void) {
     int width = pod_value(POD_WIDTH);
     if (surround_active(level, mode)) level = FEED_SURROUND;
     if (level && !headset_headphones()) level = 0;
-    if (level == FEED_SURROUND) level |= pod_value(POD_ROOM) << ROOM_SHIFT;
+    if (level == FEED_SURROUND) {
+        level |= pod_value(POD_ROOM) << ROOM_SHIFT;
+        if (pod_value(POD_CONTRAST)) {
+            int phase = pod_value(POD_PHASE);
+            int max = phase == 2 ? CANCEL_FULL : phase ? CANCEL_LIGHT : 0;
+            int cut = (max * pod_value(POD_DEPTH) + DEPTH_STEPS / 2) / DEPTH_STEPS;
+            level |= (1 + cut) << CONTRAST_SHIFT;
+        }
+    }
     if (width != WIDTH_NORMAL) level |= (width + 1) << WIDTH_SHIFT;
     if (width_percent(width) > 100 && pod_value(POD_WIDTH_MODE)) level |= WIDTH_SMART;
     level |= pod_value(POD_DYNAMICS) << DYNAMICS_SHIFT;
@@ -364,6 +372,7 @@ void xfade_boot(void) {
 /* The slider's value: the sensitivity; Resume's minutes, RS_MIN - 5 for Off; Night Shift's steps
  * below NS_COOL, on or off; an Auto's time; or 0 for Off, else the length. */
 static int value(void) {
+    if (xf.ctx == XFADE_DEPTH) return pod_value(POD_DEPTH);
     if (xf.ctx == XFADE_WIDTH) return width_step(pod_value(POD_WIDTH));
     if (xf.ctx >= XFADE_AUTO) return auto_time(xf.ctx - XFADE_AUTO);
     if (xf.ctx == XFADE_NIGHT) return (NS_COOL - night_kelvin()) / NS_STEP;
@@ -371,7 +380,7 @@ static int value(void) {
     return xf.ctx != XFADE_LENGTH ? wheel_pct() : xf.on ? xf.seconds : 0;
 }
 /* a tick or +/-, by xf.ctx */
-static const int steps[] = { 1, 10, 5, 1, NS_TICK, NS_TICK, NS_TICK, NS_TICK, 1 };
+static const int steps[] = { 1, 10, 5, 1, NS_TICK, NS_TICK, NS_TICK, NS_TICK, 1, 1 };
 
 /* Whether the page has its switch: Crossfade's and Night Shift's. */
 static int switched(void) { return xf.ctx == XFADE_LENGTH || xf.ctx == XFADE_NIGHT; }
@@ -381,7 +390,7 @@ static const char *const page_key[3][2] = { { "XFADE", "XFADESEC" },
                                             { "WHEELSENSITIVITY" },
                                             { "RESUMEMIN" } };
 static void page_values(int *v) {
-    if (xf.ctx == XFADE_WIDTH) {
+    if (xf.ctx == XFADE_WIDTH || xf.ctx == XFADE_DEPTH) {
         v[0] = value();
         return;
     }
@@ -398,10 +407,14 @@ void xfade_save(void) {
     /* no config.ini: Reset Settings Only removed it before its reboot, and stock's writer would
      * make a file of this one key (as volume_save_flush) */
     if (!xf.page || access("/mnt/data/config.ini", 0)) return;
-    if (xf.ctx == XFADE_WIDTH) {
+    if (xf.ctx == XFADE_WIDTH || xf.ctx == XFADE_DEPTH) {
         if (value() != xf.was[0]) {
-            if (!width_save()) {
-                width_preview(width_id(xf.was[0]));
+            int depth = xf.ctx == XFADE_DEPTH;
+            if (depth ? write_int_config(value(), "Q2POD", pod_key(POD_DEPTH)) : !width_save()) {
+                if (depth)
+                    depth_preview(xf.was[0]);
+                else
+                    width_preview(width_id(xf.was[0]));
                 toast(tr("Could not save setting"));
             } else
                 xf.was[0] = value();
@@ -437,7 +450,9 @@ static void refresh(void) {
     if (!xf.page) return;
     char t[32];
     const char *shown = t; /* a number, or a word translated */
-    if (xf.ctx == XFADE_WIDTH)
+    if (xf.ctx == XFADE_DEPTH)
+        tk_snprintf(t, sizeof t, "%d%%", value() * 100 / DEPTH_STEPS);
+    else if (xf.ctx == XFADE_WIDTH)
         tk_snprintf(t, sizeof t, "%d%%", width_percent(pod_value(POD_WIDTH)));
     else if (xf.ctx >= XFADE_AUTO)
         hour_text(t, sizeof t, value());
@@ -465,10 +480,14 @@ static void refresh(void) {
 }
 
 static void take(int n) {
-    if (xf.ctx == XFADE_WIDTH) {
-        n = n < 0 ? 0 : n >= WIDTH_STEPS ? WIDTH_STEPS - 1 : n;
+    if (xf.ctx == XFADE_WIDTH || xf.ctx == XFADE_DEPTH) {
+        int top = xf.ctx == XFADE_DEPTH ? DEPTH_STEPS : WIDTH_STEPS - 1;
+        n = n < 0 ? 0 : n > top ? top : n;
         if (n == value()) return;
-        width_preview(width_id(n));
+        if (xf.ctx == XFADE_DEPTH)
+            depth_preview(n);
+        else
+            width_preview(width_id(n));
     } else if (xf.ctx >= XFADE_AUTO) { /* shown at once in Auto, saved as the rest (xfade_save) */
         int top = value() > NS_DAY - NS_TICK ? value() : NS_DAY - NS_TICK; /* a later one, kept */
         n = n < 0 ? 0 : n > top ? top : n;
@@ -562,7 +581,8 @@ int xfade_open(void *ctx, event_t *event) {
     widget_on(xf.slider, EVT_VALUE_CHANGING, slid, 0);
     widget_on(xf.slider, EVT_VALUE_CHANGED, slid, 0);
     widget_on(page, EVT_DESTROY, gone, page);
-    widget_set_text_utf8(title, mode == XFADE_WIDTH    ? tr("Stereo Width")
+    widget_set_text_utf8(title, mode == XFADE_DEPTH    ? tr("Cancellation Depth")
+                                : mode == XFADE_WIDTH  ? tr("Stereo Width")
                                 : mode >= XFADE_AUTO   ? tr(at_title[(mode - XFADE_AUTO) & 1])
                                 : mode == XFADE_NIGHT  ? tr("Night Shift")
                                 : mode == XFADE_RESUME ? tr("Resume Songs")
@@ -577,7 +597,8 @@ int xfade_open(void *ctx, event_t *event) {
     page_values(xf.was);
     if (!switched()) widget_set_visible(xf.sw, 0, 0);
     slider_set_min(xf.slider, mode == XFADE_RESUME ? RS_MIN - 5 : wheel ? WHEEL_PCT_MIN : 0);
-    slider_set_max(xf.slider, mode == XFADE_WIDTH    ? WIDTH_STEPS - 1
+    slider_set_max(xf.slider, mode == XFADE_DEPTH    ? DEPTH_STEPS
+                              : mode == XFADE_WIDTH  ? WIDTH_STEPS - 1
                               : mode >= XFADE_AUTO   ? NS_DAY - NS_TICK
                               : mode == XFADE_NIGHT  ? (NS_COOL - NS_WARM) / NS_STEP
                               : mode == XFADE_RESUME ? RS_MAX

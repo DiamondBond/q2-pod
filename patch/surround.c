@@ -1040,6 +1040,7 @@ int room_controls(stereo_dsp *d, int on, float width, float dynamics) {
     if (!on || !s) return 0;
     s->spatial->width = width;
     s->spatial->dynamics = dynamics;
+    contrast_set(s->spatial, d->contrast);
     return 1;
 }
 

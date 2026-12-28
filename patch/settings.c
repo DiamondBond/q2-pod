@@ -320,6 +320,9 @@ static int width_mode __attribute__((section(".scratch")));
 static int dynamics __attribute__((section(".scratch")));
 static int xfade_smooth __attribute__((section(".scratch")));
 static int listening_room __attribute__((section(".scratch")));
+static int contrast __attribute__((section(".scratch")));
+static int cancellation __attribute__((section(".scratch")));
+static int depth __attribute__((section(".scratch")));
 /* The last slot is the ordinary Playback settings, also used while Surround is paused. */
 static int mixes[ROOM_LIMIT + 1] __attribute__((section(".scratch")));
 /* Keep the old keys in the backup checksum, in their original order. */
@@ -411,7 +414,10 @@ static const struct {
              { &blur[2], 0 },
              { &blur[3], 0 },
              { &xfade_smooth, "XFADESMOOTH" },
-             { &listening_room, "DSEXROOM" } };
+             { &listening_room, "DSEXROOM" },
+             { &contrast, "DSECONTRAST" },
+             { &cancellation, "DSEPHASE" },
+             { &depth, "DSEDEPTH" } };
 _Static_assert(sizeof pods / sizeof *pods == POD_COUNT, "a pods row per row");
 /* STANDBYLIMIT 3 stays 24 h. Cycle through 12 h (4) between 8 h and 24 h. */
 static const unsigned char standby_next[] = { 1, 2, 4, 0, 3 };
@@ -441,7 +447,8 @@ int pod_choices(unsigned i) {
     if (i == POD_STANDBY) return sizeof standby_next;
     if (i == POD_CROSSFEED) return 4;
     if (i == POD_WIDTH) return WIDTH_STEPS;
-    if (i == POD_SURROUND) return 3;
+    if (i == POD_SURROUND || i == POD_PHASE) return 3;
+    if (i == POD_DEPTH) return DEPTH_STEPS + 1;
     if (i == POD_DYNAMICS) return DYNAMICS_LEVELS;
     if (i == POD_ROOM) return ROOM_LIMIT; /* saved range, including older backups */
     if (i == POD_NIGHT_LISTENING) return NL_LEVELS;
@@ -481,7 +488,9 @@ void pod_settings(void) {
                             Songs start hidden. */
             *pods[i].value = config_value(
                 "Q2POD", pods[i].key, pod_choices(i),
-                i == POD_WIDTH || i == POD_WIDTH_MODE || i == POD_DYNAMICS
+                i == POD_PHASE   ? 2
+                : i == POD_DEPTH ? DEPTH_STEPS
+                : i == POD_WIDTH || i == POD_WIDTH_MODE || i == POD_DYNAMICS
                     ? -1
                     : (i == POD_KB_LAYOUT && keyboard[0]) || i == POD_ARTIST_CF ||
                           i == POD_REMIND_DAILY || i == POD_BT_RECEIVE || i == POD_LOCKRETURN ||
@@ -517,7 +526,13 @@ int ringnav_eq_output_toggle(void) {
     return 1;
 }
 
-/* Width's slider previews each step and writes once on close. */
+/* Both sliders preview each step and write once on close. */
+void depth_preview(int step) {
+    depth = step;
+    pod_text(POD_DEPTH);
+    crossfeed_sync();
+}
+
 void width_preview(int step) {
     stereo_width = step;
     pod_text(POD_WIDTH);
@@ -534,6 +549,14 @@ static int save_channel(int i, int value) {
 }
 
 static void show_setting(widget_t *label, int on);
+
+static void room_rows(void) {
+    int active = surround_active(st.crossfeed, surround);
+    show_setting(sg.pod_label[POD_ROOM], active);
+    show_setting(sg.pod_label[POD_CONTRAST], active);
+    show_setting(sg.pod_label[POD_PHASE], active && contrast);
+    show_setting(sg.pod_label[POD_DEPTH], active && contrast && cancellation);
+}
 
 static int save_mix(int room, int value) {
     if (mixes[room] == value) return 1;
@@ -589,7 +612,7 @@ static int headphones(int level, int mode, int room, mix_edit edit) {
     /* Publish all changes to the player together. */
     pod_text(POD_CROSSFEED);
     pod_text(POD_SURROUND);
-    show_setting(sg.pod_label[POD_ROOM], surround_active(st.crossfeed, surround));
+    room_rows();
     crossfeed_sync();
     return ok;
 }
@@ -741,6 +764,9 @@ static const char *pod_name(int i, int v) {
         { N_("Full Cover") },
         { N_("Smooth Crossfade") },
         { N_("Listening Room") },
+        { N_("Spectral Contrast") },
+        { N_("Phase Cancellation") },
+        { N_("Cancellation Depth") },
     };
     _Static_assert(sizeof names / sizeof *names == POD_COUNT, "a names entry per row");
     if (i == POD_CROSSFEED && v && surround == SURROUND_ON) return N_("Crossfeed: Paused");
@@ -754,6 +780,17 @@ void pod_text(int i) {
     if (i == POD_ROOM) {
         const char *room = listening_room == ROOM_STUDIO ? "DSE Studio" : "DSE Spatial";
         value_row(sg.pod_label[i], tr(name), room, 122);
+        return;
+    }
+    if (i == POD_PHASE) {
+        const char *mode = cancellation == 2 ? tr("Full") : cancellation ? tr("Light") : tr("Off");
+        value_row(sg.pod_label[i], tr(name), mode, 80);
+        return;
+    }
+    if (i == POD_DEPTH) {
+        char text[16];
+        tk_snprintf(text, sizeof text, "%d%%", depth * 100 / DEPTH_STEPS);
+        value_row(sg.pod_label[i], tr(name), text, 72);
         return;
     }
     if (i == POD_WIDTH) {
@@ -952,6 +989,10 @@ int pod_click(void *ctx, event_t *event) {
             if (write_int_config(mask ^ (1 << (i - POD_BLUR)), "Q2POD", blur_key)) goto refused;
         }
         *value = next;
+        if (i == POD_CONTRAST || i == POD_PHASE) {
+            room_rows();
+            crossfeed_sync();
+        }
         if (i == POD_PRIVATE) {
             private_listen();
             st.np_hash = 0;
@@ -1378,7 +1419,11 @@ int ringnav_audioset(widget_t *win, void *ctx) {
         pod_row(view, POD_CROSSFEED, "playset_balance");
         pod_row(view, POD_SURROUND, "playset_balance");
         pod_row(view, POD_ROOM, "playset_balance");
-        show_setting(sg.pod_label[POD_ROOM], surround_active(st.crossfeed, surround));
+        pod_row(view, POD_CONTRAST, "playset_balance");
+        pod_row(view, POD_PHASE, "playset_balance");
+        pod_label(list_row_into(view, "playset_balance", xfade_open, (void *)XFADE_DEPTH),
+                  POD_DEPTH);
+        room_rows();
         pod_label(list_row_into(view, "playset_balance", xfade_open, (void *)XFADE_WIDTH),
                   POD_WIDTH);
         pod_row(view, POD_WIDTH_MODE, "playset_balance");
