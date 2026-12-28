@@ -1469,8 +1469,9 @@ def player_check(tmp):
     binary = tmp/'player_test'
     sources = [ROOT/'patch/peq_player.c', ROOT/'patch/peq.c', ROOT/'patch/crossfeed.c', ROOT/'patch/stereo.c',
                ROOT/'patch/surround.c', ROOT/'patch/night_listening.c', tmp/'player_test.c']
-    # Both player tests compile spatial_flush, which returns a four-float vector in an SSE register.
-    subprocess.run(['cc', '-m32', '-msse2', '-DPEQ_HOST', f'-DPEQ_ROOT="{root}"', '-Dcalloc=test_calloc',
+    # spatial_flush returns four floats in an SSE register. Enabling SSE2 as well changes
+    # GCC 13's rounding across block sizes in eq_limit_check.
+    subprocess.run(['cc', '-m32', '-msse', '-DPEQ_HOST', f'-DPEQ_ROOT="{root}"', '-Dcalloc=test_calloc',
                     '-O2', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-I', str(ROOT/'patch'),
                     *map(str, sources), '-Wl,--wrap=clock_gettime', '-Wl,--wrap=free', '-lm', '-o', str(binary)], check=True)
     subprocess.run([str(binary)], check=True)
@@ -1488,7 +1489,7 @@ def room_player_check(tmp):
     sources = [ROOT/'patch'/name for name in ('peq_player.c', 'peq.c', 'crossfeed.c', 'stereo.c', 'night_listening.c')]
     # Round scalar gains to float on x87 too. Otherwise an inlined multiply
     # can keep an 80-bit gain while the Q2 and the vector path use 32 bits.
-    subprocess.run(['cc', '-m32', '-msse2', '-DPEQ_HOST', f'-DPEQ_ROOT="{root}"', '-O2', '-fexcess-precision=standard',
+    subprocess.run(['cc', '-m32', '-msse', '-DPEQ_HOST', f'-DPEQ_ROOT="{root}"', '-O2', '-fexcess-precision=standard',
                     '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-I', ROOT/'patch',
                     *sources, '-xc', HERE/'host_c/peq_rooms.inc', '-pthread', '-lm', '-o', binary], check=True)
     subprocess.run([binary], check=True, timeout=30)
