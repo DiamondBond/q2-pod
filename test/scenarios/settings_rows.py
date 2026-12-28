@@ -10,13 +10,15 @@ assert not m.nodes[rows[3]]['visible']
 assert click(2)==[(80,'Q2POD','DSESTDSP'),(1,'Q2POD','SURROUND')] and m.nodes[rows[3]]['visible']
 assert row_text(m,rows[3])=='Listening Room: DSE Studio'
 assert [m.nodes[rows[i]]['visible'] for i in (4,5,6)]==[True,False,False]
-assert click(4)==[(1,'Q2POD','DSECONTRAST')]
+assert click(4)==[(1,'Q2POD','DSECONTRAST')] and row_text(m,rows[4])=='Spectral Contrast: Full range'
+assert click(4)==[(2,'Q2POD','DSECONTRAST')] and row_text(m,rows[4])=='Spectral Contrast: Presence only'
 assert row_text(m,rows[5])=='Phase Cancellation: Full' and row_text(m,rows[6])=='Cancellation Depth: 100%'
 assert m.nodes[rows[5]]['visible'] and m.nodes[rows[6]]['visible']
 assert click(5)==[(0,'Q2POD','DSEPHASE')] and not m.nodes[rows[6]]['visible']
 assert row_text(m,rows[5])=='Phase Cancellation: Off'
 assert click(5)==[(1,'Q2POD','DSEPHASE')] and m.nodes[rows[6]]['visible']
 assert row_text(m,rows[5])=='Phase Cancellation: Light'
+assert click(5)==[(3,'Q2POD','DSEPHASE')] and row_text(m,rows[5])=='Phase Cancellation: Half'
 assert click(5)==[(2,'Q2POD','DSEPHASE')]
 assert click(4)==[(0,'Q2POD','DSECONTRAST')] and not any(m.nodes[rows[i]]['visible'] for i in (5,6))
 assert texts()[7:10]==['Stereo Width: 115%','Smart Width: On','Dynamics: Low']

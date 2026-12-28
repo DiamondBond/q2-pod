@@ -54,7 +54,7 @@ typedef struct spatial {
     covariance dc;
     four gain[FREQ], angle[FREQ];
     unsigned contrast;
-    four contour[SHORT_BINS], notch[SHORT_BINS], response[SHORT_BINS];
+    four contour[SHORT_BINS], presence[SHORT_BINS], notch[SHORT_BINS], response[SHORT_BINS];
     spatial_stream stream;
 } spatial;
 

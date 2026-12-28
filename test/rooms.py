@@ -221,12 +221,13 @@ def contrast(process, rate, room, impulse):
 
     off = response(0)
     for cut in (0, 1500, 4859, 9717):
-        ratio = response(cut+1)/off
-        db = 20*np.log10(abs(ratio))
         depth = cut/1000
-        target = [0, .389, -.752, .150, -.807, -depth/2, -depth, -depth/2, .298]
-        assert np.max(abs(db.T-target)) < .05, (rate, room, cut, db)
-        assert np.max(abs(np.angle(ratio))) < .001
+        for presence in (False, True):
+            ratio = response((cut+1) | (presence << 14))/off
+            db = 20*np.log10(abs(ratio))
+            target = [0, .389, -.752, .150, -.807, -depth/2, -depth, -depth/2, 0 if presence else .298]
+            assert np.max(abs(db.T-target)) < .05, (rate, room, cut, db)
+            assert np.max(abs(np.angle(ratio))) < .001
 
 
 def balance(process, rate, room):

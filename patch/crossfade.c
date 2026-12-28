@@ -278,11 +278,14 @@ void crossfeed_sync(void) {
     if (level && !headset_headphones()) level = 0;
     if (level == FEED_SURROUND) {
         level |= pod_value(POD_ROOM) << ROOM_SHIFT;
-        if (pod_value(POD_CONTRAST)) {
+        int range = pod_value(POD_CONTRAST);
+        if (range != SPECTRAL_OFF) {
             int phase = pod_value(POD_PHASE);
-            int max = phase == 2 ? CANCEL_FULL : phase ? CANCEL_LIGHT : 0;
-            int cut = (max * pod_value(POD_DEPTH) + DEPTH_STEPS / 2) / DEPTH_STEPS;
-            level |= (1 + cut) << CONTRAST_SHIFT;
+            int max = phase == PHASE_LIGHT ? CANCEL_LIGHT : phase ? CANCEL_FULL : 0;
+            int steps = phase == PHASE_HALF ? DEPTH_STEPS * 2 : DEPTH_STEPS;
+            int cut = (max * pod_value(POD_DEPTH) + steps / 2) / steps;
+            int contour = range == SPECTRAL_PRESENCE ? CONTRAST_PRESENCE : 0;
+            level |= (contour | (1 + cut)) << CONTRAST_SHIFT;
         }
     }
     if (width != WIDTH_NORMAL) level |= (width + 1) << WIDTH_SHIFT;

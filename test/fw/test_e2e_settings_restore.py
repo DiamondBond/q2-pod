@@ -43,7 +43,7 @@ def test_imported_hidden_playback_and_cover_choices_take_effect_on_boot(saved):
         q.close()
 
 
-@pytest.mark.parametrize('contrast', [b'', b'DSECONTRAST=1\nDSEPHASE=0\nDSEDEPTH=7\n'])
+@pytest.mark.parametrize('contrast', [b'', b'DSECONTRAST=2\nDSEPHASE=0\nDSEDEPTH=7\n'])
 def test_room_choices_follow_the_restored_player_through_all_rooms_and_off(saved, contrast):
     q, said = saved
     files = q.flash.files
@@ -61,7 +61,7 @@ def test_room_choices_follow_the_restored_player_through_all_rooms_and_off(saved
         step = q.fw.fn('channel_step', C.c_int, C.c_int)
         assert pod_value(q.fw, 'POD_ROOM') == 4 and mix(q.fw) == (18, 1, 2)
         assert tuple(pod_value(q.fw, k) for k in ('POD_CONTRAST', 'POD_PHASE', 'POD_DEPTH')) == (
-            (1, 0, 7) if contrast else (0, 2, 20))
+            (2, 0, 7) if contrast else (0, 2, 20))
         for expected in (3, 4):
             assert step(POD['POD_ROOM']) and pod_value(q.fw, 'POD_ROOM') == expected
             assert mix(q.fw) == (17, 1, 1)

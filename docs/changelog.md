@@ -4,7 +4,7 @@
   - **Listening Room** now offers two choices. **DSE Studio** (default) keeps vocals close. **DSE Spatial** gives instruments more space with stronger, longer reflections. Both keep a focused voice steady as the backing widens. Earlier room selections open in Studio.
   - Each room starts at **115% Stereo Width**, **Smart Width On** and **Dynamics Low**. Dynamics can bring out a drum hit under a sustained note. Restarting the player keeps your adjustments.
   - Tap **Surround** on the **DSP Panel** to cycle through **Studio → Spatial → Off**. Playback dips briefly when you switch rooms to soften the change.
-  - Try **Spectral Contrast** in either room to shape the upper mids and treble. **Phase Cancellation** adjusts a dip near 7.73 kHz. Switch it off to keep only the smaller peaks and dips.
+  - In either room, set **Spectral Contrast** to **Full range** or **Presence only**. **Phase Cancellation** adjusts a dip near 7.73 kHz. Switch it off to keep only the smaller peaks and dips.
   - **Bluetooth AAC** keeps packet numbers consecutive when you resume music, so a long pause no longer looks like lost audio to your headphones.
   - **Update Library** now picks up edits to CUE tracks even when only the track or disc number changes.
   - Previewing the first CUE chapter of an audiobook keeps your place in the whole file. **Resume** skips a jump if the chapter is missing from the list or the book is now too short.

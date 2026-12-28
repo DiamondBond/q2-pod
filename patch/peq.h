@@ -228,8 +228,9 @@ unsigned long long now_ms_on(int clock);
 #define SWAP_FILE PEQ_ROOT "/tmp/q2swap"
 /* The headphone effect in bits 0..2, width ID plus one in 3..7 (zero at 100%),
  * Smart widening in bit 8, Dynamics in 9..10 and the listening room in bits 11..13
- * only while Surround is active. Above it, zero bypasses Spectral Contrast.
- * Otherwise subtract one for the cancellation depth in thousandths of a dB. */
+ * only while Surround is active. Bits 14..27 are zero for Spectral Contrast
+ * off, else one plus the dip in thousandths of a dB. Bit 28 omits the air
+ * contour without changing the dip. */
 enum {
     FEED_SURROUND = 4,
     WIDTH_SHIFT = 3,
@@ -240,6 +241,7 @@ enum {
     ROOM_SHIFT = 11,
     ROOM_MASK = 7,
     CONTRAST_SHIFT = 14,
+    CONTRAST_PRESENCE = 1 << 14, /* in the shifted contrast word */
     CANCEL_LIGHT = 1500,
     CANCEL_FULL = 9717,
     DEPTH_STEPS = 20,
@@ -251,7 +253,8 @@ enum {
 };
 static inline unsigned room_id(unsigned word) {
     unsigned id = (word >> ROOM_SHIFT) & ROOM_MASK, contrast = word >> CONTRAST_SHIFT;
-    if (contrast && (id < ROOM_SPATIAL || contrast > CANCEL_FULL + 1)) return ROOM_LIMIT;
+    unsigned depth = contrast & ~CONTRAST_PRESENCE;
+    if (contrast && (id < ROOM_SPATIAL || !depth || depth > CANCEL_FULL + 1)) return ROOM_LIMIT;
     return id;
 }
 #define CROSSFEED_FILE PEQ_ROOT "/tmp/q2crossfeed"
@@ -751,6 +754,9 @@ enum {
 /* The original ten-percent choices keep their IDs in settings, backups and presets.
  * IDs 11..20 fill the gaps. Only the slider and the picker use consecutive 5% steps. */
 enum { WIDTH_NORMAL = 5, WIDTH_STEPS = 21, SURROUND_ON = 1, SURROUND_PAUSED = 2 };
+enum { SPECTRAL_OFF, SPECTRAL_FULL, SPECTRAL_PRESENCE, SPECTRAL_MODES };
+/* Keep Full at its original saved value. */
+enum { PHASE_OFF, PHASE_LIGHT, PHASE_FULL, PHASE_HALF, PHASE_MODES };
 enum { ROOM_MIX_COUNT = WIDTH_STEPS * 2 * DYNAMICS_LEVELS };
 extern const char *const room_mix_keys[ROOM_LIMIT];
 static inline int width_step(int id) { return id < 11 ? 2 * id : 2 * (id - 11) + 1; }

@@ -447,7 +447,9 @@ int pod_choices(unsigned i) {
     if (i == POD_STANDBY) return sizeof standby_next;
     if (i == POD_CROSSFEED) return 4;
     if (i == POD_WIDTH) return WIDTH_STEPS;
-    if (i == POD_SURROUND || i == POD_PHASE) return 3;
+    if (i == POD_SURROUND) return 3;
+    if (i == POD_PHASE) return PHASE_MODES;
+    if (i == POD_CONTRAST) return SPECTRAL_MODES;
     if (i == POD_DEPTH) return DEPTH_STEPS + 1;
     if (i == POD_DYNAMICS) return DYNAMICS_LEVELS;
     if (i == POD_ROOM) return ROOM_LIMIT; /* saved range, including older backups */
@@ -488,7 +490,7 @@ void pod_settings(void) {
                             Songs start hidden. */
             *pods[i].value = config_value(
                 "Q2POD", pods[i].key, pod_choices(i),
-                i == POD_PHASE   ? 2
+                i == POD_PHASE   ? PHASE_FULL
                 : i == POD_DEPTH ? DEPTH_STEPS
                 : i == POD_WIDTH || i == POD_WIDTH_MODE || i == POD_DYNAMICS
                     ? -1
@@ -782,9 +784,16 @@ void pod_text(int i) {
         value_row(sg.pod_label[i], tr(name), room, 122);
         return;
     }
+    if (i == POD_CONTRAST) {
+        const char *range = contrast == SPECTRAL_FULL       ? tr("Full range")
+                            : contrast == SPECTRAL_PRESENCE ? tr("Presence only")
+                                                            : tr("Off");
+        value_row(sg.pod_label[i], tr(name), range, 150);
+        return;
+    }
     if (i == POD_PHASE) {
-        const char *mode = cancellation == 2 ? tr("Full") : cancellation ? tr("Light") : tr("Off");
-        value_row(sg.pod_label[i], tr(name), mode, 80);
+        static const char *const phases[] = { N_("Off"), N_("Light"), N_("Full"), N_("Half") };
+        value_row(sg.pod_label[i], tr(name), tr(phases[cancellation]), 80);
         return;
     }
     if (i == POD_DEPTH) {
@@ -983,6 +992,10 @@ int pod_click(void *ctx, event_t *event) {
     } else {
         int *value = pods[i].value;
         int next = i == POD_STANDBY ? standby_next[*value] : (*value + 1) % pod_choices(i);
+        if (i == POD_PHASE) {
+            static const unsigned char order[] = { PHASE_LIGHT, PHASE_HALF, PHASE_OFF, PHASE_FULL };
+            next = order[*value];
+        }
         if (pods[i].key && write_int_config(next, "Q2POD", pods[i].key)) goto refused;
         if (i >= POD_BLUR && i <= POD_FULL_COVER) {
             int mask = blur[0] | blur[1] << 1 | blur[2] << 2 | blur[3] << 3;
@@ -1418,11 +1431,10 @@ int ringnav_audioset(widget_t *win, void *ctx) {
         mono_row(list_row(view, "playset_balance", mono_click, 0));
         pod_row(view, POD_CROSSFEED, "playset_balance");
         pod_row(view, POD_SURROUND, "playset_balance");
-        pod_row(view, POD_ROOM, "playset_balance");
-        pod_row(view, POD_CONTRAST, "playset_balance");
-        pod_row(view, POD_PHASE, "playset_balance");
-        pod_label(list_row_into(view, "playset_balance", xfade_open, (void *)XFADE_DEPTH),
-                  POD_DEPTH);
+        pod_row(view, POD_ROOM, 0);
+        pod_row(view, POD_CONTRAST, 0);
+        pod_row(view, POD_PHASE, 0);
+        pod_label(list_row(view, 0, xfade_open, (void *)XFADE_DEPTH), POD_DEPTH);
         room_rows();
         pod_label(list_row_into(view, "playset_balance", xfade_open, (void *)XFADE_WIDTH),
                   POD_WIDTH);

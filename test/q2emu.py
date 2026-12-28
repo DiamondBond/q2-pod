@@ -5726,7 +5726,7 @@ def display(config,card=True,sub=1,cls=None,setup=None):
     view=display_page(m,sub)
     return m,view,m.nodes[view]['children']
 def row_text(m,r):  # a row's label; a Classic value row (list_value) reads "title: value"
-    b=m.nodes[m.nodes[r]['children'][0]]; t=m.nodes[b['children'][1]]['text']
+    b=m.nodes[m.nodes[r]['children'][0]]; t=m.nodes[next(row_labels(m,r))]['text']
     v=[m.nodes[k]['text'] for k in b['children'] if m.nodes[k].get('name')=='_setting_value']
     return f'{t}: {v[0]}' if v else t
 # Settings rows (docs/ipod.md#settings). The real stock builders create their rows; the build

@@ -753,7 +753,8 @@ static void room_reset(int hz, int id) {
     /* Moving the depth slider must keep the room and its queued audio.
      * A seek with Contrast off must reproduce the original samples. */
     int before = opens;
-    unsigned words[] = {1, 2, CANCEL_LIGHT + 1, CANCEL_FULL + 1, 0};
+    unsigned words[] = {1, 2, CANCEL_LIGHT + 1, CANCEL_FULL + 1, CONTRAST_PRESENCE | 1,
+                        CONTRAST_PRESENCE | (CANCEL_FULL + 1), 0};
     int errors = FE_INVALID | FE_OVERFLOW | FE_UNDERFLOW;
     feclearexcept(errors);
     for (unsigned i = 0; i < sizeof words / sizeof *words; ++i) {
@@ -1012,6 +1013,7 @@ int main(void) {
     /* Invalid control words leave the samples untouched. */
     int bad[] = {2 | ROOM_SPATIAL << ROOM_SHIFT, 2 | (1 << CONTRAST_SHIFT),
                  mode(0) | (1 << CONTRAST_SHIFT),
+                 mode(ROOM_STUDIO) | (CONTRAST_PRESENCE << CONTRAST_SHIFT),
                  mode(ROOM_STUDIO) | ((CANCEL_FULL + 2) << CONTRAST_SHIFT)};
     for (unsigned i = 0; i < sizeof bad / sizeof *bad; ++i) {
         track(48000, bad[i]);
