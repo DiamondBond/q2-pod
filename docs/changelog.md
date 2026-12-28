@@ -10,7 +10,7 @@
   - **Export Settings** now saves **Smooth Crossfade**, **Listening Room**, **Show Action Covers** and each theme’s **Blur**, **Popup Blur**, **Full Cover** and **Blurred Background** choices.
   - **DSE X** plays the last few milliseconds of a track when the queue ends or the next track changes sample rate.
   - **Import Playlists** keeps your existing playlist if the Q2 hits an error while reading or converting its replacement. Other files still import.
-  - **DSE X** balances early reflections between the ears to keep a centred voice steadier. Reflections ease down until they’re 1.5 dB quieter. Lower notes leave less sound between beats. The first 15 ms of each sound are unchanged.
+  - **DSE X** uses measurements of the Genelec 8030A pair in TU Berlin’s Calypso room to tune reflection levels and decay. Voices stay closer to the centre, with less lingering sound between notes. The direct sound and its timing are unchanged.
   - **DSE X** leaves headroom for peaks between samples and evens out the tone of early reflections. Later reflections fade faster, with less room sound behind a centred voice. **Dynamics** keeps bass notes from getting an extra kick on each cycle.
   - **DSE X** uses less CPU during playback and spreads the work out more evenly at high sample rates.
   - Each **Listening Room** remembers Stereo Width, Smart Width and Dynamics. DSE X starts at 115%, On and Low. DSE 1.0 starts with your settings from before Surround. Turning Surround off or pausing it brings those settings back.
