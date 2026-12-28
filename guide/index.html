@@ -952,16 +952,12 @@
   <ol>
     <li>Open <a href="#channels">Playback → Channels</a>.</li>
     <li>Turn on <b>Realistic Surround</b>. <b>Listening Room</b> appears below it.</li>
-    <li>Set <b>Listening Room</b> to <b>DSE X</b> (default).</li>
+    <li>Choose <b>DSE Pro</b> (default) under <b>Listening Room</b>. On 2.1.3 this room is called <b>DSE X</b>.</li>
   </ol>
-  <p>On Q2 Pod 2.1.4 or later, DSE X loads the recommended settings automatically the first time you use it. On earlier versions, set them yourself:</p>
-  <ul>
-    <li><b>Stereo Width:</b> 115%, with <b>Smart Width</b> On</li>
-    <li><b>Dynamics:</b> Low</li>
-  </ul>
-  <p>DSE 1.0 does not load them. It starts with the settings you used before turning on Surround. Each room remembers your changes. Switching rooms leaves your EQ and digital filter alone.</p>
+  <p>On Q2 Pod 2.1.4 or later, each time you switch to <b>DSE Pro</b> the player sets <b>Stereo Width</b> to 150%, <b>Smart Width</b> to On and <b>Dynamics</b> to Low. On 2.1.3, set these values yourself.</p>
+  <p><b>DSE 1.0</b> starts at 115%, On and Low and remembers your changes when you switch back. You can adjust all three settings in either room. Restarting the player keeps your changes. Switching rooms leaves your EQ and digital filter alone.</p>
   <p>You can also change Surround, width and dynamics in the <a href="#sound-shortcuts">DSP Panel</a>. In <a href="#settings-controls">System settings → Controls → Shortcut Gesture</a>, choose <b>DSP Panel</b>. Then push <b>Centre + Return</b>. Hold <b>Smart Width</b> to set the width.</p>
-  <figure class="panel"><img width="343" height="268" loading="lazy" src="img/dsp-panel.svg" alt="DSP Panel: EQ Off at the top, Smart Width On at 115% on the right, Dynamics Low at the bottom and Surround On on the left">DSP Panel with these settings</figure>
+  <figure class="panel"><img width="343" height="268" loading="lazy" src="img/dsp-panel.svg" alt="DSP Panel: EQ Off at the top, Smart Width On at 115% on the right, Dynamics Low at the bottom and Surround On on the left">DSP Panel at 115% Stereo Width</figure>
   <p>Optionally, choose <b>NOS</b> in <a href="#digital-filters">Playback → Audio Output → Digital Filters</a> and add an <a href="#eqgear">EQ preset</a>. If your headphones or IEMs already sound good to you, you do not need EQ.</p>
   </div>
 
@@ -975,9 +971,9 @@
       <tr><td>Mono Audio</td><td>Push Centre to cycle through <b>Off</b> (stereo), <b>Both</b> (mix), <b>Left</b> and <b>Right</b>. On a split backing track, choose the side with the piano to hear it in both ears. Swap L/R comes after this choice. DSD and AirPlay stay stereo.</td></tr>
       <tr><td>Crossfeed</td><td>Blends a little of each channel into the other. Try <b>Low</b> if an instrument plays entirely in one ear. Push Centre to cycle through Off (default), Low, Medium and High.</td></tr>
       <tr><td>Realistic Surround</td><td>Gives headphones the sound of two speakers in a room. Push Centre to turn it on or off (default). It lowers the level by 6 dB to leave room for loud peaks, so turn the volume up a little when you compare. It works with stereo music at 44.1, 48, 88.2, 96, 176.4, 192, 352.8 and 384 kHz. Playback stays at the original rate. Other rates play without the effect.</td></tr>
-      <tr><td>Listening Room</td><td>Appears while Realistic Surround is on. Push Centre to switch between <b>DSE X</b> (default), which spreads reflections farther to the sides, and <b>DSE 1.0</b>, the original room. DSE 1.0 starts with the settings you used before turning on Surround. Each room remembers its own Stereo Width, Smart Width and Dynamics. Turn Surround off or pause it to return to your other settings.</td></tr>
+      <tr><td>Listening Room</td><td>Appears while Realistic Surround is on. Push Centre to switch between <b>DSE Pro</b> (default), which adjusts the reflections and stereo width to the recording, and <b>DSE 1.0</b>, the original room. DSE Pro loads the <a href="#dsp">recommended settings</a> each time you switch to it. DSE 1.0 remembers your changes. Turn Surround off or pause it to return to your other settings.</td></tr>
       <tr><td>Stereo Width</td><td>Turn the wheel or drag the slider from 50% to 150% in steps of 5%. <b>100%</b> keeps the original width. Try <b>80%</b> to bring instruments closer together or <b>115%</b> to spread them out. Push Centre or Return to save.</td></tr>
-      <tr><td>Smart Width</td><td>Push Centre to switch between <b>Off</b> and <b>On</b>. Above 100% Stereo Width, Off makes the centre quieter. On keeps the centre level and widens mids and treble more than bass. In DSE X it adds less width around voices when the mix is already wide. Peaks that would clip are eased back in both channels. At 100% or below, both sound the same.</td></tr>
+      <tr><td>Smart Width</td><td>Push Centre to switch between <b>Off</b> and <b>On</b>. Above 100% Stereo Width, Off makes the centre quieter. On keeps the centre level and widens mids and treble more than bass. In DSE Pro it adjusts bass, midrange and treble separately to keep a lead voice in focus and preserve deliberate panning. Peaks that would clip are eased back in both channels. At 100% or below, both sound the same.</td></tr>
       <tr><td>Dynamics</td><td>Push Centre to cycle through <b>Off</b>, <b>Low</b> and <b>High</b>. Try Low to bring out the start of a drum hit. If Smart Width already makes a hit louder, Dynamics adds less. Sustained notes return to their original level.</td></tr>
       <tr><td>Swap L/R</td><td>Swaps the left and right channels. DSD and AirPlay do not change.</td></tr>
     </tbody>
@@ -1012,7 +1008,7 @@
       <tr><td data-label="Filter">NOS</td><td data-label="What it does">Emulates a DAC without oversampling, with the least processing. The highest treble is quieter at 44.1 and 48 kHz.</td><td data-label="How it can sound">Warm, smooth and less bright</td></tr>
     </tbody>
   </table>
-  <p>For wired headphones or IEMs, the author recommends <b>NOS</b> with <a href="#channels">Realistic Surround</a>. NOS softens the highest treble. In <a href="#channels">Channels</a>, try <b>115%</b> Stereo Width with <b>Smart Width</b> on and <b>Dynamics</b> on <b>Low</b>. Without Surround, use Shanling’s default, <b>Low Delay Slow Roll-off</b>.</p>
+  <p>For wired headphones or IEMs, the author recommends <b>NOS</b> with <a href="#channels">Realistic Surround</a>. NOS softens the highest treble. For the recommended width and dynamics in each room, see the <a href="#dsp">DSP settings</a>. Without Surround, use Shanling’s default, <b>Low Delay Slow Roll-off</b>.</p>
   <p>The filters work on both headphone jacks and Line Out. They do not change DSD, Bluetooth, USB DACs or AirPlay.</p>
   </div>
 

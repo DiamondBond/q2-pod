@@ -1,23 +1,18 @@
-// Full DSE before either room: 115% width, Smart Width and Dynamics on Low, as the guide recommends.
+// DSE 1.0 runs live. DSE Pro uses the firmware render for its adaptive room and Smart Width.
 const settings = {width: .15, lift: .2};
-// These gains play each mix of Side Street at −22.05 LUFS. The README says how to measure them.
-const gains = {dry: .69159, dse: .71048, x: .71152};
+// The Pro loop is already matched to −22.05 LUFS. See the README for the other gains.
+const gains = {dry: .69159, dse: .71048, x: 1};
 
-// One loop feeds all three mixes. Both rooms keep running while another mix plays,
-// so switching has the same timing and reflections as uninterrupted playback.
-export function headphoneMix(ctx, source, rooms, output, mode) {
+export function headphoneMix(ctx, source, impulse, pro, output, mode) {
   const engine = new AudioWorkletNode(ctx, 'dse', {outputChannelCount: [2], parameterData: settings});
-  source.connect(engine);
+  const room = ctx.createConvolver();
+  room.normalize = false;
+  room.buffer = impulse; // LL, LR, RL, RR, with the gains from Q2 Pod's surround.c
+  source.connect(engine).connect(room);
+  const paths = {dry: source, dse: room, x: pro};
   const levels = Object.entries(gains).map(([name, gain]) => {
     const level = new GainNode(ctx, {gain: name === mode ? gain : 0});
-    if (name === 'dry') source.connect(level);
-    else {
-      const room = ctx.createConvolver();
-      room.normalize = false;
-      room.buffer = rooms[name]; // LL, LR, RL, RR, with the gains from Q2 Pod's surround.c
-      engine.connect(room).connect(level);
-    }
-    level.connect(output);
+    paths[name].connect(level).connect(output);
     return [name, gain, level.gain];
   });
   return next => {
@@ -84,7 +79,7 @@ export function listeningDemo() {
   function animate(now) {
     if (now - last >= (reduced.matches ? 200 : 40)) {
       last = now;
-      const elapsed = (ctx.currentTime - started) % 20;
+      const elapsed = Math.max(0, ctx.currentTime - started) % 20;
       clock.textContent = '0:' + String(Math.floor(elapsed)).padStart(2, '0');
       if (!reduced.matches) {
         meter.getByteFrequencyData(bins);
@@ -117,19 +112,23 @@ export function listeningDemo() {
       } else {
         ctx = new AudioContext({sampleRate: 48000});
         await ctx.resume();
-        const [track, dse, x] = await Promise.all([load('side-street.flac'), load('surround-48000.wav'), load('room-x-48000.wav'), ctx.audioWorklet.addModule('audio/dse.js')]);
-        const source = ctx.createBufferSource();
-        source.buffer = track;
-        source.loop = true;
+        const [track, impulse, rendered] = await Promise.all([
+          load('side-street.flac'), load('surround-48000.wav'), load('side-street-pro.flac'),
+          ctx.audioWorklet.addModule('audio/dse.js'),
+        ]);
+        const source = new AudioBufferSourceNode(ctx, {buffer: track, loop: true});
+        const pro = new AudioBufferSourceNode(ctx, {buffer: rendered, loop: true});
         meter = ctx.createAnalyser();
         meter.fftSize = 64;
         master = ctx.createGain();
         master.gain.value = volume.value / 100;
         meter.connect(master).connect(ctx.destination);
-        mix = headphoneMix(ctx, source, {dse, x}, meter, mode);
+        mix = headphoneMix(ctx, source, impulse, pro, meter, mode);
         ctx.onstatechange = state;
-        started = ctx.currentTime;
+        // Schedule both loops on the same audio frame, even on a busy page.
+        started = ctx.currentTime + .02;
         source.start(started);
+        pro.start(started);
       }
     } catch {
       mix = null;
