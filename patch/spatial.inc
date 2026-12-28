@@ -9,7 +9,7 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Modified to protect both early spatial cues and the adaptive reflection field. */
+/* Modified to add the DSE Studio analysis and routing. */
 /* DSE X, included by surround.c to share its packed stereo FFT.
  * Separate the front and surrounding speakers before either room response.
  * Four overlapping sine windows have unit summed square. One pair of hops
@@ -578,6 +578,7 @@ static void spatial_synthesize(struct surround *s, const pair *spectrum, float *
 }
 
 #include "field.inc"
+#include "studio.inc"
 
 static void spatial_hop(struct surround *s, unsigned at, unsigned start) {
     spatial *x = s->spatial;
@@ -593,9 +594,11 @@ static void spatial_hop(struct surround *s, unsigned at, unsigned start) {
     stage(s->work, s->phase, WINDOW / 16, 0, WINDOW);
     split_fft(s, s->sum, WINDOW);
     spatial_power(x, s->sum);
+    int id = s->key % ROOM_COUNT;
     spatial_impact(x);
-    int field = s->key % ROOM_COUNT == ROOM_FIELD;
-    if (field)
+    if (id == ROOM_STUDIO)
+        studio_split(x, s->sum, s->past, in);
+    else if (id == ROOM_FIELD)
         field_split(x, s->sum, s->past, in);
     else {
         spatial_angles(x);
@@ -603,7 +606,7 @@ static void spatial_hop(struct surround *s, unsigned at, unsigned start) {
     }
     const pair *paths[] = { s->sum, s->past, x->change, x->lateral_bins };
     float *inputs[] = { s->input, v->side, v->change, v->lateral };
-    for (unsigned i = 0; i < (field ? 2 : 4); ++i) {
+    for (unsigned i = 0; i < (id == ROOM_SPATIAL ? 4 : 2); ++i) {
         float *out = inputs[i] + 2 * at;
         spatial_synthesize(s, paths[i], v->overlap[i], out);
         if (v->skip) memset(out, 0, 2 * HOP * sizeof *out);

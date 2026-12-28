@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.1.4**:
+  - **DSE Studio** joins **Listening Room** for headphones. It keeps voices close as the music opens out around them. **Dynamics** can bring out a kick drum under a sustained note. Studio starts at 115% **Stereo Width**, **Smart Width** On and **Dynamics** Low.
   - **DSE Field** adds a fourth **Listening Room** for headphones. It keeps the speakers in front, leaves deep bass out of the room reflections and eases the reflections back in busy passages. Selecting it sets **Stereo Width** to 115%, **Smart Width** to On and **Dynamics** to Low.
   - **Bluetooth AAC** keeps packet numbers consecutive when you resume music, so a long pause no longer looks like lost audio to your headphones.
   - **Update Library** now picks up edits to CUE tracks even when only the track or disc number changes.

@@ -9,7 +9,7 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Modified to add the DSE Field front and reflection paths. */
+/* Modified to load the DSE Field and Studio front and reflection paths. */
 /* Realistic Surround. DSE 1.0 uses Joe0Bloggs' four speaker-to-ear responses, as used in
  * JamesDSP (assets/surround/surround-notice.txt). One stereo FFT per direction per block, with
  * the long impulse split into blocks so we can use the whole recording without waiting
@@ -142,6 +142,8 @@ static const room_file files[ROOM_COUNT][3] = {
                        { PEQ_ROOT "/etc/spatial-side-48000.wav", 0x499f199b } },
     [ROOM_FIELD] = { { PEQ_ROOT "/etc/field-48000.wav", 0xd18100ec },
                      { PEQ_ROOT "/etc/field-room-48000.wav", 0x4d004e9f } },
+    [ROOM_STUDIO] = { { PEQ_ROOT "/etc/studio-48000.wav", 0x78e5ce1e },
+                      { PEQ_ROOT "/etc/studio-room-48000.wav", 0x16d9891d } },
 };
 
 typedef struct {
@@ -545,7 +547,7 @@ struct surround *room_prepare(int key) {
     int native = key / ROOM_COUNT, id = key % ROOM_COUNT;
     int rate = room_rate(native);
     if (!rate || native > rate * MAX_FACTOR) return 0;
-    int field = id == ROOM_FIELD;
+    int field = id == ROOM_FIELD || id == ROOM_STUDIO;
     unsigned factor = native / rate, spatial_room = id == ROOM_SPATIAL || field;
     const room_file *file = &files[id][!spatial_room && rate == 48000];
     int fd = open(file->path, 0);
@@ -553,7 +555,7 @@ struct surround *room_prepare(int key) {
     /* One allocation. DSE X shares front coefficients with the rotation.
      * The side speakers need two short partitions and Zenith needs four
      * short and two long ones. All use the same transform workspace. */
-    /* Field needs only one short partition for the front. Its separate
+    /* Field and Studio use one short partition for the front. Their
      * reflection bank covers five blocks, with the first split in four. */
     enum { LATERAL = 2 * SHORT_BINS, FIELD_BLOCKS = 5 };
     /* The 44.1 kHz converter stores the longer response and half the

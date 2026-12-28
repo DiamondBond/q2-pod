@@ -329,7 +329,7 @@ static void failures(void) {
         fail = 1;
         *feed = mode(id);
         settled(id);
-        assert(!fail && opens == before + 2 + 2 * (id == ROOM_SPATIAL) + (id == ROOM_FIELD));
+        assert(!fail && opens == before + 2 + 2 * (id == ROOM_SPATIAL) + (id == ROOM_FIELD || id == ROOM_STUDIO));
         stop();
     }
     track(48000, mode(0));
@@ -448,7 +448,7 @@ static void endings(int hz, int id) {
 }
 
 /* Seek and replay with different controls. Muting the reflection bank
- * should expose Field's room, while X leaves Zenith shut on these inputs. */
+ * should expose the Field and Studio rooms, while X leaves Zenith shut on these inputs. */
 static void spatial_routing(int hz, int id) {
     int width = WIDTH_SMART | (18 << WIDTH_SHIFT), low = 1 << DYNAMICS_SHIFT;
     int base = mode(id);
@@ -481,7 +481,7 @@ static void spatial_routing(int hz, int id) {
         }
         if (pass == 1) assert(delta[0] < 1e-10 && delta[1] > 1e-4);
         if (pass == 4) {
-            if (id == ROOM_FIELD) assert(delta[0] > 1e-3 && delta[1] > 1e-3);
+            if (id != ROOM_SPATIAL) assert(delta[0] > 1e-3 && delta[1] > 1e-3);
             else assert(!delta[0] && !delta[1]);
         }
         if (pass == 2) assert(delta[0] > 1e-4); /* Dynamics changed the attack */
@@ -614,8 +614,8 @@ static void spatial_tail(int hz, int id) {
 
 /* The long wet bank has its own partial sums, even without extra speakers.
  * Neither the last loader FFT nor the old upper bins can reach silence. */
-static void field_silence(int hz) {
-    track(hz, mode(ROOM_FIELD) | WIDTH_SMART | (18 << WIDTH_SHIFT) | (1 << DYNAMICS_SHIFT));
+static void room_silence(int hz, int id) {
+    track(hz, mode(id) | WIDTH_SMART | (18 << WIDTH_SHIFT) | (1 << DYNAMICS_SHIFT));
     int blocks = 3 * hz / room_rate(hz);
     for (int pass = 0; pass < 2; ++pass) {
         if (pass) {
@@ -973,6 +973,7 @@ int main(void) {
     fade = flag(XFADE_FILE);
     bad_headers(ROOM_X);
     bad_headers(ROOM_FIELD); /* fail after loading the front */
+    bad_headers(ROOM_STUDIO);
     loader_start();
     late_setting();
     int rates[] = {44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000};
@@ -989,14 +990,13 @@ int main(void) {
     failures();
     joins();
     for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) {
-        endings(rates[i], ROOM_X);
-        endings(rates[i], ROOM_SPATIAL);
-        endings(rates[i], ROOM_FIELD);
-        field_silence(rates[i]);
+        for (int id = ROOM_X; id < ROOM_COUNT; ++id) endings(rates[i], id);
+        room_silence(rates[i], ROOM_FIELD);
+        room_silence(rates[i], ROOM_STUDIO);
     }
     for (int i = 0; i < 2; ++i) {
         spatial_protection(rates[i]);
-        for (int id = ROOM_SPATIAL; id <= ROOM_FIELD; ++id) {
+        for (int id = ROOM_SPATIAL; id < ROOM_COUNT; ++id) {
             spatial_routing(rates[i], id);
             spatial_dynamics(rates[i], id);
             spatial_tail(rates[i], id);
@@ -1009,6 +1009,7 @@ int main(void) {
     room_reset(384000);
     intersample(ROOM_X);
     intersample(ROOM_FIELD);
+    intersample(ROOM_STUDIO);
     limiter_batches(44100);
     limiter_batches(384000);
     attack(0);

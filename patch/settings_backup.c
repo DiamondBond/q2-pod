@@ -99,6 +99,7 @@ enum {
     THEME_SLOTS = DSP_SLOTS + 3,
     ROOM_SLOTS = THEME_SLOTS + 2,
     SPATIAL_SLOTS = THEME_SLOTS + 3,
+    FIELD_SLOTS = THEME_SLOTS + 4,
     SLOTS = THEME_SLOTS + ROOM_COUNT
 };
 /* Each table an export was made with: a new key goes at the end, as a layout of its own. */
@@ -118,6 +119,7 @@ enum {
     LAYOUT_ROOMS,
     LAYOUT_SPATIAL,
     LAYOUT_FIELD,
+    LAYOUT_STUDIO,
     LAYOUTS
 };
 static const unsigned char layouts[LAYOUTS] = { [LAYOUT_OLD] = OLD_SLOTS,
@@ -134,7 +136,8 @@ static const unsigned char layouts[LAYOUTS] = { [LAYOUT_OLD] = OLD_SLOTS,
                                                 [LAYOUT_THEMES] = THEME_SLOTS,
                                                 [LAYOUT_ROOMS] = ROOM_SLOTS,
                                                 [LAYOUT_SPATIAL] = SPATIAL_SLOTS,
-                                                [LAYOUT_FIELD] = SLOTS };
+                                                [LAYOUT_FIELD] = FIELD_SLOTS,
+                                                [LAYOUT_STUDIO] = SLOTS };
 /* Night Listening's reader ignores the final two bytes. Keep its checksum and put "rm" or
  * "RM" there so an older Q2 can still restore every setting it knows. */
 enum { MOTION_OFF = 0x6d72, MOTION_ON = 0x4d52 };
@@ -409,7 +412,7 @@ static int load_backup(backup *b, const option *keys, const unsigned *sum) {
     }
     if (!n) return 0;
     if (n >= THEME_SLOTS && n < SLOTS) {
-        unsigned rooms = n == SPATIAL_SLOTS ? 3 : 2;
+        unsigned rooms = n >= ROOM_SLOTS ? n - THEME_SLOTS : 2;
         if (b->value[n] > BLUR_MAX || b->value[DSP_SLOTS + 1] > rooms) return 0;
         memmove(&b->themes, b->value + n, bytes - 8 - 2 * n);
     }
@@ -494,6 +497,8 @@ static void settings_file(backup *b, int restore) {
             layout = LAYOUT_SPATIAL;
         if (b->value[DSP_SLOTS + 1] == ROOM_FIELD + 1 || b->value[THEME_SLOTS + ROOM_FIELD])
             layout = LAYOUT_FIELD;
+        if (b->value[DSP_SLOTS + 1] == ROOM_STUDIO + 1 || b->value[THEME_SLOTS + ROOM_STUDIO])
+            layout = LAYOUT_STUDIO;
         if (ok && !missing) {
             const char *ask = layout >= LAYOUT_TITLE /* 2.0.7 and earlier refuse these */
                                   ? tr("Replace backup?\nOlder versions can't import it.")

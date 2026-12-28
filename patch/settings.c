@@ -326,7 +326,8 @@ static int upgrade_room __attribute__((section(".scratch")));
 const char *const room_mix_keys[ROOM_COUNT] = { [ROOM_CLASSIC] = "DSE1DSP",
                                                 [ROOM_X] = "DSEXDSP",
                                                 [ROOM_SPATIAL] = "DSESPDSP",
-                                                [ROOM_FIELD] = "DSEFDSP" };
+                                                [ROOM_FIELD] = "DSEFDSP",
+                                                [ROOM_STUDIO] = "DSESTDSP" };
 static const struct {
     int *value;
     const char *key;
@@ -763,7 +764,8 @@ void pod_text(int i) {
         static const char *const rooms[] = { [ROOM_CLASSIC] = "DSE 1.0",
                                              [ROOM_X] = "DSE Pro",
                                              [ROOM_SPATIAL] = "DSE X",
-                                             [ROOM_FIELD] = "DSE Field" };
+                                             [ROOM_FIELD] = "DSE Field",
+                                             [ROOM_STUDIO] = "DSE Studio" };
         _Static_assert(sizeof rooms / sizeof *rooms == ROOM_COUNT, "one name per room");
         value_row(sg.pod_label[i], tr(name), rooms[listening_room], 104);
         return;
