@@ -121,7 +121,7 @@ typedef struct {
 } true_peak;
 static const float x_ceiling = .89125094f; /* 10^(-1/20), -1 dBTP */
 
-/* DSE 1.0 and DSE X share the same length and direct arrival at each rate.
+/* DSE 1.0 and DSE Pro share the same length and direct arrival at each rate.
  * Check the interleaved floats too, as their headers are identical. */
 typedef struct {
     const char *path;
@@ -882,7 +882,7 @@ static int quiet_block(true_peak *p) {
     return bound[0] < .89f && bound[1] < .89f;
 }
 
-/* DSE X uses the room's three 2:1 filters to measure at 8x the source rate.
+/* DSE Pro uses the room's three 2:1 filters to measure at 8x the source rate.
  * Keep two more phases for the slope across a batch boundary. */
 static void oversample(true_peak *p, const float *x, float *hi) {
     float tmp[8 * BATCH];

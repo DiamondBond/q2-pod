@@ -4,7 +4,7 @@ DSE 1.0
 Realistic Surround by Joe0Bloggs. The files, processing credits and terms
 are unchanged. See surround-notice.txt and surround-license.txt.
 
-DSE X
+DSE Pro
 The room-x files at 44100 and 48000 Hz use the DSE 1.0 responses.
 These four-path WAVE files retain the GNU GPL version 2 terms of the
 originals. See surround-license.txt and surround-changes.txt.

@@ -482,7 +482,7 @@ void pod_settings(void) {
                             Notifications, Receive Audio, Return Unlocks, Disc Headings, Auto
                             Reconnect, Scan Song Durations, Hide Duplicate Albums and Songs, Show
                             Action Covers, Animate Now Playing to On. Favourites, Hi-Res and Long
-                            Songs start hidden. DSE X is selected when Surround is enabled. */
+                            Songs start hidden. DSE Pro is selected when Surround is enabled. */
             *pods[i].value = config_value(
                 "Q2POD", pods[i].key, pod_choices(i),
                 i == POD_WIDTH || i == POD_WIDTH_MODE || i == POD_DYNAMICS
@@ -757,7 +757,7 @@ void pod_text(int i) {
     if (!sg.pod_label[i]) return; /* its row has gone (setting_gone) */
     const char *name = pod_name(i, 0);
     if (i == POD_ROOM) {
-        static const char *const rooms[] = { [ROOM_CLASSIC] = "DSE 1.0", [ROOM_X] = "DSE X" };
+        static const char *const rooms[] = { [ROOM_CLASSIC] = "DSE 1.0", [ROOM_X] = "DSE Pro" };
         _Static_assert(sizeof rooms / sizeof *rooms == ROOM_COUNT, "one name per room");
         value_row(sg.pod_label[i], tr(name), rooms[listening_room], 104);
         return;

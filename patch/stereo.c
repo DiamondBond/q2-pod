@@ -515,7 +515,7 @@ static void output(stereo_dsp *d, float *a, unsigned frames, int level, float *d
     int focus = r->choice && guard && d->selection == ROOM_X;
     float shelf = r->choice ? 1 : 0;
     /* On the way out all three bands share a target. Smart Width can
-     * change again before they reach it, even outside DSE X. */
+     * change again before they reach it, even outside DSE Pro. */
     if (focus != lead->trim.choice || (!focus && lead->left && lead->low.to != shelf)) {
         if (focus) {
             if (!focused(lead)) {
@@ -525,7 +525,7 @@ static void output(stereo_dsp *d, float *a, unsigned frames, int level, float *d
             lead->trim.choice = 1;
         } else {
             /* Only restore the full shelf when Smart Width stays on outside
-             * DSE X. Fading to Off mustn't briefly widen a protected pan. */
+             * DSE Pro. Fading to Off mustn't briefly widen a protected pan. */
             slide(&lead->trim, 0, 0, fade);
             width_slide(&lead->low, lead->left, shelf, fade);
             width_slide(&lead->voice, lead->left, shelf, fade);

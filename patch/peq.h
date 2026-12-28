@@ -404,7 +404,7 @@ typedef struct {
     int choice, left;
     float mix, to, step;
 } stereo_ramp;
-/* DSE X looks 20 steps ahead and 10 behind. A step is two frames
+/* DSE Pro looks 20 steps ahead and 10 behind. A step is two frames
  * at the room rate, up to 16 at 384 kHz. */
 enum { ATTACK_RING = 512, ATTACK_AHEAD = 20 };
 typedef struct {

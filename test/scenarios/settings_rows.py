@@ -8,7 +8,7 @@ assert click(-1)==[(1,'Q2POD','SWAPLR')] and texts()[-1]=='Swap L/R' and m.get(m
 assert click(-1)==[(0,'Q2POD','SWAPLR')] and texts()[-1]=='Swap L/R' and m.get(m.flag)==0
 assert not m.nodes[rows[3]]['visible']
 assert click(2)==[(73,'Q2POD','DSEXDSP'),(1,'Q2POD','SURROUND')] and m.nodes[rows[3]]['visible']
-assert row_text(m,rows[3])=='Listening Room: DSE X'
+assert row_text(m,rows[3])=='Listening Room: DSE Pro'
 assert texts()[4:7]==['Stereo Width: 150%','Smart Width: On','Dynamics: Low']
 assert click(3)==[(80,'Q2POD','DSE1DSP'),(0,'Q2POD','DSEXROOM')] and row_text(m,rows[3])=='Listening Room: DSE 1.0'
 assert texts()[4:7]==['Stereo Width: 115%','Smart Width: On','Dynamics: Low']
@@ -21,7 +21,7 @@ cfg={'SWAPLR':'1','CROSSFEED':'2','SURROUND':'1','STEREOWIDTH':'9','WIDTHMODE':'
 cfg.update(DSE1DSP='114',DSEXDSP='114')
 m,rows,texts,*_=settings_page('audioset','scroll_view_playset',cfg,stock_rows=13,sub=PLAY_CHANNELS)
 assert texts()[1:]==['Crossfeed: Paused','Realistic Surround: On','Listening Room','Stereo Width: 140%','Smart Width: On','Dynamics: High','Swap L/R']
-for saved,name in [('0','DSE 1.0'),('1','DSE X'),('2','DSE X'),('-1','DSE X')]:
+for saved,name in [('0','DSE 1.0'),('1','DSE Pro'),('2','DSE Pro'),('-1','DSE Pro')]:
     m,rows,texts,*_=settings_page('audioset','scroll_view_playset',dict(cfg,DSEXROOM=saved),stock_rows=13,sub=PLAY_CHANNELS)
     assert m.nodes[rows[3]]['visible'] and row_text(m,rows[3])=='Listening Room: '+name
 class RoomMachine(MonoMachine):
@@ -45,7 +45,7 @@ for choice,(way,jack,po,bal,line,phones) in enumerate([
     effects=x_mix if choice%2 else classic
     assert m.get(m.flag)==effects|((4|((choice%2)<<11)) if phones else 0)
 m.refuse=True
-assert not click(3) and row_text(m,rows[3])=='Listening Room: DSE X' and m.get(m.flag)==effects|4|(1<<11)
+assert not click(3) and row_text(m,rows[3])=='Listening Room: DSE Pro' and m.get(m.flag)==effects|4|(1<<11)
 m.refuse=False
 assert click(1) and m.get(m.flag)==classic|2 and not m.nodes[rows[3]]['visible']
 assert click(2) and m.get(m.flag)==effects|4|(1<<11) and m.nodes[rows[3]]['visible']

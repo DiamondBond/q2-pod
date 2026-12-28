@@ -1,4 +1,4 @@
-"""DSE 1.0 and DSE X. Compare the stereo stage with independent FIRs.
+"""DSE 1.0 and DSE Pro. Compare the stereo stage with independent FIRs.
 
 Run python3 test/rooms.py with NumPy and SciPy. An optional argument is the
 patch directory from the unmodified release for a bitwise DSE 1.0 comparison.

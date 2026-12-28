@@ -1,4 +1,4 @@
-"""Generate the DSE X listening room offline. See room-notice.txt for inputs."""
+"""Generate the DSE Pro listening room offline. See room-notice.txt for inputs."""
 from hashlib import sha256
 from pathlib import Path
 import struct

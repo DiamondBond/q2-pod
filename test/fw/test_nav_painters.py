@@ -2478,7 +2478,7 @@ def test_playback_group_opens_stocks_page_again_and_keeps_stock_button_ids(fw, g
     if group == 'Channels':
         assert not rows[4].visible
         click(ui, rows[3])
-        assert rows[4].visible and value(ui, rows[4]) == 'DSE X'
+        assert rows[4].visible and value(ui, rows[4]) == 'DSE Pro'
         click(ui, rows[4])
         assert value(ui, rows[4]) == 'DSE 1.0'
         click(ui, rows[3])
