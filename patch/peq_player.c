@@ -47,7 +47,7 @@ static int shaping(const stereo_dsp *d) {
     return ramp_on(&d->history.smart) || ramp_on(&d->history.dynamics);
 }
 static int stereo_on(const stereo_dsp *d) {
-    if (d->request) return 1;
+    if (d->request || d->dip) return 1;
     return d->feed.on || d->room || ramp_on(&d->width) || shaping(d);
 }
 static void feed_leave(player_state *s) {

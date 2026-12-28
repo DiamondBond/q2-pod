@@ -1313,7 +1313,7 @@ def test_a_sound_backup_with_a_value_no_row_offers_is_refused_whole(saved, key, 
 
 @pytest.mark.parametrize('line', [b'MONO=4', b'MONO=3\nMONO=3', b'MONO=', b'MONO=3x', b'MONO=-1', b'MONO=3 3', b'MONO=99999999993',
                                   b'BLUR_0_=16', b'BLUR_4_slate=-1', b'BLUR_4_slate=3\nblur_4_SLATE = 0',
-                                  b'XFADESMOOTH=2', b'DSEXROOM=4', b'CFCARDS=2', b'DSE1DSP=126', b'DSEXDSP=126', b'DSESPDSP=126', b'DSEFDSP=126'])
+                                  b'XFADESMOOTH=2', b'DSEXROOM=5', b'CFCARDS=2', b'DSE1DSP=126', b'DSEXDSP=126', b'DSESPDSP=126', b'DSEFDSP=126', b'DSESTDSP=126'])
 def test_a_setting_repeated_or_out_of_range_exports_nothing(saved, line):
     q, said = saved
     files = q.flash.files
@@ -1433,7 +1433,8 @@ def test_an_invalid_new_choice_with_a_correct_checksum_never_prompts(saved, key)
 
 @pytest.mark.parametrize('slots, rooms', [(113, b''), (115, b'DSE1DSP=0\nDSEXDSP=80\n'),
                                           (116, b'DSESPDSP=5\n'), (116, b'DSEXROOM=2\n'),
-                                          (117, b'DSEFDSP=5\n'), (117, b'DSEXROOM=3\n')])
+                                          (117, b'DSEFDSP=5\n'), (117, b'DSEXROOM=3\n'),
+                                          (118, b'DSESTDSP=5\n'), (118, b'DSEXROOM=4\n')])
 def test_damaged_or_invalid_theme_choices_never_prompt_or_change_settings(saved, slots, rooms):
     q, said = saved
     files = q.flash.files
@@ -1451,8 +1452,10 @@ def test_damaged_or_invalid_theme_choices_never_prompt_or_change_settings(saved,
         damaged.extend(altered(q, key, 126) for key in (b'DSE1DSP', b'DSEXDSP'))
     if slots >= 116:
         damaged.extend([altered(q, b'DSESPDSP', 126), altered(q, b'DSEXROOM', slots - 113)])
-    if slots == 117:
+    if slots >= 117:
         damaged.append(altered(q, b'DSEFDSP', 126))
+    if slots == 118:
+        damaged.append(altered(q, b'DSESTDSP', 126))
     for count in (0, 1, 3, 65535):
         body = data[8:count_at] + struct.pack('<H', count) + data[count_at + 2:]
         damaged.append(data[:4] + struct.pack('<I', fnv1a(body, seed)) + body)
@@ -1515,7 +1518,7 @@ def test_show_both_ends_round_trips_and_older_backups_restore_the_default(saved,
 
 
 @pytest.mark.parametrize('key', [b'KBRUSSIAN', b'KBFULL', b'KBWHEEL', b'KBLAYOUT', b'STEREOWIDTH', b'SURROUND',
-                                 b'WIDTHMODE', b'DYNAMICS', b'DSE1DSP', b'DSEXDSP', b'DSESPDSP', b'DSEFDSP'])
+                                 b'WIDTHMODE', b'DYNAMICS', b'DSE1DSP', b'DSEXDSP', b'DSESPDSP', b'DSEFDSP', b'DSESTDSP'])
 def test_keyboard_and_channel_settings_are_portable_and_older_backups_clear_them(saved, key):
     q, _ = saved
     files = q.flash.files

@@ -227,7 +227,7 @@ unsigned long long now_ms_on(int clock);
 #define MONO_FILE PEQ_ROOT "/tmp/q2mono"
 #define SWAP_FILE PEQ_ROOT "/tmp/q2swap"
 /* The headphone effect in bits 0..2, width ID plus one in 3..7 (zero at 100%),
- * Smart widening in bit 8, Dynamics in 9..10 and the listening room in bits 11..12
+ * Smart widening in bit 8, Dynamics in 9..10 and the listening room in bits 11..13
  * only while Surround is active. Zero leaves the chain idle. */
 enum {
     FEED_SURROUND = 4,
@@ -241,6 +241,7 @@ enum {
     ROOM_X,       /* DSE Pro keeps its original file names and saved ID */
     ROOM_SPATIAL, /* DSE X */
     ROOM_FIELD,
+    ROOM_STUDIO,
     ROOM_COUNT
 };
 #define CROSSFEED_FILE PEQ_ROOT "/tmp/q2crossfeed"
@@ -455,6 +456,7 @@ typedef struct {
     struct surround *room;
     struct surround *incoming;
     int selection, request, through_dry;
+    int hold, dip; /* room change via dry: frames to release, depth in frames */
     unsigned timed;
     long long cost;
     int started, unavailable;

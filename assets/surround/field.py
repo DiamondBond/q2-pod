@@ -230,11 +230,10 @@ def balance(front, room, target):
         u += .46*(1-fade(F, 380, 830))[:, None]*((-1)**i*u[:, ::-1] - u)
         direct.append(inverse(v))
         wet.append(inverse(u)*mask)
-    steady_centre(direct[0], wet[0])
-    return speakers(*direct)[:FRONT], speakers(*wet)[:ROOM]
+    return direct, wet
 
 
-def prepare(path):
+def prepare(path, *, steady=True):
     checked(path, IOSR)
     data = loadmat(path)['brir']
 
@@ -247,7 +246,10 @@ def prepare(path):
 
     target = voicing(channel(3))
     front = fit_front(target, ear_ratio(channel(7), channel(8)))
-    return balance(front, reflections(channel, target), target)
+    direct, wet = balance(front, reflections(channel, target), target)
+    if steady:
+        steady_centre(direct[0], wet[0])
+    return speakers(*direct)[:FRONT], speakers(*wet)[:ROOM]
 
 
 if __name__ == '__main__':

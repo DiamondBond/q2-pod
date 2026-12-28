@@ -502,9 +502,30 @@ static void shape_run(stereo_dsp *d, float *a, unsigned frames, float *dry, atta
     if (ramp_on(&h->smart)) smart_run(d, a, frames, dry);
 }
 
+/* The dry bridge between rooms can be much louder than either room.
+ * Fade both ears together, including the delayed samples from the limiter.
+ * If the listener switches off mid-fade, release from the current gain. */
+static void room_dip(stereo_dsp *d, float *a, unsigned frames, int room) {
+    if (!room) d->hold = 0;
+    int fade = d->feed.rate / 50;
+    float scale = 1.f / fade;
+    for (; frames && (d->hold || d->dip); --frames, a += 2) {
+        if (d->hold) {
+            --d->hold;
+            if (d->dip < fade) ++d->dip;
+        } else
+            --d->dip;
+        float x = 1 - d->dip * scale;
+        float gain = .16f + .84f * x * x * x;
+        a[0] *= gain;
+        a[1] *= gain;
+    }
+}
+
 /* A slide from or to bypass can straddle a read. Only the final effect on
  * each frame applies the linked gain, after both paths of a switch have met. */
 static void output(stereo_dsp *d, float *a, unsigned frames, int level, float *dry) {
+    float *start = a;
     stereo_ramp *r = &d->history.smart;
     stereo_output out = { dry, r->choice, r->choice ? 0 : r->left, d->cut };
     int room = level == FEED_SURROUND;
@@ -547,6 +568,7 @@ static void output(stereo_dsp *d, float *a, unsigned frames, int level, float *d
         }
         stereo_limit(&d->feed, &out, a, 0, 1, out.left, 1, 0);
     }
+    if (d->hold || d->dip) room_dip(d, start, frames, room);
     d->started = 1;
 }
 
@@ -566,6 +588,7 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
     int smart = (setting & WIDTH_SMART) && percent > 100 ? width : 0;
     if (smart) width = 0;
     int room = level == FEED_SURROUND;
+    if (!d->started) d->hold = d->dip = 0;
     if (!room && d->request) room_cancel(d);
     float extra = smart ? (percent - 100) * .01f : 0;
     /* DSE X measures coherence and attacks before routing to the two pairs.

@@ -179,6 +179,51 @@ static void late_setting(void) {
     stop();
 }
 
+/* On a steady 1 kHz tone the unattenuated dry path is about 8 dB
+ * louder than either room. Measure both ears in 5 ms windows. */
+static void switch_level(int from, int to) {
+    track(48000, mode(from));
+    float before = 0, high = 0, low = 0;
+    for (int i = -60; i < 1000; ++i) {
+        for (int j = 0; j < 240; ++j)
+            pcm[2*j] = pcm[2*j+1] = .25f * sinf(2 * M_PI * (j % 48) / 48);
+        stereo_run(d, pcm, 240, mode(i < 0 ? from : to));
+        float power = 0;
+        for (int j = 0; j < 480; ++j) power += pcm[j] * pcm[j];
+        if (i < 0) {
+            before = power;
+            continue;
+        }
+        if (power > high) high = power;
+        if (!i || power < low) low = power;
+        if (d->request) usleep(100);
+        if (d->room->key != room_key(rate, to) || d->room->wet < rate/50) continue;
+        assert(!d->hold && !d->dip);
+        assert(high < 1.25f * fmaxf(before, power));
+        assert(low > 0 && low < .5f * fminf(before, power));
+        stop();
+        return;
+    }
+    assert(!"room did not settle");
+}
+
+/* Turning Surround off while waiting for the new direct sound must
+ * restore dry level over the next reads, without a step at either end. */
+static void interrupt_switch(void) {
+    track(48000, mode(ROOM_FIELD));
+    quiet();
+    changing(ROOM_STUDIO);
+    assert(play(960, .1f) == 960 && d->hold && !d->incoming);
+    for (int i = 0; i < 1920; ++i) pcm[i] = .5f;
+    stereo_run(d, pcm, 17, 0);
+    stereo_run(d, pcm + 34, 943, 0);
+    assert(!d->room && !d->hold && !d->dip);
+    assert(pcm[0] > 0 && pcm[0] < .1f && pcm[1919] == .5f);
+    for (int i = 1; i < 1920; ++i)
+        assert(pcm[i] >= pcm[i-1] && pcm[i] - pcm[i-1] < .002f);
+    stop();
+}
+
 static void switches(int hz) {
     track(hz, mode(0));
     assert(d->room && d->room->key == room_key(hz, 0));
@@ -329,7 +374,7 @@ static void failures(void) {
         fail = 1;
         *feed = mode(id);
         settled(id);
-        assert(!fail && opens == before + 2 + 2 * (id == ROOM_SPATIAL) + (id == ROOM_FIELD));
+        assert(!fail && opens == before + 2 + 2 * (id == ROOM_SPATIAL) + (id == ROOM_FIELD || id == ROOM_STUDIO));
         stop();
     }
     track(48000, mode(0));
@@ -448,7 +493,7 @@ static void endings(int hz, int id) {
 }
 
 /* Seek and replay with different controls. Muting the reflection bank
- * should expose Field's room, while X leaves Zenith shut on these inputs. */
+ * should expose the Field and Studio rooms, while X leaves Zenith shut on these inputs. */
 static void spatial_routing(int hz, int id) {
     int width = WIDTH_SMART | (18 << WIDTH_SHIFT), low = 1 << DYNAMICS_SHIFT;
     int base = mode(id);
@@ -481,7 +526,7 @@ static void spatial_routing(int hz, int id) {
         }
         if (pass == 1) assert(delta[0] < 1e-10 && delta[1] > 1e-4);
         if (pass == 4) {
-            if (id == ROOM_FIELD) assert(delta[0] > 1e-3 && delta[1] > 1e-3);
+            if (id != ROOM_SPATIAL) assert(delta[0] > 1e-3 && delta[1] > 1e-3);
             else assert(!delta[0] && !delta[1]);
         }
         if (pass == 2) assert(delta[0] > 1e-4); /* Dynamics changed the attack */
@@ -634,8 +679,8 @@ static void spatial_tail(int hz, int id) {
 
 /* The long wet bank has its own partial sums, even without extra speakers.
  * Neither the last loader FFT nor the old upper bins can reach silence. */
-static void field_silence(int hz) {
-    track(hz, mode(ROOM_FIELD) | WIDTH_SMART | (18 << WIDTH_SHIFT) | (1 << DYNAMICS_SHIFT));
+static void room_silence(int hz, int id) {
+    track(hz, mode(id) | WIDTH_SMART | (18 << WIDTH_SHIFT) | (1 << DYNAMICS_SHIFT));
     int blocks = 3 * hz / room_rate(hz);
     for (int pass = 0; pass < 2; ++pass) {
         if (pass) {
@@ -1014,8 +1059,12 @@ int main(void) {
     fade = flag(XFADE_FILE);
     bad_headers(ROOM_X);
     bad_headers(ROOM_FIELD); /* fail after loading the front */
+    bad_headers(ROOM_STUDIO);
     loader_start();
     late_setting();
+    switch_level(ROOM_FIELD, ROOM_STUDIO);
+    switch_level(ROOM_STUDIO, ROOM_FIELD);
+    interrupt_switch();
     format_gap();
     int rates[] = {44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000};
     for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) switches(rates[i]);
@@ -1031,14 +1080,13 @@ int main(void) {
     failures();
     joins();
     for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) {
-        endings(rates[i], ROOM_X);
-        endings(rates[i], ROOM_SPATIAL);
-        endings(rates[i], ROOM_FIELD);
-        field_silence(rates[i]);
+        for (int id = ROOM_X; id < ROOM_COUNT; ++id) endings(rates[i], id);
+        room_silence(rates[i], ROOM_FIELD);
+        room_silence(rates[i], ROOM_STUDIO);
     }
     for (int i = 0; i < 2; ++i) {
         spatial_protection(rates[i]);
-        for (int id = ROOM_SPATIAL; id <= ROOM_FIELD; ++id) {
+        for (int id = ROOM_SPATIAL; id < ROOM_COUNT; ++id) {
             spatial_routing(rates[i], id);
             spatial_dynamics(rates[i], id);
             spatial_tail(rates[i], id);
@@ -1052,6 +1100,7 @@ int main(void) {
     room_reset(384000);
     intersample(ROOM_X);
     intersample(ROOM_FIELD);
+    intersample(ROOM_STUDIO);
     limiter_batches(44100);
     limiter_batches(384000);
     attack(0);

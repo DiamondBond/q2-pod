@@ -9,7 +9,7 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Modified to add the DSE Field front and reflection paths. */
+/* Modified to load the DSE Field and Studio front and reflection paths. */
 /* Realistic Surround. DSE 1.0 uses Joe0Bloggs' four speaker-to-ear responses, as used in
  * JamesDSP (assets/surround/surround-notice.txt). One stereo FFT per direction per block, with
  * the long impulse split into blocks so we can use the whole recording without waiting
@@ -142,6 +142,8 @@ static const room_file files[ROOM_COUNT][3] = {
                        { PEQ_ROOT "/etc/spatial-side-48000.wav", 0x499f199b } },
     [ROOM_FIELD] = { { PEQ_ROOT "/etc/field-48000.wav", 0xd18100ec },
                      { PEQ_ROOT "/etc/field-room-48000.wav", 0x6e820633 } },
+    [ROOM_STUDIO] = { { PEQ_ROOT "/etc/studio-48000.wav", 0xab176a08 },
+                      { PEQ_ROOT "/etc/studio-room-48000.wav", 0x3759ffd6 } },
 };
 
 typedef struct {
@@ -545,7 +547,7 @@ struct surround *room_prepare(int key) {
     int native = key / ROOM_COUNT, id = key % ROOM_COUNT;
     int rate = room_rate(native);
     if (!rate || native > rate * MAX_FACTOR) return 0;
-    int field = id == ROOM_FIELD;
+    int field = id == ROOM_FIELD || id == ROOM_STUDIO;
     unsigned factor = native / rate, spatial_room = id == ROOM_SPATIAL || field;
     const room_file *file = &files[id][!spatial_room && rate == 48000];
     int fd = open(file->path, 0);
@@ -553,7 +555,7 @@ struct surround *room_prepare(int key) {
     /* One allocation. DSE X shares front coefficients with the rotation.
      * The side speakers need two short partitions and Zenith needs four
      * short and two long ones. All use the same transform workspace. */
-    /* Field needs only one short partition for the front. Its separate
+    /* Field and Studio use one short partition for the front. Their
      * reflection bank covers five blocks, with the first split in four. */
     enum { LATERAL = 2 * SHORT_BINS, FIELD_BLOCKS = 5 };
     /* The 44.1 kHz converter stores the longer response and half the
@@ -835,14 +837,15 @@ static void spatial_block(struct surround *s, unsigned at) {
     for (unsigned i = 0; i < EARLY; i += HOP) spatial_hop(s, at + i, i);
     convolve(s, &s->early, s->input + 2 * at, r->ready, EARLY, 0, EARLY);
     convolve(s, &x->early, r->side + 2 * at, r->wet_early, EARLY, 0, EARLY);
-    int field = s->key % ROOM_COUNT == ROOM_FIELD;
+    int id = s->key % ROOM_COUNT;
+    int field = id == ROOM_FIELD || id == ROOM_STUDIO;
     if (!field) mix_return(r, at);
     /* High-rate playback adds the delayed native signal after interpolation.
      * Remove the original, equally delayed room-rate signal exactly once. */
     const float *dry = r->signal + 2 * (DIRECT - x->direct);
     for (unsigned i = 0; i < 2 * EARLY; i += 4) {
-        /* Field's front fits in the early partition. Only its independently
-         * driven reflections have a tail. DSE X also has a late front. */
+        /* The Field and Studio fronts fit in the early partition. Their
+         * reflections have a tail. DSE X also has a late front. */
         four v = LOAD(r->ready + i);
         if (field)
             v += LOAD(r->wet_early + i) + LOAD(r->wet_late + 2 * at + i);
@@ -1327,7 +1330,11 @@ static void select_room(stereo_dsp *d, int on, int fade) {
     /* Run only one room at a time when either uses spectral analysis. */
     d->through_dry =
         s->spatial || d->room->spatial || d->cost * d->feed.rate > 350000000LL * d->timed;
-    if (!d->through_dry) {
+    if (d->through_dry) {
+        /* Keep dry playback down until the incoming direct sound is ready. */
+        if (!s->spatial) s->wet = -1; /* the first frame is fully dry */
+        d->hold = fade - 1 - s->wet;
+    } else {
         /* Prime through the direct arrival before giving the new room weight. */
         s->wet = -(int)arrival(s, d->feed.rate) - s->soft;
     }
@@ -1416,7 +1423,6 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
             if (on) {
                 replace_room(d, d->incoming);
                 s = d->room;
-                if (!s->spatial) s->wet = -1; /* the first frame is fully dry */
                 continue;
             }
             room_retire(d->incoming);
@@ -1466,8 +1472,8 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
                 l += h->dry[2 * i];
                 r += h->dry[2 * i + 1];
             }
-            /* Two independent wet returns. Complementary weights cannot add
-             * gain to a correlated signal. Limit their sum only once. */
+            /* Ease down by 4 dB halfway between the two wet returns.
+             * Limit their sum only once. */
             if (next && ++next->wet > 0) {
                 float u = next->samples[2 * i], v = next->samples[2 * i + 1];
                 if (h) {
@@ -1475,8 +1481,9 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
                     v += next->high->dry[2 * i + 1];
                 }
                 float mix = (float)next->wet / fade;
-                l += (u - l) * mix;
-                r += (v - r) * mix;
+                float gain = 1 - 1.5f * mix * (1 - mix);
+                l = (l + (u - l) * mix) * gain;
+                r = (r + (v - r) * mix) * gain;
             }
             float x = __builtin_fabsf(a[0]), y = __builtin_fabsf(a[1]);
             float dry = x > y ? x : y;
