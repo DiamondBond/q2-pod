@@ -767,7 +767,7 @@ void pod_text(int i) {
                                              [ROOM_FIELD] = "DSE Field",
                                              [ROOM_STUDIO] = "DSE Studio" };
         _Static_assert(sizeof rooms / sizeof *rooms == ROOM_COUNT, "one name per room");
-        value_row(sg.pod_label[i], tr(name), rooms[listening_room], 104);
+        value_row(sg.pod_label[i], tr(name), rooms[listening_room], 112);
         return;
     }
     if (i == POD_WIDTH) {
