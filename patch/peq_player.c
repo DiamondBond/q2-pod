@@ -709,6 +709,20 @@ static int stereo_rate(const char *sh) {
         if (!channels) channels = *(const unsigned short *)(wf + 2);
         if (!rate) rate = *(const int *)(wf + 4);
     }
+    if (!rate && *(const int *)(sh + 8) == 0x4134504d) {
+        /* A raw AAC preload queues the first ADTS packet. Only the four
+         * rates shared with the room can carry a stereo track. */
+        const char *ds = *(const char *const *)sh;
+        const char *packet = ds ? *(const char *const *)(ds + 0x48) : 0;
+        int len = packet ? *(const int *)packet : 0;
+        const unsigned char *h = len >= 7 ? *(const unsigned char *const *)(packet + 0x28) : 0;
+        if (h && h[0] == 0xff && (h[1] & 0xf6) == 0xf0 &&
+            (((h[3] & 3) << 11) | (h[4] << 3) | (h[5] >> 5)) == len) {
+            static const int rates[16] = { 96000, 88200, 0, 48000, 44100 };
+            rate = rates[(h[2] >> 2) & 15];
+            channels = ((h[2] & 1) << 2) | (h[3] >> 6);
+        }
+    }
     return channels == 2 ? rate : 0;
 }
 

@@ -459,6 +459,19 @@ static void joins(void) {
     quiet(); /* different rate */
     stop();
 
+    /* Raw AAC has no sh_audio format yet. The 22.05 kHz core in HE-AAC
+     * can decode at 44.1, so it cannot establish a same-rate join. */
+    unsigned char h[] = {0xff, 0xf1, 0x50, 0x80, 1, 0x1f, 0xfc, 0};
+    int packet[11] = {sizeof h, [0x28/4] = (int)h};
+    int ds[19] = {[0x48/4] = (int)packet};
+    int raw[52] = {(int)ds, 0, 0x4134504d};
+    track(44100, mode(1));
+    play(1024, .1f);
+    assert(!finish(raw));
+    h[2] = 0x5c;
+    assert(finish(raw) > 0);
+    stop();
+
     *fade = 1000;
     track(48000, mode(1));
     peq_pts = 6;
