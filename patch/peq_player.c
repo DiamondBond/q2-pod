@@ -590,6 +590,16 @@ static void eq_limit(float *a, unsigned frames, int nch, int rate, float room, i
     }
 }
 
+/* Keep the EQ slide and the loaded room. Drop the old signal from both
+ * sides of the slide and restart the headphone effects on the next block. */
+static void drop_history(player_state *s) {
+    memset(s->dsp.current.z, 0, sizeof s->dsp.current.z);
+    if (s->dsp.ramp) memset(s->dsp.next.z, 0, sizeof s->dsp.next.z);
+    if (s->stereo.feed.on) xfeed_reset(&s->stereo.feed, s->dsp.rate);
+    s->stereo.started = 0;
+    s->ending = 0;
+}
+
 static af_data *play(af_instance *af, af_data *data) {
     player_state *s = af->setup;
     if (!data || !data->audio || data->len <= 0 || data->nch < 1) return data;
@@ -603,14 +613,7 @@ static af_data *play(af_instance *af, af_data *data) {
         if (!s->dsp.current.bypass || s->dsp.ramp || s->dsp.waiting || level ||
             stereo_on(&s->stereo)) {
             double pts = decoded();
-            /* A seek, resume or overlapping tail breaks continuity. Drop the old sound
-             * from both sides of an EQ slide, keeping the slide and the room buffer. */
-            if (sought || (fresh && xf.len)) {
-                memset(s->dsp.current.z, 0, sizeof s->dsp.current.z);
-                if (s->dsp.ramp) memset(s->dsp.next.z, 0, sizeof s->dsp.next.z);
-                if (s->stereo.feed.on) xfeed_reset(&s->stereo.feed, data->rate);
-                s->stereo.started = 0;
-            }
+            if (sought || (fresh && xf.len)) drop_history(s);
             s->ending = LENGTH > 0 && pts >= 0 && pts > LENGTH - XF_LEAD_S;
             if (s->ending) last_at = now_ns();
             /* A sample past any sound (a damaged float file, or other data named one) is silence
@@ -683,8 +686,11 @@ static af_data *play(af_instance *af, af_data *data) {
             0; /* DSD or the like plays between: the tail has nothing to mix under */
         cast_tap *cast = cast_live(data->rate, 4096);
         if (cast) cast->dsd = 1; /* played untouched: the app says so */
-    } else if (shaping(&s->stereo))
-        s->stereo.started = 0; /* a block outside the negotiated format broke continuity */
+    } else {
+        /* Audio outside the negotiated format played unfiltered between blocks. */
+        drop_history(s);
+        xf.len = xf.total = 0;
+    }
     /* Nothing held (a mix done, a tail dropped, DSD between): the ring goes back, and the next hold
      * callocs it again. ponytail: freed at the first block that finds nothing held, so a tail no
      * block drops (a stop in the hold with nothing played after it, a hold whose next track was

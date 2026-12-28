@@ -916,6 +916,27 @@ static void reverse_room(int from, int via_dry) {
     stop();
 }
 
+/* A block at another rate passes through. No pre-gap samples may sound
+ * when the negotiated rate returns, even without Smart Width or Dynamics. */
+static void format_gap(void) {
+    for (int id = -1; id < ROOM_COUNT; ++id) {
+        track(44100, id < 0 ? 2 : mode(id));
+        for (int i = 0; i < 4; ++i) play(4096, .5f);
+        if (id == ROOM_X) {
+            *fade = 1000;
+            peq_pts = 9;
+            assert(play(4096, .5f) < 4096);
+        }
+        af_data gap = {pcm, 0, 48000, 2, 0x1d, 4};
+        assert(af.play(&af, &gap) == &gap && d->started);
+        gap.len = 128 * 8;
+        assert(af.play(&af, &gap) == &gap && !d->started);
+        *fade = 0;
+        for (int i = 0; i < 4; ++i) quiet();
+        stop();
+    }
+}
+
 static void effects(void) {
     peq_preset p;
     peq_default(&p);
@@ -952,6 +973,7 @@ int main(void) {
     bad_headers();
     loader_start();
     late_setting();
+    format_gap();
     int rates[] = {44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000};
     for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) switches(rates[i]);
     seek_during_switch(0);

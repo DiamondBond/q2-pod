@@ -11,6 +11,7 @@
   - **Export Settings** now saves **Smooth Crossfade**, **Listening Room**, **Show Action Covers** and each theme’s **Blur**, **Popup Blur**, **Full Cover** and **Blurred Background** choices.
   - **Listening Room** adds a new **DSE X** for headphones and IEMs. It keeps the lead in front and brings out quiet stereo detail at the sides. Extra reflections fade back on loud hits and in busy passages. Selecting it sets Stereo Width to 115%, Smart Width to On and Dynamics to Low. Dynamics lifts new attacks while limiting changes to sustained notes. The previous DSE X is now **DSE Pro** and keeps its saved settings. **DSE 1.0** keeps its original sound.
   - **DSE Pro** plays the last few milliseconds of a track when the queue ends or the next track changes sample rate.
+  - If the audio format changes unexpectedly during a track, **EQ**, **Crossfeed**, **Realistic Surround** and **Crossfade** no longer replay a fragment of the earlier sound.
   - **Import Playlists** keeps your existing playlist if the Q2 hits an error while reading or converting its replacement. Other files still import.
   - **DSE Pro** keeps the tone more even as instruments move across the stereo field. Bass attacks arrive earlier, and the room adds less reflection when it detects echoes in the recording.
   - **DSE Pro** uses measurements of the Genelec 8030A pair in TU Berlin’s Calypso room to tune reflection levels and decay. Voices stay closer to the centre, with less lingering sound between notes. The timing of the direct sound is unchanged.
