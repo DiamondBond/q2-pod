@@ -1596,6 +1596,7 @@ def bluealsa():
     for address, old, _, _ in build.BT_SILENCE_SITES:
         struct.pack_into('<I', raw, build.fileoff(raw, address), old)
     struct.pack_into('<I', raw, build.fileoff(raw, build.BT_SINK_DEFAULT[0]), build.BT_SINK_DEFAULT[1])
+    struct.pack_into('<I', raw, build.fileoff(raw, 0x4176ec), 0x02403825)  # AAC: move a3,s2
     return bytes(raw)
 
 
@@ -1629,6 +1630,7 @@ def test_patch_bluealsa_hooks(silence):
     assert struct.unpack_from('<2I', out, build.fileoff(raw, build.BT_DROP)) == (build.j(build.BT_DROP_PAYLOAD), 0)
     reset = build.BT_DROP_PAYLOAD + 21 * 4
     assert struct.unpack_from('<2I', out, build.fileoff(raw, build.BT_DROP_HANDLER)) == (build.j(reset), 0)
+    assert build.word(out, 0x4176ec) == 0x00003825  # move a3,zero
     expected = {0x41463c: build.j(silence['timeout']), 0x414664: build.j(silence['fill']), 0x414668: 0x00002825,
                 0x414734: build.jal(silence['read']), 0x42d07c: 0x00414780}
     for address, new in expected.items():
@@ -1643,6 +1645,13 @@ def test_patch_bluealsa_leaves_the_a2dp_sink_to_its_options(silence):
     struct.pack_into('<I', bad, build.fileoff(raw, address), old ^ 1)
     with pytest.raises(ValueError, match=r'^0x\w+: unexpected instruction \(Bluetooth profile default\)$'):
         build.patch_bluealsa(bytes(bad))
+
+
+def test_patch_bluealsa_refuses_a_changed_aac_sequence_argument(silence):
+    raw = bytearray(bluealsa())
+    struct.pack_into('<I', raw, build.fileoff(raw, 0x4176ec), 0)
+    with pytest.raises(ValueError, match=r'^0x4176ec: unexpected instruction \(Bluetooth AAC sequence\)$'):
+        build.patch_bluealsa(bytes(raw))
 
 
 def test_patch_bluealsa_refuses_a_moved_caller(silence):
