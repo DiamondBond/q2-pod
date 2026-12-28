@@ -388,37 +388,32 @@ static inline float prediction_error(const attack_guard *g, unsigned at, int ste
     return __builtin_fabsf(x[at & mask][ear] - predicted);
 }
 
-/* Run the same delay with Dynamics off so changing its level cannot move
- * the sound. A bass note can start or stop sharply, but will still follow
- * the curve on one side. Require a departure on both sides in the same ear. */
+/* Keep the same delay with Dynamics off. The 30 steps used for detection
+ * fit in the ring even at 384 kHz, including the just-written sample. */
 static inline float attack_frame(attack_guard *g, float *a, int step, float follow, int detect) {
     unsigned at = g->at, now = at - ATTACK_AHEAD * step;
     const float *c = g->audio[now & (ATTACK_RING - 1)];
-    float high = 0;
+    float threshold = 0;
     if (detect) {
+        /* Always follow the recent crest, even when there is no lift. */
+        threshold = 1.25f * g->high;
         float prior = 0;
         for (int i = 0; i < 2; ++i) {
-            float p = prediction_error(g, now, -step, i);
-            float q = prediction_error(g, now, step, i);
-            float v = p < q ? p : q;
-            if (v > high) high = v;
             float old = prediction_error(g, now - 3 * step, -step, i);
             if (old > prior) prior = old;
         }
-        /* Compare with the approaching crest as well as the recent one.
-         * Steady treble over a new bass note isn't a new treble attack. */
-        float future = peak(a[0], a[1]);
-        for (int i = 4; i < ATTACK_AHEAD; i += 4) {
-            const float *x = g->audio[(now + i * step) & (ATTACK_RING - 1)];
-            float top = peak(x[0], x[1]);
-            if (top > future) future = top;
-        }
-        if (high < .8f * future || high < 1.25f * g->high) high = 0;
         g->high -= g->high * (.5f * follow);
         if (prior > g->high) g->high = prior;
         if (g->high < 1e-6f) g->high = 0;
     }
-    float mix = advance(&g->timing);
+    if (g->fade) {
+        if (g->rise < g->fade) ++g->rise;
+        if (g->fall > 0) --g->fall;
+        int wet = g->rise;
+        if (g->fall >= 0 && g->fall < wet) wet = g->fall;
+        g->mix = wet <= 0 ? 0 : wet == g->fade ? 1 : wet * g->scale;
+    }
+    float mix = g->mix;
     /* Prime for the first millisecond of a live 20 ms switch. */
     if (mix < 1) mix = mix > .05f ? (mix - .05f) / .95f : 0;
     for (int i = 0; i < 2; ++i) {
@@ -426,21 +421,46 @@ static inline float attack_frame(attack_guard *g, float *a, int step, float foll
         a[i] = mix == 1 ? c[i] : a[i] + (c[i] - a[i]) * mix;
     }
     g->at = (at + 1) & (ATTACK_RING - 1);
-    return high;
+    return threshold;
 }
 
-/* Keep the decision over zero crossings. End with the full-band attack
- * or after 20 ms and a 5 ms fade, whichever comes first. */
-static inline float attack_lift(stereo_dsp *d, attack_guard *g, float high, float lift) {
-    if (!lift)
+/* A bass note can start or stop sharply, but will still follow the
+ * curve on one side. Require a departure on both sides in the same ear. */
+static int attack_edge(const attack_guard *g, int step, float threshold, float body) {
+    unsigned now = g->at - 1 - ATTACK_AHEAD * step;
+    float high = 0;
+    for (int i = 0; i < 2; ++i) {
+        float p = prediction_error(g, now, -step, i);
+        float q = prediction_error(g, now, step, i);
+        float v = p < q ? p : q;
+        if (v > high) high = v;
+    }
+    if (high <= .8f * body || high < threshold) return 0;
+    /* Steady treble over a new bass note isn't a new treble attack. */
+    const float *a = g->audio[(g->at - 1) & (ATTACK_RING - 1)];
+    float future = peak(a[0], a[1]);
+    for (int i = 4; i < ATTACK_AHEAD; i += 4) {
+        const float *x = g->audio[(now + i * step) & (ATTACK_RING - 1)];
+        float top = peak(x[0], x[1]);
+        if (top > future) future = top;
+    }
+    return high >= .8f * future;
+}
+
+/* Only look ahead when Dynamics can add lift. Hold the decision across zero crossings. */
+static inline float attack_lift(stereo_dsp *d, attack_guard *g, int step, float threshold,
+                                float lift) {
+    if (!lift) {
         g->hold = 0;
-    else if (high > .8f * d->history.peak)
+        return 0;
+    }
+    if (attack_edge(g, step, threshold, d->history.peak))
         g->hold = d->feed.rate / 40;
     else if (g->hold)
         --g->hold;
     if (g->hold >= d->feed.rate / 200) return lift;
     float remaining = g->hold * (5 * d->follow);
-    return lift * (1 - g->timing.mix * (1 - remaining));
+    return lift * (1 - g->mix * (1 - remaining));
 }
 
 /* Detect a hit on the input. Plain width only cuts, so it can follow the lift.
@@ -457,9 +477,9 @@ static void shape_run(stereo_dsp *d, float *a, unsigned frames, float *dry, atta
         }
         a[0] = sample(a[0]);
         a[1] = sample(a[1]);
-        float high = guard ? attack_frame(guard, a, step, d->follow, 1) : 0;
+        float threshold = guard ? attack_frame(guard, a, step, d->follow, 1) : 0;
         float lift = dynamics_lift(d, peak(a[0], a[1]), amount);
-        if (guard) lift = attack_lift(d, guard, high, lift);
+        if (guard) lift = attack_lift(d, guard, step, threshold, lift);
         if (ramp_on(&h->smart)) {
             /* Both width modes run during a switch between them. */
             if (ramp_on(&d->width)) widen(a, 1 - advance(&d->width), advance(&d->cross));
@@ -490,10 +510,7 @@ static void output(stereo_dsp *d, float *a, unsigned frames, int level, float *d
     int room = level == FEED_SURROUND;
     attack_guard *guard = d->room || (room && !d->unavailable) ? room_begin(d, room) : 0;
     int fade = d->started ? d->feed.rate / 50 : 0;
-    if (guard) {
-        int use = room && (!d->incoming || d->selection == ROOM_X);
-        if (use != guard->timing.choice) slide(&guard->timing, use, use, fade);
-    }
+    if (guard && !guard->fade) guard->mix = 1;
     width_focus *lead = &d->history.focus;
     int focus = r->choice && guard && d->selection == ROOM_X;
     float shelf = r->choice ? 1 : 0;

@@ -383,12 +383,58 @@ static void from_crossfeed(int hz) {
     stop();
 }
 
+static int finish(const void *next) {
+    af_data data = {pcm, 0, rate, 2, 9, 2};
+    playing = 1;
+    assert(peq_finish(&af, &data, sizeof pcm, next) == &data);
+    playing = 0;
+    assert(!data.len || (data.format == 0x1d && data.bps == 4 && !(data.len % 8)));
+    return data.len / 8;
+}
+
+/* A last-frame impulse is still wholly inside the room at EOF. At every
+ * rate its last block must match letting the same filter keep playing. */
+static void endings(int hz) {
+    float reference[4096 * 2];
+    for (int pass = 0; pass < 2; ++pass) {
+        track(hz, mode(ROOM_X));
+        peq_pts = 9;
+        pcm[0] = .75f, pcm[1] = 0;
+        af_data data = {pcm, 8, hz, 2, 0x1d, 4};
+        af.play(&af, &data);
+        assert(!pcm[0] && !pcm[1]);
+        if (!pass) {
+            assert(play(4096, 0) == 4096);
+            memcpy(reference, pcm, sizeof reference);
+        } else {
+            peq_next_flag = 1;
+            assert(!finish(0));
+            peq_next_flag = 0;
+            int next[52] = {[0x3c/4] = 48000, [0x44/4] = 2};
+            int n = finish(hz == 48000 ? 0 : next);
+            assert(n > 0 && n < hz / 100 && !memcmp(pcm, reference, 8 * n));
+            for (int c = 0; c < 2; ++c) {
+                int peak = 0;
+                for (int i = 1; i < 4096; ++i)
+                    if (fabsf(reference[2*i+c]) > fabsf(reference[2*peak+c])) peak = i;
+                assert(peak < n && reference[2*peak+c] != 0);
+            }
+            assert(!finish(0));
+        }
+        stop();
+    }
+}
+
 static void joins(void) {
     track(48000, mode(1));
     peq_pts = 9;
     play(2041, .1f);
     struct surround *a = d->room;
     assert(a->detector.at == 2041 % BATCH);
+    /* A FLAC preload has only STREAMINFO, an MP3 has its count in wf. */
+    unsigned char info[34] = {[10] = 0x0b, [11] = 0xb8, [12] = 2};
+    int next[52] = {[2] = 0x43614c66, [0xc8/4] = (int)info, [0xcc/4] = sizeof info};
+    assert(!finish(next));
     af.uninit(&af);
     track(48000, mode(1));
     assert(play(2048, 0) == 2048 && d->room == a && pcm[0] != 0); /* gapless tail */
@@ -401,9 +447,29 @@ static void joins(void) {
     sought = 0;
     assert(a->detector.at == 1023 % BATCH && !d->feed.peak);
     play(2048, .1f);
+    unsigned short wf[] = {0x55, 2, 48000, 0};
+    next[2] = 0x55, next[0x3c/4] = 48000, next[0xc4/4] = (int)wf;
+    assert(!finish(next));
+    next[2] = wf[0] = 0x161, next[0x3c/4] = 0; /* WMA has both fields in wf */
+    assert(!finish(next));
+    wf[1] = 1;
+    assert(finish(next) > 0);
     af.uninit(&af);
     track(44100, mode(1));
     quiet(); /* different rate */
+    stop();
+
+    /* Raw AAC has no sh_audio format yet. The 22.05 kHz core in HE-AAC
+     * can decode at 44.1, so it cannot establish a same-rate join. */
+    unsigned char h[] = {0xff, 0xf1, 0x50, 0x80, 1, 0x1f, 0xfc, 0};
+    int packet[11] = {sizeof h, [0x28/4] = (int)h};
+    int ds[19] = {[0x48/4] = (int)packet};
+    int raw[52] = {(int)ds, 0, 0x4134504d};
+    track(44100, mode(1));
+    play(1024, .1f);
+    assert(!finish(raw));
+    h[2] = 0x5c;
+    assert(finish(raw) > 0);
     stop();
 
     *fade = 1000;
@@ -412,6 +478,8 @@ static void joins(void) {
     int held = 0;
     for (int i = 0; i < 187; ++i) held += 1024 - play(1024, .4f);
     assert(held > 0);
+    wf[1] = 2;
+    assert(finish(next) > 0); /* the delayed frames join this track's own fade */
     af.uninit(&af);
     *fade = 0;
     track(48000, mode(1));
@@ -530,6 +598,58 @@ static void intersample(void) {
     stop();
 }
 
+/* Recompute the bound over the entire queue, including both sides of
+ * every batch boundary. The player keeps only the new part of each scan. */
+static int quiet_queue(const float *x) {
+    for (int ear = 0; ear < 2; ++ear) {
+        float peak = 0, curve = 0;
+        for (int i = 2 + ear; i < 2 * (PEAK_DELAY + BATCH - 1); i += 2) {
+            float v = fabsf(x[i]), bend = fabsf(2*x[i] - x[i-2] - x[i+2]);
+            if (v > peak) peak = v;
+            if (bend > curve) curve = bend;
+        }
+        if (peak + .85f*curve >= .89f) return 0;
+    }
+    return 1;
+}
+
+/* Compare the settled path with one call per frame through quiet passages,
+ * a held overload, release and software volume changes. */
+static void limiter_batches(int hz) {
+    struct surround *s = room_prepare(room_key(hz, ROOM_X));
+    assert(s);
+    reset_room(s, hz, 0);
+    true_peak one = s->detector;
+    xfeed_dsp slow_feed = {0}, fast_feed = {0};
+    xfeed_reset(&slow_feed, hz);
+    fast_feed = slow_feed;
+    float single[2*BATCH], batch[2*BATCH];
+    for (int j = 0; j < 1024; ++j) {
+        stereo_output out = {.cut = j >= 400 && j < 550 ? .5f : 0};
+        int quiet = quiet_queue(one.audio);
+        for (int i = 0; i < 2*BATCH; ++i) {
+            int k = 2*BATCH*j+i;
+            float level = j >= 96 && j < 390 ? 1.5f : .125f;
+            if (j < 96 && i == j % (2*BATCH) && j % 7 == 0) level = 2;
+            s->samples[i] = level * ((37*k % 257) - 128) / 128;
+            single[i] = s->samples[i];
+            if (s->factor > 1) {
+                s->high->dry[i] = (i%5-2) * .015625f;
+                single[i] += s->high->dry[i];
+            }
+        }
+        for (int i = 0; i < 2*BATCH; i += 2) {
+            float preview = anticipate(&one, single+i, hz/50, hz/50);
+            stereo_limit(&slow_feed, &out, single+i, 0, 0, 0, x_ceiling, preview);
+        }
+        limit_batch(s, &fast_feed, &out, batch, 0, hz/50);
+        assert(s->detector.cold == quiet);
+        assert(fast_feed.peak == slow_feed.peak);
+        assert(!memcmp(single, batch, sizeof single));
+    }
+    checked_free(s);
+}
+
 /* The same attack detector and delay must work with Smart Width on or off.
  * A bass onset is unchanged, a sharp hit gets lift, and turning Dynamics
  * off clears the hold even when the ramp ends in the middle of a read. */
@@ -562,6 +682,53 @@ static void attack(int width) {
     pcm[1] = INFINITY;
     stereo_run(d, pcm, 1, 0);
     assert(isfinite(pcm[0]) && isfinite(pcm[1]));
+    stop();
+}
+
+/* Reverse a slide twice. The very first dry sample must come from the
+ * current input, even when the read continues past the end of the slide. */
+static void reverse_delay(int hz, int extra) {
+    track(hz, mode(ROOM_X));
+    quiet();
+    *feed = 0;
+    assert(play(hz/100, 0) == hz/100);
+    *feed = mode(ROOM_X);
+    assert(play(hz/400, 0) == hz/400);
+    *feed = 0;
+    int left = hz/50 - hz/100 + hz/400;
+    while (left > 509) {
+        assert(play(509, 0) == 509);
+        left -= 509;
+    }
+    memset(pcm, 0, sizeof pcm);
+    float *dry = pcm + 2*(left-1);
+    dry[0] = .25f;
+    dry[1] = -.125f;
+    stereo_run(d, pcm, left + extra, 0);
+    assert(!d->room && dry[0] == .25f && dry[1] == -.125f);
+    for (int i = 2; i < 2*(extra+1); ++i) assert(!dry[i]);
+    stop();
+}
+
+/* The incoming room takes over before a new choice can play.
+ * Follow the actual handover in both directions, including via dry. */
+static void reverse_room(int from, int via_dry) {
+    track(48000, mode(from));
+    quiet();
+    slow = via_dry;
+    changing(1 - from);
+    *feed = mode(from);
+    assert(play(377, 0) == 377 && d->incoming);
+    struct surround *x = from == ROOM_X ? d->room : d->incoming;
+    int n = via_dry ? d->room->wet : rate/50 - d->incoming->wet;
+    int wet = from == ROOM_X ? n : via_dry ? 0 : rate/50 - n;
+    assert(fabsf(x->guard.mix - (float)wet / (rate/50)) < 1e-6f);
+    assert(play(n + 17, 0) == n + 17 && !d->incoming);
+    if (from == ROOM_CLASSIC) {
+        float mix = via_dry ? 17.0f / (rate/50) : 1;
+        assert(fabsf(d->room->guard.mix - mix) < 1e-6f);
+    }
+    slow = 0;
     stop();
 }
 
@@ -609,14 +776,25 @@ int main(void) {
     from_crossfeed(192000);
     failures();
     joins();
+    for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) endings(rates[i]);
     width_changes(0);
     width_changes(180);
     width_changes(310);
     room_reset(48000);
     room_reset(384000);
     intersample();
+    limiter_batches(44100);
+    limiter_batches(384000);
     attack(0);
     attack((18 << WIDTH_SHIFT) | WIDTH_SMART);
+    for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) {
+        reverse_delay(rates[i], 0);
+        reverse_delay(rates[i], 521);
+    }
+    for (int via_dry = 0; via_dry <= 1; ++via_dry) {
+        reverse_room(ROOM_X, via_dry);
+        reverse_room(ROOM_CLASSIC, via_dry);
+    }
     effects();
     track(48000, mode(ROOM_COUNT)); /* obsolete room ID */
     quiet();

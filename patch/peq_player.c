@@ -221,6 +221,7 @@ static double decoded(void) { return peq_pts; }
 #define LENGTH peq_length
 #define NEXT_FLAG peq_next_flag
 #define STOP_FLAG peq_next_flag
+#define SEEK_PENDING 0
 #else
 /* written_audio_pts (0x44690c, a leaf): seconds decoded so far, NOPTS (-2^63) without a stream;
  * the length is {media-info}'s whole seconds (0xb122c4, demo's mclGetPlayTime). */
@@ -231,6 +232,8 @@ static double decoded(void) {
 #define LENGTH (*(volatile int *)0xb122c4u)
 #define NEXT_FLAG (*(volatile int *)0xb122acu)
 #define STOP_FLAG (*(volatile int *)0xb122b0u)
+#define SEEK_PENDING                                                                               \
+    (*(volatile int *)0xb12080u) /* mcl-seek's, set before the mcl-play demo sends after it */
 static float volume_after(const af_instance *af); /* a software volume's gain after it, else 1 */
 #endif
 static struct {
@@ -689,6 +692,61 @@ static af_data *play(af_instance *af, af_data *data) {
      * Keeping the ring would lift the second at the cost of 4-6 MB between fades. */
     if (!xf.len && xf.ring) free(xf.ring), xf.ring = 0;
     last_id = s->id;
+    return data;
+}
+
+/* The ready preload's sh_audio, before decoder init. FLAC's format is in
+ * STREAMINFO, MP3's channel count and WMA's rate and count in WAVEFORMATEX. */
+static int stereo_rate(const char *sh) {
+    int rate = *(const int *)(sh + 0x3c), channels = *(const int *)(sh + 0x44);
+    const unsigned char *info = *(const unsigned char *const *)(sh + 0xc8);
+    if (*(const int *)(sh + 8) == 0x43614c66 && info && *(const int *)(sh + 0xcc) == 34) {
+        rate = (info[10] << 12) | (info[11] << 4) | (info[12] >> 4);
+        channels = 1 + ((info[12] >> 1) & 7);
+    }
+    const char *wf = *(const char *const *)(sh + 0xc4);
+    if (wf) {
+        if (!channels) channels = *(const unsigned short *)(wf + 2);
+        if (!rate) rate = *(const int *)(wf + 4);
+    }
+    if (!rate && *(const int *)(sh + 8) == 0x4134504d) {
+        /* A raw AAC preload queues the first ADTS packet. Only the four
+         * rates shared with the room can carry a stereo track. */
+        const char *ds = *(const char *const *)sh;
+        const char *packet = ds ? *(const char *const *)(ds + 0x48) : 0;
+        int len = packet ? *(const int *)packet : 0;
+        const unsigned char *h = len >= 7 ? *(const unsigned char *const *)(packet + 0x28) : 0;
+        if (h && h[0] == 0xff && (h[1] & 0xf6) == 0xf0 &&
+            (((h[3] & 3) << 11) | (h[4] << 3) | (h[5] >> 5)) == len) {
+            static const int rates[16] = { 96000, 88200, 0, 48000, 44100 };
+            rate = rates[(h[2] >> 2) & 15];
+            channels = ((h[2] & 1) << 2) | (h[3] >> 6);
+        }
+    }
+    return channels == 2 ? rate : 0;
+}
+
+af_data *peq_finish(af_instance *af, af_data *data, int capacity, const char *next) {
+    while (af && af->play != play) af = af->next;
+    if (!af || !af->setup || NEXT_FLAG || STOP_FLAG || SEEK_PENDING) return data;
+    player_state *s = af->setup;
+    if (s->id != last_id || !s->stereo.started || !s->stereo.room || s->dsp.channels != 2)
+        return data;
+    int len = 8 * room_delay(&s->stereo);
+    if (!len || len > capacity || !data->audio) return data;
+    if (!xf.len && next && stereo_rate(next) == s->dsp.rate) {
+        s->ending = 1; /* carry even if the file's reported duration was wrong */
+        last_at = now_ns();
+        return data;
+    }
+    /* af_play stops at zero bytes. Restart at the float filter, including
+     * Crossfade's hold, then run the remaining volume and format filters. */
+    memset(data->audio, 0, len);
+    *data = (af_data){ data->audio, len, s->dsp.rate, 2, AF_FORMAT_FLOAT_LE, 4 };
+    sought = 0;
+    data = play(af, data);
+    s->ending = s->stereo.started = 0; /* once only, with no carry into the next track */
+    for (af = af->next; af && data && data->len > 0; af = af->next) data = af->play(af, data);
     return data;
 }
 
@@ -1157,8 +1215,6 @@ void dac_unmute(int value) {
 #define PCM_PAUSE ((int (*)(void *, int))0xadc410u)
 #define PCM_PREPARE ((int (*)(void *))0xadc9f0u)
 #define PCM_PAUSED 6
-#define SEEK_PENDING                                                                               \
-    (*(volatile int *)0xb12080u) /* mcl-seek's, set before the mcl-play demo sends after it */
 /* snd_pcm_status_t, 0x6c bytes (snd_pcm_status_sizeof): the library's getters read these same
  * words. */
 typedef struct {
