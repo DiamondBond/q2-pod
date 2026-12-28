@@ -27,6 +27,7 @@ W = 2*np.pi*F/RATE
 T = (np.arange(N) - PEAK)/48  # ms from the first peak
 FRONT = 512
 ROOM = 10240
+SEND = .9  # Fixed centre send in patch/field.inc
 IOSR = 'd944089e3c872b27dc9dcbf9112978b7fa170c483c3b240a8a3d62a3293c994a'
 
 
@@ -186,6 +187,21 @@ def minimum_phase(log_gain):
     return np.exp(fft(cepstrum))
 
 
+def steady_centre(front, room):
+    # At a narrow cancellation in one ear, a centred note can appear far
+    # to one side. Bound the ear difference relative to the combined mean.
+    # The direct paths are identical for this input. Apply equal and opposite
+    # corrections to early reflections, leaving the mean and late decay intact.
+    limit = .20*abs(fft((front/SEND + room).mean(axis=1)))
+    early = window(T, 2.6, 3.6, 38, 74)
+    for _ in range(12):
+        d = .5*fft(room[:, 0] - room[:, 1])
+        excess = d*np.maximum(0, 1-limit/np.maximum(abs(d), 1e-9))
+        change = 1.5*inverse(excess)*early
+        room[:, 0] -= change
+        room[:, 1] += change
+
+
 def balance(front, room, target):
     # Fit the combined response at typical room levels. Correct both direct
     # ears together, then adjust only early reflections to tame combs.
@@ -202,7 +218,7 @@ def balance(front, room, target):
             correction = minimum_phase(.64*(.78 if i else .94)*np.clip(change, -.2, .2))
             v = fft(inverse(v*correction[:, None])*(1-fade(T, 7.8, 10.1))[:, None])
         for _ in range(6):
-            combined = v+.9*u
+            combined = v+SEND*u
             error = np.log(goal[:, None]/np.maximum(1e-4, abs(combined)))
             broad = np.column_stack([smooth(d, .045, 13) for d in error.T])
             change = np.clip(.20*error + .77*broad, -.31, .55)*band
@@ -214,6 +230,7 @@ def balance(front, room, target):
         u += .46*(1-fade(F, 380, 830))[:, None]*((-1)**i*u[:, ::-1] - u)
         direct.append(inverse(v))
         wet.append(inverse(u)*mask)
+    steady_centre(direct[0], wet[0])
     return speakers(*direct)[:FRONT], speakers(*wet)[:ROOM]
 
 

@@ -141,7 +141,7 @@ static const room_file files[ROOM_COUNT][3] = {
                        { PEQ_ROOT "/etc/spatial-zenith-48000.wav", 0xc4f7e0dd },
                        { PEQ_ROOT "/etc/spatial-side-48000.wav", 0x499f199b } },
     [ROOM_FIELD] = { { PEQ_ROOT "/etc/field-48000.wav", 0xd18100ec },
-                     { PEQ_ROOT "/etc/field-room-48000.wav", 0x4d004e9f } },
+                     { PEQ_ROOT "/etc/field-room-48000.wav", 0x6e820633 } },
 };
 
 typedef struct {
@@ -835,12 +835,19 @@ static void spatial_block(struct surround *s, unsigned at) {
     for (unsigned i = 0; i < EARLY; i += HOP) spatial_hop(s, at + i, i);
     convolve(s, &s->early, s->input + 2 * at, r->ready, EARLY, 0, EARLY);
     convolve(s, &x->early, r->side + 2 * at, r->wet_early, EARLY, 0, EARLY);
-    mix_return(r, at);
+    int field = s->key % ROOM_COUNT == ROOM_FIELD;
+    if (!field) mix_return(r, at);
     /* High-rate playback adds the delayed native signal after interpolation.
      * Remove the original, equally delayed room-rate signal exactly once. */
     const float *dry = r->signal + 2 * (DIRECT - x->direct);
     for (unsigned i = 0; i < 2 * EARLY; i += 4) {
-        four v = LOAD(r->ready + i) + LOAD(r->late + 2 * at + i);
+        /* Field's front fits in the early partition. Only its independently
+         * driven reflections have a tail. DSE X also has a late front. */
+        four v = LOAD(r->ready + i);
+        if (field)
+            v += LOAD(r->wet_early + i) + LOAD(r->wet_late + 2 * at + i);
+        else
+            v += LOAD(r->late + 2 * at + i);
         if (s->factor > 1) v -= LOAD(dry + i);
         STORE(r->ready + i, v);
     }
