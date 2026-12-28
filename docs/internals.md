@@ -1871,6 +1871,8 @@ Width and Dynamics changes ramp over 20 ms. Turned on mid-song, Dynamics starts 
 
 ## Realistic Surround
 
+For the [DSE 1.0 white paper](dse/diamond-sound-engine.pdf), use the player, response files and measurement tools together at [the revision in the appendix](https://github.com/DiamondBond/q2-pod/tree/5507f6838c56b31d8e0e32d067544f3209747066). For the current player, run [`python3 test/rooms.py`](../test/rooms.py).
+
 **Playback → DSE** starts off. The first row switches DSE on or off. **Room** selects Studio (default), Spatial or Off independently of power. Crossfeed and DSE pause each other. The DSP Panel switches between the speakers without passing through Off. The Toggle Surround shortcut switches DSE on or off with the last selection.
 
 `Q2POD DSEXROOM` stores 4 for Studio, 3 for Spatial and 7 for Room Off. Retired values 0–2, 5 and 6 fall back to Studio. `patch/settings.c` saves the mix as `width ID + 21 × (Smart Width + 2 × Dynamics)` in `DSESTDSP`, `DSEFDSP` or `DSEDIRECT`. Turning DSE on or changing the room to Studio or Spatial loads 115%, On and Low. Changing Room to Off keeps the current DSE mix. Edits survive a restart. DSE Off and Paused restore the separate `STEREOWIDTH`, `WIDTHMODE` and `DYNAMICS` values. Changing Room leaves EQ, output gain and the DAC filter alone. A preset can enable Surround and override individual controls. The width slider blocks changes that would overwrite its preview.
