@@ -1,27 +1,28 @@
-// DSE 1.0 runs live. DSE Pro uses the firmware render for its adaptive room and Smart Width.
-const settings = {width: .15, lift: .2};
-// The Pro loop is already matched to −22.05 LUFS. See the README for the other gains.
-const gains = {dry: .69159, dse: .71048, x: 1};
+// The two firmware renders are already matched to −22.05 LUFS.
+const gains = {dry: .69166, studio: 1, spatial: 1};
 
-export function headphoneMix(ctx, source, impulse, pro, output, mode) {
-  const engine = new AudioWorkletNode(ctx, 'dse', {outputChannelCount: [2], parameterData: settings});
-  const room = ctx.createConvolver();
-  room.normalize = false;
-  room.buffer = impulse; // LL, LR, RL, RR, with the gains from Q2 Pod's surround.c
-  source.connect(engine).connect(room);
-  const paths = {dry: source, dse: room, x: pro};
-  const levels = Object.entries(gains).map(([name, gain]) => {
+export function headphoneMix(ctx, buffers, output, mode) {
+  const paths = Object.entries(buffers).map(([name, buffer]) => {
+    const source = new AudioBufferSourceNode(ctx, {buffer, loop: true});
+    const gain = gains[name];
     const level = new GainNode(ctx, {gain: name === mode ? gain : 0});
-    paths[name].connect(level).connect(output);
-    return [name, gain, level.gain];
+    source.connect(level).connect(output);
+    return {name, source, gain, level: level.gain};
   });
-  return next => {
-    for (const [name, gain, level] of levels) level.setTargetAtTime(name === next ? gain : 0, ctx.currentTime, .005);
+  // Keep all three loops on the same frame, even when switching mid-fade.
+  const started = ctx.currentTime + .02;
+  for (const {source} of paths) source.start(started);
+  return {
+    started,
+    select(next) {
+      const now = ctx.currentTime;
+      for (const {name, gain, level} of paths) level.setTargetAtTime(name === next ? gain : 0, now, .005);
+    },
   };
 }
 
 // Two bundles of curves respond to the music and open out with each room.
-const spans = {dry: .40, dse: .76, x: .92};
+const spans = {dry: .40, studio: .76, spatial: .92};
 function field(canvas, mode, time, energy) {
   const g = canvas.getContext('2d');
   const span = spans[mode];
@@ -54,7 +55,7 @@ export function listeningDemo() {
   const play = find('#demo-play'), volume = find('.demo-volume input');
   const canvas = find('#field'), clock = find('time'), error = find('.demo-error');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  let ctx, mix, master, meter, started, frame, last = 0;
+  let ctx, mix, master, meter, frame, last = 0;
   let mode, visible = false;
   const bins = new Uint8Array(32);
 
@@ -64,7 +65,7 @@ export function listeningDemo() {
 
   function select(next) {
     mode = next;
-    mix?.(mode);
+    mix?.select(mode);
     field(canvas, mode, 0, 0);
   }
   find('fieldset').addEventListener('change', e => select(e.target.value));
@@ -79,7 +80,7 @@ export function listeningDemo() {
   function animate(now) {
     if (now - last >= (reduced.matches ? 200 : 40)) {
       last = now;
-      const elapsed = Math.max(0, ctx.currentTime - started) % 20;
+      const elapsed = Math.max(0, ctx.currentTime - mix.started) % 20;
       clock.textContent = '0:' + String(Math.floor(elapsed)).padStart(2, '0');
       if (!reduced.matches) {
         meter.getByteFrequencyData(bins);
@@ -112,23 +113,16 @@ export function listeningDemo() {
       } else {
         ctx = new AudioContext({sampleRate: 48000});
         await ctx.resume();
-        const [track, impulse, rendered] = await Promise.all([
-          load('side-street.flac'), load('surround-48000.wav'), load('side-street-pro.flac'),
-          ctx.audioWorklet.addModule('audio/dse.js'),
+        const [dry, studio, spatial] = await Promise.all([
+          load('side-street.flac'), load('side-street-studio.flac'), load('side-street-spatial.flac'),
         ]);
-        const source = new AudioBufferSourceNode(ctx, {buffer: track, loop: true});
-        const pro = new AudioBufferSourceNode(ctx, {buffer: rendered, loop: true});
         meter = ctx.createAnalyser();
         meter.fftSize = 64;
         master = ctx.createGain();
         master.gain.value = volume.value / 100;
         meter.connect(master).connect(ctx.destination);
-        mix = headphoneMix(ctx, source, impulse, pro, meter, mode);
+        mix = headphoneMix(ctx, {dry, studio, spatial}, meter, mode);
         ctx.onstatechange = state;
-        // Schedule both loops on the same audio frame, even on a busy page.
-        started = ctx.currentTime + .02;
-        source.start(started);
-        pro.start(started);
       }
     } catch {
       mix = null;

@@ -209,7 +209,8 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 }
 .dsp-link { display: flex; flex-wrap: wrap; gap: 10px 32px; margin: 20px 0 0; font-weight: 500; }
 .dsp-link a::after { content: "\a0›"; }
-.dsp-link a { text-underline-offset: 4px; }
+.dsp-link a { text-underline-offset: 4px; text-wrap: balance; }
+.dsp-link a:last-child { margin-inline-start: auto; text-align: end; }
 @media (max-width: 800px) {
   .listening:not([hidden]) { grid-template-columns: minmax(0,1fr); gap: 24px; padding: clamp(16px, 5vw, 30px); }
   #field { flex: none; height: clamp(128px, 40vw, 220px); min-height: 0; }
@@ -549,7 +550,7 @@ html:lang(ar) { letter-spacing: normal; }
       </details>
       <details name="feature">
         <summary><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v10m0 4v4m7-18v3m0 4v11m7-18v8m0 4v6"/><circle cx="5" cy="15" r="2"/><circle cx="12" cy="8" r="2"/><circle cx="19" cy="13" r="2"/></svg><span data-t="eq">EQ and stereo sound</span></summary>
-        <p data-t="eqText">Use up to 30 parametric EQ bands or import AutoEQ and APO presets. Save gain and Crossfeed per <a href="guide/#eqgear">headphone preset</a>. In 2.1.4, <a href="guide/#dsp">Realistic Surround (DSE Pro)</a> starts with Stereo Width at 150%, Smart Width on and Dynamics on Low. Choose from five <a href="guide/#digital-filters">digital filters</a>, including NOS.</p>
+        <p data-t="eqText">Use up to 30 parametric EQ bands or import AutoEQ and APO presets. Save gain and Crossfeed per <a href="guide/#eqgear">headphone preset</a>. In <a href="guide/#dse" dir="ltr">Playback → DSE</a>, set Room to Studio or Spatial. Switch on DSE to listen. Try 115% Stereo Width, Smart Width On, Dynamics Low and Spectral Contrast set to Full range. Choose from five <a href="guide/#digital-filters">digital filters</a>, including NOS.</p>
       </details>
       <details name="feature">
         <summary><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-7l-5 3zM7 9h10M7 13h6"/></svg><span data-t="lyrics">Lyrics and covers</span></summary>
@@ -630,18 +631,18 @@ html:lang(ar) { letter-spacing: normal; }
       <div class="compare">
         <fieldset aria-labelledby="dsp-title">
           <label><input type="radio" name="mix" value="dry" checked><span><b data-t="dspOriginal">Original</b><small data-t="dspDry">DSE off.</small></span></label>
-          <label><input type="radio" name="mix" value="dse"><span><b>DSE 1.0</b><small><span data-t="dspRoom">Original room</span> · <bdi>Stereo Width 115%</bdi></small></span></label>
-          <label><input type="radio" name="mix" value="x"><span><b>DSE Pro</b><small><span data-t="dspWide">Adaptive room</span> · <bdi>Stereo Width 150%</bdi></small></span></label>
+          <label><input type="radio" name="mix" value="studio"><span><b>DSE Studio</b><small data-t="dspRoom">Focused nearfield sound</small></span></label>
+          <label><input type="radio" name="mix" value="spatial"><span><b>DSE Spatial</b><small data-t="dspWide">More depth and ambience</small></span></label>
         </fieldset>
       </div>
       <ol class="stages">
         <li><b>Smart Width</b><small data-t="dseWidth">Wider edges, stable centre</small></li>
         <li><b>Dynamics</b><small data-t="dseDynamics">Stronger attack and transients</small></li>
-        <li><b>Realistic Surround</b><small data-t="dseRoom">Room impulse response</small></li>
+        <li><b>Room</b><small data-t="dseRoom">Room impulse response</small></li>
         <li><b data-t="dseLimiter">Peak limiter</b><small data-t="dseLimit">Controls peaks, prevents clipping</small></li>
       </ol>
     </div>
-    <p class="dsp-link"><a href="dse/diamond-sound-engine.pdf" type="application/pdf" data-t="dspPaper">Read the DSE white paper (PDF)</a> <a href="guide/#dsp" data-t="dspGuide">Explore the recommended DSP pipeline</a></p>
+    <p class="dsp-link"><a href="guide/#dsp" data-t="dspGuide">Explore the recommended DSP pipeline</a> <a href="dse/diamond-sound-engine.pdf" type="application/pdf" data-t="dspPaper">DSE 1.0 white paper (PDF)</a></p>
   </section>
 
   <section id="apps">
@@ -821,6 +822,6 @@ html:lang(ar) { letter-spacing: normal; }
   <div class="wrap" data-t="license">Q2 Pod is free software under the <a href="https://github.com/DiamondBond/q2-pod/blob/main/LICENSE">GPL-3.0</a>.</div>
 </footer>
 
-<script type="module" src="app.js?v=dse-pro"></script>
+<script type="module" src="app.js?v=studio-spatial"></script>
 </body>
 </html>

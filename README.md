@@ -6,15 +6,15 @@ The page at https://diamondbond.github.io/q2-pod/, published from this `gh-pages
 
 ## Headphone demo
 
-“Side Street” is an original 20-second stereo loop made for this page with OpenAI Sound. Pressing Play starts both lossless loops on the same 48 kHz clock. Switching mixes changes their gains without restarting playback.
+“Side Street” is an original 20-second stereo loop made for this page with OpenAI Sound. Pressing Play loads three lossless mixes and starts them on the same 48 kHz clock. Switching mixes crossfades between them without restarting playback.
 
-- **Original** plays the unprocessed track.
-- **DSE 1.0** runs Smart Width at 115% and Dynamics on Low in `audio/dse.js`, then applies `surround-48000.wav` in the browser.
-- **DSE Pro** plays `side-street-pro.flac`, rendered with Q2 Pod’s full adaptive processing at 150% Stereo Width, Smart Width on and Dynamics on Low. The [firmware room files](https://github.com/DiamondBond/q2-pod/tree/main/assets/surround) include the corresponding `room-x-48000.wav`.
+**Original** plays `audio/side-street.flac` with only a loudness adjustment. **DSE Studio** and **DSE Spatial** use the Q2 Pod firmware filter at 115% Stereo Width with Smart Width on, Dynamics on Low and Spectral Contrast set to Full range. See the measurement credits and adaptations for [Studio](audio/studio-notice.txt) and [Spatial](audio/spatial-notice.txt).
 
-To refresh Pro, feed the original loop twice plus another 4,096 frames through the firmware filter in `test/rooms.py` at 48 kHz (room 1, flags 856, block size 1,024). Take 960,000 frames starting 168 frames into the second pass (frame 960,168) to account for 40 frames of detection and 128 of limiter lookahead. This keeps the room decay across the loop boundary. Match the render to −22.05 LUFS before encoding as 16-bit FLAC.
+To refresh the renders, use [test/rooms.py](https://github.com/DiamondBond/q2-pod/blob/main/test/rooms.py) with the matching [room files](https://github.com/DiamondBond/q2-pod/tree/main/assets/surround).
 
-For Original and DSE 1.0, measure integrated loudness over the second pass at 48 kHz and set each gain in `src/dsp.mjs` to `10 ** ((-22.05 - LUFS) / 20)`. Check true peaks after matching. See the credits for [Realistic Surround](audio/surround-notice.txt) and [DSE Pro](audio/room-notice.txt), the [changes](audio/surround-changes.txt) and the [GPL v2 license](audio/surround-license.txt).
+1. Feed two copies of the original loop followed by its first 4,096 frames through `compile_filter`’s processor in one call per room. Use 48 kHz, room 4 for Studio or 3 for Spatial, flags `912 | (1 << 14)` and 1,024-frame blocks.
+2. Keep 960,000 frames starting at frame 961,428 (zero-based). The first pass warms up the room. The extra 1,428 frames align the direct arrival with the original.
+3. Measure integrated BS.1770 loudness for each loop, carrying filter state across the boundary. Apply `10 ** ((-22.05 - LUFS) / 20)` before encoding the rooms as 16-bit `side-street-studio.flac` and `side-street-spatial.flac`. For Original, set the gain in `src/dsp.mjs`. Check loudness, true peaks and alignment after decoding.
 
 `dse/diamond-sound-engine.pdf` is a copy of the [white paper in the firmware repository](https://github.com/DiamondBond/q2-pod/tree/main/docs/dse). Change it there and copy it here.
 
