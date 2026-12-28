@@ -2491,7 +2491,8 @@ int main(void) {
     peq_reset(&ref, 48000, 2, &first);
     same(&af, &ref, 48000, 2);
 
-    /* Buffers not in the negotiated format pass through untouched and leave the state alone. */
+    /* Unexpected audio passes through untouched and breaks the signal.
+     * An empty call, including one at the end of a gapless track, changes nothing. */
     float a[64] = {0.25f}, keep[64];
     memcpy(keep, a, sizeof(a));
     af_data bad[] = {
@@ -2499,8 +2500,11 @@ int main(void) {
         {a, 256, 48000, 2, 0x1d, 2}, {a, 252, 48000, 2, 0x1d, 4}, {a, 0, 48000, 2, 0x1d, 4},
         {0, 256, 48000, 2, 0x1d, 4},
     };
-    for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i)
+    for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
         assert(af.play(&af, &bad[i]) == &bad[i] && !memcmp(a, keep, sizeof(a)));
+        if (bad[i].audio && bad[i].len) peq_reset(&ref, 48000, 2, &first);
+        same(&af, &ref, 48000, 2);
+    }
     assert(af.play(&af, 0) == 0);
     same(&af, &ref, 48000, 2);
 
