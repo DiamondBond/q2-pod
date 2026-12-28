@@ -1,5 +1,6 @@
 
 #include <assert.h>
+#include <fenv.h>
 #include <malloc.h>
 #include "peq.h"
 int mp3_toc(const unsigned char *h, unsigned n, double t, double *frac, double *length);
@@ -1511,6 +1512,45 @@ static void mono_fade_check(float *buf, int from) {
     peq_length = length;
 }
 
+/* Change Mono Audio after Crossfade has stored stereo frames. Check both
+ * the delayed part of the outgoing track and the overlap with the next. */
+static void mono_tail(float *buf, int channels) {
+    af_instance a;
+    xfade_view(1000);
+    track(&a, 48000);
+    unsigned n = 0, out = 0;
+    while (n < 8 * 48000) out += block(&a, buf, 1024, &n, 1, 48000);
+    *mono_file = 1;
+    unsigned k = block(&a, buf, 1024, &n, 1, 48000);
+    assert(k && buf[0] == (out + 1) * .5f && buf[0] == buf[1]);
+    out += k;
+    *mono_file = 0;
+    while (n < 10 * 48000) out += block(&a, buf, 1024, &n, 1, 48000);
+    assert(n - out == 48000);
+    a.uninit(&a);
+
+    memset(&a, 0, sizeof a);
+    af_data in = {0, 0, 48000, channels, 0x1d, 4};
+    assert(peq_open(&a) == 1 && negotiate(&a, &in) == 1);
+    for (n = 0; n < 48000; n += 1024) {
+        int mode = *mono_file = 1 + n / 1024 % 3;
+        for (int i = 0; i < 2048; ++i) buf[i] = i < channels * 1024 ? 0 : .75f;
+        peq_pts = (n + 1024.0) / 48000;
+        af_data data = {buf, 4096 * channels, 48000, channels, 0x1d, 4};
+        assert(a.play(&a, &data) == &data && data.len == 4096 * channels);
+        for (unsigned i = 0; i < 1024 && n + i < 48000; ++i) {
+            unsigned at = n + i;
+            float p = (at + .5f) / 48000 * 1.5707963f;
+            float value = mode == 2 ? out + at : mode == 3 ? 1 : (out + at + 1) * .5f;
+            assert(fabsf(buf[channels * i] * scale - value * cosf(p)) < (mode == 3 ? 1e-5f : .5f));
+            if (channels == 2) assert(buf[2 * i] == buf[2 * i + 1]);
+            else assert(buf[i + 1024] == .75f);
+        }
+    }
+    *mono_file = 0;
+    a.uninit(&a);
+}
+
 static void crossfade_check(void) {
     static float buf[2 * 1024];
     af_instance a, b;
@@ -1522,6 +1562,13 @@ static void crossfade_check(void) {
     fade_check(buf, 5000, 30, 192000, 0);
     mono_fade_check(buf, 1);
     mono_fade_check(buf, 2);
+    volatile int *swap = mapped_file(SWAP_FILE, sizeof *swap);
+    mono_tail(buf, 2);
+    mono_tail(buf, 1);
+    *swap = 1;
+    mono_tail(buf, 2);
+    mono_tail(buf, 1);
+    *swap = 0;
     unsigned n = 0, out = 0, held, m = 0, mixed = 0;
 
     /* No fade asked (another album next, Crossfade off, Gapless off): every block whole. */
@@ -1993,11 +2040,34 @@ static void past_sound_check(void) {
         assert(!memcmp(got[0], got[1], sizeof got[0]));
     }
     unlink(PEQ_ACTIVE);
-    /* The shared gain lets go of any peak, for the mix and the volume after a held tail, which take samples no EQ saw. */
-    static const float tops[] = { 1.5f, 1e6f, 3.4e38f, INFINITY };
+    /* Crossfade alone sees both tracks before any other filter checks the samples. */
+    int length = peq_length;
+    peq_length = 10;
+    af_instance a;
+    xfade_view(1000);
+    track(&a, 48000);
+    for (int k = 0; k < 2; ++k) {
+        for (int i = 0; i < 1024; ++i) in[2 * i] = 3.4e38f, in[2 * i + 1] = 0;
+        assert(feed_play(&a, in, 9 * 48000 + k * 1024, 48000) == 512);
+    }
+    a.uninit(&a);
+    xfade_view(0);
+    track(&a, 48000);
+    for (int i = 0; i < 1024; ++i) in[2 * i] = 0, in[2 * i + 1] = -3.4e38f;
+    feclearexcept(FE_INVALID | FE_OVERFLOW | FE_UNDERFLOW);
+    assert(feed_play(&a, in, 1024, 48000) == 1024);
+    assert(!fetestexcept(FE_INVALID | FE_OVERFLOW | FE_UNDERFLOW));
+    for (int i = 0; i < 2048; ++i) assert(in[i] == 0);
+    a.uninit(&a);
+    peq_length = length;
+    /* The shared gain lets go of any peak, including one whose reciprocal would be subnormal. */
+    static const float tops[] = { 1.5f, 1e6f, 1e37f, 3.4e38f, INFINITY };
     for (unsigned t = 0; t < sizeof tops / sizeof *tops; ++t) {
+        feclearexcept(FE_UNDERFLOW);
         float held = 0, release = 1 - 10.0f / 44100, gain = peak_gain(&held, tops[t], release, 0);
-        assert(gain > 0 && gain < 1);
+        assert(!fetestexcept(FE_UNDERFLOW));
+        if (tops[t] >= 0x1p126f) assert(gain == 0);
+        else assert(gain > 0 && gain < 1 && tops[t] * gain <= 1);
         for (int i = 0; i < 2 * 44100; ++i) gain = peak_gain(&held, 0.25f, release, 0);
         assert(gain > 0.99f);
     }
@@ -2051,6 +2121,38 @@ static void eq_limit_check(void) {
         a.uninit(&a);
     }
     peq_volume = 1;
+    /* A stack of valid boosts can exceed one million even with Auto
+     * at its full cut. Limit both channels using the actual peak. */
+    peq_default(&p);
+    p.bypass = 0;
+    p.automatic = 1;
+    for (int i = 0; i < p.count; ++i) p.bands[i] = (peq_band){1, 0, 1000, 24, 1};
+    assert(peq_save(PEQ_ACTIVE, &p, 1) == 1);
+    track(&a, 44100);
+    memcpy(got[0], in, sizeof in);
+    for (int at = 0; at < 8 * 1024; at += 1024) feed_play(&a, got[0] + 2 * at, at, 44100);
+    peak = 0;
+    for (int i = 0; i < 8 * 1024; ++i) {
+        assert(fabsf(got[0][2 * i]) <= 1 && got[0][2 * i + 1] * 2 == got[0][2 * i]);
+        peak = fmax(peak, fabsf(got[0][2 * i]));
+    }
+    assert(peak > .99);
+    a.uninit(&a);
+    /* All the boost on the left. The shared cut must not send the quiet side into denormals. */
+    p.automatic = 2;
+    p.preamp = 0;
+    p.count = PEQ_BANDS;
+    for (int i = 0; i < p.count; ++i) p.bands[i] = (peq_band){2, 0, 1000, 24, 1};
+    assert(peq_save(PEQ_ACTIVE, &p, 1) == 1);
+    track(&a, 44100);
+    for (int i = 0; i < 8 * 1024; ++i) in[2 * i + 1] = 1e-10f;
+    feclearexcept(FE_UNDERFLOW);
+    for (int at = 0; at < 8 * 1024; at += 1024) feed_play(&a, in + 2 * at, at, 44100);
+    assert(!fetestexcept(FE_UNDERFLOW));
+    /* A retained right sample starts at 1e-20 or more before the limiter's 1e-6 cut. */
+    for (int i = 1; i < 2 * 8 * 1024; i += 2) assert(!in[i] || fabsf(in[i]) > 1e-27f);
+    assert(fabsf(in[2 * 8000]) > .9f && in[2 * 8000 + 1] == 0);
+    a.uninit(&a);
     /* Switched off inside a block: its 20 ms slide out lies in that block, and the limiter must hold the boosted
      * peaks there under full scale too, though the EQ is off by the time the slide has ended. */
     p = active(0, 6);
@@ -2491,7 +2593,8 @@ int main(void) {
     peq_reset(&ref, 48000, 2, &first);
     same(&af, &ref, 48000, 2);
 
-    /* Buffers not in the negotiated format pass through untouched and leave the state alone. */
+    /* Unexpected audio passes through untouched and breaks the signal.
+     * An empty call, including one at the end of a gapless track, changes nothing. */
     float a[64] = {0.25f}, keep[64];
     memcpy(keep, a, sizeof(a));
     af_data bad[] = {
@@ -2499,8 +2602,11 @@ int main(void) {
         {a, 256, 48000, 2, 0x1d, 2}, {a, 252, 48000, 2, 0x1d, 4}, {a, 0, 48000, 2, 0x1d, 4},
         {0, 256, 48000, 2, 0x1d, 4},
     };
-    for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i)
+    for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i) {
         assert(af.play(&af, &bad[i]) == &bad[i] && !memcmp(a, keep, sizeof(a)));
+        if (bad[i].audio && bad[i].len) peq_reset(&ref, 48000, 2, &first);
+        same(&af, &ref, 48000, 2);
+    }
     assert(af.play(&af, 0) == 0);
     same(&af, &ref, 48000, 2);
 

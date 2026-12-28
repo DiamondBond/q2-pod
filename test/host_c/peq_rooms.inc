@@ -490,6 +490,26 @@ static void spatial_routing(int hz, int id) {
     stop();
 }
 
+/* The unbounded shelf cascade would overflow a float before the room
+ * or Dynamics could measure it. play() checks every output sample. */
+static void stacked_shelves(void) {
+    peq_preset p;
+    peq_default(&p);
+    p.bypass = 0;
+    p.automatic = 1;
+    p.count = 20;
+    for (int i = 0; i < p.count; ++i) p.bands[i] = (peq_band){1, 1, 1000, 24, 10};
+    assert(peq_save(PEQ_ACTIVE, &p, 1) == 1);
+    for (int id = 0; id < ROOM_COUNT; ++id) {
+        track(48000, mode(id) | (1 << DYNAMICS_SHIFT));
+        feclearexcept(FE_INVALID | FE_OVERFLOW);
+        for (int i = 0; i < 5; ++i) assert(play(4096, .5f) == 4096);
+        assert(!fetestexcept(FE_INVALID | FE_OVERFLOW));
+        stop();
+    }
+    assert(!unlink(PEQ_ACTIVE));
+}
+
 /* Mute Zenith and then the side speakers in turn. Both must come through
  * on sparse stereo, disappear on a crash and recover after the hold. */
 static void spatial_protection(int hz) {
@@ -938,6 +958,27 @@ static void reverse_room(int from, int via_dry) {
     stop();
 }
 
+/* A block at another rate passes through. No pre-gap samples may sound
+ * when the negotiated rate returns, even without Smart Width or Dynamics. */
+static void format_gap(void) {
+    for (int id = -1; id < ROOM_COUNT; ++id) {
+        track(44100, id < 0 ? 2 : mode(id));
+        for (int i = 0; i < 4; ++i) play(4096, .5f);
+        if (id == ROOM_X) {
+            *fade = 1000;
+            peq_pts = 9;
+            assert(play(4096, .5f) < 4096);
+        }
+        af_data gap = {pcm, 0, 48000, 2, 0x1d, 4};
+        assert(af.play(&af, &gap) == &gap && d->started);
+        gap.len = 128 * 8;
+        assert(af.play(&af, &gap) == &gap && !d->started);
+        *fade = 0;
+        for (int i = 0; i < 4; ++i) quiet();
+        stop();
+    }
+}
+
 static void effects(void) {
     peq_preset p;
     peq_default(&p);
@@ -975,6 +1016,7 @@ int main(void) {
     bad_headers(ROOM_FIELD); /* fail after loading the front */
     loader_start();
     late_setting();
+    format_gap();
     int rates[] = {44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000};
     for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) switches(rates[i]);
     seek_during_switch(0);
@@ -1002,6 +1044,7 @@ int main(void) {
             spatial_tail(rates[i], id);
         }
     }
+    stacked_shelves();
     width_changes(0);
     width_changes(180);
     width_changes(310);
