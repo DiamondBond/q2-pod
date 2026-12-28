@@ -347,10 +347,11 @@ static inline int have_msa(void) {
  * a float's end would take 9 s to let go, and an infinite one never would. */
 static inline float peak_gain(float *held, float top, float release, unsigned left) {
     if (!(top < 1e6f)) {
-        /* Bound the release history only. The current frame needs the full
-         * cut, with room for rounding even when the gain is subnormal. */
+        /* Bound the release history only. If the required gain itself
+         * would be subnormal, silence this frame to avoid a trap. */
         *held = 1e6f - 1;
-        return (1.0f - 0x1p-21f) / (__builtin_isfinite(top) ? top : 1e6f);
+        float target = 1.0f - 0x1p-23f;
+        return top <= target * 0x1p126f ? target / top : 0;
     }
     float over = top > 1 ? top - 1 : 0;
     if (!over && !*held) return 1;

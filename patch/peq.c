@@ -613,7 +613,12 @@ static void trim_frame(float *audio, double *v, int channels) {
         if (__builtin_fabs(v[i]) > peak) peak = __builtin_fabs(v[i]);
     }
     double gain = peak > pcm_peak ? pcm_peak / peak : 1;
-    for (int i = 0; i < channels; ++i) audio[i] = (float)(v[i] * gain);
+    for (int i = 0; i < channels; ++i) {
+        double x = v[i] * gain;
+        /* A one-sided boost can take its quiet companion into denormals
+         * here or at the final limiter, whose gain can fall to 1e-6. */
+        audio[i] = __builtin_fabs(x) < 1e-30 ? 0 : (float)x;
+    }
 }
 
 static inline __attribute__((always_inline)) void pcm_frame(float *audio, double *v, int channels) {
