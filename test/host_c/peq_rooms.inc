@@ -395,28 +395,36 @@ static int finish(const void *next) {
 
 /* A last-frame impulse is still wholly inside the room at EOF. At every
  * rate its last block must match letting the same filter keep playing. */
-static void endings(int hz) {
-    float reference[4096 * 2];
+static void endings(int hz, int id) {
+    float reference[16384 * 2];
     for (int pass = 0; pass < 2; ++pass) {
-        track(hz, mode(ROOM_X));
+        track(hz, mode(id));
         peq_pts = 9;
         pcm[0] = .75f, pcm[1] = 0;
         af_data data = {pcm, 8, hz, 2, 0x1d, 4};
         af.play(&af, &data);
         assert(!pcm[0] && !pcm[1]);
+        int frames = id == ROOM_SPATIAL ? 16384 : 4096;
         if (!pass) {
-            assert(play(4096, 0) == 4096);
-            memcpy(reference, pcm, sizeof reference);
+            for (int i = 0; i < frames; i += 4096) {
+                assert(play(4096, 0) == 4096);
+                memcpy(reference + 2*i, pcm, sizeof pcm);
+            }
         } else {
             peq_next_flag = 1;
             assert(!finish(0));
             peq_next_flag = 0;
             int next[52] = {[0x3c/4] = 48000, [0x44/4] = 2};
-            int n = finish(hz == 48000 ? 0 : next);
-            assert(n > 0 && n < hz / 100 && !memcmp(pcm, reference, 8 * n));
+            /* Force DSE X to drain into its own buffer, even at 44.1 kHz. */
+            int cap = id == ROOM_SPATIAL ? 8 : (int)sizeof pcm;
+            data.len = 0;
+            assert(peq_finish(&af, &data, cap, hz == 48000 ? 0 : (const char *)next) == &data);
+            int n = data.len / 8;
+            assert(n > 0 && n < (id == ROOM_SPATIAL ? hz / 25 : hz / 100));
+            assert(n <= frames && !memcmp(data.audio, reference, 8 * n));
             for (int c = 0; c < 2; ++c) {
                 int peak = 0;
-                for (int i = 1; i < 4096; ++i)
+                for (int i = 1; i < frames; ++i)
                     if (fabsf(reference[2*i+c]) > fabsf(reference[2*peak+c])) peak = i;
                 assert(peak < n && reference[2*peak+c] != 0);
             }
@@ -424,6 +432,45 @@ static void endings(int hz) {
         }
         stop();
     }
+}
+
+/* Check the mixed ears, not just the control flags. Muting the second
+ * bank must change diffuse stereo even at plain 100%, and leave mono alone. */
+static void spatial_routing(int hz) {
+    int width = WIDTH_SMART | (18 << WIDTH_SHIFT), low = 1 << DYNAMICS_SHIFT;
+    int base = mode(ROOM_SPATIAL);
+    track(hz, base);
+    float reference[4][4096 * 2];
+    for (int pass = 0; pass < 5; ++pass) {
+        int flags[] = {low, low | width, 0, low, low};
+        *feed = base | flags[pass];
+        sought = pass != 0;
+        if (pass == 4) {
+            spatial *x = d->room->spatial;
+            memset(x->early.h, 0, x->early.count * SHORT_BINS * sizeof(response));
+            memset(x->room.h, 0, x->room.count * BINS * sizeof(response));
+        }
+        unsigned seed = 74;
+        double delta[2] = {0};
+        for (int block = 0; block < 4; ++block) {
+            for (int i = 0; i < 8192; ++i) {
+                seed = 1664525u * seed + 1013904223u;
+                pcm[i] = block < 2 && (i & 1) ? pcm[i-1] : (int)seed * 0x1p-34f;
+            }
+            af_data data = {pcm, sizeof pcm, hz, 2, 0x1d, 4};
+            assert(af.play(&af, &data) == &data && data.len == sizeof pcm);
+            sought = 0;
+            if (!pass) memcpy(reference[block], pcm, sizeof pcm);
+            for (int i = 0; i < 8192; ++i) {
+                double diff = pcm[i] - reference[block][i];
+                delta[block / 2] += diff * diff;
+            }
+        }
+        if (pass == 1 || pass == 4) assert(delta[0] < 1e-10 && delta[1] > 1e-4);
+        if (pass == 2) assert(delta[0] > 1e-4); /* Dynamics changed the attack */
+        if (pass == 3) assert(!delta[0] && !delta[1]); /* seek resets both histories */
+    }
+    stop();
 }
 
 static void joins(void) {
@@ -782,7 +829,12 @@ int main(void) {
     from_crossfeed(192000);
     failures();
     joins();
-    for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) endings(rates[i]);
+    for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) {
+        endings(rates[i], ROOM_X);
+        endings(rates[i], ROOM_SPATIAL);
+    }
+    spatial_routing(44100);
+    spatial_routing(48000);
     width_changes(0);
     width_changes(180);
     width_changes(310);
