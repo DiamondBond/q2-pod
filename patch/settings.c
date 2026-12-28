@@ -563,6 +563,7 @@ static int headphones(int level, int mode, int room, mix_edit edit) {
     if (mode < 0) mode = level > 0 && surround ? SURROUND_PAUSED : surround;
     if (level < 0) level = st.crossfeed;
     if (room < 0) room = listening_room;
+    if ((unsigned)room >= ROOM_COUNT) return 0;
     int from = active_room(), to = surround_active(level, mode) ? room : ROOM_COUNT;
     if (width_editing() && (from != to || edit.width)) return 0;
     if (from != to) {
