@@ -1888,7 +1888,7 @@ Dynamics can lift a new attack in one band under a sustained note in another. A 
 
 **Spectral Contrast** starts off. `DSECONTRAST` selects Off (0), Full range (1, 2.5–20 kHz) or Presence only (2, 2.5–7.075 kHz). Both ranges share the same lower contour and offer the same independent Phase Cancellation control. `DSEPHASE` cycles through Off (0), Light (1), Half (3) and Full (2, the default). At 100% depth the last three cut 1.50, 4.86 and 9.72 dB respectively at 7.73 kHz. `DSEDEPTH` scales this dip in 5% steps from 0 to 20 (100%, the default). Turning off Phase Cancellation leaves the rest of the contour in place.
 
-The 5.47 kHz peak sits one typical step above its adjacent dips. Across the eight presence extrema from 2.675 to 6.697 kHz, omit the two steps that touch that peak. The median of the five remaining absolute differences is 0.92677 dB. Adding it to the neighbouring dips’ mean of −0.77920 dB gives +0.14757 dB, rounded to +0.15 dB in the table.
+The 5.47 kHz peak follows the straight line between the adjacent peaks on a logarithmic frequency axis. Its position is `t = log(5469.824 / 4004.223) / log(6696.937 / 4004.223)`. Interpolating their gains in dB gives `0.403342 + t × (0.303810 − 0.403342) = 0.342981`, rounded to +0.343 dB. The dips at 4.58 and 6.24 kHz stay independent of that line.
 
 [`patch/contrast.inc`](../patch/contrast.inc) fits a cubic between successive extrema in log frequency and prepares the dip on the loader thread. A change in depth updates the gains on the existing room. After scene analysis, each complex bin receives the same real gain for left and right before the front and reflection paths split. The overlapping windows smooth changes without resetting the room. This adds no interaural delay.
 

@@ -220,12 +220,15 @@ def contrast(process, rate, room, impulse):
         return np.fft.rfft(y, n=rate, axis=0)[hz]
 
     off = response(0)
+    # The peak follows the neighbouring crests in dB over log frequency.
+    t = np.log(5469.824 / 4004.223) / np.log(6696.937 / 4004.223)
+    peak = .403342 + t * (.303810 - .403342)
     for cut in (0, 1500, 4859, 9717):
         depth = cut/1000
         for presence in (False, True):
             ratio = response((cut+1) | (presence << 14))/off
             db = 20*np.log10(abs(ratio))
-            target = [0, .389, -.752, .150, -.807, -depth/2, -depth, -depth/2, 0 if presence else .298]
+            target = [0, .389, -.752, peak, -.807, -depth/2, -depth, -depth/2, 0 if presence else .298]
             assert np.max(abs(db.T-target)) < .05, (rate, room, cut, db)
             assert np.max(abs(np.angle(ratio))) < .001
 
