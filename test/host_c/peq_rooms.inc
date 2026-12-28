@@ -454,6 +454,16 @@ static void width_changes(int after) {
         assert(!lead->low.to && !lead->voice.to && !lead->high.to);
         stereo_run(d, pcm, 240, flags);
         assert(d->history.focus.hold && d->history.focus.trim.choice);
+    } else if (!after) {
+        /* Change Smart Width both ways during the slide out of DSE X. */
+        int wide = flags & ~mode(ROOM_X);
+        width_focus *lead = &d->history.focus;
+        memset(pcm, 0, sizeof pcm);
+        stereo_run(d, pcm, 240, wide & ~WIDTH_SMART);
+        stereo_run(d, pcm, 240, wide);
+        assert(lead->left && lead->low.to == 1 && lead->voice.to == 1 && lead->high.to == 1);
+        stereo_run(d, pcm, 240, wide & ~WIDTH_SMART);
+        assert(lead->left && !lead->low.to && !lead->voice.to && !lead->high.to);
     }
     sought = 1;
     quiet();
