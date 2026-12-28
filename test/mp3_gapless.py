@@ -19,14 +19,26 @@ def run(*args):
 
 
 def cut(name, *functions):
-    source = (ROOT/'patch'/name).read_text()
-    return ''.join(source[(s := source.index(f)):source.index('\n}\n', s) + 3] for f in functions)
+    """Keep diagnostics and gcov counts on the player's source lines."""
+    path = ROOT/'patch'/name
+    source, parts = path.read_text(), []
+    for function in functions:
+        start = source.index(function)
+        line = source.count('\n', 0, start) + 1
+        parts.append(f'#line {line} "{path}"\n' + source[start:source.index('\n}\n', start) + 3])
+    return ''.join(parts)
 
 
 with tempfile.TemporaryDirectory() as directory:
     tmp = Path(directory)
     src = tmp/'check.c'
-    src.write_text('#define PEQ_HOST\n#include "' + str(ROOT/'patch/mp3_gapless.c') + '"\n' + r'''
+    src.write_text(r'''
+#define PEQ_HOST
+#include "peq.h"
+int fail_tail;
+#define calloc(n, size) (fail_tail ? NULL : calloc(n, size))
+#include "mp3_gapless.c"
+#undef calloc
 void *create(const unsigned char *h, unsigned n) {
     mp3_private *p = calloc(1, sizeof(*p));
     if (!mp3_gapless(h, n, &p->start, &p->padding, &p->rate, &p->channels)) { free(p); return 0; }
@@ -35,20 +47,20 @@ void *create(const unsigned char *h, unsigned n) {
 }
 int process(mp3_private *p, unsigned char *a, unsigned n, unsigned bps, unsigned rate, unsigned channels) {
     af_data d = {a, n, rate, channels, 0, bps};
-    mp3_trim(p, &d);
+    if (p->start) mp3_trim(p, &d); /* mp3_filter stops trimming once the buffer allocation fails */
     memmove(a, d.audio, d.len);
     return d.len;
 }
 void destroy(mp3_private *p) { free(p->tail); free(p); }
 
-/* mp3_smpb_text is the player's alone (no PEQ_HOST), so its text is taken as test/mp3.py takes id3_gain's: its fd
- * reads file[]. */
+/* Like id3_gain in test/mp3.py, the player-only tag reader gets a seekable in-memory file. */
 #include <assert.h>
 static const unsigned char *file;
-static long long file_len, fd_at;
+static long long file_len, fd_at, fail_at;
 static unsigned seeks;
 static long long fd_seek(int fd, long long off, int whence) {
-    assert(fd == 3 && !whence && off >= 0 && ++seeks < 100); /* a walk that has stopped moving ends here, not in a hang */
+    assert(fd == 3 && !whence && off >= 0 && ++seeks < 100);
+    if (off == fail_at) return -1;
     return fd_at = off;
 }
 static int fd_read(int fd, void *to, unsigned n) {
@@ -59,17 +71,17 @@ static int fd_read(int fd, void *to, unsigned n) {
     fd_at += n;
     return n;
 }
-#define lseek64 fd_seek
-#define read fd_read
-''' + cut('peq_player.c', 'unsigned id3_txxx(', 'unsigned id3_int(') + cut('mp3_gapless.c', 'static const char *mp3_smpb_text(') + r'''
-const char *smpb_text(const unsigned char *h, unsigned n, long long end) {
+static const char *mp3_smpb_text(int, long long, char *, unsigned);
+const char *smpb_text(const unsigned char *h, unsigned n, long long end, long long fail) {
     static char text[256]; /* as mp3_filter's */
-    file = h, file_len = n, fd_at = seeks = 0;
+    file = h, file_len = n, fail_at = fail, fd_at = seeks = 0;
     return mp3_smpb_text(3, end, text, sizeof text);
 }
-''')
+#define lseek64 fd_seek
+#define read fd_read
+''' + cut('peq_player.c', 'unsigned id3_txxx(', 'unsigned id3_int(') + cut('mp3_gapless.c', 'static const char *mp3_smpb_text('))
     run('cc', '-Wall', '-Wextra', '-Werror', '-shared', '-fPIC', '-fsanitize=undefined',
-        '-fno-sanitize-recover=undefined', str(src), '-o', str(tmp/'check.so'))
+        '-fno-sanitize-recover=undefined', '-I', ROOT/'patch', str(src), '-o', str(tmp/'check.so'))
     lib = C.CDLL(str(tmp/'check.so'))
     lib.create.argtypes, lib.create.restype = [C.c_char_p, C.c_uint], C.c_void_p
     lib.process.argtypes = [C.c_void_p, C.c_void_p] + [C.c_uint] * 4
@@ -368,9 +380,9 @@ int main(int argc, char **argv) {
     has_audio[10] = 1
     assert smpb(bytes(has_audio), itunes()) is None
     # That text is a COMM or TXXX frame's, in the ID3v2 tags ahead of the audio, each version with a layout of its own.
-    lib.smpb_text.argtypes, lib.smpb_text.restype = [C.c_char_p, C.c_uint, C.c_longlong], C.c_char_p
-    def smpb_text(tags, end=None):
-        return lib.smpb_text(tags, len(tags), len(tags) if end is None else end)
+    lib.smpb_text.argtypes, lib.smpb_text.restype = [C.c_char_p, C.c_uint, C.c_longlong, C.c_longlong], C.c_char_p
+    def smpb_text(tags, end=None, fail_at=-1):
+        return lib.smpb_text(tags, len(tags), len(tags) if end is None else end, fail_at)
     def syncsafe(n):
         return bytes(n >> s & 127 for s in (21, 14, 7, 0))
     def id3(version, *parts, flags=0):
@@ -385,8 +397,9 @@ int main(int argc, char **argv) {
         return id3_frame(version, b'COMM', b'\0eng' + name + b'\0' + text, **layout)
     good, other = itunes(), itunes(priming=0x240)
     for version in (2, 3, 4):
-        cover = id3_frame(version, b'APIC', bytes(70000))  # a size of three bytes, and another number if misread
+        cover = id3_frame(version, b'PIC' if version == 2 else b'APIC', bytes(70000))
         for name, data in ((b'COMM', b'\0eng' + b'iTunSMPB\0' + good), (b'TXXX', b'\0' + b'iTunSMPB\0' + good),
+                           (b'TXXX', b'\1\xfe\xff' + ('iTunSMPB\0' + good.decode()).encode('utf-16-be')),
                            (b'COMM', b'\1eng' + 'iTunSMPB'.encode('utf-16') + b'\0\0' + good.decode().encode('utf-16')),
                            (b'COMM', b'\2eng' + ('iTunSMPB\0' + good.decode()).encode('utf-16-be')),
                            (b'COMM', b'\3eng' + b'iTunSMPB\0' + good)):
@@ -397,6 +410,7 @@ int main(int argc, char **argv) {
     for case, tags, want in (
             ('2.3 extended header', id3(3, (200).to_bytes(4, 'big') + bytes(200), comment(3), flags=0x40), good),
             ('2.4 extended header, its size its own too', id3(4, syncsafe(200) + bytes(196), comment(4), flags=0x40), good),
+            ('short extended header size', id3(4, bytes(3), flags=0x40), None),
             ('second tag', id3(4, cover4) + id3(2, comment(2)), good),
             ('second tag past a footer', id3(4, cover4, flags=0x10) + b'3DI' + bytes(7) + id3(4, comment(4)), good),
             ('no footer before 2.4', id3(3, cover, flags=0x10) + id3(3, comment(3)), good),
@@ -409,14 +423,17 @@ int main(int argc, char **argv) {
             # A frame of 512 bytes is read, its text as far as the caller has room, and 64 frames are looked at.
             ('512 bytes', id3(3, comment(3, good.ljust(499))), good.ljust(246)),
             ('513 bytes', id3(3, comment(3, other.ljust(500)), comment(3)), good),
-            ('64th frame', id3(3, *[title] * 63, comment(3)), good),
-            ('65th frame', id3(3, *[title] * 64, comment(3)), None),
-            ('65th frame, in a second tag', id3(3, *[title] * 64) + id3(3, comment(3)), None),
+            ('64th frame', id3(3, title * 63, comment(3)), good),
+            ('64th frame, in a second tag', id3(3, title * 63) + id3(2, comment(2)), good),
+            ('65th frame', id3(3, title * 64, comment(3)), None),
+            ('65th frame, in a second tag', id3(3, title * 64) + id3(3, comment(3)), None),
             ('another name', id3(3, comment(3, name=b'iTunNORM')), None),
             ('a longer name', id3(3, comment(3, name=b'iTunSMPBx')), None),
             # A name alone, not the text the comment before it left behind.
             ('no text', id3(3, comment(3, name=b'iTunNORM'), id3_frame(3, b'COMM', b'\0eng' + b'iTunSMPB')), None),
             ('empty text', id3(3, comment(3, b'')), None),
+            ('empty TXXX', id3(3, id3_frame(3, b'TXXX', b''), comment(3)), good),
+            ('unknown encoding', id3(4, id3_frame(4, b'COMM', b'\4engiTunSMPB\0' + other), comment(4)), good),
             # Its name would be read four bytes in, where the frame before it left iTunSMPB.
             ('too short a comment', id3(3, id3_frame(3, b'TXXX', b'\0' + b'my iTunSMPB\0' + good), id3_frame(3, b'COMM', b'\0e')), None),
             ('another frame', id3(3, id3_frame(3, b'COMR', b'\0eng' + b'iTunSMPB\0' + good)), None),
@@ -427,7 +444,12 @@ int main(int argc, char **argv) {
             ('size past the tag', id3(3, id3_frame(3, b'TIT2', b'\0x', size=1000), comment(3, other)) + id3(3, comment(3)), good),
             # With its header the size comes to 1 << 32, which is 0 in 32 bits: the walk must still end.
             ('size that wraps', id3(3, id3_frame(3, b'TIT2', b'', size=0xfffffff6), comment(3)), None)):
-        assert smpb_text(tags) == want, (case, smpb_text(tags))
+        got = smpb_text(tags)
+        assert got == want, (case, got)
+    # A failed seek can leave the fd at exactly the offset requested, with valid bytes ready to read.
+    tags = id3(3, comment(3, other)) + id3(3, comment(3))
+    assert smpb_text(tags, fail_at=0) is None
+    assert smpb_text(tags, fail_at=10) == good  # skip the first tag's frame, then resume at the second tag
     # Only the tags ahead of the audio, and nothing off a file that ends in one.
     tags = id3(3, title)
     assert smpb_text(tags + id3(3, comment(3)), len(tags)) is None
@@ -555,6 +577,19 @@ int main(int argc, char **argv) {
         assert block(b'111111222222333333444444', bps=3) == b'111111'
         assert block(b'555555', bps=3) == b'222222'
     finally:
+        lib.destroy(p)
+
+    # No tail buffer on the first block. Even after memory returns, trimming partway through would lose audio.
+    fail_tail = C.c_int.in_dll(lib, 'fail_tail')
+    p = lib.create(h, len(h))
+    assert p
+    try:
+        fail_tail.value = 1
+        assert block(b'keep') == b'keep'
+        fail_tail.value = 0
+        assert block(b'next') == b'next'
+    finally:
+        fail_tail.value = 0
         lib.destroy(p)
 
     cases = 0
