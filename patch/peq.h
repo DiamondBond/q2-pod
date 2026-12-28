@@ -327,6 +327,7 @@ typedef struct af_instance {
     struct af_instance *next, *prev;
     double delay, mul;
 } af_instance;
+af_data *peq_finish(af_instance *af, af_data *data, int capacity, const char *next);
 /* Linux o32 auxiliary vector, AT_HWCAP bit HWCAP_MIPS_MSA. Shared by Night Shift and
  * Realistic Surround. An older kernel or an unreadable auxv leaves SIMD off. */
 static inline int have_msa(void) {
@@ -454,6 +455,7 @@ void room_setup(stereo_dsp *d, int continuing);
 struct surround *room_request(int key, int wait);
 struct surround *room_prepare(int key);
 attack_guard *room_begin(stereo_dsp *d, int on);
+unsigned room_delay(const stereo_dsp *d);
 void room_retire(struct surround *s);
 void room_cancel(stereo_dsp *d);
 static inline void stereo_discard(stereo_dsp *d) {

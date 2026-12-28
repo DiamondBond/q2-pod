@@ -972,6 +972,16 @@ static void select_room(stereo_dsp *d, int on, int fade) {
     }
 }
 
+/* One millisecond past the near peak lets the final direct pulse reach
+ * both ears. Leave the room decay behind. */
+unsigned room_delay(const stereo_dsp *d) {
+    const struct surround *s = d->room;
+    if (s->key % ROOM_COUNT != ROOM_X) s = d->incoming;
+    if (!s || s->key % ROOM_COUNT != ROOM_X) return 0;
+    unsigned direct = s->factor > 1 ? s->high->delay : direct_frame(d->feed.rate);
+    return 2 * ATTACK_AHEAD * s->factor + direct + PEAK_DELAY + d->feed.rate / 1000;
+}
+
 /* Choose the same room for the input detector and the convolution, even
  * when the loader finishes during this read. A failed load changes neither. */
 attack_guard *room_begin(stereo_dsp *d, int on) {
