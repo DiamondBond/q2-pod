@@ -487,6 +487,26 @@ static void spatial_routing(int hz) {
     stop();
 }
 
+/* The unbounded shelf cascade would overflow a float before the room
+ * or Dynamics could measure it. play() checks every output sample. */
+static void stacked_shelves(void) {
+    peq_preset p;
+    peq_default(&p);
+    p.bypass = 0;
+    p.automatic = 1;
+    p.count = 20;
+    for (int i = 0; i < p.count; ++i) p.bands[i] = (peq_band){1, 1, 1000, 24, 10};
+    assert(peq_save(PEQ_ACTIVE, &p, 1) == 1);
+    for (int id = 0; id < ROOM_COUNT; ++id) {
+        track(48000, mode(id) | (1 << DYNAMICS_SHIFT));
+        feclearexcept(FE_INVALID | FE_OVERFLOW);
+        for (int i = 0; i < 5; ++i) assert(play(4096, .5f) == 4096);
+        assert(!fetestexcept(FE_INVALID | FE_OVERFLOW));
+        stop();
+    }
+    assert(!unlink(PEQ_ACTIVE));
+}
+
 /* Mute Zenith and then the side speakers in turn. Both must come through
  * on sparse stereo, disappear on a crash and recover after the hold. */
 static void spatial_protection(int hz) {
@@ -973,6 +993,7 @@ int main(void) {
     spatial_routing(48000);
     spatial_protection(44100);
     spatial_protection(48000);
+    stacked_shelves();
     spatial_dynamics(44100);
     spatial_dynamics(48000);
     spatial_tail(44100);

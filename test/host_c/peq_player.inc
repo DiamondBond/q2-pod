@@ -1998,6 +1998,7 @@ static void past_sound_check(void) {
     for (unsigned t = 0; t < sizeof tops / sizeof *tops; ++t) {
         float held = 0, release = 1 - 10.0f / 44100, gain = peak_gain(&held, tops[t], release, 0);
         assert(gain > 0 && gain < 1);
+        if (isfinite(tops[t])) assert(tops[t] * gain <= 1);
         for (int i = 0; i < 2 * 44100; ++i) gain = peak_gain(&held, 0.25f, release, 0);
         assert(gain > 0.99f);
     }
@@ -2051,6 +2052,23 @@ static void eq_limit_check(void) {
         a.uninit(&a);
     }
     peq_volume = 1;
+    /* A stack of valid boosts can exceed one million even with Auto
+     * at its full cut. Limit both channels using the actual peak. */
+    peq_default(&p);
+    p.bypass = 0;
+    p.automatic = 1;
+    for (int i = 0; i < p.count; ++i) p.bands[i] = (peq_band){1, 0, 1000, 24, 1};
+    assert(peq_save(PEQ_ACTIVE, &p, 1) == 1);
+    track(&a, 44100);
+    memcpy(got[0], in, sizeof in);
+    for (int at = 0; at < 8 * 1024; at += 1024) feed_play(&a, got[0] + 2 * at, at, 44100);
+    peak = 0;
+    for (int i = 0; i < 8 * 1024; ++i) {
+        assert(fabsf(got[0][2 * i]) <= 1 && got[0][2 * i + 1] * 2 == got[0][2 * i]);
+        peak = fmax(peak, fabsf(got[0][2 * i]));
+    }
+    assert(peak > .99);
+    a.uninit(&a);
     /* Switched off inside a block: its 20 ms slide out lies in that block, and the limiter must hold the boosted
      * peaks there under full scale too, though the EQ is off by the time the slide has ended. */
     p = active(0, 6);

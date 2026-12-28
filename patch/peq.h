@@ -343,11 +343,15 @@ static inline int have_msa(void) {
 }
 
 /* One gain for all channels. Catch a sample overload immediately and release
- * over 100 ms. Ease any remaining cut out by the last frame of a mix. A peak past
- * any sound is held as 1e6: one near a float's end would take 9 s to let go, and
- * an infinite one never would. */
+ * over 100 ms. Ease any remaining cut out by the last frame of a mix. A peak near
+ * a float's end would take 9 s to let go, and an infinite one never would. */
 static inline float peak_gain(float *held, float top, float release, unsigned left) {
-    if (!(top < 1e6f)) top = 1e6f;
+    if (!(top < 1e6f)) {
+        /* Bound the release history only. The current frame needs the full
+         * cut, with room for rounding even when the gain is subnormal. */
+        *held = 1e6f - 1;
+        return (1.0f - 0x1p-21f) / (__builtin_isfinite(top) ? top : 1e6f);
+    }
     float over = top > 1 ? top - 1 : 0;
     if (!over && !*held) return 1;
     float next = over >= *held ? over : over + (*held - over) * release;
