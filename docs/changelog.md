@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.1.4**:
+  - **DSE Field** adds a fourth **Listening Room** for headphones. It keeps the speakers in front and deep bass out of the reflections. As the backing widens, the room around a centred voice stays steady. Selecting it sets **Stereo Width** to 115%, **Smart Width** to On and **Dynamics** to Low.
   - **Bluetooth AAC** keeps packet numbers consecutive when you resume music, so a long pause no longer looks like lost audio to your headphones.
   - **Update Library** now picks up edits to CUE tracks even when only the track or disc number changes.
   - Previewing the first CUE chapter of an audiobook keeps your place in the whole file. **Resume** skips a jump if the chapter is missing from the list or the book is now too short.

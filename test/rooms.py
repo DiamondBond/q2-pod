@@ -1,4 +1,4 @@
-"""DSE 1.0 and DSE Pro. Compare the stereo stage with independent FIRs.
+"""Check the DSE room responses, routing and reconstructed peaks.
 
 Run python3 test/rooms.py with NumPy and SciPy. An optional argument is the
 patch directory from the unmodified release for a bitwise DSE 1.0 comparison.
@@ -112,7 +112,7 @@ def true_peak_db(x):
     return 20*np.log10(np.max(abs(y)))
 
 
-def intersample(process, rate, speaker):
+def intersample(process, rate, speaker, room):
     # Phase a quarter-rate tone at the louder ear halfway between samples.
     # Taper both ends so neither a click nor truncation sets the peak.
     n = np.arange(rate)
@@ -120,17 +120,22 @@ def intersample(process, rate, speaker):
     x = np.zeros((rate, 2))
     x[:, speaker] = wave*np.cos(.5*np.pi*n)
     i = rate//8*4
-    y = process(x, rate, 1)[i:i+128].T.reshape(2, -1, 4).mean(axis=1)
+    y = process(x, rate, room)[i:i+128].T.reshape(2, -1, 4).mean(axis=1)
     z = y[:, 0] - 1j*y[:, 1]
     amp = z[np.argmax(abs(z))]
     x[:, speaker] = wave*np.cos(.5*np.pi*n + np.pi/4 - np.angle(amp))*1.065/abs(amp)
-    raw = 4*process(x/4, rate, 1)
-    assert np.max(abs(raw)) < 10**(-1/20) and true_peak_db(raw) > .4
     # A following software volume can already provide the headroom.
-    assert np.array_equal(process(x, rate, 1, cut=.5), raw)
-    y = process(x, rate, 1)
+    raw = process(x, rate, room, cut=.5)
+    assert np.max(abs(raw)) < 10**(-1/20) and true_peak_db(raw) > .4
+    if room == 3:
+        # Keep the detector input identical. Scaling the stimulus can move
+        # quiet FFT bins across the silence floor of the adaptive return.
+        assert np.array_equal(process(x, rate, room, cut=.25), raw)
+    else:
+        assert np.array_equal(raw, 4*process(x/4, rate, room))
+    y = process(x, rate, room)
     db = true_peak_db(y)
-    assert -1.1 < db <= -.999, (rate, speaker, db)
+    assert -1.1 < db <= -.999, (rate, room, speaker, db)
     # Neither ear should change relative to the other under gain reduction.
     a, b = y[i:i+128], raw[i:i+128]
     assert np.max(abs(a[:, 0]*b[:, 1] - a[:, 1]*b[:, 0])) < 1e-6
@@ -531,6 +536,69 @@ def smart_width(process, rate):
         assert abs(added(outside, 1, low)) < .001
 
 
+def field_response(process, rate):
+    # Measure the adaptive stage itself. Two separate hard pans do not
+    # add up to the response to an instrument panned to the centre.
+    factor = rate//44100
+    base = rate//factor
+    x = np.zeros((rate//2, 2), dtype='f')
+    at = rate//10 + 43
+    x[at, 0] = .3
+    width = (18 << 3) | 256  # 115%, Smart
+    flags = width | (1 << 9)  # Dynamics Low
+    left, right, centre = (process(v, rate, 3, flags) for v in (x, x[:, ::-1], x+x[:, ::-1]))
+    near = np.argmax(abs(left[:, 0]))
+    far = near + (11 if base == 44100 else 12)*factor
+    assert np.argmax(abs(left[:, 1])) == np.argmax(abs(right[:, 0])) == far
+    assert np.argmax(abs(right[:, 1])) == near and np.all(np.argmax(abs(centre), axis=0) == near)
+    if factor == 1:
+        assert near-at == (1427 if base == 44100 else 1428)
+        # An unrelated backing must not change a held centre or its decay.
+        # Swap the backing's polarity and average to cancel its own response.
+        # Leave Dynamics off so the onset cannot lift the direct sound.
+        t = np.arange(rate)/rate
+        voice = .04*np.sin(2*np.pi*1800*t)[:, None] * [1, 1]
+        bed = .06*np.sin(2*np.pi*6000*t) * ((t > .25) & (t < .65))
+        side = bed[:, None] * [1, -1]
+        alone, a, b = (process(v, rate, 3, width) for v in (voice, voice+side, voice-side))
+        assert np.max(abs((a+b)*.5-alone)) < 1e-6
+
+        # Check narrow cancellations at either ear, including between the
+        # frequency bins used to fit the room. Use a linear centre impulse.
+        mono = process(x+x[:, ::-1], rate, 3)
+        l, r = np.fft.rfft(mono, n=rate, axis=0)[250:10001].T
+        assert np.max(abs((l-r)/(l+r))) < .25
+
+        # Both ends of the delay search, a pan, and a deliberately narrow
+        # stereo mix. Compare the settled side energy with Smart Width off.
+        a, b = np.random.default_rng(3204).normal(0, .05, (2, rate//2))
+        for r, detail in [(a, False), (.75*a, False), (-a, False),
+                          (np.roll(a, rate//200), False), (np.roll(a, -(rate//200)), False),
+                          (.5*a+.7*b, True)]:
+            stereo = np.column_stack((a, r))
+            plain, smart = (process(stereo, rate, 3, f)[rate//4:] for f in (0, width))
+            if detail:
+                side = [np.sum((y[:, 0]-y[:, 1])**2) for y in (plain, smart)]
+                assert 1.10 < side[1]/side[0] < 1.33
+            else:
+                assert np.max(abs(plain-smart)) < 1e-6
+    sos = signal.butter(3, (480, 3500), 'bandpass', fs=rate, output='sos')
+    split = near + round(.0025*rate)
+    for y, target in [(centre, 12.3), (left, 10.1), (right, 10.1)]:
+        z = signal.sosfiltfilt(sos, y, axis=0)
+        ratio = 10*np.log10(np.sum(z[:split]**2)/np.sum(z[split:]**2))
+        assert abs(ratio-target) < .75, (rate, ratio)
+    if rate == 48000:
+        # Every long partition must carry its own upper bins and preserve
+        # the measured waveform after the input gains have been applied.
+        wet = np.fromfile(ASSETS/'field-room-48000.wav', '<f4', offset=56).reshape(-1, 4)
+        for start in range(2048, len(wet), 2048):
+            a = wet[start:start+2048]
+            i = near-20+start
+            b = np.column_stack((left[i:i+2048], right[i:i+2048]))
+            assert np.corrcoef(a.ravel(), b.ravel())[0, 1] > .999, start
+
+
 def check(process, old=None):
     rng = np.random.default_rng(129)
     for rate in RATES[:2]:
@@ -559,9 +627,11 @@ def check(process, old=None):
         room_tone(process, rate)
         smart_width(process, rate)
         for speaker in (0, 1):
-            intersample(process, rate, speaker)
+            for room in (1, 2, 3):
+                intersample(process, rate, speaker, room)
 
     for rate in RATES:
+        field_response(process, rate)
         ambience(process, rate)
         dynamics(process, rate)
         # Separate L and R impulses, including both full decays. Exercise every
@@ -570,6 +640,12 @@ def check(process, old=None):
         impulses = np.zeros((2*n, 2), dtype='f')
         impulses[0, 0] = impulses[n, 1] = .5
         noise = rng.uniform(-.1, .1, (n, 2)).astype('f')
+        # Field shares the true-peak path but also has two separate queues.
+        hot = np.pad(60*noise[:rate//8], ((0, rate//20), (0, 0)))
+        flags = (11 << 3) | 256 | (2 << 9)
+        y = process(hot, rate, 3, flags)
+        assert np.array_equal(y, process(hot, rate, 3, flags, block=1024))
+        assert true_peak_db(y) <= -.99
         errors = []
         for room in range(len(ROOMS)):
             worst = 0.

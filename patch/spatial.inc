@@ -294,20 +294,25 @@ static float delayed_copy(spatial *x, const float *input) {
     float left = 0, maximum = 0;
     for (int i = lag + 1; i < WINDOW - lag; i += 4) left += first[i] * first[i];
     if (left < 1e-15f) return 1;
-    /* Try zero delay first. Most identical channels finish in one pass. */
-    for (int k = 0; k <= 2 * lag; ++k) {
-        int d = k & 1 ? -(k + 1) / 2 : k / 2;
-        float right = 0, product = 0;
+    /* Test four delays in parallel without changing the order of any
+     * dot product. Start with zero for mono. At 44.1 and 48 kHz a side
+     * of the search is exactly 55 or 60 full vectors. */
+    for (int k = 0; k <= 2 * lag; k += 4) {
+        int d = !k ? 0 : k <= lag ? -k : k - lag - 3;
+        four right = { 0 }, product = { 0 };
         for (int i = lag + 1; i < WINDOW - lag; i += 4) {
-            float b = second[i + d];
+            four b = LOAD(second + i + d);
             right += b * b;
             product += b * first[i];
         }
-        /* Below this, even the minimum denominator gives at most .64,
-         * below the .76 threshold. Skip both potentially tiny products. */
-        if (__builtin_fabsf(product) < 8e-16f) continue;
-        float score = product * product / (left * right + 1e-30f);
-        if (score > maximum) maximum = score;
+        for (int j = 0; j < 4; ++j) {
+            /* Even the smallest denominator caps these scores at .64,
+             * below the .76 threshold. Avoid both tiny products. */
+            float p = product[j];
+            if (__builtin_fabsf(p) < 8e-16f) continue;
+            float score = p * p / (left * right[j] + 1e-30f);
+            if (score > maximum) maximum = score;
+        }
         if (maximum >= .98f) break;
     }
     return raised((maximum - .76f) / .22f);
@@ -572,6 +577,8 @@ static void spatial_synthesize(struct surround *s, const pair *spectrum, float *
     }
 }
 
+#include "field.inc"
+
 static void spatial_hop(struct surround *s, unsigned at, unsigned start) {
     spatial *x = s->spatial;
     spatial_stream *v = &x->stream;
@@ -587,11 +594,16 @@ static void spatial_hop(struct surround *s, unsigned at, unsigned start) {
     split_fft(s, s->sum, WINDOW);
     spatial_power(x, s->sum);
     spatial_impact(x);
-    spatial_angles(x);
-    spatial_split(x, s->sum, s->past, room_permission(x, in));
+    int field = s->key % ROOM_COUNT == ROOM_FIELD;
+    if (field)
+        field_split(x, s->sum, s->past, in);
+    else {
+        spatial_angles(x);
+        spatial_split(x, s->sum, s->past, room_permission(x, in));
+    }
     const pair *paths[] = { s->sum, s->past, x->change, x->lateral_bins };
     float *inputs[] = { s->input, v->side, v->change, v->lateral };
-    for (unsigned i = 0; i < 4; ++i) {
+    for (unsigned i = 0; i < (field ? 2 : 4); ++i) {
         float *out = inputs[i] + 2 * at;
         spatial_synthesize(s, paths[i], v->overlap[i], out);
         if (v->skip) memset(out, 0, 2 * HOP * sizeof *out);

@@ -297,14 +297,14 @@ static void stale_room(void) {
 
 /* Corrupt one WAVE field at a time in the private copy. The samples and
  * their checksum are intact, so only the header can reject the file. */
-static void bad_headers(void) {
-    int fd = open(files[ROOM_X][1].path, O_RDWR);
+static void bad_headers(int id) {
+    int fd = open(files[id][1].path, O_RDWR);
     assert(fd >= 0);
     for (int offset = 0; offset < 56; offset += 4) {
         unsigned saved, bad = 0;
         assert(pread(fd, &saved, 4, offset) == 4);
         assert(pwrite(fd, &bad, 4, offset) == 4);
-        assert(!room_prepare(room_key(48000, ROOM_X)) && !live);
+        assert(!room_prepare(room_key(48000, id)) && !live);
         assert(pwrite(fd, &saved, 4, offset) == 4);
     }
     /* A valid header with a non-finite or missing last tap must also
@@ -313,9 +313,9 @@ static void bad_headers(void) {
     float saved, bad = NAN;
     assert(pread(fd, &saved, 4, last) == 4);
     assert(pwrite(fd, &bad, 4, last) == 4);
-    assert(!room_prepare(room_key(48000, ROOM_X)) && !live);
+    assert(!room_prepare(room_key(48000, id)) && !live);
     assert(!ftruncate(fd, last));
-    assert(!room_prepare(room_key(48000, ROOM_X)) && !live);
+    assert(!room_prepare(room_key(48000, id)) && !live);
     assert(pwrite(fd, &saved, 4, last) == 4);
     assert(!close(fd));
 }
@@ -329,7 +329,7 @@ static void failures(void) {
         fail = 1;
         *feed = mode(id);
         settled(id);
-        assert(!fail && opens == before + 2 + 2 * (id == ROOM_SPATIAL));
+        assert(!fail && opens == before + 2 + 2 * (id == ROOM_SPATIAL) + (id == ROOM_FIELD));
         stop();
     }
     track(48000, mode(0));
@@ -417,7 +417,7 @@ static void endings(int hz, int id) {
         af_data data = {pcm, 8, hz, 2, 0x1d, 4};
         af.play(&af, &data);
         assert(!pcm[0] && !pcm[1]);
-        int frames = id == ROOM_SPATIAL ? 16384 : 4096;
+        int frames = id >= ROOM_SPATIAL ? 16384 : 4096;
         if (!pass) {
             for (int i = 0; i < frames; i += 4096) {
                 assert(play(4096, 0) == 4096);
@@ -428,12 +428,12 @@ static void endings(int hz, int id) {
             assert(!finish(0));
             peq_next_flag = 0;
             int next[52] = {[0x3c/4] = 48000, [0x44/4] = 2};
-            /* Force DSE X to drain into its own buffer, even at 44.1 kHz. */
-            int cap = id == ROOM_SPATIAL ? 8 : (int)sizeof pcm;
+            /* Force the spatial rooms to drain into their own buffer, even at 44.1 kHz. */
+            int cap = id >= ROOM_SPATIAL ? 8 : (int)sizeof pcm;
             data.len = 0;
             assert(peq_finish(&af, &data, cap, hz == 48000 ? 0 : (const char *)next) == &data);
             int n = data.len / 8;
-            assert(n > 0 && n < (id == ROOM_SPATIAL ? hz / 25 : hz / 100));
+            assert(n > 0 && n < (id >= ROOM_SPATIAL ? hz / 25 : hz / 100));
             assert(n <= frames && !memcmp(data.audio, reference, 8 * n));
             for (int c = 0; c < 2; ++c) {
                 int peak = 0;
@@ -447,11 +447,11 @@ static void endings(int hz, int id) {
     }
 }
 
-/* A mono signal and a wall of independent noise both keep Zenith closed.
- * Width can still change the stereo part on the direct path. */
-static void spatial_routing(int hz) {
+/* Seek and replay with different controls. Muting the reflection bank
+ * should expose Field's room, while X leaves Zenith shut on these inputs. */
+static void spatial_routing(int hz, int id) {
     int width = WIDTH_SMART | (18 << WIDTH_SHIFT), low = 1 << DYNAMICS_SHIFT;
-    int base = mode(ROOM_SPATIAL);
+    int base = mode(id);
     track(hz, base);
     float reference[4][4096 * 2];
     for (int pass = 0; pass < 5; ++pass) {
@@ -480,7 +480,10 @@ static void spatial_routing(int hz) {
             }
         }
         if (pass == 1) assert(delta[0] < 1e-10 && delta[1] > 1e-4);
-        if (pass == 4) assert(!delta[0] && !delta[1]);
+        if (pass == 4) {
+            if (id == ROOM_FIELD) assert(delta[0] > 1e-3 && delta[1] > 1e-3);
+            else assert(!delta[0] && !delta[1]);
+        }
         if (pass == 2) assert(delta[0] > 1e-4); /* Dynamics changed the attack */
         if (pass == 3) assert(!delta[0] && !delta[1]); /* seek resets both histories */
     }
@@ -558,11 +561,11 @@ static void spatial_protection(int hz) {
 
 /* Measure the new attack and a held tone separately in the same output.
  * The two lower tones start together to trigger the shared detector. */
-static void spatial_dynamics(int hz) {
+static void spatial_dynamics(int hz, int id) {
     const double step = 2 * 3.141592653589793 / 512;
     double power[2][2];
     for (int low = 0; low <= 1; ++low) {
-        int flags = mode(ROOM_SPATIAL) | WIDTH_SMART | (18 << WIDTH_SHIFT) | (low << DYNAMICS_SHIFT);
+        int flags = mode(id) | WIDTH_SMART | (18 << WIDTH_SHIFT) | (low << DYNAMICS_SHIFT);
         track(hz, flags);
         for (int block = 0; block < 2; ++block) {
             for (int i = 0; i < 4096; ++i) {
@@ -592,8 +595,8 @@ static void spatial_dynamics(int hz) {
 }
 
 /* Let one or both channels go silent while the coherence estimates decay. */
-static void spatial_tail(int hz) {
-    struct surround *s = room_prepare(room_key(hz, ROOM_SPATIAL));
+static void spatial_tail(int hz, int id) {
+    struct surround *s = room_prepare(room_key(hz, id));
     assert(s);
     s->spatial->width = .15f;
     s->spatial->dynamics = .2f;
@@ -627,6 +630,25 @@ static void spatial_tail(int hz) {
         assert(!fetestexcept(FE_UNDERFLOW));
     }
     checked_free(s);
+}
+
+/* The long wet bank has its own partial sums, even without extra speakers.
+ * Neither the last loader FFT nor the old upper bins can reach silence. */
+static void field_silence(int hz) {
+    track(hz, mode(ROOM_FIELD) | WIDTH_SMART | (18 << WIDTH_SHIFT) | (1 << DYNAMICS_SHIFT));
+    int blocks = 3 * hz / room_rate(hz);
+    for (int pass = 0; pass < 2; ++pass) {
+        if (pass) {
+            for (int i = 0; i < blocks; ++i) play(4096, .1f);
+            sought = 1;
+        }
+        for (int i = 0; i < blocks; ++i) {
+            assert(play(4096, 0) == 4096);
+            sought = 0;
+            for (int j = 0; j < 8192; ++j) assert(!pcm[j]);
+        }
+    }
+    stop();
 }
 
 static void joins(void) {
@@ -772,8 +794,8 @@ static void room_reset(int hz) {
 /* At one quarter the sample rate the peak is the hypotenuse of two
  * successive samples. Phase the left speaker so both samples fall below
  * the ceiling at the near ear, with an overload between them. */
-static void intersample(void) {
-    int setting = mode(ROOM_X);
+static void intersample(int id) {
+    int setting = mode(id);
     track(48000, setting);
     float wave[4] = {.125f, 0, -.125f, 0};
     for (int pass = 0; pass < 3; ++pass) {
@@ -972,7 +994,7 @@ static void effects(void) {
         settled(id % ROOM_COUNT);
         assert(!((player_state *)af.setup)->dsp.current.bypass);
         assert(!d->feed.on);
-        if (id % ROOM_COUNT == ROOM_SPATIAL) {
+        if (id % ROOM_COUNT >= ROOM_SPATIAL) {
             assert(fabsf(d->room->spatial->width - .4f) < .0001f && fabsf(d->room->spatial->dynamics - .4f) < .0001f);
             assert(!d->history.smart.choice && !d->history.dynamics.choice);
         } else
@@ -990,7 +1012,8 @@ int main(void) {
     feed = flag(CROSSFEED_FILE);
     mono = flag(MONO_FILE);
     fade = flag(XFADE_FILE);
-    bad_headers();
+    bad_headers(ROOM_X);
+    bad_headers(ROOM_FIELD); /* fail after loading the front */
     loader_start();
     late_setting();
     format_gap();
@@ -1010,22 +1033,25 @@ int main(void) {
     for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) {
         endings(rates[i], ROOM_X);
         endings(rates[i], ROOM_SPATIAL);
+        endings(rates[i], ROOM_FIELD);
+        field_silence(rates[i]);
     }
-    spatial_routing(44100);
-    spatial_routing(48000);
-    spatial_protection(44100);
-    spatial_protection(48000);
+    for (int i = 0; i < 2; ++i) {
+        spatial_protection(rates[i]);
+        for (int id = ROOM_SPATIAL; id <= ROOM_FIELD; ++id) {
+            spatial_routing(rates[i], id);
+            spatial_dynamics(rates[i], id);
+            spatial_tail(rates[i], id);
+        }
+    }
     stacked_shelves();
-    spatial_dynamics(44100);
-    spatial_dynamics(48000);
-    spatial_tail(44100);
-    spatial_tail(48000);
     width_changes(0);
     width_changes(180);
     width_changes(310);
     room_reset(48000);
     room_reset(384000);
-    intersample();
+    intersample(ROOM_X);
+    intersample(ROOM_FIELD);
     limiter_batches(44100);
     limiter_batches(384000);
     attack(0);

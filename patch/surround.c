@@ -9,6 +9,7 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
+/* Modified to add the DSE Field front and reflection paths. */
 /* Realistic Surround. DSE 1.0 uses Joe0Bloggs' four speaker-to-ear responses, as used in
  * JamesDSP (assets/surround/surround-notice.txt). One stereo FFT per direction per block, with
  * the long impulse split into blocks so we can use the whole recording without waiting
@@ -139,6 +140,8 @@ static const room_file files[ROOM_COUNT][3] = {
     [ROOM_SPATIAL] = { { PEQ_ROOT "/etc/spatial-48000.wav", 0x8cb1171c },
                        { PEQ_ROOT "/etc/spatial-zenith-48000.wav", 0xc4f7e0dd },
                        { PEQ_ROOT "/etc/spatial-side-48000.wav", 0x499f199b } },
+    [ROOM_FIELD] = { { PEQ_ROOT "/etc/field-48000.wav", 0xd18100ec },
+                     { PEQ_ROOT "/etc/field-room-48000.wav", 0x6e820633 } },
 };
 
 typedef struct {
@@ -542,21 +545,32 @@ struct surround *room_prepare(int key) {
     int native = key / ROOM_COUNT, id = key % ROOM_COUNT;
     int rate = room_rate(native);
     if (!rate || native > rate * MAX_FACTOR) return 0;
-    unsigned factor = native / rate, spatial_room = id == ROOM_SPATIAL;
+    int field = id == ROOM_FIELD;
+    unsigned factor = native / rate, spatial_room = id == ROOM_SPATIAL || field;
     const room_file *file = &files[id][!spatial_room && rate == 48000];
     int fd = open(file->path, 0);
     if (fd < 0) return 0;
     /* One allocation. DSE X shares front coefficients with the rotation.
      * The side speakers need two short partitions and Zenith needs four
      * short and two long ones. All use the same transform workspace. */
-    enum { LATERAL = 2 * SHORT_BINS, ZENITH = SPLIT * SHORT_BINS + 2 * BINS };
+    /* Field needs only one short partition for the front. Its separate
+     * reflection bank covers five blocks, with the first split in four. */
+    enum { LATERAL = 2 * SHORT_BINS, FIELD_BLOCKS = 5 };
+    /* The 44.1 kHz converter stores the longer response and half the
+     * resampling kernel in the empty histories during preparation. */
+    _Static_assert(((1 + SPLIT) * SHORT_BINS + (FIELD_BLOCKS - 1) * BINS) * sizeof(pair) >=
+                       (4 * FIELD_BLOCKS * BLOCK + LOBE + 1) * sizeof(float),
+                   "Field resampling workspace");
+    unsigned wet_blocks = field ? FIELD_BLOCKS - 1 : 2;
+    unsigned wet_bins = SPLIT * SHORT_BINS + wet_blocks * BINS;
     unsigned split = factor > 1 || spatial_room;
     unsigned long_bins = ((room_frames(rate) + BLOCK - 1) / BLOCK - split) * BINS;
-    unsigned bins = long_bins + split * SPLIT * SHORT_BINS;
+    if (field) long_bins = 0;
+    unsigned bins = field ? SHORT_BINS : long_bins + split * SPLIT * SHORT_BINS;
     unsigned extra = id == ROOM_X ? (split ? (SPLIT - 1) * SHORT_BINS : BINS) : 0;
     unsigned high = high_bytes(factor, spatial_room);
-    unsigned total = bins + spatial_room * (ZENITH + LATERAL);
-    unsigned histories = total + spatial_room * bins;
+    unsigned total = bins + spatial_room * wet_bins + (field || !spatial_room ? 0 : LATERAL);
+    unsigned histories = total + (id == ROOM_SPATIAL ? bins : 0);
     struct surround *s =
         calloc(1, sizeof *s + high + spatial_room * sizeof(spatial) +
                       (total + 2 * extra) * sizeof(response) + histories * sizeof(pair));
@@ -576,23 +590,25 @@ struct surround *room_prepare(int key) {
         s->room.history = history;
         s->early.h = h + long_bins;
         s->early.history = history + long_bins;
-        int ok = load(s, fd, rate, file->checksum, &s->room, &s->early,
-                      room_frames(spatial_room ? 48000 : rate));
+        unsigned frames = field ? EARLY : room_frames(spatial_room ? 48000 : rate);
+        int ok = load(s, fd, rate, file->checksum, &s->room, &s->early, frames);
         close(fd);
         if (ok && spatial_room) {
             x->room.h = h + bins;
             x->room.history = history + bins;
-            x->early.h = x->room.h + 2 * BINS;
-            x->early.history = x->room.history + 2 * BINS;
-            x->lateral.h = h + bins + ZENITH;
-            x->lateral.history = history + bins + ZENITH;
-            for (unsigned i = 1; ok && i <= 2; ++i) {
-                fd = open(file[i].path, 0);
-                ok = fd >= 0 &&
-                     load(s, fd, rate, file[i].checksum, &x->room, i == 1 ? &x->early : &x->lateral,
-                          i == 1 ? 3 * BLOCK : 2 * EARLY);
-                if (fd >= 0) close(fd);
-            }
+            x->early.h = x->room.h + wet_blocks * BINS;
+            x->early.history = x->room.history + wet_blocks * BINS;
+            fd = open(file[1].path, 0);
+            ok = fd >= 0 &&
+                 load(s, fd, rate, file[1].checksum, &x->room, &x->early, (1 + wet_blocks) * BLOCK);
+            if (fd >= 0) close(fd);
+        }
+        if (ok && id == ROOM_SPATIAL) {
+            x->lateral.h = h + bins + wet_bins;
+            x->lateral.history = history + bins + wet_bins;
+            fd = open(file[2].path, 0);
+            ok = fd >= 0 && load(s, fd, rate, file[2].checksum, &x->room, &x->lateral, 2 * EARLY);
+            if (fd >= 0) close(fd);
             x->change_room.h = s->room.h;
             x->change_room.history = history + total;
             x->change_room.count = s->room.count;
@@ -693,7 +709,9 @@ static void convolve(struct surround *s, bank *b, const float *input, float *out
     unsigned bins = block / 4 + 1;
     spatial *sp = s->spatial;
     bank *extra = sp ? b->extra : 0;
-    pair *past = extra ? sp->pending : s->past;
+    /* spatial_block has already summed the upper bins of each long
+     * bank. Field has a wet history even without the extra speakers. */
+    pair *past = sp && b == &sp->room ? sp->pending : s->past;
     if (!at) {
         if (s->reflections) reflect(s, b, bins);
         history_sum(b, past, bins, 0, s->factor > 1 || sp ? SHORT_BINS : bins);
@@ -817,12 +835,19 @@ static void spatial_block(struct surround *s, unsigned at) {
     for (unsigned i = 0; i < EARLY; i += HOP) spatial_hop(s, at + i, i);
     convolve(s, &s->early, s->input + 2 * at, r->ready, EARLY, 0, EARLY);
     convolve(s, &x->early, r->side + 2 * at, r->wet_early, EARLY, 0, EARLY);
-    mix_return(r, at);
+    int field = s->key % ROOM_COUNT == ROOM_FIELD;
+    if (!field) mix_return(r, at);
     /* High-rate playback adds the delayed native signal after interpolation.
      * Remove the original, equally delayed room-rate signal exactly once. */
     const float *dry = r->signal + 2 * (DIRECT - x->direct);
     for (unsigned i = 0; i < 2 * EARLY; i += 4) {
-        four v = LOAD(r->ready + i) + LOAD(r->late + 2 * at + i);
+        /* Field's front fits in the early partition. Only its independently
+         * driven reflections have a tail. DSE X also has a late front. */
+        four v = LOAD(r->ready + i);
+        if (field)
+            v += LOAD(r->wet_early + i) + LOAD(r->wet_late + 2 * at + i);
+        else
+            v += LOAD(r->late + 2 * at + i);
         if (s->factor > 1) v -= LOAD(dry + i);
         STORE(r->ready + i, v);
     }
@@ -830,10 +855,10 @@ static void spatial_block(struct surround *s, unsigned at) {
     /* The short transforms leave upper bins free. Spread the long history
      * over the first three reads to avoid a burst on the fourth. */
     if (at + EARLY < BLOCK) {
-        history_sum(&s->room, s->past, BINS, SHORT_BINS + at / 4, EARLY / 4);
+        if (s->room.count) history_sum(&s->room, s->past, BINS, SHORT_BINS + at / 4, EARLY / 4);
         history_sum(&x->room, x->pending, BINS, SHORT_BINS + at / 4, EARLY / 4);
     } else {
-        convolve(s, &s->room, s->input, r->late, BLOCK, 0, BLOCK);
+        if (s->room.count) convolve(s, &s->room, s->input, r->late, BLOCK, 0, BLOCK);
         convolve(s, &x->room, r->side, r->wet_late, BLOCK, 0, BLOCK);
     }
 }
@@ -1211,7 +1236,7 @@ static void reset_room(struct surround *s, int rate, int live) {
         clear(&s->spatial->room);
     }
     /* The loader has already initialized both banks and the resampler. */
-    if (!s->have && !s->room.filled) return;
+    if (!s->have && s->room.count && !s->room.filled) return;
     clear(&s->room);
     s->have = 0;
     if (s->factor > 1) high_reset(s, rate / (int)s->factor);
@@ -1299,7 +1324,7 @@ static void select_room(stereo_dsp *d, int on, int fade) {
      * needs over 35% of the audio duration, leave headroom for the decoder
      * and the other effects by using the two existing 20 ms dry ramps. */
     d->incoming = s;
-    /* Avoid ever running a second room beside DSE X's two banks. */
+    /* Run only one room at a time when either uses spectral analysis. */
     d->through_dry =
         s->spatial || d->room->spatial || d->cost * d->feed.rate > 350000000LL * d->timed;
     if (!d->through_dry) {
@@ -1320,7 +1345,7 @@ unsigned room_delay(const stereo_dsp *d) {
     return a > b ? a : b;
 }
 
-/* Poll once before choosing the input controls. Only hand them to DSE X
+/* Poll once before choosing the input controls. Only hand them to the spatial renderer
  * when its filters are ready. A pending or failed load keeps the old path. */
 int room_controls(stereo_dsp *d, int on, float width, float dynamics) {
     select_room(d, on, d->feed.rate / 50);

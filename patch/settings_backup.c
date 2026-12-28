@@ -98,6 +98,7 @@ enum {
     DSP_SLOTS = CHANNEL_SLOTS + 2,
     THEME_SLOTS = DSP_SLOTS + 3,
     ROOM_SLOTS = THEME_SLOTS + 2,
+    SPATIAL_SLOTS = THEME_SLOTS + 3,
     SLOTS = THEME_SLOTS + ROOM_COUNT
 };
 /* Each table an export was made with: a new key goes at the end, as a layout of its own. */
@@ -116,6 +117,7 @@ enum {
     LAYOUT_THEMES,
     LAYOUT_ROOMS,
     LAYOUT_SPATIAL,
+    LAYOUT_FIELD,
     LAYOUTS
 };
 static const unsigned char layouts[LAYOUTS] = { [LAYOUT_OLD] = OLD_SLOTS,
@@ -131,7 +133,8 @@ static const unsigned char layouts[LAYOUTS] = { [LAYOUT_OLD] = OLD_SLOTS,
                                                 [LAYOUT_DSP] = DSP_SLOTS,
                                                 [LAYOUT_THEMES] = THEME_SLOTS,
                                                 [LAYOUT_ROOMS] = ROOM_SLOTS,
-                                                [LAYOUT_SPATIAL] = SLOTS };
+                                                [LAYOUT_SPATIAL] = SPATIAL_SLOTS,
+                                                [LAYOUT_FIELD] = SLOTS };
 /* Night Listening's reader ignores the final two bytes. Keep its checksum and put "rm" or
  * "RM" there so an older Q2 can still restore every setting it knows. */
 enum { MOTION_OFF = 0x6d72, MOTION_ON = 0x4d52 };
@@ -406,7 +409,8 @@ static int load_backup(backup *b, const option *keys, const unsigned *sum) {
     }
     if (!n) return 0;
     if (n >= THEME_SLOTS && n < SLOTS) {
-        if (b->value[n] > BLUR_MAX || b->value[DSP_SLOTS + 1] > 2) return 0;
+        unsigned rooms = n == SPATIAL_SLOTS ? 3 : 2;
+        if (b->value[n] > BLUR_MAX || b->value[DSP_SLOTS + 1] > rooms) return 0;
         memmove(&b->themes, b->value + n, bytes - 8 - 2 * n);
     }
     if (b->themes > BLUR_MAX) return 0;
@@ -488,6 +492,8 @@ static void settings_file(backup *b, int restore) {
             if (b->value[i]) layout = LAYOUT_ROOMS;
         if (b->value[DSP_SLOTS + 1] == ROOM_SPATIAL + 1 || b->value[THEME_SLOTS + ROOM_SPATIAL])
             layout = LAYOUT_SPATIAL;
+        if (b->value[DSP_SLOTS + 1] == ROOM_FIELD + 1 || b->value[THEME_SLOTS + ROOM_FIELD])
+            layout = LAYOUT_FIELD;
         if (ok && !missing) {
             const char *ask = layout >= LAYOUT_TITLE /* 2.0.7 and earlier refuse these */
                                   ? tr("Replace backup?\nOlder versions can't import it.")
