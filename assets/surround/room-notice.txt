@@ -95,8 +95,12 @@ the bass attack early and the nearer ear louder on a pan. Apply the
 Match equal-power pans to the centre, with the greatest weight around
 1100 to 1800 Hz. Adjust the stereo difference at both ears, including
 the first arrival. Fit the centre from 2 to 31 ms at the same time to
-reduce narrow dips. Retain the interaural level contrast and all four
-peak times. Average the powers of the centre and independent speakers.
+reduce narrow dips. In the treble, constrain both the total power and
+the difference between the ears to smooth narrow peaks and dips.
+Retain the interaural level contrast and all four peak times. Ease the
+cut on the stereo difference above 250 Hz and add 0.3 dB to all paths
+from 260 to 520 Hz, tapering the boost at either end.
+Average the powers of the centre and independent speakers.
 Use the same minimum-phase correction on all paths, limiting the change
 in the voice band to 2.5 dB. Shorten the 1 kHz decay between 21 and
 77 ms. Leave headphone equalisation to the listener.

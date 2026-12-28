@@ -559,11 +559,11 @@ def bass_fit(h):
     weight[0] *= .5
     # The measured stereo difference has more energy relative to the centre
     # at 120–250 Hz than in the octaves on either side. Fit that broad shape.
-    goal = target*gain(-13 + 9*fade(f, 85, 170) - 3.5*fade(f, 202, 303))
+    goal = target*gain(-13 + 9*fade(f, 85, 170) - fade(f, 202, 303))
     # A short delay puts the difference almost in quadrature with the
     # sum. Keep a small in-phase component for the nearer ear. Fitting
     # magnitude alone can put most of the stereo bass in a late echo.
-    phase = np.exp(1j*np.deg2rad(79))
+    phase = np.exp(1j*np.deg2rad(70))
     body = 1-fade(f, 330, 440)
     ratio += body * (phase*goal/target - ratio)
     side += 7*body
@@ -674,11 +674,15 @@ def pan_balance(h):
     align /= align @ centre
 
     band = window(f, 510, 820, 1680, 2220) + .64*window(f, 1520, 2260, 3900, 4580)
-    fit = band + .25*window(f, 3600, 4300, 12500, 14400)
+    fit = band + .25*window(f, 3600, 5200, 12500, 14400)
+    treble = window(f, 5500, 7400, 11000, 12500)
     smooth = np.interp(f, hz, p)
     scale = .5*centre + .5*smooth
     tone = (85*fit / scale)**2 / band.sum()
-    note = (60*band / scale)**2 / band.sum()
+    # Opposite peaks and dips at the ears can cancel in the centre sum.
+    # Constrain both the total power and the ear difference in the treble.
+    note = (60*(band + .92*treble) / scale)**2 / band.sum()
+    ear = (32*treble / scale)**2 / band.sum()
     goal = .5*smooth + .5*gain(-17.2)  # power at -8.6 dB
     outside = (12*(1-window(f, 400, 710, 3900, 4660))**2 + 15*fade(f, 3600, 4400))[:, None]
 
@@ -717,8 +721,10 @@ def pan_balance(h):
         value += spill.sum() + spill[1:-1].sum() + 5000*(e @ e) + 50*(z @ z)
         grad = np.zeros_like(x)
         value += 4*spatial(x, change, grad)
+        imbalance = ears[:, 0] - ears[:, 1]
+        value += ear @ (imbalance**2)
         flat = bands @ cm - p
-        bias = bands @ (ears[:, 0] - ears[:, 1])
+        bias = bands @ imbalance
         a, b = mid.T
         imag = 2*(a.conj()*b).imag
         offset, lag = bands @ imag, align @ imag
@@ -728,6 +734,7 @@ def pan_balance(h):
         common = bands.T @ (contrast*weight*level)
         tilt = bands.T @ (weight*level)
         dy = 4*grad + outside*change
+        dy[:, :2] += (ear*imbalance)[:, None]*[1, -1]*mid
         delay = bands.T @ (phase*offset) + 5000*lag*align
         dy[:, :2] += delay[:, None] * np.column_stack((-1j*b, 1j*a))
         cross = (tone*pan)[:, None] + tilt[:, None]*[1, -1]
@@ -758,7 +765,7 @@ def voicing(h, rate):
     a, b, c, d = (abs(rfft(mid_side(h), n, axis=0))**2).T
     power = gaussian_filter1d(.75*(a+b) + .25*(c+d), 22*n/rate)
     correction = 2.5*np.tanh((-8.25 - 10*np.log10(power))/2.5)
-    db = -.3*(1-fade(f, 165, 400)) + .15*window(f, 5400, 8250, 10100, 12300)
+    db = -.3*(1-fade(f, 165, 400)) + .3*window(f, 165, 260, 520, 760)
     db -= .5*window(f, 10300, 13200, 14800, 17750)
     db += correction*window(f, 400, 660, 4200, 5250)
     # Fold the negative half of the real cepstrum onto the positive

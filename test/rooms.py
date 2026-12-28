@@ -154,6 +154,18 @@ def room_balance(x, rate, late):
     variation = (10*np.log10(bands(levels, 6, -6))).std(axis=0)
     assert np.all(variation < (.33, .6, .4)), (rate, variation)
 
+    # Octave averages can hide comb filtering. Check unsmoothed treble
+    # and the lower-mid level at both edges of an equal-power pan.
+    high = (f >= 6200) & (f < 11500)
+    body = (f >= 250) & (f < 380)
+    centre = levels[:, 0]/2
+    assert np.std(10*np.log10(centre[high])) < 1.5, rate
+    for speaker in np.hsplit(h, 2):
+        power = np.sum(abs(speaker)**2, axis=1)
+        ripple = np.std(10*np.log10(power[high]))
+        change = 10*np.log10(power[body].sum()/centre[body].sum())
+        assert ripple < 2.6 and abs(change) < 2, (rate, ripple, change)
+
     # Matching pans alone can copy a deep centre notch to both sides.
     # Compare sustained notes with the broad midrange level of the centre.
     reference = levels[(f >= 500) & (f < 8000), 0].mean()
@@ -538,8 +550,8 @@ def check(process, old=None):
         assert np.all(abs(10*np.log10(q/p)) < .1)
         late = peaks[0] + 80*rate//1000
         # Pin the arrival and every early reflection after the pan fit.
-        early_hash = {44100: '3bee24346b58156428f63e1bf9ce975795743c51d4f5da0d29d86d1ccc1ede4c',
-                      48000: 'cb381eedaf3eaafc5d439fa54ce240c3e660fa77e875ef477b2217d14a287de5'}
+        early_hash = {44100: 'd2a0ba7a48025b2867cb1dd300bdf80b503c22899b10a15a35e26f38e8833663',
+                      48000: 'a9d5467359f3edbbd0f7e8ef4c14c68e3aa378bb2760e8fbfdb7ee56ad3fb0d7'}
         assert sha256(b[:late].tobytes()).hexdigest() == early_hash[rate]
         room_balance(b, rate, late)
         room_decay(b, rate, peaks[0])
