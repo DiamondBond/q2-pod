@@ -1511,6 +1511,40 @@ static void mono_fade_check(float *buf, int from) {
     peq_length = length;
 }
 
+/* Change Mono Audio after Crossfade has stored stereo frames. Check both
+ * the delayed part of the outgoing track and the overlap with the next. */
+static void mono_tail(float *buf) {
+    af_instance a;
+    xfade_view(1000);
+    track(&a, 48000);
+    unsigned n = 0, out = 0;
+    while (n < 8 * 48000) out += block(&a, buf, 1024, &n, 1, 48000);
+    *mono_file = 1;
+    unsigned k = block(&a, buf, 1024, &n, 1, 48000);
+    assert(k && buf[0] == (out + 1) * .5f && buf[0] == buf[1]);
+    out += k;
+    *mono_file = 0;
+    while (n < 10 * 48000) out += block(&a, buf, 1024, &n, 1, 48000);
+    assert(n - out == 48000);
+    a.uninit(&a);
+
+    track(&a, 48000);
+    for (n = 0; n < 48000;) {
+        unsigned start = n;
+        int mode = *mono_file = 1 + n / 1024 % 3;
+        assert(block(&a, buf, 1024, &n, 0, 48000) == 1024);
+        for (unsigned i = 0; i < 1024 && start + i < 48000; ++i) {
+            unsigned at = start + i;
+            float p = (at + .5f) / 48000 * 1.5707963f;
+            float l = (out + at) * cosf(p) + at * sinf(p), r = cosf(p);
+            float want = mode == 2 ? l : mode == 3 ? r : (l + r) * .5f;
+            assert(buf[2 * i] == buf[2 * i + 1] && fabsf(buf[2 * i] - want) < .5f);
+        }
+    }
+    *mono_file = 0;
+    a.uninit(&a);
+}
+
 static void crossfade_check(void) {
     static float buf[2 * 1024];
     af_instance a, b;
@@ -1522,6 +1556,11 @@ static void crossfade_check(void) {
     fade_check(buf, 5000, 30, 192000, 0);
     mono_fade_check(buf, 1);
     mono_fade_check(buf, 2);
+    volatile int *swap = mapped_file(SWAP_FILE, sizeof *swap);
+    mono_tail(buf);
+    *swap = 1;
+    mono_tail(buf);
+    *swap = 0;
     unsigned n = 0, out = 0, held, m = 0, mixed = 0;
 
     /* No fade asked (another album next, Crossfade off, Gapless off): every block whole. */

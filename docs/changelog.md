@@ -8,6 +8,7 @@
   - **Most Played** and the scrobble log now count repeats of 31- and 32-second songs separately. A podcast or audiobook between two short listens to a song keeps those listens separate.
   - When the Q2 can’t check a song on the card, **Memory Playback** keeps the saved queue for the next startup and **My Fav** leaves favourites in place.
   - If a track appears twice in the queue, removing one copy from a card app keeps **Play Next** on the copy you picked. Removing the one you picked cancels that choice.
+  - Changing **Mono Audio** during **Crossfade** also switches the end of the outgoing song to Both, Left or Right.
   - **Export Settings** now saves **Smooth Crossfade**, **Listening Room**, **Show Action Covers** and each theme’s **Blur**, **Popup Blur**, **Full Cover** and **Blurred Background** choices.
   - **Listening Room** adds a new **DSE X** for headphones and IEMs. It keeps the lead in front and brings out quiet stereo detail at the sides. Extra reflections fade back on loud hits and in busy passages. Selecting it sets Stereo Width to 115%, Smart Width to On and Dynamics to Low. Dynamics lifts new attacks while limiting changes to sustained notes. The previous DSE X is now **DSE Pro** and keeps its saved settings. **DSE 1.0** keeps its original sound.
   - **DSE Pro** plays the last few milliseconds of a track when the queue ends or the next track changes sample rate.
