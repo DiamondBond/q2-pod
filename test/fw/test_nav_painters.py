@@ -2478,20 +2478,15 @@ def test_playback_group_opens_stocks_page_again_and_keeps_stock_button_ids(fw, g
     if group == 'Channels':
         assert not rows[4].visible
         click(ui, rows[3])
-        assert rows[4].visible and value(ui, rows[4]) == 'DSE Pro'
+        assert rows[4].visible and value(ui, rows[4]) == 'DSE Studio'
         click(ui, rows[4])
-        assert value(ui, rows[4]) == 'DSE X'
-        click(ui, rows[4])
-        assert value(ui, rows[4]) == 'DSE Field'
+        assert value(ui, rows[4]) == 'DSE Spatial'
         click(ui, rows[4])
         assert value(ui, rows[4]) == 'DSE Studio'
-        click(ui, rows[4])
-        assert value(ui, rows[4]) == 'DSE 1.0'
         click(ui, rows[3])
         assert not rows[4].visible and settings.written == [
-            ('DSEXDSP', 73), ('SURROUND', 1), ('DSESPDSP', 80), ('DSEXROOM', 2),
-            ('DSEFDSP', 80), ('DSEXROOM', 3), ('DSESTDSP', 80), ('DSEXROOM', 4),
-            ('DSE1DSP', 80), ('DSEXROOM', 0), ('SURROUND', 0)]
+            ('DSESTDSP', 80), ('SURROUND', 1), ('DSEFDSP', 80), ('DSEXROOM', 3),
+            ('DSEXROOM', 4), ('SURROUND', 0)]
     if group == 'Library & Folders':
         art = rows[-1]
         assert icon(art) == 'playset_foldercover' and C.string_at(fw.calls('widget_set_tr_text')[-1][1][1]) == b'playset_foldercover'

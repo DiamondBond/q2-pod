@@ -11,9 +11,7 @@ from test_headset import BLUETOOTH, HEADPHONE, USB, Player
 from test_nav_painters import MINIMAL, click, playset, row, settings_page, value
 
 
-PRO_DEFAULT = (1 << 11) | (1 << 9) | 256 | (11 << 3) | 4  # Pro, Low, Smart, 150%, Surround
-SPATIAL_DEFAULT = (2 << 11) | (1 << 9) | 256 | (18 << 3) | 4  # DSE X, Low, Smart, 115%
-FIELD_DEFAULT = (3 << 11) | (1 << 9) | 256 | (18 << 3) | 4
+SPATIAL_DEFAULT = (3 << 11) | (1 << 9) | 256 | (18 << 3) | 4  # Spatial, Low, Smart, 115%, Surround
 STUDIO_DEFAULT = (4 << 11) | (1 << 9) | 256 | (18 << 3) | 4
 
 
@@ -22,22 +20,23 @@ def mix(fw):
 
 
 @pytest.mark.parametrize('settings, expected', [
-    ({}, (10, 1, 1)),  # no previous choices
+    ({}, (17, 1, 1)),  # no previous choices
     ({'DSEXROOM': 0}, (17, 1, 1)),
     ({'DSEXROOM': 2}, (17, 1, 1)),
     ({'DSEXROOM': 2, 'STEREOWIDTH': 8}, (17, 1, 1)),
-    ({'DSEXROOM': 2, 'DSESPDSP': 115}, (10, 1, 2)),
+    ({'DSEXROOM': 2, 'DSESPDSP': 115}, (17, 1, 1)),
     ({'DSEXROOM': 3, 'STEREOWIDTH': 8}, (17, 1, 1)),
     ({'DSEXROOM': 3, 'DSEFDSP': 115}, (10, 1, 2)),
     ({'DSEXROOM': 4, 'DSEFDSP': 115}, (17, 1, 1)),
     ({'DSEXROOM': 4, 'DSESTDSP': 115}, (10, 1, 2)),
-    ({'DSEXDSP': 126}, (10, 1, 1)),  # out of range
-    ({'DSEXDSP': 0}, (0, 0, 0)),  # 50%, Off, Off
-    ({'DSEXDSP': 5, 'STEREOWIDTH': 9}, (5, 0, 0)),  # deliberately neutral
-    ({'DSE1DSP': 125, 'DSEXROOM': 0}, (20, 1, 2)),
-    ({'DSEXDSP': 80, 'SURROUND': 2, 'CROSSFEED': 1}, (5, 0, 0)),
-    ({'DSEXDSP': 80, 'SURROUND': 2, 'CROSSFEED': 0}, (17, 1, 1)),
-    ({'STEREOWIDTH': 5, 'WIDTHMODE': 0, 'DYNAMICS': 0}, (5, 0, 0)),  # upgrade
+    ({'DSESTDSP': 126}, (17, 1, 1)),  # out of range
+    ({'DSESTDSP': 0}, (0, 0, 0)),  # 50%, Off, Off
+    ({'DSESTDSP': 5, 'STEREOWIDTH': 9}, (5, 0, 0)),  # deliberately neutral
+    ({'DSE1DSP': 125, 'DSEXROOM': 0}, (17, 1, 1)),
+    ({'DSEXDSP': 81, 'DSEXROOM': 1}, (17, 1, 1)),
+    ({'DSESTDSP': 80, 'SURROUND': 2, 'CROSSFEED': 1}, (5, 0, 0)),
+    ({'DSESTDSP': 80, 'SURROUND': 2, 'CROSSFEED': 0}, (17, 1, 1)),
+    ({'STEREOWIDTH': 5, 'WIDTHMODE': 0, 'DYNAMICS': 0}, (17, 1, 1)),  # upgrade
 ])
 def test_boot_recalls_the_active_mix_without_writing(fw, settings, expected):
     Config(fw, **{'SURROUND': 1, **settings})
@@ -49,29 +48,21 @@ def test_room_edits_and_the_original_playback_choices_are_independent(fw):
     shared = Shared(fw)
     fw.mock('mclGetOutputWay', lambda *_: BLUETOOTH)
     step = fw.fn('channel_step', C.c_int, C.c_int)
-    assert step(POD['POD_SURROUND']) and shared['/tmp/q2crossfeed'] == PRO_DEFAULT
+    assert step(POD['POD_SURROUND']) and shared['/tmp/q2crossfeed'] == STUDIO_DEFAULT
     assert step(POD['POD_WIDTH_MODE']) and step(POD['POD_DYNAMICS'])
     fw.fn('width_preview', None, C.c_int)(8)
     assert fw.fn('width_save', C.c_int)() and mix(fw) == (8, 0, 2)
     assert step(POD['POD_ROOM']) and shared['/tmp/q2crossfeed'] == SPATIAL_DEFAULT
     assert step(POD['POD_DYNAMICS']) and mix(fw) == (17, 1, 2)
     assert step(POD['POD_WIDTH_MODE']) and mix(fw) == (17, 0, 2)
-    assert step(POD['POD_ROOM']) and shared['/tmp/q2crossfeed'] == FIELD_DEFAULT
-    assert step(POD['POD_DYNAMICS']) and mix(fw) == (17, 1, 2)
     assert step(POD['POD_ROOM']) and shared['/tmp/q2crossfeed'] == STUDIO_DEFAULT
-    assert step(POD['POD_DYNAMICS']) and mix(fw) == (17, 1, 2)
-    assert step(POD['POD_ROOM']) and mix(fw) == (17, 1, 1)  # first visit to 1.0
-    assert step(POD['POD_DYNAMICS']) and mix(fw) == (17, 1, 2)
-    assert step(POD['POD_ROOM']) and shared['/tmp/q2crossfeed'] == PRO_DEFAULT
-    assert step(POD['POD_WIDTH_MODE']) and mix(fw) == (10, 0, 1)
+    assert step(POD['POD_WIDTH_MODE']) and mix(fw) == (17, 0, 1)
     assert step(POD['POD_SURROUND']) and mix(fw) == (6, 0, 2)
     assert step(POD['POD_WIDTH_MODE']) and step(POD['POD_SURROUND'])
-    assert mix(fw) == (10, 1, 1)
+    assert mix(fw) == (17, 1, 1)
     assert step(POD['POD_ROOM']) and shared['/tmp/q2crossfeed'] == SPATIAL_DEFAULT
-    assert step(POD['POD_ROOM']) and shared['/tmp/q2crossfeed'] == FIELD_DEFAULT
-    assert step(POD['POD_ROOM']) and shared['/tmp/q2crossfeed'] == STUDIO_DEFAULT
-    assert step(POD['POD_ROOM']) and mix(fw) == (17, 1, 2)
     assert step(POD['POD_SURROUND']) and mix(fw) == (6, 1, 2)
+    assert step(POD['POD_SURROUND']) and shared['/tmp/q2crossfeed'] == SPATIAL_DEFAULT
 
 
 @pytest.mark.parametrize('left, level', [(0, None), (1, 0)])
@@ -100,10 +91,10 @@ def test_crossfeed_follows_the_output_with_eq_per_output_off_too(fw):
     assert levels == [2, 0, 2]
 
 
-@pytest.mark.parametrize('level, mode, heard', [(2, 1, 4 | 1 << 11), (2, 2, 2), (0, 2, 4 | 1 << 11), (0, 0, 0)])
+@pytest.mark.parametrize('level, mode, heard', [(2, 1, 4 | 4 << 11), (2, 2, 2), (0, 2, 4 | 4 << 11), (0, 0, 0)])
 def test_width_follows_all_outputs_and_only_the_active_headphone_effect_follows_bluetooth(fw, level, mode, heard):
     player, shared, way = Player(fw), Shared(fw), [BLUETOOTH]
-    Config(fw, EQOUTPUT=b'0', CROSSFEED=str(level).encode(), SURROUND=str(mode).encode(), STEREOWIDTH=b'7')
+    Config(fw, EQOUTPUT=b'0', CROSSFEED=str(level).encode(), SURROUND=str(mode).encode(), STEREOWIDTH=b'7', DSESTDSP=b'7')
     fw.mock('mclGetOutputWay', lambda *_: way[0])
     for way[0] in (BLUETOOTH, USB, BLUETOOTH):
         player.now += 500
@@ -119,7 +110,7 @@ def test_smart_width_and_dynamics_stay_on_when_surround_leaves_the_jack(fw, choi
            DSESPDSP=b'121', DSEFDSP=b'121', DSESTDSP=b'121')
     fw.var('g_po_status', C.c_ubyte).value = 1
     fw.mock('mclGetOutputWay', lambda *_: way[0])
-    active = 4 | choice << 11
+    active = 4 | (3 if choice == 3 else 4) << 11
     for way[0], line, room in [(HEADPHONE, 0, active), (HEADPHONE, 1, 0), (USB, 0, 0), (BLUETOOTH, 0, active)]:
         fw.var('g_output_way', C.c_ubyte).value = line
         player.now += 500
@@ -133,28 +124,15 @@ def test_a_refused_room_change_keeps_the_live_mix_and_a_retry_updates_the_same_w
     fw.mock('mclGetOutputWay', lambda *_: BLUETOOTH)
     fw.fn('crossfeed_sync', None)()
     mapped = shared.files['/tmp/q2crossfeed']
-    classic = (2 << 9) | 256 | (17 << 3) | 4
-    assert mapped.value == classic
+    assert mapped.value == STUDIO_DEFAULT
     step = fw.fn('channel_step', C.c_int, C.c_int)
-    for failed in (b'DSE1DSP', b'DSEXDSP', b'DSEXROOM'):
+    for failed in (b'DSESTDSP', b'DSEFDSP', b'DSEXROOM'):
         fw.mock('write_int_config', lambda v, s, k, *_: -int(C.string_at(k) == failed))
         assert not step(POD['POD_ROOM'])
-        assert pod_value(fw, 'POD_ROOM') == 0 and mapped.value == classic
-    fw.mock('write_int_config', lambda *_: 0)
-    assert step(POD['POD_ROOM']) and mapped.value == PRO_DEFAULT
-    fw.mock('write_int_config', lambda v, s, k, *_: -int(C.string_at(k) == b'DSESPDSP'))
-    assert not step(POD['POD_ROOM']) and mapped.value == PRO_DEFAULT
+        assert pod_value(fw, 'POD_ROOM') == 4 and mapped.value == STUDIO_DEFAULT
     fw.mock('write_int_config', lambda *_: 0)
     assert step(POD['POD_ROOM']) and mapped.value == SPATIAL_DEFAULT
-    fw.mock('write_int_config', lambda v, s, k, *_: -int(C.string_at(k) == b'DSEFDSP'))
-    assert not step(POD['POD_ROOM']) and mapped.value == SPATIAL_DEFAULT
-    fw.mock('write_int_config', lambda *_: 0)
-    assert step(POD['POD_ROOM']) and mapped.value == FIELD_DEFAULT
-    fw.mock('write_int_config', lambda v, s, k, *_: -int(C.string_at(k) == b'DSESTDSP'))
-    assert not step(POD['POD_ROOM']) and mapped.value == FIELD_DEFAULT
-    fw.mock('write_int_config', lambda *_: 0)
     assert step(POD['POD_ROOM']) and mapped.value == STUDIO_DEFAULT
-    assert step(POD['POD_ROOM']) and mapped.value == classic
 
 
 def test_the_room_follows_surround_through_a_crossfeed_pause_without_losing_the_choice(fw):
@@ -166,23 +144,23 @@ def test_the_room_follows_surround_through_a_crossfeed_pause_without_losing_the_
     fw.var('settings__playset_sub', C.c_int).value = c_enum('PLAY_MAIN')['PLAY_CHANNELS']
     fw.fn('ringnav_audioset', C.c_int, C.c_void_p, C.c_void_p)(win.addr, None)
     room = row(ui, view, 'Listening Room')
-    assert room.visible and value(ui, room) == 'DSE 1.0'
+    assert room.visible and value(ui, room) == 'DSE Studio'
     click(ui, room)
     mapped = shared.files['/tmp/q2crossfeed']
     width = 7 << 3
-    assert value(ui, room) == 'DSE Pro' and mapped.value == PRO_DEFAULT
-    assert row(ui, view, 'Stereo Width: 150%')
+    assert value(ui, room) == 'DSE Spatial' and mapped.value == SPATIAL_DEFAULT
+    assert row(ui, view, 'Stereo Width: 115%')
     feed = row(ui, view, 'Crossfeed: Paused')
     click(ui, feed)
     assert not room.visible and mapped.value == width | 3
     click(ui, feed)
-    assert room.visible and value(ui, room) == 'DSE Pro' and mapped.value == PRO_DEFAULT
-    assert settings.written == [('DSE1DSP', 6), ('DSEXDSP', 73), ('DSEXROOM', 1), ('SURROUND', 2), ('CROSSFEED', 0)]
+    assert room.visible and value(ui, room) == 'DSE Spatial' and mapped.value == SPATIAL_DEFAULT
+    assert settings.written == [('DSESTDSP', 80), ('DSEFDSP', 80), ('DSEXROOM', 3), ('SURROUND', 2), ('CROSSFEED', 0)]
     click(ui, row(ui, view, 'Smart Width: On'))
     click(ui, row(ui, view, 'Dynamics: Low'))
-    assert mapped.value == (11 << 3) | (2 << 9) | 4 | (1 << 11)
+    assert mapped.value == (18 << 3) | (2 << 9) | 4 | (3 << 11)
     click(ui, room)
-    assert value(ui, room) == 'DSE X' and mapped.value == SPATIAL_DEFAULT
+    assert value(ui, room) == 'DSE Studio' and mapped.value == STUDIO_DEFAULT
     assert row(ui, view, 'Stereo Width: 115%') and row(ui, view, 'Dynamics: Low')
     assert row(ui, view, 'Smart Width: On')
     click(ui, row(ui, view, 'Realistic Surround: On'))

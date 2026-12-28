@@ -10,7 +10,7 @@ import re
 import subprocess
 import tempfile
 import sys; sys.path.insert(0, sys.path[0] + '/../tools')  # tools/ first
-from build import FUNCTIONS, ROOT, sha
+from build import FUNCTIONS, ROOT
 from peq import LIBC
 sys.path.insert(0, str(ROOT/'test/fw'))  # the EQ structs, one copy: test/fw/test_peq.py's
 from test_peq import Band, Dsp as DSP, Engine, EqState as State, EQ_OFF, EQ_3, EQ_PEQ, Error, Preset, V2  # noqa: E402
@@ -1272,11 +1272,6 @@ int room_controls(stereo_dsp *d, int on, float width, float dynamics) {
     (void)d, (void)on, (void)width, (void)dynamics;
     return 0;
 }
-attack_guard *room_begin(stereo_dsp *d, int on) {
-    static attack_guard guard;
-    if (!d->started) guard = (attack_guard){0};
-    return on && d->selection == ROOM_X ? &guard : 0;
-}
 void room_cancel(stereo_dsp *d) { d->request = 0; }
 int underflows(int rate, int read, float rest, int dynamics, int room) {
     static float a[2 * 3840];
@@ -1286,7 +1281,7 @@ int underflows(int rate, int read, float rest, int dynamics, int room) {
     for (int at = 0; at < 2 * rate; at += read) {
         for (int i = 0; i < read; ++i) a[2 * i] = at + i < rate / 2 ? 0.3f * sinf(0.05f * (at + i)) : rest, a[2 * i + 1] = -0.5f * a[2 * i];
         feclearexcept(FE_UNDERFLOW);
-        int flags = room ? FEED_SURROUND | (ROOM_X << ROOM_SHIFT) : 0;
+        int flags = room ? FEED_SURROUND | (ROOM_SPATIAL << ROOM_SHIFT) : 0;
         stereo_run(&d, a, read, flags | WIDTH_SMART | (11 << WIDTH_SHIFT) | (dynamics << DYNAMICS_SHIFT));
         bad += !!fetestexcept(FE_UNDERFLOW);
     }
@@ -1396,75 +1391,19 @@ def night_check(tmp):
     print('night listening: Off bit-exact, the curve, no hit lifted or pulled to one side, bad samples and silence')
 
 
-def surround_check():
-    """Both WAVs against CCConv.flac: a sound equal in both channels no longer reaches the left ear first, each speaker
-    gives the two ears together what it did, and the centre still has a room around it."""
-    folder = ROOT/'assets/surround'
-    gains = [float(g) for g in re.findall(r'0\.\d{15}', (folder/'surround-notice.txt').read_text())]
-    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(folder/'CCConv.flac'), '-f', 'f32le', '-'], stdout=subprocess.PIPE, check=True).stdout
-    def listen(paths, rate):
-        lean, both = {}, []
-        for band in (125, 160, 200, 250, 315, 400, 500):  # nine tones across each 1/3 octave
-            cross = 0
-            for k in range(-4, 5):
-                z, tones = cmath.exp(-2j * math.pi * band * 2 ** (k / 24) / rate), []
-                for path in paths:
-                    total = 0
-                    for v in reversed(path): total = total * z + v
-                    tones.append(total / rate)
-                ll, lr, rl, rr = tones  # speaker, ear
-                cross += (ll + rl) * (lr + rr).conjugate()
-                both += [ll + lr, rl + rr]
-            lean[band] = cmath.phase(cross) / (2 * math.pi * band) * 1e6  # us, + the left ear first
-        return lean, both
-    def balance(paths, rate):
-        # A resonator about a third octave wide. Compare the near-to-far level difference
-        # for opposite pans, independently of the bands used to fit the reflections, and the
-        # ears' difference with their sum for a centred sound: how much room is around it.
-        def power(path, pole):
-            y, energy = 0j, 0
-            for x in path:
-                y = pole * y + x
-                energy += abs(y) ** 2
-            return energy
-        errors, room = [], 0
-        apart, together = ([ll + rl + sign * (lr + rr) for ll, lr, rl, rr in zip(*paths)] for sign in (-1, 1))
-        for hz in (1000, 1250, 1600, 2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500):
-            pole = cmath.exp(2 * math.pi * hz / rate * (1j - (2 ** (1/6) - 2 ** (-1/6)) / 2))
-            ll, lr, rl, rr = (power(path, pole) for path in paths)
-            errors.append(10 * math.log10((ll / lr) / (rr / rl)))
-            room += power(apart, pole) / power(together, pole)
-        return math.sqrt(sum(e * e for e in errors) / len(errors)), room
-    source = [[v * gain for v in array.array('f', raw)[ch::4]] for ch, gain in enumerate(gains)]
-    (lean, both), (_, recorded) = listen(source, 48000), balance(source, 48000)
-    assert lean[160] > 150 and lean[315] > 200, lean  # as recorded
-    for rate in (44100, 48000):
-        data = array.array('f', (folder/f'surround-{rate}.wav').read_bytes()[56:])
-        paths = [data[ch::4] for ch in range(4)]
-        now, sums = listen(paths, rate)
-        error, room = balance(paths, rate)
-        assert error < 0.4, (rate, error)  # dB RMS, 0.89 before the reflection edit
-        assert max(map(abs, now.values())) < 60, (rate, now)
-        assert all(abs(a - b) < 0.03 * abs(b) for a, b in zip(sums, both)), rate
-        assert room > 0.8 * recorded, (rate, room / recorded)
-        assert max(data[::4]) > 3 * max(data[1::4]) and max(data[3::4]) > 3 * max(data[2::4]), rate  # each speaker loudest in its own ear
-    print('surround recording: centred bass, balanced pans, both ears together and the room')
-
+def copy_rooms(root):
+    (root/'etc').mkdir()
+    for room in ('studio', 'spatial'):
+        for suffix in ('-48000.wav', '-room-48000.wav'):
+            wav = ROOT/'assets/surround'/(room + suffix)
+            (root/'etc'/wav.name).write_bytes(wav.read_bytes())
 
 def player_check(tmp):
     """hciplayer's filter: negotiation, track changes, live updates and cleanup."""
     root = tmp/'player'
     (root/'mnt/data').mkdir(parents=True)
     (root/'tmp').mkdir()
-    (root/'etc').mkdir()
-    # JamesDSPRefreshBlob, recentred (surround-notice.txt), all four paths interleaved as little-endian
-    # floats before Q2's level trim. room_check compares the player against every one of these taps.
-    for rate, digest in ((44100, 'b09a781874690d524153a94b3496d5f4d01417aa0dfb4da0a2e95eb1d7bf7ee8'),
-                         (48000, 'a868eb7c3f8d139fea3612330dd0b57a546b2ccee1b0005a6cf4c78d90135658')):
-        wav = ROOT/'assets/surround'/f'surround-{rate}.wav'
-        data = wav.read_bytes()
-        assert sha(data[56:]) == digest, wav
-        (root/'etc'/wav.name).write_bytes(data)
+    copy_rooms(root)
     (tmp/'player_test.c').write_text(PLAYER)
     binary = tmp/'player_test'
     sources = [ROOT/'patch/peq_player.c', ROOT/'patch/peq.c', ROOT/'patch/crossfeed.c', ROOT/'patch/stereo.c',
@@ -1482,9 +1421,7 @@ def room_player_check(tmp):
     root = tmp/'rooms'
     (root/'mnt/data').mkdir(parents=True)
     (root/'tmp').mkdir()
-    (root/'etc').mkdir()
-    for wav in (ROOT/'assets/surround').glob('*.wav'):
-        (root/'etc'/wav.name).write_bytes(wav.read_bytes())
+    copy_rooms(root)
     binary = tmp/'room_test'
     sources = [ROOT/'patch'/name for name in ('peq_player.c', 'peq.c', 'crossfeed.c', 'stereo.c', 'night_listening.c')]
     # Round scalar gains to float on x87 too. Otherwise an inlined multiply
@@ -2162,7 +2099,6 @@ if __name__ == '__main__':
         eq3_check(lib, tmp)
         editor_check(lib, tmp)
         output_check(tmp)
-        surround_check()
         player_check(tmp)
         room_player_check(tmp)
         visualizer_check(tmp)

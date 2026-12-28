@@ -237,12 +237,11 @@ enum {
     DYNAMICS_SHIFT = 9,
     DYNAMICS_LEVELS = 3,
     ROOM_SHIFT = 11,
-    ROOM_CLASSIC = 0,
-    ROOM_X,       /* DSE Pro keeps its original file names and saved ID */
-    ROOM_SPATIAL, /* DSE X */
-    ROOM_FIELD,
+    /* Keep DSEXROOM, backup slots and the player word in step. IDs 0–2
+     * belong to retired rooms and must never be reused. */
+    ROOM_SPATIAL = 3,
     ROOM_STUDIO,
-    ROOM_COUNT
+    ROOM_LIMIT
 };
 #define CROSSFEED_FILE PEQ_ROOT "/tmp/q2crossfeed"
 /* Night Listening (night_listening.c, docs/internals.md#night-listening): demo writes an int, the
@@ -412,70 +411,37 @@ typedef struct {
     int choice, left;
     float mix, to, step;
 } stereo_ramp;
-/* DSE Pro looks 20 steps ahead and 10 behind. A step is two frames
- * at the room rate, up to 16 at 384 kHz. */
-enum { ATTACK_RING = 512, ATTACK_AHEAD = 20 };
-typedef struct {
-    int fade, rise, fall; /* room fade in frames, rising and falling limits on X's weight */
-    float scale, mix;
-    float audio[ATTACK_RING][2], high;
-    unsigned at;
-    int hold;
-} attack_guard;
-typedef struct {
-    float band, low, last;
-} width_band;
-typedef struct {
-    float mid, side, cross;
-} width_energy;
-typedef struct {
-    width_energy energy, recent;
-    float to, step;
-} width_range;
-enum { LEAD_LAGS = 96 };
-typedef struct {
-    width_band centre, side;
-    stereo_ramp trim;
-    width_range low, voice, high;
-    width_energy lead;
-    float last_band, slope, delay, low_delay;
-    int left;
-    float wave[2 * LEAD_LAGS], period, held_period;
-    int count, ticks, moving, hold;
-} width_focus;
 typedef struct {
     stereo_ramp smart, dynamics;
     float bass, band; /* Smart Width's shelf */
     float peak, body; /* Dynamics' linked envelopes */
     float hit, wide;  /* highest peaks of this attack before and after Smart Width */
     int wait;         /* frames left before their fast release */
-    width_focus focus;
 } stereo_history;
 typedef struct {
     xfeed_dsp feed;
     struct surround *room;
     struct surround *incoming;
-    int selection, request, through_dry;
-    int hold, dip; /* room change via dry: frames to release, depth in frames */
-    unsigned timed;
-    long long cost;
+    int selection, request;
+    int hold, dip;           /* room change via dry: frames to release, depth in frames */
+    unsigned pending_frames; /* settle the current room before switching again */
     int started, unavailable;
     stereo_ramp width, cross; /* cut from this channel and signed mix from the other */
     stereo_history history;
     float shelf, norm, follow, cut; /* cut: stereo_output's */
-    float focus_g, focus_norm;
 } stereo_dsp;
 static inline int room_rate(int rate) {
     while (rate > 48000 && !(rate & 1)) rate /= 2;
     return rate == 44100 || rate == 48000 ? rate : 0;
 }
 /* A positive request identifies both the native PCM rate and the room. */
-static inline int room_key(int rate, int id) { return rate * ROOM_COUNT + id; }
+static inline int room_key(int rate, int id) {
+    return rate * ROOM_LIMIT + (id < ROOM_SPATIAL ? ROOM_STUDIO : id);
+}
 void room_setup(stereo_dsp *d, int continuing);
 struct surround *room_request(int key, int wait);
 struct surround *room_prepare(int key);
 int room_controls(stereo_dsp *d, int on, float width, float dynamics);
-attack_guard *room_begin(stereo_dsp *d, int on);
 unsigned room_delay(const stereo_dsp *d);
 void room_retire(struct surround *s);
 void room_cancel(stereo_dsp *d);
@@ -771,7 +737,7 @@ enum {
  * IDs 11..20 fill the gaps. Only the slider and the picker use consecutive 5% steps. */
 enum { WIDTH_NORMAL = 5, WIDTH_STEPS = 21, SURROUND_ON = 1, SURROUND_PAUSED = 2 };
 enum { ROOM_MIX_COUNT = WIDTH_STEPS * 2 * DYNAMICS_LEVELS };
-extern const char *const room_mix_keys[ROOM_COUNT];
+extern const char *const room_mix_keys[ROOM_LIMIT];
 static inline int width_step(int id) { return id < 11 ? 2 * id : 2 * (id - 11) + 1; }
 static inline int width_id(int step) { return step / 2 + (step % 2 ? 11 : 0); }
 static inline int width_percent(int id) { return 50 + 5 * width_step(id); }

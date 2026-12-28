@@ -12,7 +12,7 @@ https://github.com/IoSR-Surrey/IoSR_ListeningRoom_BRIRs
 The measurements and these adaptations are licensed under CC BY 4.0.
 https://creativecommons.org/licenses/by/4.0/
 
-Derived from the DSE Field adaptation of the zero-degree measurement
-(see field-notice.txt). Studio changes the frequency balance, decay and
+Adapted from the zero-degree measurement, using the same loudspeaker
+pair as DSE Spatial. Studio changes the frequency balance, decay and
 interaural coherence of the reflections and refits the front for the
 combined response at several reflection levels.

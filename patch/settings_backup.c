@@ -100,7 +100,7 @@ enum {
     ROOM_SLOTS = THEME_SLOTS + 2,
     SPATIAL_SLOTS = THEME_SLOTS + 3,
     FIELD_SLOTS = THEME_SLOTS + 4,
-    SLOTS = THEME_SLOTS + ROOM_COUNT
+    SLOTS = THEME_SLOTS + ROOM_LIMIT
 };
 /* Each table an export was made with: a new key goes at the end, as a layout of its own. */
 enum {
@@ -185,7 +185,7 @@ static void options(option *keys, unsigned *sum) {
     const unsigned char added[] = { POD_XFADE_SMOOTH, POD_ROOM, POD_CF_CARDS };
     for (unsigned i = 0; i < sizeof added; ++i)
         keys[n++] = (option){ pod_key(added[i]), POD, pod_choices(added[i]) };
-    for (int i = 0; i < ROOM_COUNT; ++i)
+    for (int i = 0; i < ROOM_LIMIT; ++i)
         keys[n++] = (option){ room_mix_keys[i], POD, ROOM_MIX_COUNT };
     unsigned h = FNV_SEED;
     for (int i = 0; i < n; ++i) {
@@ -487,15 +487,15 @@ static void settings_file(backup *b, int restore) {
             b->value[KB_LAYOUT_SLOTS + 1] > 1)
             layout = LAYOUT_CHANNELS;
         if (b->value[CHANNEL_SLOTS] > 1 || b->value[CHANNEL_SLOTS + 1] > 1) layout = LAYOUT_DSP;
-        /* Smooth Crossfade defaults off, Listening Room to DSE Pro and Show Action Covers on. */
+        /* Older exports omitted room ID 1. Both that ID and a missing key select Studio. */
         if (b->value[DSP_SLOTS] > 1 || b->value[DSP_SLOTS + 1] == 1 ||
             b->value[DSP_SLOTS + 2] == 1 || b->themes)
             layout = LAYOUT_THEMES;
         for (int i = THEME_SLOTS; i < ROOM_SLOTS; ++i)
             if (b->value[i]) layout = LAYOUT_ROOMS;
+        /* Slot 2 predates Spatial. Preserve its key and layout for round trips. */
+        if (b->value[DSP_SLOTS + 1] == 3 || b->value[THEME_SLOTS + 2]) layout = LAYOUT_SPATIAL;
         if (b->value[DSP_SLOTS + 1] == ROOM_SPATIAL + 1 || b->value[THEME_SLOTS + ROOM_SPATIAL])
-            layout = LAYOUT_SPATIAL;
-        if (b->value[DSP_SLOTS + 1] == ROOM_FIELD + 1 || b->value[THEME_SLOTS + ROOM_FIELD])
             layout = LAYOUT_FIELD;
         if (b->value[DSP_SLOTS + 1] == ROOM_STUDIO + 1 || b->value[THEME_SLOTS + ROOM_STUDIO])
             layout = LAYOUT_STUDIO;

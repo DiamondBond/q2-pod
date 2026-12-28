@@ -13,7 +13,7 @@
   <text x="171.5" y="232" font-size="18" font-weight="700">Low</text>
   <rect x="12" y="96" width="135" height="76" rx="13" fill="#207cde"/>
   <text x="79.5" y="127" font-size="14">Surround</text>
-  <text x="79.5" y="148" font-size="18" font-weight="700">On</text>
+  <text x="79.5" y="148" font-size="18" font-weight="700">Studio</text>
   <circle cx="318" cy="25" r="13" fill="#3a3a3c"/>
   <path d="M313 20l10 10M323 20l-10 10" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
 </svg>

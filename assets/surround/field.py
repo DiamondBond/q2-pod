@@ -1,12 +1,8 @@
-"""Fit the DSE Field responses offline from Surrey's angle_0.0.mat.
+"""Prepare the measured loudspeaker pair shared by Studio and Spatial.
 
-OPENBLAS_NUM_THREADS=1 python3 -B assets/surround/field.py path/to/angle_0.0.mat
-See field-notice.txt for the measurement and licence. The player and the
-firmware builder use only the finished WAVs.
+studio.py fits the two rooms. See spatial-notice.txt for the measurement.
 """
 from functools import cache
-from pathlib import Path
-import sys
 
 import numpy as np
 from scipy.fft import irfft, rfft, rfftfreq
@@ -16,7 +12,7 @@ from scipy.optimize import minimize
 from scipy.sparse import csr_matrix
 
 from mirror import DIRECT, fade, window
-from rooms import checked, gain, write
+from rooms import checked, gain
 
 
 RATE = 48000
@@ -27,7 +23,7 @@ W = 2*np.pi*F/RATE
 T = (np.arange(N) - PEAK)/48  # ms from the first peak
 FRONT = 512
 ROOM = 10240
-SEND = .9  # Fixed centre send in patch/field.inc
+SEND = .9  # Reference reflection level for the initial fit
 IOSR = 'd944089e3c872b27dc9dcbf9112978b7fa170c483c3b240a8a3d62a3293c994a'
 
 
@@ -233,7 +229,7 @@ def balance(front, room, target):
     return direct, wet
 
 
-def prepare(path, *, steady=True):
+def prepare(path):
     checked(path, IOSR)
     data = loadmat(path)['brir']
 
@@ -247,12 +243,4 @@ def prepare(path, *, steady=True):
     target = voicing(channel(3))
     front = fit_front(target, ear_ratio(channel(7), channel(8)))
     direct, wet = balance(front, reflections(channel, target), target)
-    if steady:
-        steady_centre(direct[0], wet[0])
     return speakers(*direct)[:FRONT], speakers(*wet)[:ROOM]
-
-
-if __name__ == '__main__':
-    for name, h in zip(['field', 'field-room'], prepare(Path(sys.argv[1]))):
-        wav = Path(__file__).with_name(f'{name}-48000.wav')
-        print(wav.name, f'0x{write(wav, RATE, h):08x}')

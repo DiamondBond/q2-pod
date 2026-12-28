@@ -9,7 +9,7 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* DSE Studio. Estimate a single coherent source in a diffuse stereo bed.
+/* Modified for DSE Studio and Spatial. Estimate a single coherent source in a diffuse stereo bed.
  * In mid/side coordinates, a,b,c describe the trace-normalised covariance
  * and r is its eigenvalue gap. Subtract the smaller eigenvalue from both
  * modes and divide by the larger to get the Wiener estimate of the source.
@@ -51,7 +51,7 @@ static float studio_attack(spatial_bin *b, float power, float total, int bass, f
     return b->rise;
 }
 
-static void studio_split(spatial *x, pair *front, pair *room, const float *in) {
+static void studio_split(spatial *x, pair *front, pair *room, const float *in, int wide) {
     /* About two auditory bands per interval. The first four FFT lines
      * share a detector. Interpolate between centres before synthesis. */
     static const unsigned short edges[] = {
@@ -59,6 +59,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in) {
         65, 78, 93, 111, 133, 159, 190, 227, 271, 324, 388, FREQ
     };
     enum { COUNT = sizeof edges / sizeof *edges - 1 };
+    _Static_assert((int)COUNT <= ROOM_BANDS, "Studio band state");
     spatial_stream *v = &x->stream;
     scene_state *s = &v->scene;
     if (x->width && !(s->tick++ % 4)) s->lag = delayed_copy(x, in);
@@ -76,7 +77,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in) {
         follow_power(&b->band, band);
         float power = band.l + band.r;
         /* DC has no negative-frequency partner. */
-        float p = j ? power : power - .5f * (x->line[0].l + x->line[0].r);
+        float p = j ? power : power - .5f * (x->dc.l + x->dc.r);
         float right = j + 1 < COUNT ? b[1].energy : 0;
         float adjacent = left > right ? left : right;
         left = b->energy;
@@ -95,7 +96,9 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in) {
         float detail = smooth_level((.96f - rank) / .38f) * smooth_level((common - .08f) / .40f);
         /* Most protection from about 1 to 4.5 kHz at either base rate. */
         float guard = smooth_level((lo + hi) / 28.f - .6f) * smooth_level(3.05f - (lo + hi) / 99.f);
-        float width = x->width * detail * (1 - s->lag) * (1 - rise) * (1 - .78f * guard);
+        /* Spatial uses less contrast between the vocal range and the sides. */
+        float amount = wide ? .68f - .05f * guard : 1 - .78f * guard;
+        float width = x->width * detail * (1 - s->lag) * (1 - rise) * amount;
         b->width = track_power(b->width, width, width > b->width ? .14f : .52f);
         float lift = 1 + x->dynamics * rise * (j < 4 ? 1.09f : j < 13 ? .94f : .66f);
         /* Restore bass lost to crossfeed. For a pan, compensate both

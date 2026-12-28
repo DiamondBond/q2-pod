@@ -1,4 +1,4 @@
-"""Fit DSE Studio from the Surrey measurements. See studio-notice.txt.
+"""Fit DSE Studio and Spatial from the Surrey measurements. See spatial-notice.txt.
 
 OPENBLAS_NUM_THREADS=1 python3 -B assets/surround/studio.py path/to/angle_0.0.mat
 Only the finished WAVs go on the player.
@@ -12,7 +12,7 @@ from scipy.optimize import minimize
 from scipy.sparse import csr_matrix
 
 from field import (F, FRONT, N, PEAK, RATE, ROOM, T, W, components, curve, fft, filters,
-                   inverse, prepare, smooth, speakers)
+                   inverse, prepare, smooth, speakers, steady_centre)
 from mirror import fade, window
 from rooms import gain, write
 
@@ -28,24 +28,28 @@ def voicing():
     return gain(np.column_stack((level, level+side)) - 1.03)
 
 
-def reflections(room, target):
+def reflections(room, target, spatial):
     # Preserve the measured arrivals. Favour early reflections and fit the
     # power of the ear sum and difference separately for each input. Their
     # relative energies set the real part of the diffuse coherence.
     mask = window(T, 2.55, 3.5, 144, 206)
-    envelope = 1.2 + (.61-1.2)*fade(T, 8, 46)
+    decay = 1.05 if spatial else .61
+    levels = (.42, .432) if spatial else (.26, .33)
+    limits = (.335, .148) if spatial else (.21, .16)
+    envelope = 1.2 + (decay-1.2)*fade(T, 8, 46)
     roll = curve(70, 0, 130, .02, 220, .16, 355, .63, 510, .91, 960, .99, 1500, .96,
                  2570, 1, 4100, 1, 7200, .83, 10500, .58, 14800, .26, 20000, .03, 23000, 0)
     coherence = curve(85, 1, 330, .98, 500, .60, 800, .22, 1250, 0, 2000, .025,
                       4900, .04, 13900, .02, 24000, 0)
     result = []
-    for i, (pair, level) in enumerate(zip(components(room), [.26, .33])):
+    for i, (pair, level) in enumerate(zip(components(room), levels)):
         left, right = inverse(fft(pair)).T * envelope * mask
         ears = np.column_stack((left+right, left-right))*.5
         for j in (0, 1):
             goal = target[:, i]*level*roll*np.sqrt(.5*(1 + (-1)**(i+j)*coherence))
             if not i:
-                goal *= (1.15 if j else .85) * (.55 + .45*fade(F, 380, 1100))
+                ramp = fade(F, 380, 1100)
+                goal *= (1.15 if j else .85) * (.7 + .3*ramp if spatial else .55 + .45*ramp)
             h = fft(ears[:, j])
             for step in [.85, .65, .65, .65]:
                 scale = goal/(np.sqrt(smooth(abs(h)**2, .088, 33)) + 1e-10)
@@ -54,7 +58,7 @@ def reflections(room, target):
                 # A narrow cancellation at one ear can move a held note
                 # even when the band average is flat. Bound both the sum
                 # and the difference, changing only the early reflections.
-                limit = (.16 if j else .21)*target[:, 0]
+                limit = limits[j]*target[:, 0]
                 early = window(T, 2.6, 3.6, 40, 110)
                 for _ in range(30):
                     excess = h * np.maximum(0, 1-limit/np.maximum(abs(h), 1e-9))
@@ -144,13 +148,25 @@ def front(pair, room, target):
     return np.column_stack((y, y[:, ::-1]))
 
 
-if __name__ == '__main__':
-    # Share the measured pair at WAV precision. Each room then applies
-    # its own correction for narrow cancellations in the centre.
-    pair, room = (h.astype('f').astype(float) for h in prepare(Path(sys.argv[1]), steady=False))
+def fit(pair, room, spatial):
     target = voicing()
-    wet = reflections(room, target)
+    wet = reflections(room, target, spatial)
     dry = front(pair, wet, target)
-    for name, h in [('studio', dry), ('studio-room', wet)]:
-        wav = Path(__file__).with_name(f'{name}-48000.wav')
-        print(wav.name, f'0x{write(wav, RATE, h):08x}')
+    if spatial:
+        # The stronger return needs a second pass on the centre after
+        # fitting the front. Keep the stereo difference unchanged.
+        mid, side = components(np.pad(wet, ((0, N-ROOM), (0, 0))))
+        centre = np.pad(components(dry)[0], ((0, N-FRONT), (0, 0)))
+        steady_centre(centre, mid)
+        wet = speakers(mid, side)[:ROOM]
+    return dry, wet
+
+
+if __name__ == '__main__':
+    # Share the measured pair at WAV precision.
+    pair, room = (h.astype('f').astype(float) for h in prepare(Path(sys.argv[1])))
+    for name in ('studio', 'spatial'):
+        paths = fit(pair, room, name == 'spatial')
+        for suffix, h in zip(('', '-room'), paths):
+            wav = Path(__file__).with_name(f'{name}{suffix}-48000.wav')
+            print(wav.name, f'0x{write(wav, RATE, h):08x}')

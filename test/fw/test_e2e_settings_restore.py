@@ -38,7 +38,7 @@ def test_imported_hidden_playback_and_cover_choices_take_effect_on_boot(saved):
         boot_imported(q)
         now_playing(q)  # loads the restored theme
         keys = ('POD_XFADE_SMOOTH', 'POD_ROOM', 'POD_CF_CARDS', 'POD_BLUR', 'POD_CF_BLUR', 'POD_POPUP_BLUR')
-        assert [pod_value(q.fw, key) for key in keys] == [1, 0, 0, 1, 1, 1]
+        assert [pod_value(q.fw, key) for key in keys] == [1, 4, 0, 1, 1, 1]
     finally:
         q.close()
 
@@ -58,11 +58,10 @@ def test_room_choices_follow_the_restored_player_through_all_rooms_and_off(saved
     try:
         boot_imported(q)
         step = q.fw.fn('channel_step', C.c_int, C.c_int)
-        assert mix(q.fw) == (18, 1, 1)
-        assert step(POD['POD_ROOM']) and mix(q.fw) == (17, 1, 1)
-        assert step(POD['POD_ROOM']) and mix(q.fw) == (17, 1, 1)
-        assert step(POD['POD_ROOM']) and mix(q.fw) == (17, 1, 1)
-        assert step(POD['POD_ROOM']) and mix(q.fw) == (0, 0, 0)
+        assert pod_value(q.fw, 'POD_ROOM') == 4 and mix(q.fw) == (18, 1, 2)
+        for expected in (3, 4):
+            assert step(POD['POD_ROOM']) and pod_value(q.fw, 'POD_ROOM') == expected
+            assert mix(q.fw) == (17, 1, 1)
         assert step(POD['POD_SURROUND']) and mix(q.fw) == (9, 0, 1)
     finally:
         q.close()
