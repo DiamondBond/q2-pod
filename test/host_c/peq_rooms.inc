@@ -329,7 +329,7 @@ static void failures(void) {
         fail = 1;
         *feed = mode(id);
         settled(id);
-        assert(!fail && opens == before + 2 + (id == ROOM_SPATIAL));
+        assert(!fail && opens == before + 2 + 2 * (id == ROOM_SPATIAL));
         stop();
     }
     track(48000, mode(0));
@@ -447,8 +447,8 @@ static void endings(int hz, int id) {
     }
 }
 
-/* Check the mixed ears, not just the control flags. Muting the second
- * bank must change diffuse stereo even at plain 100%, and leave mono alone. */
+/* A mono signal and a wall of independent noise both keep Zenith closed.
+ * Width can still change the stereo part on the direct path. */
 static void spatial_routing(int hz) {
     int width = WIDTH_SMART | (18 << WIDTH_SHIFT), low = 1 << DYNAMICS_SHIFT;
     int base = mode(ROOM_SPATIAL);
@@ -479,11 +479,61 @@ static void spatial_routing(int hz) {
                 delta[block / 2] += diff * diff;
             }
         }
-        if (pass == 1 || pass == 4) assert(delta[0] < 1e-10 && delta[1] > 1e-4);
+        if (pass == 1) assert(delta[0] < 1e-10 && delta[1] > 1e-4);
+        if (pass == 4) assert(!delta[0] && !delta[1]);
         if (pass == 2) assert(delta[0] > 1e-4); /* Dynamics changed the attack */
         if (pass == 3) assert(!delta[0] && !delta[1]); /* seek resets both histories */
     }
     stop();
+}
+
+/* Mute Zenith and then the side speakers in turn. Both must come through
+ * on sparse stereo, disappear on a crash and recover after the hold. */
+static void spatial_protection(int hz) {
+    struct surround *s = room_prepare(room_key(hz, ROOM_SPATIAL));
+    assert(s);
+    spatial *x = s->spatial;
+    x->width = .15f;
+    x->dynamics = .20f;
+    enum { HIT = 84, PARTS_TO_PLAY = 180 };
+    double energy[2][3] = {{0}};
+    float input[2 * EARLY], out[2 * EARLY], reference[PARTS_TO_PLAY][2 * EARLY];
+    for (int pass = 0; pass < 3; ++pass) {
+        reset_room(s, hz, 0);
+        if (pass == 1) {
+            memset(x->early.h, 0, x->early.count * SHORT_BINS * sizeof(response));
+            memset(x->room.h, 0, x->room.count * BINS * sizeof(response));
+        }
+        if (pass == 2) memset(x->lateral.h, 0, x->lateral.count * SHORT_BINS * sizeof(response));
+        unsigned seed = 114;
+        float noise[2] = {0};
+        for (int k = 0; k < PARTS_TO_PLAY; ++k) {
+            for (int i = 0; i < EARLY; ++i) {
+                float centre = .20f * sinf(2 * 3.14159265f * (k * EARLY + i) / 104);
+                for (int ch = 0; ch < 2; ++ch) {
+                    seed = 1664525u * seed + 1013904223u;
+                    float v = (int)seed * 0x1p-31f;
+                    noise[ch] = .88f * noise[ch] + .12f * v;
+                    input[2*i+ch] = centre + .24f * noise[ch] + (k == HIT ? .79f * v : 0);
+                }
+            }
+            room(s, input, out, EARLY);
+            if (k == HIT + 3) assert(x->stream.scene.hold > 0 && !x->stream.scene.return_gain);
+            int interval = k < HIT && k > 48 ? 0 : k >= HIT + 3 && k <= HIT + 6 ? 1 :
+                           k >= PARTS_TO_PLAY - 30 ? 2 : -1;
+            for (int i = 0; i < 2 * EARLY; ++i) {
+                if (pass && interval >= 0) {
+                    double d = out[i] - reference[k][i];
+                    energy[pass-1][interval] += d*d;
+                }
+                reference[k][i] = out[i];
+            }
+        }
+    }
+    for (int i = 0; i < 2; ++i) {
+        assert(energy[i][0] > 1e-5 && !energy[i][1] && energy[i][2] > 1e-5);
+    }
+    checked_free(s);
 }
 
 /* Measure the new attack and a held tone separately in the same output.
@@ -905,6 +955,8 @@ int main(void) {
     }
     spatial_routing(44100);
     spatial_routing(48000);
+    spatial_protection(44100);
+    spatial_protection(48000);
     spatial_dynamics(44100);
     spatial_dynamics(48000);
     spatial_tail();

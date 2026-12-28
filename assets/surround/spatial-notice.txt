@@ -1,7 +1,9 @@
 DSE X listening room
 
-spatial-48000.wav and spatial-side-48000.wav contain the front and ambience
-responses. Each contains four paths in LL, LR, RL, RR order, input first.
+spatial-48000.wav contains the Meridian front response with CABS bass.
+spatial-side-48000.wav contains early side and elevated arrivals.
+spatial-zenith-48000.wav contains the short reflection field.
+Each contains four paths in LL, LR, RL, RR order, input first.
 The adapted responses are licensed under CC BY-SA 4.0.
 https://creativecommons.org/licenses/by-sa/4.0/
 
@@ -14,7 +16,10 @@ https://github.com/IoSR-Surrey/IoSR_ListeningRoom_BRIRs
 CC BY 4.0  https://creativecommons.org/licenses/by/4.0/
 Front pair at 352.5 degrees of head rotation, side and elevated pairs at
 zero degrees. The first arrivals are aligned, the reflections tapered and
-the timing and levels of the two sets of paths adjusted together.
+the timing and levels of the paths adjusted together. Additional zero-degree
+front and centre measurements are aligned and equalised for the Meridian
+front. The side response is tapered over 11.5 to 18.5 ms. Filtered,
+mirrored and delayed side, elevated and rear paths form the Zenith field.
 
 Philipp Stade, Benjamin Bernschütz and Maximilian Rühl, 2012
 A Spatial Audio Impulse Response Compilation Captured at the WDR Broadcast Studios
