@@ -1272,11 +1272,19 @@ unsigned room_delay(const stereo_dsp *d) {
     return a > b ? a : b;
 }
 
-/* Choose the same room for the input detector and the convolution, even
- * when the loader finishes during this read. A failed load changes neither. */
+/* Poll once before choosing the input controls. Only hand them to DSE X
+ * when its filters are ready. A pending or failed load keeps the old path. */
+int room_controls(stereo_dsp *d, int on, float width, float dynamics) {
+    select_room(d, on, d->feed.rate / 50);
+    struct surround *s = d->incoming ? d->incoming : d->room;
+    if (!on || !s || !s->spatial) return 0;
+    s->spatial->width = width;
+    s->spatial->dynamics = dynamics;
+    return 1;
+}
+
 attack_guard *room_begin(stereo_dsp *d, int on) {
     int fade = d->feed.rate / 50;
-    select_room(d, on, fade);
     struct surround *s = d->room;
     if (!s) return 0;
     if (!d->started) {
@@ -1288,7 +1296,7 @@ attack_guard *room_begin(stereo_dsp *d, int on) {
     }
     struct surround *x = s->key % ROOM_COUNT == ROOM_X ? s : d->incoming;
     if (!x || x->key % ROOM_COUNT != ROOM_X) return 0;
-    x->air.width = d->selection == ROOM_X ? d->history.smart.to : 0;
+    x->air.width = d->selection != ROOM_CLASSIC ? d->history.smart.to : 0;
     attack_guard *g = &x->guard;
     if (on && !d->incoming && s->wet == fade) {
         g->fade = 0;
@@ -1350,10 +1358,6 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
         int settled = toward && s->wet == fade;
         struct surround *next = d->through_dry ? 0 : d->incoming;
         struct surround *xroom = s->key % ROOM_COUNT != ROOM_CLASSIC ? s : next;
-        if (s->spatial) {
-            s->spatial->width = d->spatial_width;
-            s->spatial->dynamics = d->spatial_dynamics;
-        }
         float ceiling = xroom ? x_ceiling : 1;
         if (next) {
             unsigned left = fade - next->wet;

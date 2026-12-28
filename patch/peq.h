@@ -449,7 +449,6 @@ typedef struct {
     struct surround *room;
     struct surround *incoming;
     int selection, request, through_dry;
-    float spatial_width, spatial_dynamics;
     unsigned timed;
     long long cost;
     int started, unavailable;
@@ -467,6 +466,7 @@ static inline int room_key(int rate, int id) { return rate * ROOM_COUNT + id; }
 void room_setup(stereo_dsp *d, int continuing);
 struct surround *room_request(int key, int wait);
 struct surround *room_prepare(int key);
+int room_controls(stereo_dsp *d, int on, float width, float dynamics);
 attack_guard *room_begin(stereo_dsp *d, int on);
 unsigned room_delay(const stereo_dsp *d);
 void room_retire(struct surround *s);

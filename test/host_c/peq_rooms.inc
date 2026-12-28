@@ -138,6 +138,18 @@ static void loader_start(void) {
     assert(play(2048, .2f) == 2048 && d->room && d->room->key == room_key(rate, 0));
     assert(!d->incoming && d->request == room_key(rate, 1));
     stop();
+    /* A failed DSE X load leaves control of width and attacks with the
+     * playing path, whether dry or a previously prepared room. */
+    for (int i = 0; i < 2; ++i) {
+        track(48000, i ? mode(ROOM_X) : 0);
+        quiet();
+        struct surround *old = d->room;
+        *feed = mode(ROOM_SPATIAL) | WIDTH_SMART | (18 << WIDTH_SHIFT) | (1 << DYNAMICS_SHIFT);
+        assert(play(2048, .2f) == 2048 && d->room == old && !d->incoming);
+        assert(d->request == room_key(rate, ROOM_SPATIAL));
+        assert(d->history.smart.choice == 18 && d->history.dynamics.choice == 1);
+        stop();
+    }
     fail_start = 0;
     track(48000, mode(0));
     quiet();

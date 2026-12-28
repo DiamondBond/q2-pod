@@ -1268,6 +1268,10 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
     (void)d, (void)a, (void)frames, (void)level, (void)out;
     return 0;
 }
+int room_controls(stereo_dsp *d, int on, float width, float dynamics) {
+    (void)d, (void)on, (void)width, (void)dynamics;
+    return 0;
+}
 attack_guard *room_begin(stereo_dsp *d, int on) {
     static attack_guard guard;
     if (!d->started) guard = (attack_guard){0};

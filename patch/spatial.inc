@@ -203,15 +203,13 @@ static void spatial_angles(spatial *x) {
 
 /* The angles never exceed 1.19 radians. Evaluate both rotations on the four
  * FFT lanes together, without a library call for each frequency. */
-static inline four spatial_sin(four a) {
+static inline vector spatial_rotation(four a) {
     four t = a * a;
     four p = 1.f / 362880 - t * (1.f / 39916800);
-    return a + a * t * (-1.f / 6 + t * (1.f / 120 + t * (-1.f / 5040 + t * p)));
-}
-static inline four spatial_cos(four a) {
-    four t = a * a;
-    four p = 1.f / 40320 - t * (1.f / 3628800);
-    return 1.f + t * (-.5f + t * (1.f / 24 + t * (-1.f / 720 + t * p)));
+    four s = a + a * t * (-1.f / 6 + t * (1.f / 120 + t * (-1.f / 5040 + t * p)));
+    four q = 1.f / 40320 - t * (1.f / 3628800);
+    four c = 1.f + t * (-.5f + t * (1.f / 24 + t * (-1.f / 720 + t * q)));
+    return (vector){ c, s };
 }
 static inline vector spatial_scale(vector v, four g) { return (vector){ v.re * g, v.im * g }; }
 
@@ -230,10 +228,11 @@ static void spatial_split(spatial *x, pair *front, pair *side) {
         transpose(&m, &d, &width, &unused);
         vector l = unpack(&front[k].l), r = unpack(&front[k].r);
         vector mid = add(l, r), diff = sub(l, r);
-        vector fm = spatial_scale(mid, spatial_cos(m) * .5f);
-        vector fd = spatial_scale(diff, spatial_cos(d) * .5f);
-        vector sm = spatial_scale(mid, spatial_sin(m) * .5f);
-        vector sd = spatial_scale(diff, spatial_sin(d) * (.5f * 1.13f) * (1.f + width));
+        vector common = spatial_rotation(m), difference = spatial_rotation(d);
+        vector fm = spatial_scale(mid, common.re * .5f);
+        vector fd = spatial_scale(diff, difference.re * .5f);
+        vector sm = spatial_scale(mid, common.im * .5f);
+        vector sd = spatial_scale(diff, difference.im * (.5f * 1.13f) * (1.f + width));
         pack(&front[k].l, add(fm, fd));
         pack(&front[k].r, sub(fm, fd));
         pack(&side[k].l, add(sm, sd));

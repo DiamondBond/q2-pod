@@ -512,7 +512,7 @@ static void output(stereo_dsp *d, float *a, unsigned frames, int level, float *d
     int fade = d->started ? d->feed.rate / 50 : 0;
     if (guard && !guard->fade) guard->mix = 1;
     width_focus *lead = &d->history.focus;
-    int focus = r->choice && guard && d->selection == ROOM_X;
+    int focus = r->choice && guard && d->selection != ROOM_CLASSIC;
     float shelf = r->choice ? 1 : 0;
     /* On the way out all three bands share a target. Smart Width can
      * change again before they reach it, even outside DSE Pro. */
@@ -565,12 +565,15 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
     int percent = width ? width_percent(width - 1) : 100;
     int smart = (setting & WIDTH_SMART) && percent > 100 ? width : 0;
     if (smart) width = 0;
+    int room = level == FEED_SURROUND;
+    if (!room && d->request) room_cancel(d);
+    float extra = smart ? (percent - 100) * .01f : 0;
     /* DSE X measures coherence and attacks before routing to the two pairs.
      * Let any previous controls slide out instead of applying them twice. */
-    if (d->selection == ROOM_SPATIAL && level == FEED_SURROUND && !d->unavailable) {
-        d->spatial_width = smart ? (percent - 100) * .01f : 0;
-        d->spatial_dynamics = .2f * dynamics;
+    if (frames && (d->room || (room && !d->unavailable)) &&
+        room_controls(d, room, extra, .2f * dynamics)) {
         smart = dynamics = 0;
+        extra = 0;
     }
     if (dynamics != h->dynamics.choice) {
         /* Turned on mid-song. From rest, what already plays would count as a hit and be lifted, so
@@ -585,10 +588,7 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
         slide(&d->width, width, __builtin_fabsf(mix), fade);
         slide(&d->cross, width, mix, fade);
     }
-    if (smart != h->smart.choice)
-        slide(&h->smart, smart, smart ? (percent - 100) * 0.01f : 0, fade);
-    int room = level == FEED_SURROUND;
-    if (!room && d->request) room_cancel(d);
+    if (smart != h->smart.choice) slide(&h->smart, smart, extra, fade);
     if (!d->started) d->feed.peak = 0; /* seek, including when Crossfeed was off */
     /* Even 105% adds 0.05. Below 0.04, keep the original peaks for the part
      * of the slide that can still pass an overload through from the input. */
