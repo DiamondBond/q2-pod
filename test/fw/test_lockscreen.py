@@ -711,18 +711,19 @@ def test_a_card_picture_is_stock_s_to_paint(fw):
     assert bitmaps.made == {} and seen == [] and fw.calls('image_base_set_image') == []
 
 
+@pytest.mark.parametrize('theme', ['0', '1'])  # Minimal and Classic, whose Default layout has its own info screen
 @pytest.mark.parametrize('picture, cleared, clock_y', [
     (b'screensaver_default', 1, 50), (b'', 1, 50), (b'/mnt/mmc/lockscreenimage/a.jpg', 0, 16), (WALLS[AURORA], 1, 16),
     (WALLS[BLACK], 1, 50)])
-def test_at_a_glance_clears_every_picture_but_the_user_s_own(fw, mcl, clock, picture, cleared, clock_y):
-    """Stock's default, no picture and Black are the large clock on black; the user's own and the other built-ins
-    have the small one over them. A built-in is cleared once, and Clock: Large is Default's: it moves nothing here."""
+def test_at_a_glance_clears_every_picture_but_the_user_s_own(fw, mcl, clock, theme, picture, cleared, clock_y):
+    """At a Glance puts a small clock over a picture and a large clock on black. Default's clock stays hidden."""
     from test_lock_glance import Glance
     Bitmaps(fw)
-    g = Glance(fw, mcl, picture=picture, LOCKCLOCK='1')  # its own assert: stock's answer comes back
+    g = Glance(fw, mcl, theme=theme, picture=picture, LOCKCLOCK='1')
     assert [(name, C.string_at(image)) for name, (image, *_) in g.win.calls('image_base_set_image')] == [
         ('img_screensaver', b'')] * cleared
-    assert g.boxes()['time'][1] == clock_y and 'clock_time' not in g.boxes()
+    boxes = g.boxes()
+    assert boxes['time'][1] == clock_y and 'clock_time' not in boxes and not lk(fw).info
 
 
 def test_one_render_serves_every_lock_window_of_that_picture_and_size(fw):
@@ -1028,14 +1029,30 @@ def test_the_layout_row_steps_q2pod_locklayout_and_lays_the_rows_out_again(fw, l
     assert row_texts(fw, n) == [('Layout: Default', 'Layout: At a Glance')[1 - layout]]
     (fn, _, ms, *_), = calls_since(fw, n, 'timer_add')
     assert ms == 0 and not calls_since(fw, n, 'stock_saverrows_trampoline')  # not inside the row's own click
+    # Each row joins the view as its label is built. Layout must point to the first new widget.
+    first = len(picker.rows)
+    def add_row(*_):
+        picker.rows.append(picker.win.add(f'row{len(picker.rows)}'))
+        return picker.win['label']
+    fw.mock('hscroll_label_create', add_row)
     n, win = len(fw.calls()), page.value
     fw.mock('window_manager_get_top_window', lambda *_: win)  # the row's window, still in front
     assert win and C.CFUNCTYPE(C.c_int, C.c_void_p)(fn)(0) == RET_OK
     assert [args[0] for args in calls_since(fw, n, 'stock_saverrows_trampoline')] == [win] and not page.value
     assert [t for t in row_texts(fw, n) if t.startswith(ROWS)] == [DEFAULT_ROWS, GLANCE_ROWS][1 - layout]
+    assert row.value == picker.rows[first]
+
+
+@pytest.mark.parametrize('missing', ['rows', 'view'])
+def test_a_rebuilt_page_without_layout_forgets_the_old_row(fw, missing):
+    picker = Picker(fw, [b'screensaver_default'])
+    row = fw.var('lockscreen__layout_row', C.c_void_p)
     assert row.value == picker.rows[-1]
-    del picker.rows[1:]  # a page too short for the rows has no Layout row to keep
-    assert fw.fn('lockscreen_rows', C.c_int, C.c_void_p)(win) == 44 and row.value is None
+    if missing == 'view':
+        del picker.win.widgets['scroll_view']
+    else:
+        del picker.rows[1:]
+    assert fw.fn('lockscreen_rows', C.c_int, C.c_void_p)(0x7700) == 44 and row.value is None
 
 
 def test_rows_again_skip_a_page_no_longer_in_front(fw):
@@ -1045,6 +1062,22 @@ def test_rows_again_skip_a_page_no_longer_in_front(fw):
     fn = fw.calls('timer_add')[-1][1][0]
     n = len(fw.calls())
     assert C.CFUNCTYPE(C.c_int, C.c_void_p)(fn)(0) == RET_OK and not calls_since(fw, n, 'stock_saverrows_trampoline')
+
+
+def test_two_layout_clicks_in_one_pass_rebuild_the_page_once(fw):
+    Picker(fw, [b'screensaver_default'])
+    click = handlers(fw, EVT_CLICK)[0][1]
+    n = len(fw.calls())
+    click()
+    click()
+    win = fw.var('lockscreen__rows_win', C.c_void_p).value
+    fw.mock('window_manager_get_top_window', lambda *_: win)
+    timers = calls_since(fw, n, 'timer_add')
+    n = len(fw.calls())
+    for fn, *_ in timers:
+        assert C.CFUNCTYPE(C.c_int, C.c_void_p)(fn)(0) == RET_OK
+    assert [args[0] for args in calls_since(fw, n, 'stock_saverrows_trampoline')] == [win]
+    assert [t for t in row_texts(fw, n) if t.startswith(ROWS)] == DEFAULT_ROWS
 
 
 def test_time_show_and_about_alone_still_get_the_clock_row(fw):
@@ -1841,11 +1874,11 @@ def test_stock_s_percent_is_the_bar_s_charging_colour_while_the_bar_shows_chargi
 
 # Screen-off (lockscreen_dark, screen_action(0)'s disable_fb): black under the next lock screen.
 
-def screen_off(fw, mode, locked, fb_bytes=32, geometry=(4, 2, 32), fails=None):
+def screen_off(fw, mode, locked, fb_bytes=32, geometry=(4, 2, 32), fails=None, fb_fd=7):
     """lockscreen_dark over a fake framebuffer of fb_bytes, first all 0xff, whose screen is geometry (xres_virtual,
     yres_virtual, bits_per_pixel): its answer, the framebuffer after and the stubbed calls made, in order. The
     stand-ins are stricter than the kernel: /dev/fb0 opens only to read and write, FBIOGET_VSCREENINFO (0x4600) is the
-    one request, and only the whole frame maps, shared and writable, from offset 0. fails: 'mmap'."""
+    one request, and only the whole frame maps, shared and writable, from offset 0. A named call can fail."""
     fb = block(fw, size=fb_bytes)
     C.memset(fb, 0xff, fb_bytes)
     fw.var('g_screensaver_mode', C.c_ubyte).value = mode
@@ -1856,19 +1889,19 @@ def screen_off(fw, mode, locked, fb_bytes=32, geometry=(4, 2, 32), fails=None):
 
     def opened(path, flags, *_):
         order.append('open')
-        return 7 if (C.string_at(path), flags & 3) == (b'/dev/fb0', 2) else -1  # O_RDWR
+        return fb_fd if fails != 'open' and (C.string_at(path), flags & 3) == (b'/dev/fb0', 2) else -1  # O_RDWR
 
     def ioctl(fd, req, arg, *_):
         order.append('ioctl')
-        if (fd, req) != (7, 0x4600):
+        if (fd, req) != (fb_fd, 0x4600):
             return -1
         v = (C.c_uint * 40).from_address(arg)
         v[2], v[3], v[6] = geometry
-        return 0
+        return -1 if fails == 'ioctl' else 0  # even plausible dimensions are unusable on error
 
     def mmap(at, size, prot, flags, fd, offset, *_):
         order.append('mmap')
-        whole = (at, size, C.c_int(fd).value, offset) == (0, frame, 7, 0) and frame <= fb_bytes
+        whole = (at, size, C.c_int(fd).value, offset) == (0, frame, fb_fd, 0) and frame <= fb_bytes
         shared = prot & 2 and (flags & 0xf) == 1  # PROT_WRITE, MAP_SHARED: a private map would clear a copy
         return fb if whole and shared and fails != 'mmap' else -1  # MAP_FAILED
 
@@ -1879,31 +1912,35 @@ def screen_off(fw, mode, locked, fb_bytes=32, geometry=(4, 2, 32), fails=None):
     fw.mock('fw_ioctl', ioctl)
     fw.mock('fw_mmap', mmap)
     fw.mock('fw_munmap', munmap)
-    fw.mock('fw_close', lambda fd, *_: order.append('close' if C.c_int(fd).value == 7 else f'close of {fd}') or 0)
+    fw.mock('fw_close', lambda fd, *_: order.append('close' if C.c_int(fd).value == fb_fd else f'close of {fd}') or 0)
     fw.mock('disable_fb', lambda *_: order.append('disable_fb') or 5)
     ret = fw.fn('lockscreen_dark', C.c_int)()
     return ret, C.string_at(fb, fb_bytes), order
 
 
+@pytest.mark.parametrize('fb_fd', [0, 7])  # open can return zero when stdin is closed
 @pytest.mark.parametrize('geometry', [(4, 2, 32), (4, 2, 16), (2, 2, 24), (4, 2, 8)])
-def test_screen_off_with_the_lock_screen_on_clears_the_framebuffer_first(fw, geometry):
+def test_screen_off_with_the_lock_screen_on_clears_the_framebuffer_first(fw, geometry, fb_fd):
     """The frame, xres_virtual x yres_virtual pixels of bits_per_pixel / 8 bytes, and not a byte past it."""
     frame = geometry[0] * geometry[1] * geometry[2] // 8
-    ret, fb, order = screen_off(fw, 1, 0, geometry=geometry)
+    ret, fb, order = screen_off(fw, 1, 0, geometry=geometry, fb_fd=fb_fd)
     assert ret == 5 and fb == bytes(frame) + b'\xff' * (32 - frame)
     assert order == ['open', 'ioctl', 'mmap', 'munmap', 'close', 'disable_fb']
 
 
-def test_a_framebuffer_that_cant_be_mapped_is_left_and_the_screen_still_goes_off(fw):
-    """Nothing is written and nothing unmapped; the file is closed and stock's screen-off runs as ever."""
-    ret, fb, order = screen_off(fw, 1, 0, fails='mmap')
-    assert ret == 5 and fb == b'\xff' * 32 and order[0] == 'open' and order[-2:] == ['close', 'disable_fb']
-    assert not [call for call in order if call.startswith('munmap')]
+@pytest.mark.parametrize('fails, calls', [
+    ('open', ['open']),
+    ('ioctl', ['open', 'ioctl', 'close']),
+    ('mmap', ['open', 'ioctl', 'mmap', 'close'])])
+def test_a_framebuffer_error_still_turns_the_screen_off(fw, fails, calls):
+    """Leave the pixels alone and close only an open file before stock turns the screen off."""
+    ret, fb, order = screen_off(fw, 1, 0, fails=fails)
+    assert ret == 5 and fb == b'\xff' * 32 and order == calls + ['disable_fb']
 
 
 @pytest.mark.parametrize('geometry', [(0, 2, 32), (4, 0, 32), (4, 2, 0), (4, 2, 7)])
 def test_a_framebuffer_with_no_usable_size_is_left_and_the_screen_still_goes_off(fw, geometry):
-    """No width, no height or under a byte a pixel: nothing is mapped; the file is closed and stock's screen-off runs."""
+    """Skip mapping an empty or sub-byte frame, close the file and turn the screen off."""
     ret, fb, order = screen_off(fw, 1, 0, geometry=geometry)
     assert ret == 5 and fb == b'\xff' * 32 and order == ['open', 'ioctl', 'close', 'disable_fb']
 
