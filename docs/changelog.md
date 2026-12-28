@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.1.4**:
+  - **Bluetooth AAC** keeps packet numbers consecutive when you resume music, so a long pause no longer looks like lost audio to your headphones.
   - **Update Library** now picks up edits to CUE tracks even when only the track or disc number changes.
   - Previewing the first CUE chapter of an audiobook keeps your place in the whole file. **Resume** skips a jump if the chapter is missing from the list or the book is now too short.
   - **Ratings** keeps the previous card copy if an export runs out of memory and retries failed writes. If the card copy changes during import, the Q2 checks it again before removing favourites or saving ratings.

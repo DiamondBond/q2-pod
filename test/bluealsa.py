@@ -162,6 +162,34 @@ def check_silence(stock, raw):
     assert call(0, timeout=100) == 0 and log['drained'] and log['timeout_after'] == -1, 'no budget: drain as stock'
 
 
+def aac_packets(raw):
+    """Run the AAC loop from aacEncEncode's result through the RTP writes and frame count."""
+    u = machine(raw, 0x1000000)
+    stack, transport, packet = 0x1008000, 0x1001000, 0x1002000
+    u.reg_write(UC_MIPS_REG_SP, stack)
+    word(u, transport + 0x48, 512)  # MTU
+    u.mem_write(packet, b'\x80\x60')
+    # Start at sequence 65533, 48 kHz PCM, 90 kHz RTP clock. Each encode consumes 1024 stereo frames.
+    for off, value in ((0x2b8, 65533 << 16), (0x2c0, 48000), (0x2c4, 90000), (0x30c, 2048),
+                       (0x328, packet), (0x334, 1), (0x358, packet + 12), (0x35c, packet),
+                       (0x36c, transport), (0x374, 2)):
+        word(u, stack + off, value)
+    packets = []
+    def answer(address, a, b, c, d):
+        if address == 0x42fee0:  # clock_gettime
+            u.mem_write(b, struct.pack('<II', ms // 1000, ms % 1000 * 1000000))
+        elif address == 0x413cf4:  # io_bt_write
+            packets.append(struct.unpack('!BHI', u.mem_read(b + 1, 7)))
+            return c
+        return 0  # pacing and memmove (only the header matters)
+    stub_calls(u, (0x42fee0, 0x413cf4, 0x403900, 0x430810), answer)
+    for ms, size in ((10000, 400), (10021, 400), (70021, 600), (70042, 400)):
+        word(u, stack + 0x308, size)  # first frame after a minute's gap needs two packets
+        u.emu_start(0x417594, 0x417518, count=2000)
+        assert u.reg_read(UC_MIPS_REG_PC) == 0x417518
+    return packets
+
+
 def receiver(raw, device, fail=None, frames=24000, fd=9):
     """bluealsa-aplay's worker through two writes, an idle timeout and two resumes."""
     worker, name, pcm, data, sp = 0x1000000, 0x1000200, 0x1000300, 0x1000400, 0x100e000
@@ -305,6 +333,12 @@ def check(directory):
         assert not check_drop(stock, 4096, caller)
         assert check_drop(patched, 4096, caller), f'DROP retained partial PCM for {caller[0]:x}'
     check_silence(stock, patched)
+    before, after = aac_packets(stock), aac_packets(patched)
+    assert [seq for _, seq, _ in before] == [65534, 65535, 2809, 2810, 2811]
+    assert [seq for _, seq, _ in after] == [65534, 65535, 0, 1, 2]
+    assert [(flags, ts) for flags, _, ts in after] == [(flags, ts) for flags, _, ts in before]
+    assert after[2][2] > 59 * 90000 and after[2][2] == after[3][2]
+    print('Bluetooth AAC: consecutive packet numbers across a pause, wrap and split frame, with stock timestamps.')
     print("Bluetooth silence: Drain's or PAUSE's 100 ms timeout fills silence until real PCM or the budget ends; stock sends nothing.")
     print('Bluetooth DROP: delayed encoder signal preserves new PCM, flushes all old PCM and resets pacing; stock reproduces the fault.')
 
