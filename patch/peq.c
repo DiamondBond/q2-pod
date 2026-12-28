@@ -615,9 +615,10 @@ static void trim_frame(float *audio, double *v, int channels) {
     double gain = peak > pcm_peak ? pcm_peak / peak : 1;
     for (int i = 0; i < channels; ++i) {
         double x = v[i] * gain;
-        /* A one-sided boost can take its quiet companion into denormals
-         * here or at the final limiter, whose gain can fall to 1e-6. */
-        audio[i] = __builtin_fabs(x) < 1e-30 ? 0 : (float)x;
+        /* A one-sided boost can take its quiet companion into denormals.
+         * Allow for interpolation and FFT coefficients in the room
+         * and the final limiter, whose gain can fall to 1e-6. */
+        audio[i] = gain < 1 && __builtin_fabs(x) < 1e-20 ? 0 : (float)x;
     }
 }
 

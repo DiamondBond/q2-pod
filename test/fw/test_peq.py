@@ -626,7 +626,7 @@ def by_sample(g, e, samples, channels):
         frame = [x if math.isfinite(x) else 0.0 for x in frame]
         peak = max(map(abs, frame))
         gain = 999999 / peak if peak > 999999 else 1
-        xs[at:at + channels] = [0.0 if gain < 1 and abs(x * gain) < 1e-30 else x * gain for x in frame]
+        xs[at:at + channels] = [0.0 if gain < 1 and abs(x * gain) < 1e-20 else x * gain for x in frame]
     return bytes(xs)
 
 

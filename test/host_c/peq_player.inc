@@ -2103,6 +2103,8 @@ static void eq_limit_check(void) {
     feclearexcept(FE_UNDERFLOW);
     for (int at = 0; at < 8 * 1024; at += 1024) feed_play(&a, in + 2 * at, at, 44100);
     assert(!fetestexcept(FE_UNDERFLOW));
+    /* A retained right sample starts at 1e-20 or more before the limiter's 1e-6 cut. */
+    for (int i = 1; i < 2 * 8 * 1024; i += 2) assert(!in[i] || fabsf(in[i]) > 1e-27f);
     assert(fabsf(in[2 * 8000]) > .9f && in[2 * 8000 + 1] == 0);
     a.uninit(&a);
     /* Switched off inside a block: its 20 ms slide out lies in that block, and the limiter must hold the boosted
