@@ -568,14 +568,13 @@ def field_response(process, rate, room):
                 assert np.max(abs(plain-smart)) < 1e-6
     sos = signal.butter(3, (480, 3500), 'bandpass', fs=rate, output='sos')
     split = near + round(.0025*rate)
-    targets = (12.3, 10.1, 10.1) if room == 3 else (15.2, 13.9, 14.4)
+    targets = (12.3, 10.1, 10.1) if room == 3 else (16.35, 12.8, 13.3)
     for y, target in zip((centre, left, right), targets):
         z = signal.sosfiltfilt(sos, y, axis=0)
         ratio = 10*np.log10(np.sum(z[:split]**2)/np.sum(z[split:]**2))
         assert abs(ratio-target) < .75, (rate, ratio)
     if rate == 48000:
-        # Every long partition must carry its own upper bins. The linked
-        # room gain varies slowly, leaving the measured waveform intact.
+        # Every long partition must carry its own upper bins.
         name = 'field' if room == 3 else 'studio'
         wet = np.fromfile(ASSETS/f'{name}-room-48000.wav', '<f4', offset=56).reshape(-1, 4)
         for start in range(2048, len(wet), 2048):
@@ -617,6 +616,22 @@ def studio(process, rate):
     backing = transfer(.5*(left-right), np.column_stack((side, -side)), 1587)
     assert np.max(abs(tilt)) < .6, (rate, tilt)
     assert np.max(abs(backing-vocal)) < .7, (rate, backing-vocal)
+
+    # A steady centre must not move when a wide backing starts or stops.
+    # Probe two notes where an adaptive common path moved one ear.
+    t = np.arange(rate)/rate
+    held = .04*(np.sin(2*np.pi*1800*t) + np.sin(2*np.pi*3770*t))
+    backing = .06*np.sin(2*np.pi*6000*t) * ((t > .25) & (t < .65))
+    voice = held[:, None]*[1, 1]
+    spread = backing[:, None]*[1, -1]
+    alone, a, b = (render(x, 0) for x in (voice, voice+spread, voice-spread))
+    assert np.max(abs(.5*(a+b)-alone)) < 1e-6
+
+    # Catch narrow cancellations that are invisible in third-octave levels.
+    impulse = np.zeros((rate, 2))
+    impulse[rate//10] = .1
+    l, r = np.fft.rfft(render(impulse, 0), n=rate, axis=0)[250:10001].T
+    assert np.max(abs((l-r)/(l+r))) < .23
 
     # A kick under two held notes. Compare the first 10 ms, then check
     # the detector has let go and the bed is back at its original level.

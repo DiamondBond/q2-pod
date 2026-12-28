@@ -48,10 +48,21 @@ def reflections(room, target):
         ears = np.column_stack((left+right, left-right))*.5
         for j in (0, 1):
             goal = target[:, i]*level*roll*np.sqrt(.5*(1 + (-1)**(i+j)*coherence))
+            if not i:
+                goal *= (1.15 if j else .85) * (.55 + .45*fade(F, 380, 1100))
             h = fft(ears[:, j])
             for step in [.85, .65, .65, .65]:
                 scale = goal/(np.sqrt(smooth(abs(h)**2, .088, 33)) + 1e-10)
                 h = fft(inverse(h*np.clip(scale, 0, 2.6)**step)*mask)
+            if not i:
+                # A narrow cancellation at one ear can move a held note
+                # even when the band average is flat. Bound both the sum
+                # and the difference, changing only the early reflections.
+                limit = (.16 if j else .21)*target[:, 0]
+                early = window(T, 2.6, 3.6, 40, 110)
+                for _ in range(30):
+                    excess = h * np.maximum(0, 1-limit/np.maximum(abs(h), 1e-9))
+                    h -= 1.6 * fft(inverse(excess)*early)
             ears[:, j] = inverse(h)
         mid, side = ears.T
         result.append(np.column_stack((mid+side, mid-side)))

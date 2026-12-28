@@ -62,6 +62,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in) {
     spatial_stream *v = &x->stream;
     scene_state *s = &v->scene;
     if (x->width && !(s->tick++ % 4)) s->lag = delayed_copy(x, in);
+    if (!s->frames) s->room = 1;
     float total = x->power[FREQ][0] + x->power[FREQ][1];
     float sum = 0, roots = 0, diffuse = 0, attacks = 0;
     four last = { 0 }, prior = { 0 };
@@ -107,7 +108,9 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in) {
             mid *= 1 + bass[j] * pan;
             side *= 1 + bass[j] * (1.4f - .4f * pan);
         }
-        float send = (1 - .50f * unit(-common)) * (1 - .12f * rise);
+        /* A single pan keeps its balance. Let the previous hop's room
+         * estimate attenuate the send where the field is diffuse. */
+        float send = (1 - .50f * unit(-common)) * (rank + (1 - rank) * s->room);
         four next = { send, mid, b->width, side };
         if (!j) last = next, prior = source;
         unsigned end = j + 1 < COUNT ? (lo + hi) / 2 : FREQ;
@@ -124,7 +127,6 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in) {
     }
     /* Repeated diffuse decays suggest the recording already has a room.
      * Keep the two ears linked and allow the last reflection to die away. */
-    if (!s->frames) s->room = s->return_gain = 1;
     if (sum > 1e-12f && total > 1e-12f) {
         float busy = smooth_level((roots * roots / ((COUNT - 3) * sum) - .45f) / .39f);
         float space = smooth_level((diffuse / sum - .17f) / .54f);
@@ -132,12 +134,10 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in) {
         s->baseline = track_power(s->baseline, sum, s->frames ? .035f : 1);
         s->hold = track_power(s->hold, decay, decay > s->hold ? .08f : .004f);
         float hit = unit(attacks / sum);
-        float target = (1 - .145f * busy) * (1 - .31f * space) * (1 - .34f * s->hold) - .09f * hit;
+        float target = (1 - .145f * busy) * (1 - .31f * space) * (1 - .34f * s->hold) - .09f * hit * busy;
         s->room = track_power(s->room, target, target < s->room ? .22f : .04f);
     }
     s->frames = 1;
-    s->return_target[s->step] = s->room;
-    s->step ^= 1;
 
     for (unsigned k = 0; k < SHORT_BINS; ++k) {
         four m = x->angle[k], d = x->angle[HOP + k], re = x->angle[2 * HOP - k],
@@ -151,16 +151,15 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in) {
         vector l = unpack(&front[k].l), r = unpack(&front[k].r);
         vector mid = spatial_scale(add(l, r), (four){ .5f, .5f, .5f, .5f });
         vector side = spatial_scale(sub(l, r), (four){ .5f, .5f, .5f, .5f });
-        vector pm = add(spatial_scale(mid, m), product(side, (vector){ re, -im }));
         vector ps = add(spatial_scale(side, d), product(mid, (vector){ re, im }));
-        /* The front already contains both parts. Weight only the extra
-         * space, and take the reflection send before any transient lift. */
+        /* Keep the common reflection path fixed. A change in the backing
+         * must not change the response to a held centre. Only the side
+         * send uses the estimate, before widening or transient lift. */
         four residual = { .38f, .38f, .38f, .38f };
         vector ambient = sub(side, ps);
-        vector wm = spatial_scale(add(pm, spatial_scale(sub(mid, pm), residual)), send);
         vector ws = spatial_scale(add(ps, spatial_scale(ambient, residual)), send);
-        pack(&room[k].l, add(wm, ws));
-        pack(&room[k].r, sub(wm, ws));
+        pack(&room[k].l, add(mid, ws));
+        pack(&room[k].r, sub(mid, ws));
         side = add(side, spatial_scale(ambient, width));
         mid = spatial_scale(mid, body);
         side = spatial_scale(side, edge);
