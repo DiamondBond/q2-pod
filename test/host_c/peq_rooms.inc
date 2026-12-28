@@ -485,6 +485,41 @@ static void spatial_routing(int hz) {
     stop();
 }
 
+/* Measure the new attack and a held tone separately in the same output.
+ * The two lower tones start together to trigger the shared detector. */
+static void spatial_dynamics(int hz) {
+    const double step = 2 * 3.141592653589793 / 512;
+    double power[2][2];
+    for (int low = 0; low <= 1; ++low) {
+        int flags = mode(ROOM_SPATIAL) | WIDTH_SMART | (18 << WIDTH_SHIFT) | (low << DYNAMICS_SHIFT);
+        track(hz, flags);
+        for (int block = 0; block < 2; ++block) {
+            for (int i = 0; i < 4096; ++i) {
+                double t = step * (i % 512);
+                float v = .05 * sin(32 * t);
+                if (block && i >= 2048) v += .16 * sin(t) + .10 * sin(4 * t);
+                pcm[2*i] = pcm[2*i+1] = v;
+            }
+            stereo_run(d, pcm, 4096, flags);
+        }
+        unsigned start = 2048 + arrival(d->room, hz) + PEAK_DELAY;
+        assert(start + 512 <= 4096);
+        for (int held = 0; held <= 1; ++held) {
+            double re = 0, im = 0;
+            for (int i = 0; i < 512; ++i) {
+                double t = step * i;
+                double v = pcm[2*(start+i)] * (1 - cos(t));
+                re += v * cos((held ? 32 : 4) * t);
+                im += v * sin((held ? 32 : 4) * t);
+            }
+            power[low][held] = re*re + im*im;
+        }
+        stop();
+    }
+    assert(power[0][0] > 0 && power[1][0] > 1.12 * power[0][0]);
+    assert(fabs(power[1][1] - power[0][1]) < .02 * power[0][1]);
+}
+
 static void joins(void) {
     track(48000, mode(1));
     peq_pts = 9;
@@ -847,6 +882,8 @@ int main(void) {
     }
     spatial_routing(44100);
     spatial_routing(48000);
+    spatial_dynamics(44100);
+    spatial_dynamics(48000);
     width_changes(0);
     width_changes(180);
     width_changes(310);

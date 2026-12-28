@@ -27,7 +27,7 @@ typedef struct {
 } covariance;
 typedef struct {
     covariance band, line;
-    float energy, mid, side, width;
+    float energy, mid, side, width, rise;
 } spatial_bin;
 typedef struct {
     unsigned skip;
@@ -125,9 +125,9 @@ static void spatial_power(spatial *x, const pair *spectrum) {
 }
 
 /* Look for a simultaneous rise in two of the kick, body and attack bands.
- * Share one envelope across all bins and both ears so a hit cannot change
- * the pan or turn into a sustained bass boost. */
-static float spatial_impact(spatial *x) {
+ * Use the second strongest rise as a shared ceiling. Local onset evidence
+ * limits the lift in each band equally in both ears and on both sends. */
+static void spatial_impact(spatial *x) {
     spatial_stream *s = &x->stream;
     unsigned edge[] = { 1, x->bass + 1, x->body + 1, x->top + 1 };
     float top = 0, second = 0;
@@ -147,7 +147,6 @@ static float spatial_impact(spatial *x) {
     s->impact *= .70f;
     if (second > s->impact) s->impact = second;
     if (s->impact < 1e-5f) s->impact = 0;
-    return 1 + x->dynamics * s->impact;
 }
 
 static inline void follow_power(covariance *v, covariance a) {
@@ -174,6 +173,12 @@ static void spatial_angles(spatial *x) {
         follow_power(&b->line, x->line[k]);
         float energy = band.l + band.r;
         float attack = unit((energy - 2.5f * b->energy) / (energy + 4e-24f));
+        /* A broadband hit can start over an already steady note. Let the
+         * shared lift through where this neighbourhood is also rising. */
+        float rise = unit(1.5f * attack);
+        b->rise *= .75f;
+        if (rise > b->rise) b->rise = rise;
+        if (b->rise < 1e-5f) b->rise = 0;
         b->energy = .65f * b->energy + .35f * energy;
         if (b->energy < 1e-22f) b->energy = 0;
         float sum = b->band.l + b->band.r + 4e-24f;
@@ -217,17 +222,20 @@ static void spatial_split(spatial *x, pair *front, pair *side) {
     for (unsigned k = 0; k < FREQ; ++k) {
         spatial_bin *b = x->stream.bin + k;
         const spatial_bin *l = k ? b - 1 : b, *r = k + 1 < FREQ ? b + 1 : b;
+        float rise = (l->rise + 2 * b->rise + r->rise) * .25f;
+        float hit = x->stream.impact;
+        if (rise < hit) hit = rise;
         x->gain[k] =
             (four){ (l->mid + 2 * b->mid + r->mid) * .25f, (l->side + 2 * b->side + r->side) * .25f,
-                    (l->width + 2 * b->width + r->width) * .25f, 0 };
+                    (l->width + 2 * b->width + r->width) * .25f, 1 + x->dynamics * hit };
     }
     for (unsigned k = 0; k < SHORT_BINS; ++k) {
         /* Fold the two negative frequencies back onto their positive partners. */
         four m = x->gain[k], d = x->gain[HOP + k], width = x->gain[2 * HOP - k],
-             unused = x->gain[HOP - k];
-        transpose(&m, &d, &width, &unused);
+             lift = x->gain[HOP - k];
+        transpose(&m, &d, &width, &lift);
         vector l = unpack(&front[k].l), r = unpack(&front[k].r);
-        vector mid = add(l, r), diff = sub(l, r);
+        vector mid = spatial_scale(add(l, r), lift), diff = spatial_scale(sub(l, r), lift);
         vector common = spatial_rotation(m), difference = spatial_rotation(d);
         vector fm = spatial_scale(mid, common.re * .5f);
         vector fd = spatial_scale(diff, difference.re * .5f);
@@ -240,12 +248,11 @@ static void spatial_split(spatial *x, pair *front, pair *side) {
     }
 }
 
-static void spatial_synthesize(struct surround *s, const pair *spectrum, float *overlap, float *out,
-                               float lift) {
+static void spatial_synthesize(struct surround *s, const pair *spectrum, float *overlap, float *out) {
     inverse(s, spectrum, WINDOW);
     /* split_fft doubles both real spectra. The inverse stores L - iR. */
     for (unsigned i = 0; i < WINDOW; i += 4) {
-        four w = LOAD(s->spatial->window + i) * (lift / (2 * WINDOW));
+        four w = LOAD(s->spatial->window + i) * (1.f / (2 * WINDOW));
         vector v = unpack(s->work + i / 4);
         four l = v.re * w, r = -v.im * w;
         if (i < PRE) {
@@ -271,12 +278,12 @@ static void spatial_hop(struct surround *s, unsigned at, unsigned start) {
     stage(s->work, s->phase, WINDOW / 16, 0, WINDOW);
     split_fft(s, s->sum, WINDOW);
     spatial_power(x, s->sum);
-    float lift = spatial_impact(x);
+    spatial_impact(x);
     spatial_angles(x);
     spatial_split(x, s->sum, s->past);
     float *front = s->input + 2 * at, *side = v->side + 2 * at;
-    spatial_synthesize(s, s->sum, v->overlap[0], front, lift);
-    spatial_synthesize(s, s->past, v->overlap[1], side, lift);
+    spatial_synthesize(s, s->sum, v->overlap[0], front);
+    spatial_synthesize(s, s->past, v->overlap[1], side);
     if (v->skip) {
         --v->skip;
         memset(front, 0, 2 * HOP * sizeof *front);
