@@ -1,5 +1,5 @@
 /* The player's real filter, including negotiation and the loader.
- * Keep a read in flight across clicks and make the CPU budget deterministic. */
+ * Keep a read in flight across clicks to exercise cancellation. */
 #include "peq.h"
 #include <assert.h>
 #include <errno.h>
@@ -17,11 +17,7 @@ int hci_id(int number) { return 1; }
 static _Thread_local int playing;
 enum { AT_OPEN = 1, AT_CLEANUP };
 static atomic_int hold, waiting, opens, live, fail;
-static int slow, fail_start;
-static long long timer(void) {
-    static long long t;
-    return t += slow ? 50000000 : 1;
-}
+static int fail_start;
 static void pause_loader(int at) {
     if (hold == at && !waiting) {
         waiting = 1;
@@ -52,7 +48,6 @@ static void checked_free(void *p) {
     if (p) --live;
     free(p);
 }
-#define now_ns timer
 #define open checked_open
 #define calloc checked_calloc
 #define free checked_free
@@ -63,7 +58,6 @@ static void checked_free(void *p) {
 #undef free
 #undef calloc
 #undef open
-#undef now_ns
 
 static af_instance af;
 static stereo_dsp *d;
@@ -89,7 +83,8 @@ static void track(int hz, int setting) {
     peq_pts = 0;
 }
 static int play(int frames, float gain) {
-    for (int i = 0; i < 2 * frames; ++i) pcm[i] = gain * ((i * 37 % 257) - 128) / 128;
+    /* Match the positive zeros used by the end-of-track drain. */
+    for (int i = 0; i < 2 * frames; ++i) pcm[i] = gain ? gain * ((i * 37 % 257) - 128) / 128 : 0;
     peq_pts += (double)frames / rate;
     af_data data = {pcm, 8 * frames, rate, 2, 0x1d, 4};
     playing = 1;
@@ -116,13 +111,13 @@ static void changing(int id) {
         assert(play(233, 1) == 233);
         if (d->request) usleep(100);
     }
-    assert(d->incoming && d->incoming->key == room_key(rate, id) );
-    assert(d->through_dry == !!(slow || d->room->spatial || d->incoming->spatial));
+    assert(d->incoming && d->incoming->key == room_key(rate, id));
+    assert(d->hold > 0 && d->dip > 0);
 }
 static void settled(int id) {
     for (int i = 0; i < 1000; ++i) {
         assert(play(509, 1) == 509);
-        if (!d->incoming && !d->request && d->room && d->room->key == room_key(rate, id) &&
+        if (!d->incoming && !d->request && !d->hold && !d->dip && d->room && d->room->key == room_key(rate, id) &&
             d->room->wet == rate / 50) return;
         if (d->request) usleep(100);
     }
@@ -133,34 +128,37 @@ static void settled(int id) {
  * The next track can start the worker and honour a live change. */
 static void loader_start(void) {
     fail_start = 1;
-    track(48000, mode(0));
+    track(48000, mode(ROOM_SPATIAL));
     quiet();
-    *feed = mode(1);
-    assert(play(2048, .2f) == 2048 && d->room && d->room->key == room_key(rate, 0));
-    assert(!d->incoming && d->request == room_key(rate, 1));
+    *feed = mode(ROOM_STUDIO);
+    assert(play(2048, .2f) == 2048 && d->room && d->room->key == room_key(rate, ROOM_SPATIAL));
+    assert(!d->incoming && d->request == room_key(rate, ROOM_STUDIO));
     stop();
-    /* A failed DSE X load leaves control of width and attacks with the
-     * playing path, whether dry or a previously prepared room. */
+    /* A failed load leaves the playing path in control of width and attacks. */
     for (int i = 0; i < 2; ++i) {
-        track(48000, i ? mode(ROOM_X) : 0);
+        track(48000, i ? mode(ROOM_STUDIO) : 0);
         quiet();
         struct surround *old = d->room;
         *feed = mode(ROOM_SPATIAL) | WIDTH_SMART | (18 << WIDTH_SHIFT) | (1 << DYNAMICS_SHIFT);
         assert(play(2048, .2f) == 2048 && d->room == old && !d->incoming);
         assert(d->request == room_key(rate, ROOM_SPATIAL));
-        assert(d->history.smart.choice == 18 && d->history.dynamics.choice == 1);
+        if (old) {
+            assert(!d->history.smart.choice && !d->history.dynamics.choice);
+            assert(fabsf(old->spatial->width - .15f) < .0001f && fabsf(old->spatial->dynamics - .2f) < .0001f);
+        } else
+            assert(d->history.smart.choice == 18 && d->history.dynamics.choice == 1);
         stop();
     }
     fail_start = 0;
-    track(48000, mode(0));
+    track(48000, mode(ROOM_SPATIAL));
     quiet();
-    changing(1);
-    settled(1);
+    changing(ROOM_STUDIO);
+    settled(ROOM_STUDIO);
     stop();
 }
 
 /* The control file can appear after format negotiation. A single byte
- * looks like DSE 1.0, but cannot select a room on its own. */
+ * looks like Surround, but cannot select a room on its own. */
 static void late_setting(void) {
     const char *saved = CROSSFEED_FILE ".saved";
     assert(!rename(CROSSFEED_FILE, saved));
@@ -170,36 +168,40 @@ static void late_setting(void) {
             unsigned char level = FEED_SURROUND;
             assert(fd >= 0 && write(fd, &level, 1) == 1 && !close(fd));
         }
-        track(48000, mode(1));
+        track(48000, mode(ROOM_STUDIO));
         assert(!d->room && !d->request);
         if (!short_file) stop();
     }
     assert(!rename(saved, CROSSFEED_FILE));
-    settled(1);
+    settled(ROOM_STUDIO);
     stop();
 }
 
-/* On a steady 1 kHz tone the unattenuated dry path is about 8 dB
- * louder than either room. Measure both ears in 5 ms windows. */
-static void switch_level(int from, int to) {
-    track(48000, mode(from));
+/* The dry path can be much louder than either room. Measure the return
+ * as well as the dip. An early release boosts sustained notes. */
+static void switch_level(int from, int to, int hz, int pan) {
+    int flags = WIDTH_SMART | (18 << WIDTH_SHIFT) | (1 << DYNAMICS_SHIFT);
+    track(48000, mode(from) | flags);
     float before = 0, high = 0, low = 0;
+    int settled_blocks = 0;
     for (int i = -60; i < 1000; ++i) {
-        for (int j = 0; j < 240; ++j)
-            pcm[2*j] = pcm[2*j+1] = .25f * sinf(2 * M_PI * (j % 48) / 48);
-        stereo_run(d, pcm, 240, mode(i < 0 ? from : to));
+        for (int j = 0; j < 240; ++j) {
+            pcm[2*j] = .25f * sin(2 * M_PI * hz * (i * 240 + j) / 48000);
+            pcm[2*j+1] = pan * pcm[2*j];
+        }
+        stereo_run(d, pcm, 240, mode(i < 0 ? from : to) | flags);
         float power = 0;
         for (int j = 0; j < 480; ++j) power += pcm[j] * pcm[j];
         if (i < 0) {
-            before = power;
+            if (i >= -20 && power > before) before = power;
             continue;
         }
         if (power > high) high = power;
         if (!i || power < low) low = power;
         if (d->request) usleep(100);
         if (d->room->key != room_key(rate, to) || d->room->wet < rate/50) continue;
-        assert(!d->hold && !d->dip);
-        assert(high < 1.25f * fmaxf(before, power));
+        if (d->hold || d->dip || ++settled_blocks < 24) continue;
+        assert(high < 1.16f * fmaxf(before, power));
         assert(low > 0 && low < .5f * fminf(before, power));
         stop();
         return;
@@ -210,7 +212,7 @@ static void switch_level(int from, int to) {
 /* Turning Surround off while waiting for the new direct sound must
  * restore dry level over the next reads, without a step at either end. */
 static void interrupt_switch(void) {
-    track(48000, mode(ROOM_FIELD));
+    track(48000, mode(ROOM_SPATIAL));
     quiet();
     changing(ROOM_STUDIO);
     assert(play(960, .1f) == 960 && d->hold && !d->incoming);
@@ -218,40 +220,40 @@ static void interrupt_switch(void) {
     stereo_run(d, pcm, 17, 0);
     stereo_run(d, pcm + 34, 943, 0);
     assert(!d->room && !d->hold && !d->dip);
-    assert(pcm[0] > 0 && pcm[0] < .1f && pcm[1919] == .5f);
+    assert(pcm[0] > 0 && pcm[0] < .025f && pcm[1919] == .5f);
     for (int i = 1; i < 1920; ++i)
         assert(pcm[i] >= pcm[i-1] && pcm[i] - pcm[i-1] < .002f);
     stop();
 }
 
 static void switches(int hz) {
-    track(hz, mode(0));
-    assert(d->room && d->room->key == room_key(hz, 0));
+    track(hz, mode(ROOM_SPATIAL));
+    assert(d->room && d->room->key == room_key(hz, ROOM_SPATIAL));
     quiet();
-    for (int i = 1; i <= 2 * ROOM_COUNT; ++i) {
-        slow = (i - 1) / ROOM_COUNT;
-        changing(i % ROOM_COUNT);
-        settled(i % ROOM_COUNT);
+    for (int i = 0; i < 2; ++i) {
+        changing(ROOM_STUDIO);
+        settled(ROOM_STUDIO);
+        changing(ROOM_SPATIAL);
+        settled(ROOM_SPATIAL);
     }
-    slow = 0;
     /* Crossfeed, Mono Audio and a route change let go of both banks. */
-    changing(1);
+    changing(ROOM_STUDIO);
     *feed = 2;
     for (int i = 0; i < 5; ++i) assert(play(2048, .1f) == 2048);
     assert(!d->room && !d->incoming && d->feed.on);
-    *feed = mode(0);
-    settled(0);
+    *feed = mode(ROOM_SPATIAL);
+    settled(ROOM_SPATIAL);
     *mono = 1;
     for (int i = 0; i < 5; ++i) assert(play(2048, .1f) == 2048);
     assert(!d->room && !d->feed.on && pcm[2046] == pcm[2047]);
     *mono = 0;
-    settled(0);
-    changing(1);
+    settled(ROOM_SPATIAL);
+    changing(ROOM_STUDIO);
     sought = 1;
     quiet();
     sought = 0;
-    assert(!d->incoming && d->room->key == room_key(hz, 1));
-    changing(0);
+    assert(!d->incoming && d->room->key == room_key(hz, ROOM_STUDIO));
+    changing(ROOM_SPATIAL);
     *feed = 0;
     for (int i = 0; i < 5; ++i) assert(play(2048, 0) == 2048);
     assert(!d->room && !d->incoming && !d->request);
@@ -262,81 +264,83 @@ static void switches(int hz) {
 /* A seek cuts both tails. The listener may have reversed the switch or
  * turned Surround off since the incoming room started to play. */
 static void seek_during_switch(int keep) {
-    track(48000, mode(0));
+    track(48000, mode(ROOM_SPATIAL));
     quiet();
     struct surround *old = d->room;
-    changing(1);
-    *feed = keep ? mode(0) : 0;
+    changing(ROOM_STUDIO);
+    *feed = keep ? mode(ROOM_SPATIAL) : 0;
     sought = 1;
     quiet();
     sought = 0;
-    assert(d->room == (keep ? old : NULL) && !d->incoming && !d->request && !d->through_dry);
-    if (keep) settled(0);
+    assert(d->room == (keep ? old : NULL) && !d->incoming && !d->request);
+    if (keep) settled(ROOM_SPATIAL);
     stop();
 }
 
 static void rapid(int next) {
-    track(48000, mode(0));
+    track(48000, mode(ROOM_SPATIAL));
     quiet();
     int before = opens;
     hold = AT_OPEN;
-    *feed = mode(1);
+    *feed = mode(ROOM_STUDIO);
     play(1024, .2f);
     wait_for_loader();
     for (int i = 0; i < 61 + next; ++i) {
-        *feed = mode(i % 2);
-        assert(play(128, .1f) == 128 && d->room->key == room_key(rate, 0));
+        *feed = mode(i % 2 ? ROOM_STUDIO : ROOM_SPATIAL);
+        assert(play(128, .1f) == 128 && d->room->key == room_key(rate, ROOM_SPATIAL));
     }
     hold = 0;
-    settled(next);
-    assert(opens == before + 1 + next);
-    changing(1 - next);
+    settled(next ? ROOM_STUDIO : ROOM_SPATIAL);
+    /* Cancelling can settle immediately while the worker still has the second file to read. */
+    for (int i = 0; i < 1000 && opens < before + 2; ++i) usleep(1000);
+    assert(opens == before + 2 * (1 + next));
+    changing(next ? ROOM_SPATIAL : ROOM_STUDIO);
     stop();
 }
 
 /* A new track can start before the old filter is uninitialized. Its request
  * must survive cancellation of the old filter's outstanding read. */
 static void overlap(int hz) {
-    track(48000, mode(0));
+    track(48000, mode(ROOM_SPATIAL));
     quiet();
     hold = AT_OPEN;
-    *feed = mode(1);
+    *feed = mode(ROOM_STUDIO);
     play(1024, .1f);
     wait_for_loader();
     assert(d->request);
     af_instance old = af;
-    track(hz, mode(0));
+    track(hz, mode(ROOM_SPATIAL));
     quiet();
-    *feed = mode(1);
+    *feed = mode(ROOM_STUDIO);
     play(1024, .1f);
     assert(d->request);
     old.uninit(&old);
     hold = 0;
-    settled(1);
+    settled(ROOM_STUDIO);
     stop();
 }
 
 /* The old request finished, but its room is still waiting for the audio
  * thread. Keep the loader in cleanup while a different rate takes over. */
 static void stale_room(void) {
-    track(44100, mode(0));
+    track(44100, mode(ROOM_SPATIAL));
     quiet();
-    *feed = mode(1);
+    *feed = mode(ROOM_STUDIO);
     assert(play(128, .1f) == 128 && d->request);
     for (int i = 0; i < 1000 && !__atomic_load_n(&ready, __ATOMIC_ACQUIRE); ++i) usleep(1000);
     assert(__atomic_load_n(&ready, __ATOMIC_ACQUIRE));
     hold = AT_CLEANUP;
-    *feed = mode(0);
+    *feed = mode(ROOM_SPATIAL);
     assert(play(128, .1f) == 128 && !d->request);
     wait_for_loader();
     af_instance old = af;
     track(48000, 0);
-    *feed = mode(1);
+    *feed = mode(ROOM_STUDIO);
     assert(play(1024, .5f) == 1024 && pcm[0] == -.5f);
-    assert(!d->room && !d->incoming && d->request == room_key(48000, 1));
+    assert(!d->room && !d->incoming && d->request == room_key(48000, ROOM_STUDIO));
     old.uninit(&old);
     hold = 0;
-    settled(1);
+    settled(ROOM_STUDIO);
     stop();
 }
 
@@ -367,20 +371,20 @@ static void bad_headers(int id) {
 
 static void failures(void) {
     /* Lose the first allocation in both directions. No further click or new track. */
-    for (int id = 0; id < ROOM_COUNT; ++id) {
-        track(48000, mode(!id));
+    for (int id = ROOM_SPATIAL; id < ROOM_LIMIT; ++id) {
+        track(48000, mode(id == ROOM_SPATIAL ? ROOM_STUDIO : ROOM_SPATIAL));
         quiet();
         int before = opens;
         fail = 1;
         *feed = mode(id);
         settled(id);
-        assert(!fail && opens == before + 2 + 2 * (id == ROOM_SPATIAL) + (id == ROOM_FIELD || id == ROOM_STUDIO));
+        assert(!fail && opens == before + (id == ROOM_DIRECT ? 0 : 3));
         stop();
     }
-    track(48000, mode(0));
+    track(48000, mode(ROOM_SPATIAL));
     quiet();
     struct surround *old = d->room;
-    const char *file = files[1][1].path, *saved = PEQ_ROOT "/etc/backup";
+    const char *file = files[ROOM_STUDIO][1].path, *saved = PEQ_ROOT "/etc/backup";
     for (int i = 1; i < 4; ++i) {
         if (i == 1) assert(!rename(file, saved)); /* missing */
         if (i == 2) { /* truncated */
@@ -388,25 +392,25 @@ static void failures(void) {
             assert(fd >= 0 && write(fd, "RIFF", 4) == 4 && !close(fd));
         }
         if (i == 3) { /* correct length and format, wrong measurement */
-            assert(!unlink(file) && !link(files[0][1].path, file));
+            assert(!unlink(file) && !link(files[ROOM_SPATIAL][1].path, file));
         }
         int before = opens;
-        *feed = mode(1);
+        *feed = mode(ROOM_STUDIO);
         if (i == 2) {
             /* A new click while the worker still handles the cancellation
              * below. Both wake-ups see the same key. Only one may claim it. */
             assert(waiting && play(128, .1f) == 128);
             hold = 0;
         }
-        for (int k = 0; k < 1000 && (k < 128 || opens < before + 2); ++k) {
+        for (int k = 0; k < 1000 && (k < 128 || opens < before + 4); ++k) {
             assert(play(1024, .1f) == 1024 && d->room == old && !d->incoming);
             usleep(500);
         }
-        assert(opens == before + 2);
+        assert(opens == before + 4);
         if (i == 3) break;
         if (i == 1) hold = AT_CLEANUP;
-        *feed = mode(0);
-        settled(0);
+        *feed = mode(ROOM_SPATIAL);
+        settled(ROOM_SPATIAL);
         if (i == 1) wait_for_loader();
     }
     assert(!unlink(file) && !rename(saved, file));
@@ -414,9 +418,9 @@ static void failures(void) {
     peq_pts = 9;
     play(1024, .1f);
     af.uninit(&af);
-    track(48000, mode(1));
+    track(48000, mode(ROOM_STUDIO));
     assert(play(1024, 0) == 1024 && d->room == old && pcm[0] != 0);
-    settled(1);
+    settled(ROOM_STUDIO);
     stop();
 }
 
@@ -426,7 +430,7 @@ static void from_crossfeed(int hz) {
     for (int i = 0; i < 8; ++i) assert(play(4096, .5f) == 4096);
     assert(d->feed.to == 3 && !d->feed.ramp && !d->room);
     hold = AT_OPEN;
-    *feed = mode(1);
+    *feed = mode(ROOM_STUDIO);
     for (int i = 0; i < 32; ++i) {
         assert(play(1024, 1.4f) == 1024 && !d->room);
         assert(d->feed.to == 3 && d->feed.mix == 1 && d->feed.peak > 0);
@@ -438,7 +442,7 @@ static void from_crossfeed(int hz) {
         if (d->request) usleep(100);
     }
     assert(d->room && !d->feed.on);
-    settled(1);
+    settled(ROOM_STUDIO);
     stop();
 }
 
@@ -462,7 +466,7 @@ static void endings(int hz, int id) {
         af_data data = {pcm, 8, hz, 2, 0x1d, 4};
         af.play(&af, &data);
         assert(!pcm[0] && !pcm[1]);
-        int frames = id >= ROOM_SPATIAL ? 16384 : 4096;
+        int frames = 16384;
         if (!pass) {
             for (int i = 0; i < frames; i += 4096) {
                 assert(play(4096, 0) == 4096);
@@ -474,17 +478,20 @@ static void endings(int hz, int id) {
             peq_next_flag = 0;
             int next[52] = {[0x3c/4] = 48000, [0x44/4] = 2};
             /* Force the spatial rooms to drain into their own buffer, even at 44.1 kHz. */
-            int cap = id >= ROOM_SPATIAL ? 8 : (int)sizeof pcm;
+            int cap = 8;
             data.len = 0;
             assert(peq_finish(&af, &data, cap, hz == 48000 ? 0 : (const char *)next) == &data);
             int n = data.len / 8;
-            assert(n > 0 && n < (id >= ROOM_SPATIAL ? hz / 25 : hz / 100));
+            assert(n > 0 && n < hz / 25);
             assert(n <= frames && !memcmp(data.audio, reference, 8 * n));
             for (int c = 0; c < 2; ++c) {
                 int peak = 0;
                 for (int i = 1; i < frames; ++i)
                     if (fabsf(reference[2*i+c]) > fabsf(reference[2*peak+c])) peak = i;
-                assert(peak < n && reference[2*peak+c] != 0);
+                if (id == ROOM_DIRECT && c == 1)
+                    assert(fabsf(reference[2*peak+c]) < 1e-6f);
+                else
+                    assert(peak < n && reference[2*peak+c] != 0);
             }
             assert(!finish(0));
         }
@@ -493,13 +500,13 @@ static void endings(int hz, int id) {
 }
 
 /* Seek and replay with different controls. Muting the reflection bank
- * should expose the Field and Studio rooms, while X leaves Zenith shut on these inputs. */
+ * should change both the mono and stereo halves of the input. */
 static void spatial_routing(int hz, int id) {
     int width = WIDTH_SMART | (18 << WIDTH_SHIFT), low = 1 << DYNAMICS_SHIFT;
     int base = mode(id);
     track(hz, base);
     float reference[4][4096 * 2];
-    for (int pass = 0; pass < 5; ++pass) {
+    for (int pass = 0; pass < (id == ROOM_DIRECT ? 4 : 5); ++pass) {
         int flags[] = {low, low | width, 0, low, low};
         *feed = base | flags[pass];
         sought = pass != 0;
@@ -525,10 +532,7 @@ static void spatial_routing(int hz, int id) {
             }
         }
         if (pass == 1) assert(delta[0] < 1e-10 && delta[1] > 1e-4);
-        if (pass == 4) {
-            if (id != ROOM_SPATIAL) assert(delta[0] > 1e-3 && delta[1] > 1e-3);
-            else assert(!delta[0] && !delta[1]);
-        }
+        if (pass == 4) assert(delta[0] > 1e-3 && delta[1] > 1e-3);
         if (pass == 2) assert(delta[0] > 1e-4); /* Dynamics changed the attack */
         if (pass == 3) assert(!delta[0] && !delta[1]); /* seek resets both histories */
     }
@@ -545,7 +549,7 @@ static void stacked_shelves(void) {
     p.count = 20;
     for (int i = 0; i < p.count; ++i) p.bands[i] = (peq_band){1, 1, 1000, 24, 10};
     assert(peq_save(PEQ_ACTIVE, &p, 1) == 1);
-    for (int id = 0; id < ROOM_COUNT; ++id) {
+    for (int id = ROOM_SPATIAL; id < ROOM_LIMIT; ++id) {
         track(48000, mode(id) | (1 << DYNAMICS_SHIFT));
         feclearexcept(FE_INVALID | FE_OVERFLOW);
         for (int i = 0; i < 5; ++i) assert(play(4096, .5f) == 4096);
@@ -553,55 +557,6 @@ static void stacked_shelves(void) {
         stop();
     }
     assert(!unlink(PEQ_ACTIVE));
-}
-
-/* Mute Zenith and then the side speakers in turn. Both must come through
- * on sparse stereo, disappear on a crash and recover after the hold. */
-static void spatial_protection(int hz) {
-    struct surround *s = room_prepare(room_key(hz, ROOM_SPATIAL));
-    assert(s);
-    spatial *x = s->spatial;
-    x->width = .15f;
-    x->dynamics = .20f;
-    enum { HIT = 84, PARTS_TO_PLAY = 180 };
-    double energy[2][3] = {{0}};
-    float input[2 * EARLY], out[2 * EARLY], reference[PARTS_TO_PLAY][2 * EARLY];
-    for (int pass = 0; pass < 3; ++pass) {
-        reset_room(s, hz, 0);
-        if (pass == 1) {
-            memset(x->early.h, 0, x->early.count * SHORT_BINS * sizeof(response));
-            memset(x->room.h, 0, x->room.count * BINS * sizeof(response));
-        }
-        if (pass == 2) memset(x->lateral.h, 0, x->lateral.count * SHORT_BINS * sizeof(response));
-        unsigned seed = 114;
-        float noise[2] = {0};
-        for (int k = 0; k < PARTS_TO_PLAY; ++k) {
-            for (int i = 0; i < EARLY; ++i) {
-                float centre = .20f * sinf(2 * 3.14159265f * (k * EARLY + i) / 104);
-                for (int ch = 0; ch < 2; ++ch) {
-                    seed = 1664525u * seed + 1013904223u;
-                    float v = (int)seed * 0x1p-31f;
-                    noise[ch] = .88f * noise[ch] + .12f * v;
-                    input[2*i+ch] = centre + .24f * noise[ch] + (k == HIT ? .79f * v : 0);
-                }
-            }
-            room(s, input, out, EARLY);
-            if (k == HIT + 3) assert(x->stream.scene.hold > 0 && !x->stream.scene.return_gain);
-            int interval = k < HIT && k > 48 ? 0 : k >= HIT + 3 && k <= HIT + 6 ? 1 :
-                           k >= PARTS_TO_PLAY - 30 ? 2 : -1;
-            for (int i = 0; i < 2 * EARLY; ++i) {
-                if (pass && interval >= 0) {
-                    double d = out[i] - reference[k][i];
-                    energy[pass-1][interval] += d*d;
-                }
-                reference[k][i] = out[i];
-            }
-        }
-    }
-    for (int i = 0; i < 2; ++i) {
-        assert(energy[i][0] > 1e-5 && !energy[i][1] && energy[i][2] > 1e-5);
-    }
-    checked_free(s);
 }
 
 /* Measure the new attack and a held tone separately in the same output.
@@ -641,8 +596,9 @@ static void spatial_dynamics(int hz, int id) {
 
 /* Let one or both channels go silent while the coherence estimates decay. */
 static void spatial_tail(int hz, int id) {
+    feclearexcept(FE_UNDERFLOW);
     struct surround *s = room_prepare(room_key(hz, id));
-    assert(s);
+    assert(s && !fetestexcept(FE_UNDERFLOW));
     s->spatial->width = .15f;
     s->spatial->dynamics = .2f;
     float *in = s->spatial->stream.signal + 2 * DIRECT;
@@ -697,7 +653,7 @@ static void room_silence(int hz, int id) {
 }
 
 static void joins(void) {
-    track(48000, mode(1));
+    track(48000, mode(ROOM_STUDIO));
     peq_pts = 9;
     play(2041, .1f);
     struct surround *a = d->room;
@@ -707,7 +663,7 @@ static void joins(void) {
     int next[52] = {[2] = 0x43614c66, [0xc8/4] = (int)info, [0xcc/4] = sizeof info};
     assert(!finish(next));
     af.uninit(&af);
-    track(48000, mode(1));
+    track(48000, mode(ROOM_STUDIO));
     assert(play(2048, 0) == 2048 && d->room == a && pcm[0] != 0); /* gapless tail */
     assert(a->detector.at == (2041 + 2048) % BATCH);
     peq_pts = 9;
@@ -726,7 +682,7 @@ static void joins(void) {
     wf[1] = 1;
     assert(finish(next) > 0);
     af.uninit(&af);
-    track(44100, mode(1));
+    track(44100, mode(ROOM_STUDIO));
     quiet(); /* different rate */
     stop();
 
@@ -736,7 +692,7 @@ static void joins(void) {
     int packet[11] = {sizeof h, [0x28/4] = (int)h};
     int ds[19] = {[0x48/4] = (int)packet};
     int raw[52] = {(int)ds, 0, 0x4134504d};
-    track(44100, mode(1));
+    track(44100, mode(ROOM_STUDIO));
     play(1024, .1f);
     assert(!finish(raw));
     h[2] = 0x5c;
@@ -744,7 +700,7 @@ static void joins(void) {
     stop();
 
     *fade = 1000;
-    track(48000, mode(1));
+    track(48000, mode(ROOM_STUDIO));
     peq_pts = 6;
     int held = 0;
     for (int i = 0; i < 187; ++i) held += 1024 - play(1024, .4f);
@@ -753,86 +709,73 @@ static void joins(void) {
     assert(finish(next) > 0); /* the delayed frames join this track's own fade */
     af.uninit(&af);
     *fade = 0;
-    track(48000, mode(1));
+    track(48000, mode(ROOM_STUDIO));
     assert(play(1024, 0) == 1024 && pcm[0] != 0); /* the held tail is mixed once */
-    changing(0);
-    settled(0);
+    changing(ROOM_SPATIAL);
+    settled(ROOM_SPATIAL);
     for (int i = 0; i < 90; ++i) assert(play(1024, 0) == 1024);
     quiet();
     stop();
 }
 
-/* A lead with vibrato settles on a note longer than the gap hold. After
- * a 200 ms pause only the same steady note can renew the hold. */
-static void width_changes(int after) {
-    int flags = mode(ROOM_X) | (18 << WIDTH_SHIFT) | WIDTH_SMART | (1 << DYNAMICS_SHIFT);
-    track(48000, flags);
-    for (int i = 0; i < 400; ++i) {
-        for (int j = 0; j < 240; ++j) {
-            float t = 2 * 3.14159265f * (240 * i + j) / 48000;
-            float p = (i < 260 ? 180 : after) * t + (i < 100 ? .55f * sinf(5 * t) : 0);
-            float mid = .052f * cosf(4 * p) + .043f * sinf(6 * p) + .025f * sinf(10 * p);
-            if (i >= 220 && (i < 260 || !after)) mid = 0;
-            float side = .012f * sinf(2000 * t);
-            pcm[2*j] = mid + side;
-            pcm[2*j+1] = mid - side;
-        }
-        stereo_run(d, pcm, 240, flags);
-        float trim = d->history.focus.trim.mix;
-        if (i < 12) assert(trim == 0);
-        if (i == 30) assert(trim > .2f && trim < .4f);
-        if (i >= 100 && i < 285) assert(trim > .49f && trim <= .5f);
-        if (i == 399) assert(after == 180 ? trim > .49f : trim > .08f && trim < .14f);
+/* Change width and Dynamics during a note. Only the active renderer
+ * should control them, even on a short read or a return to plain width. */
+static void live_controls(int id) {
+    int base = mode(id) | (18 << WIDTH_SHIFT);
+    track(48000, base | (SPECTRAL_FULL << CONTRAST_SHIFT));
+    assert(d->room && d->room->key == room_key(rate, id));
+    int flags[] = {0, WIDTH_SMART, WIDTH_SMART | (2 << DYNAMICS_SHIFT),
+                   1 << DYNAMICS_SHIFT, WIDTH_SMART, 0};
+    for (unsigned i = 0; i < sizeof flags / sizeof *flags; ++i) {
+        *feed = base | flags[i];
+        assert(play(241, .1f) == 241);
+        spatial *x = d->room->spatial;
+        assert(fabsf(x->width - (flags[i] & WIDTH_SMART ? .15f : 0)) < .0001f);
+        assert(fabsf(x->dynamics - .2f * (flags[i] >> DYNAMICS_SHIFT)) < .0001f);
+        assert(!d->history.smart.choice && !d->history.dynamics.choice);
+        assert(d->width.choice == (flags[i] & WIDTH_SMART ? 0 : 18));
     }
-    if (after == 180) {
-        /* Reverse the switch to plain width before the lead has faded. */
-        memset(pcm, 0, sizeof pcm);
-        stereo_run(d, pcm, 240, flags & ~WIDTH_SMART);
-        assert(d->history.focus.trim.left && !d->history.focus.trim.choice);
-        width_focus *lead = &d->history.focus;
-        assert(!lead->low.to && !lead->voice.to && !lead->high.to);
-        stereo_run(d, pcm, 240, flags);
-        assert(d->history.focus.hold && d->history.focus.trim.choice);
-    } else if (!after) {
-        /* Change Smart Width both ways during the slide out of DSE Pro. */
-        int wide = flags & ~mode(ROOM_X);
-        width_focus *lead = &d->history.focus;
-        memset(pcm, 0, sizeof pcm);
-        stereo_run(d, pcm, 240, wide & ~WIDTH_SMART);
-        stereo_run(d, pcm, 240, wide);
-        assert(lead->left && lead->low.to == 1 && lead->voice.to == 1 && lead->high.to == 1);
-        stereo_run(d, pcm, 240, wide & ~WIDTH_SMART);
-        assert(lead->left && !lead->low.to && !lead->voice.to && !lead->high.to);
-    }
-    sought = 1;
-    quiet();
-    sought = 0;
-    assert(!d->history.focus.trim.mix && !d->history.focus.hold && !d->history.focus.period);
+    /* Bad samples can reach both paths during the slide to dry. */
+    pcm[0] = NAN;
+    pcm[1] = INFINITY;
+    stereo_run(d, pcm, 1, 0);
+    assert(isfinite(pcm[0]) && isfinite(pcm[1]));
     stop();
 }
 
-/* The FFTs of the adjustable partitions survive a seek. Nothing from
+/* The room filters survive a seek. Nothing from
  * the preceding recording should survive in their first output. */
-static void room_reset(int hz) {
-    track(hz, mode(ROOM_X) | (18 << WIDTH_SHIFT) | WIDTH_SMART);
+static void room_reset(int hz, int id) {
+    int base = mode(id) | (18 << WIDTH_SHIFT) | WIDTH_SMART;
+    track(hz, base);
     float first[4][4096 * 2];
     for (int i = 0; i < 4; ++i) {
         assert(play(4096, .1f) == 4096);
         memcpy(first[i], pcm, sizeof pcm);
     }
     struct surround *s = d->room;
-    s->air.evidence = 1;
-    s->air.lift = .18f;
-    for (int i = 0; i < 5; ++i) assert(play(4096, .1f) == 4096);
-    assert(s->applied[0] > 0 && s->lifted[0] > 0);
+    /* Changing the contrast range must keep the room and its queued audio.
+     * A seek with Contrast off must reproduce the original samples. */
+    int before = opens;
+    unsigned words[] = {SPECTRAL_FULL, SPECTRAL_PRESENCE, SPECTRAL_OFF};
+    spatial *x = s->spatial;
+    const four *curves[] = {x->contour, x->presence, NULL};
+    int errors = FE_INVALID | FE_OVERFLOW | FE_UNDERFLOW;
+    feclearexcept(errors);
+    for (unsigned i = 0; i < sizeof words / sizeof *words; ++i) {
+        *feed = base | (words[i] << CONTRAST_SHIFT);
+        assert(play(4093, .1f) == 4093);
+        assert(d->room == s && !d->incoming && !d->request && opens == before);
+        assert(x->response == curves[i] && s->detector.at == (i+1)*4093 % BATCH);
+    }
+    assert(!fetestexcept(errors));
     sought = 1;
     for (int i = 0; i < 4; ++i) {
         assert(play(4096, .1f) == 4096);
         sought = 0;
         assert(!memcmp(first[i], pcm, sizeof pcm));
     }
-    assert(d->room == s && !s->air.cut && !s->applied[0]);
-    assert(!s->air.lift && !s->lifted[0]);
+    assert(d->room == s);
     stop();
 }
 
@@ -887,7 +830,7 @@ static int quiet_queue(const float *x) {
 /* Compare the settled path with one call per frame through quiet passages,
  * a held overload, release and software volume changes. */
 static void limiter_batches(int hz) {
-    struct surround *s = room_prepare(room_key(hz, ROOM_X));
+    struct surround *s = room_prepare(room_key(hz, ROOM_SPATIAL));
     assert(s);
     reset_room(s, hz, 0);
     true_peak one = s->detector;
@@ -921,49 +864,14 @@ static void limiter_batches(int hz) {
     checked_free(s);
 }
 
-/* The same attack detector and delay must work with Smart Width on or off.
- * A bass onset is unchanged, a sharp hit gets lift, and turning Dynamics
- * off clears the hold even when the ramp ends in the middle of a read. */
-static void attack(int width) {
-    float plain[4096 * 2];
-    for (int high = 0; high <= 1; ++high) {
-        int setting = mode(ROOM_X) | width | (high * 2 << DYNAMICS_SHIFT);
-        track(48000, setting);
-        for (int i = 0; i < 4096; ++i) {
-            pcm[2*i] = .3f * sinf(.5f + 2 * 3.14159265f * 20 * i / rate);
-            pcm[2*i+1] = .4f * pcm[2*i];
-        }
-        stereo_run(d, pcm, 4096, setting);
-        if (!high) memcpy(plain, pcm, sizeof plain);
-        else assert(!memcmp(plain, pcm, sizeof plain));
-        assert(!d->room->guard.hold);
-        stop();
-    }
-    int setting = mode(ROOM_X) | width;
-    track(48000, setting | (2 << DYNAMICS_SHIFT));
-    memset(pcm, 0, sizeof pcm);
-    pcm[0] = pcm[1] = .3f;
-    stereo_run(d, pcm, 256, *feed);
-    assert(d->room->guard.hold && d->room->guard.high);
-    memset(pcm, 0, sizeof pcm);
-    stereo_run(d, pcm, 1024, mode(ROOM_X));
-    assert(!d->room->guard.hold && !d->room->guard.high && !d->history.hit);
-    /* A bad final frame can reach both paths during the slide to dry. */
-    pcm[0] = NAN;
-    pcm[1] = INFINITY;
-    stereo_run(d, pcm, 1, 0);
-    assert(isfinite(pcm[0]) && isfinite(pcm[1]));
-    stop();
-}
-
 /* Reverse a slide twice. The very first dry sample must come from the
  * current input, even when the read continues past the end of the slide. */
 static void reverse_delay(int hz, int extra) {
-    track(hz, mode(ROOM_X));
+    track(hz, mode(ROOM_SPATIAL));
     quiet();
     *feed = 0;
     assert(play(hz/100, 0) == hz/100);
-    *feed = mode(ROOM_X);
+    *feed = mode(ROOM_SPATIAL);
     assert(play(hz/400, 0) == hz/400);
     *feed = 0;
     int left = hz/50 - hz/100 + hz/400;
@@ -981,35 +889,26 @@ static void reverse_delay(int hz, int extra) {
     stop();
 }
 
-/* The incoming room takes over before a new choice can play.
- * Follow the actual handover in both directions, including via dry. */
-static void reverse_room(int from, int via_dry) {
+/* A click back to the playing room while the dip is in progress
+ * must eventually restore the initial room and full level. */
+static void reverse_room(int from, int to) {
     track(48000, mode(from));
     quiet();
-    slow = via_dry;
-    changing(1 - from);
+    changing(to);
     *feed = mode(from);
-    assert(play(377, 0) == 377 && d->incoming);
-    struct surround *x = from == ROOM_X ? d->room : d->incoming;
-    int n = via_dry ? d->room->wet : rate/50 - d->incoming->wet;
-    int wet = from == ROOM_X ? n : via_dry ? 0 : rate/50 - n;
-    assert(fabsf(x->guard.mix - (float)wet / (rate/50)) < 1e-6f);
-    assert(play(n + 17, 0) == n + 17 && !d->incoming);
-    if (from == ROOM_CLASSIC) {
-        float mix = via_dry ? 17.0f / (rate/50) : 1;
-        assert(fabsf(d->room->guard.mix - mix) < 1e-6f);
-    }
-    slow = 0;
+    assert(play(377, 0) == 377 && d->incoming && d->dip);
+    settled(from);
+    assert(!d->hold && !d->dip);
     stop();
 }
 
 /* A block at another rate passes through. No pre-gap samples may sound
  * when the negotiated rate returns, even without Smart Width or Dynamics. */
 static void format_gap(void) {
-    for (int id = -1; id < ROOM_COUNT; ++id) {
-        track(44100, id < 0 ? 2 : mode(id));
+    for (int id = ROOM_SPATIAL - 1; id < ROOM_LIMIT; ++id) {
+        track(44100, id < ROOM_SPATIAL ? 2 : mode(id));
         for (int i = 0; i < 4; ++i) play(4096, .5f);
-        if (id == ROOM_X) {
+        if (id == ROOM_SPATIAL) {
             *fade = 1000;
             peq_pts = 9;
             assert(play(4096, .5f) < 4096);
@@ -1033,21 +932,16 @@ static void effects(void) {
     p.bands[0] = (peq_band){1, 0, 1000, 3, 1};
     assert(peq_save(PEQ_ACTIVE, &p, 1) == 1);
     int flags = (10 << WIDTH_SHIFT) | WIDTH_SMART | (2 << DYNAMICS_SHIFT);
-    track(44100, mode(0) | flags);
-    for (int id = 1; id <= ROOM_COUNT; ++id) {
-        *feed = mode(id % ROOM_COUNT) | flags;
-        settled(id % ROOM_COUNT);
+    track(44100, mode(ROOM_SPATIAL) | flags);
+    for (int id = ROOM_STUDIO; id >= ROOM_SPATIAL; --id) {
+        *feed = mode(id) | flags;
+        settled(id);
         assert(!((player_state *)af.setup)->dsp.current.bypass);
         assert(!d->feed.on);
-        if (id % ROOM_COUNT >= ROOM_SPATIAL) {
-            assert(fabsf(d->room->spatial->width - .4f) < .0001f && fabsf(d->room->spatial->dynamics - .4f) < .0001f);
-            assert(!d->history.smart.choice && !d->history.dynamics.choice);
-        } else
-            assert(d->history.smart.choice == 10 && d->history.dynamics.choice == 2);
+        assert(fabsf(d->room->spatial->width - .4f) < .0001f && fabsf(d->room->spatial->dynamics - .4f) < .0001f);
+        assert(!d->history.smart.choice && !d->history.dynamics.choice);
         assert(play(4096, 5) == 4096); /* linked overload protection */
-        assert(!!d->history.focus.trim.choice == (id % ROOM_COUNT == ROOM_X));
-        if (id % ROOM_COUNT)
-            for (int i = 0; i < 8192; ++i) assert(fabsf(pcm[i]) <= x_ceiling);
+        for (int i = 0; i < 8192; ++i) assert(fabsf(pcm[i]) <= x_ceiling);
     }
     stop();
     assert(!unlink(PEQ_ACTIVE));
@@ -1057,13 +951,18 @@ int main(void) {
     feed = flag(CROSSFEED_FILE);
     mono = flag(MONO_FILE);
     fade = flag(XFADE_FILE);
-    bad_headers(ROOM_X);
-    bad_headers(ROOM_FIELD); /* fail after loading the front */
+    bad_headers(ROOM_SPATIAL); /* fail after loading the front */
     bad_headers(ROOM_STUDIO);
     loader_start();
     late_setting();
-    switch_level(ROOM_FIELD, ROOM_STUDIO);
-    switch_level(ROOM_STUDIO, ROOM_FIELD);
+    for (int from = ROOM_SPATIAL; from < ROOM_LIMIT; ++from)
+        for (int to = ROOM_SPATIAL; to < ROOM_LIMIT; ++to) {
+            if (from == to) continue;
+            switch_level(from, to, 1000, 1);
+            switch_level(from, to, 885, 1);
+            switch_level(from, to, 1600, 0);
+            switch_level(from, to, 497, -1);
+        }
     interrupt_switch();
     format_gap();
     int rates[] = {44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000};
@@ -1080,52 +979,57 @@ int main(void) {
     failures();
     joins();
     for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) {
-        for (int id = ROOM_X; id < ROOM_COUNT; ++id) endings(rates[i], id);
-        room_silence(rates[i], ROOM_FIELD);
-        room_silence(rates[i], ROOM_STUDIO);
+        for (int id = ROOM_SPATIAL; id < ROOM_LIMIT; ++id) endings(rates[i], id);
+        for (int id = ROOM_SPATIAL; id < ROOM_LIMIT; ++id) room_silence(rates[i], id);
     }
     for (int i = 0; i < 2; ++i) {
-        spatial_protection(rates[i]);
-        for (int id = ROOM_SPATIAL; id < ROOM_COUNT; ++id) {
+        for (int id = ROOM_SPATIAL; id < ROOM_LIMIT; ++id) {
             spatial_routing(rates[i], id);
             spatial_dynamics(rates[i], id);
             spatial_tail(rates[i], id);
         }
     }
     stacked_shelves();
-    width_changes(0);
-    width_changes(180);
-    width_changes(310);
-    room_reset(48000);
-    room_reset(384000);
-    intersample(ROOM_X);
-    intersample(ROOM_FIELD);
-    intersample(ROOM_STUDIO);
+    for (int id = ROOM_SPATIAL; id < ROOM_LIMIT; ++id) {
+        live_controls(id);
+        room_reset(48000, id);
+        room_reset(384000, id);
+        intersample(id);
+    }
     limiter_batches(44100);
     limiter_batches(384000);
-    attack(0);
-    attack((18 << WIDTH_SHIFT) | WIDTH_SMART);
     for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) {
         reverse_delay(rates[i], 0);
         reverse_delay(rates[i], 521);
     }
-    for (int via_dry = 0; via_dry <= 1; ++via_dry) {
-        reverse_room(ROOM_X, via_dry);
-        reverse_room(ROOM_CLASSIC, via_dry);
+    reverse_room(ROOM_SPATIAL, ROOM_STUDIO);
+    reverse_room(ROOM_STUDIO, ROOM_SPATIAL);
+    for (int id = 0; id < ROOM_SPATIAL; ++id) {
+        track(48000, mode(id)); /* old control file */
+        quiet();
+        assert(d->room && d->room->key == room_key(48000, ROOM_STUDIO));
+        stop();
     }
     effects();
-    track(48000, mode(ROOM_COUNT)); /* obsolete room ID */
+    track(48000, mode(ROOM_LIMIT)); /* obsolete room ID */
     quiet();
     assert(!d->room && !d->request);
     stop();
-    track(48000, 2 | ROOM_X << ROOM_SHIFT); /* a room bit on ordinary Crossfeed */
-    assert(play(1024, .5f) == 1024 && !d->feed.on && !d->room && !d->request);
-    for (int i = 0; i < 2048; ++i) assert(pcm[i] == .5f * ((i * 37 % 257) - 128) / 128);
-    stop();
-    track(32000, mode(1));
+    /* Invalid control words leave the samples untouched. */
+    int bad[] = {2 | ROOM_SPATIAL << ROOM_SHIFT, 2 | (1 << CONTRAST_SHIFT),
+                 mode(0) | (1 << CONTRAST_SHIFT),
+                 mode(ROOM_STUDIO) | (SPECTRAL_MODES << CONTRAST_SHIFT),
+                 mode(ROOM_STUDIO) | (1 << 28)};
+    for (unsigned i = 0; i < sizeof bad / sizeof *bad; ++i) {
+        track(48000, bad[i]);
+        assert(!d->room && play(1024, .5f) == 1024 && !d->feed.on && !d->room && !d->request);
+        for (int j = 0; j < 2048; ++j) assert(pcm[j] == .5f * ((j * 37 % 257) - 128) / 128);
+        stop();
+    }
+    track(32000, mode(ROOM_STUDIO));
     quiet();
     assert(!d->room && !d->request);
     stop();
-    assert(!room_prepare(room_key(48000 * 16, ROOM_X))); /* beyond the final half-band stage */
+    assert(!room_prepare(room_key(48000 * 16, ROOM_SPATIAL))); /* beyond the final half-band stage */
     return 0;
 }

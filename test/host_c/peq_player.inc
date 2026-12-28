@@ -310,17 +310,14 @@ static void feed_check(void) {
     puts("PEQ crossfeed: each level's filter, Mono Audio, only a gapless join carries it, Crossfade after it");
 }
 
-/* Turn Surround on during playback with EQ off. At 1 kHz the left speaker must reach
- * both ears with the recorded gain and phase. A 30 kHz tone on the right passes through
- * with the same delay as the direct sound. Check after the whole room has filled. */
-static void high_room(int base, int factor, int delay, float h[][4], unsigned taps) {
-    int rate = base * factor, direct = (base == 44100 ? 19 : 20) * factor;
-    double w = 6.283185307179586 * 1000 / rate, re[2] = {0}, im[2] = {0};
-    for (unsigned i = 0; i < taps; ++i)
-        for (int ch = 0; ch < 2; ++ch) {
-            re[ch] += h[i][ch] * cos(w * factor * i);
-            im[ch] -= h[i][ch] * sin(w * factor * i);
-        }
+/* Frequencies above the room band pass through at full rate, aligned
+ * with the direct sound, even across a partial block at a gapless join. */
+static void high_room(int base, int factor, int delay, int setting) {
+    int rate = base * factor;
+    delay += 1280 * factor + 128; /* analysis and full-rate limiter lookahead */
+    double w = 2 * M_PI * 30000 / rate;
+    /* Room Off applies the same direct gain across the entire native bandwidth. */
+    double gain = room_id(setting) == ROOM_DIRECT ? .5012 : 1;
     af_instance af;
     *feed_file = 0;
     track(&af, rate);
@@ -330,11 +327,11 @@ static void high_room(int base, int factor, int delay, float h[][4], unsigned ta
     for (int at = 0, b = 0; at < rate + 8192; ++b) {
         int n = sizes[b % 5];
         for (int i = 0; i < n; ++i) {
-            a[2 * i] = 0.25f * sin(w * (at + i));
-            a[2 * i + 1] = 0.125f * sin(30 * w * (at + i));
+            a[2 * i] = 0;
+            a[2 * i + 1] = 0.125f * sin(w * (at + i));
         }
         if (b == 1) {
-            *feed_file = FEED_SURROUND;
+            *feed_file = setting;
             a[0] = NAN, a[1] = INFINITY;
         }
         peq_length = joined ? 100 : 1;
@@ -344,12 +341,8 @@ static void high_room(int base, int factor, int delay, float h[][4], unsigned ta
         if (b == 1) assert(isfinite(a[0]) && isfinite(a[1]));
         for (int i = 0; i < n; ++i) {
             if (at + i < rate) continue;
-            double t = w * (at + i - delay + direct);
-            for (int ch = 0; ch < 2; ++ch) {
-                double want = 0.25 * (re[ch] * sin(t) + im[ch] * cos(t));
-                if (ch) want += 0.125 * sin(30 * w * (at + i - delay));
-                assert(fabs(a[2 * i + ch] - want) < 1e-6);
-            }
+            assert(fabs(a[2 * i]) < 1e-6);
+            assert(fabs(a[2 * i + 1] - gain * .125 * sin(w * (at + i - delay))) < 1e-6);
         }
         at += n;
         if (!joined && at >= rate) { /* carry the partial block and both filter phases */
@@ -372,55 +365,54 @@ static void high_room(int base, int factor, int delay, float h[][4], unsigned ta
     af.uninit(&af);
 }
 
-/* Both ears of both speakers. Compare every tap, including a partial block across a gapless
- * join. A third pass sends the same impulse through the EQ and 50% width first. */
-static void room_check(int rate) {
-    static float h[32768][4], a[2 * 4096];
+/* Play each speaker through a gapless join in a partial partition and
+ * compare with an unbroken render. Also check EQ then plain 50% width. */
+static void room_check(int rate, int id) {
+    static float want[2 * 16384], a[2 * 4096];
     static const unsigned sizes[] = {1152, 1, 1360, 1488, 4096};
-    unsigned count = rate == 44100 ? 30106 : 32768;
-    FILE *f = fopen(rate == 44100 ? PEQ_ROOT "/etc/surround-44100.wav" : PEQ_ROOT "/etc/surround-48000.wav", "rb");
-    assert(f && !fseek(f, 56, SEEK_SET) && fread(h, sizeof *h, count, f) == count && !fclose(f));
-    for (unsigned i = 0; i < count; ++i)
-        for (int ch = 0; ch < 4; ++ch) h[i][ch] *= 0.5012f * 44100 / rate; /* 6 dB of headroom, and 48 kHz as loud as 44.1 */
-    high_room(rate, 2, rate == 44100 ? 230 : 152, h, count);
-    high_room(rate, 4, rate == 44100 ? 496 : 340, h, count);
-    high_room(rate, 8, rate == 44100 ? 1012 : 700, h, count);
+    int setting = FEED_SURROUND | (id << ROOM_SHIFT);
+    high_room(rate, 2, rate == 44100 ? 230 : 152, setting);
+    high_room(rate, 4, rate == 44100 ? 496 : 340, setting);
+    high_room(rate, 8, rate == 44100 ? 1012 : 700, setting);
     for (int side = 0; side < 3; ++side) {
         af_instance af;
-        if (side == 2) active(-6.0206, 0);
-        *feed_file = FEED_SURROUND | (side == 2 ? 1 << WIDTH_SHIFT : 0);
+        stereo_dsp ref;
+        stereo_reset(&ref, rate);
+        memset(want, 0, sizeof want);
+        if (side == 2) {
+            active(-6.0206, 0);
+            want[0] = .375f;
+            want[1] = .125f;
+        } else
+            want[side] = 1;
+        stereo_run(&ref, want, 16384, setting);
+        assert(ref.room && fabsf(want[2 * (rate == 44100 ? 1427 : 1428) + (side == 1)]) > .01f);
+        free(ref.room);
+        *feed_file = setting | (side == 2 ? 1 << WIDTH_SHIFT : 0);
         track(&af, rate);
-        for (unsigned at = 0, b = 0; at < count + 4096; ++b) {
+        for (unsigned at = 0, b = 0; at < 16384; ++b) {
             unsigned n = sizes[b % 5];
+            if (n > 16384 - at) n = 16384 - at;
             memset(a, 0, n * 8);
             if (!at) a[side == 1] = 1;
             peq_length = at ? 100 : 10;
             peq_pts = at ? (double)(at + n - sizes[0]) / rate : 10;
             af_data d = {a, (int)(8 * n), rate, 2, 0x1d, 4};
             assert(af.play(&af, &d) == &d && d.audio == a && d.len == (int)(8 * n));
-            for (unsigned i = 0; i < 2 * n; ++i) {
-                unsigned t = at + i / 2, ch = i % 2;
-                float want = t >= count ? 0 : side < 2 ? h[t][2 * side + ch] : 0.5f * (0.75f * h[t][ch] + 0.25f * h[t][ch + 2]);
-                assert(fabsf(a[i] - want) < 1e-6f);
-            }
+            for (unsigned i = 0; i < 2 * n; ++i) assert(fabsf(a[i] - want[2 * at + i]) < 1e-6f);
             if (!at) {
                 af.uninit(&af);
                 track(&af, rate);
-                /* Only DSE 1.0 is installed here. Asking for X at the join must
-                 * leave every remaining tap of the right speaker intact. */
-                if (side == 1) *feed_file |= ROOM_X << ROOM_SHIFT;
             }
             at += n;
         }
-        if (side == 1) assert(((player_state *)af.setup)->stereo.request == room_key(rate, ROOM_X));
         af.uninit(&af);
     }
     unlink(PEQ_ACTIVE);
 }
 /* Turned on and off while a song plays, each effect blends over 20 ms in both ears with what plays without it, across
- * blocks shorter than that. The room starts empty at the switch, as it does on a track of its own, and hears the song
- * fade in over 5 ms: an echo of its cut edge would tick. Dynamics finds no hit in this one. Switched on again a second
- * after it went off, with a seek in between, it blends in the same way. */
+ * blocks shorter than that. Repeat after a seek. The room's own delay,
+ * soft start and handover are exercised in peq_rooms.inc. */
 static void switch_block(af_instance *af, float *a, unsigned end, int effect) {
     *feed_file = effect;
     peq_pts = end / 48000.0;
@@ -435,7 +427,6 @@ static void switch_check(int effect) {
     track(&af, 48000);
     for (unsigned b = 0; b < 12; ++b) {
         for (int i = 0; i < 1024; ++i) in[b][i] = wet[b][i] = 0.4f * sinf((b * 1024 + i) * (i % 2 ? 0.0137f : 0.01f));
-        for (int i = 0; !b && effect == FEED_SURROUND && i < 480; ++i) wet[0][i] *= i / 2 / 240.0f;
         switch_block(&af, wet[b], (b + 1) * 512, effect >> DYNAMICS_SHIFT ? 0 : effect);
     }
     af.uninit(&af);
@@ -813,7 +804,7 @@ static void shape_player(void) {
     af_instance af;
     float a[2048], want[2048];
     peq_length = 10;
-    /* Dynamics and Smart Width together precede the headphones, even if the room can't open. */
+    /* The room takes over width and Dynamics only once its filters are ready. */
     for (int level = 0; level <= FEED_SURROUND; level += 2) {
         stereo_dsp first, phones;
         stereo_reset(&first, 48000);
@@ -830,8 +821,12 @@ static void shape_player(void) {
             feed_signal(a, &n);
             memcpy(want, a, sizeof a);
             if (level) peq_process(&eq, want, 1024);
-            stereo_run(&first, want, 1024, SMART | DYNAMICS_HIGH);
-            stereo_run(&phones, want, 1024, level);
+            if (level == FEED_SURROUND)
+                stereo_run(&phones, want, 1024, SMART | DYNAMICS_HIGH | level);
+            else {
+                stereo_run(&first, want, 1024, SMART | DYNAMICS_HIGH);
+                stereo_run(&phones, want, 1024, level);
+            }
             assert(feed_play(&af, a, n, 48000) == 1024);
             for (int i = 0; i < 2048; ++i) assert(fabsf(a[i] - want[i]) < 1e-7f); /* x87, as in smart_check */
         }
@@ -873,10 +868,8 @@ static void shape_player(void) {
     }
     *mono_file = 0;
 }
-/* A voice or drum hits in the centre, over ambience that never stops. What Smart Width adds to
- * the ears' side has to be the shelf on the ambience alone, as a second room renders its side:
- * before the centre sounds, through each quarter of it and after. Adding nothing under a voice, on
- * a hit or to wide ambience is an error of 1. Widening the room's answer to the voice is one too. */
+/* Outside the rooms Smart Width adds a shelf on the ambience alone.
+ * Check its difference equation under both a held voice and attacks. */
 static void ambience_check(int rate, int level, int hits, int wide) {
     enum { BEFORE, CENTRE, AFTER = CENTRE + 4, SPANS };
     int sizes[] = {1, 127, 2048, 319, 4101}, on = rate / 4, length = rate / 6, end = on + length + rate / 6;
@@ -1118,21 +1111,23 @@ static void dynamics_change_check(int rate) {
 static void stereo_check(void) {
     af_instance af;
     float a[2048], in[2048];
-    room_check(44100);
-    room_check(48000);
+    for (int id = ROOM_SPATIAL; id < ROOM_LIMIT; ++id) {
+        room_check(44100, id);
+        room_check(48000, id);
+    }
     int rates[] = {32000, 44100, 48000, 88200, 96000, 192000, 384000};
     for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) {
-        for (int level = 0; level <= FEED_SURROUND; ++level) ambience_check(rates[i], level, level & 1, level & 2);
+        for (int level = 0; level < FEED_SURROUND; ++level) ambience_check(rates[i], level, level & 1, level & 2);
         centre_check(rates[i]);
     }
-    for (int i = 0; i < 4; ++i) ambience_check(48000, FEED_SURROUND, i & 1, i & 2);
+    for (int i = 0; i < 4; ++i) ambience_check(48000, 0, i & 1, i & 2);
     for (int i = 0; i < 4; ++i) loud_check(i & 2 ? FEED_SURROUND : 2, i & 1);
     handover_check(0);
     handover_check(FEED_SURROUND);
     headphone_switch_check();
     mix_level_check(SMART | FEED_SURROUND, SMART | 2, 300, 0.95f, 0.24f);
-    mix_level_check(2, SMART | FEED_SURROUND, 500, 0.9f, -0.9f);
-    mix_level_check(0, SMART | FEED_SURROUND, 300, 0.95f, 0.24f);
+    mix_level_check(2, SMART | FEED_SURROUND, 500, 0.84f, -0.84f);
+    mix_level_check(0, SMART | FEED_SURROUND, 300, 0.84f, 0.24f);
     mix_level_check(2, 2 | WIDTH_SMART | ((width_id(11) + 1) << WIDTH_SHIFT), 400, 1, -1);
     mix_off_check();
     for (int rate = 48000; rate <= 96000; rate *= 2) {
@@ -1146,7 +1141,6 @@ static void stereo_check(void) {
     shape_player();
     switch_check(SMART);
     switch_check(DYNAMICS_HIGH);
-    switch_check(FEED_SURROUND);
     switch_check((width_id(0) + 1) << WIDTH_SHIFT);  /* 50% */
     switch_check((width_id(20) + 1) << WIDTH_SHIFT); /* 150% */
     for (int step = 0; step < WIDTH_STEPS; ++step) {
@@ -1180,7 +1174,7 @@ static void stereo_check(void) {
     stereo_dsp *d = &((player_state *)af.setup)->stereo;
     float top = 0;
     for (unsigned b = 0; b < 40; ++b) { /* this opposite-phase tone overloads the room */
-        for (int i = 0; i < 1024; ++i) a[2 * i] = -(a[2 * i + 1] = sinf(0.08358f * (1024 * b + i)));
+        for (int i = 0; i < 1024; ++i) a[2 * i] = -(a[2 * i + 1] = 4 * sinf(0.08358f * (1024 * b + i)));
         if (!b) a[0] = NAN, a[1] = INFINITY;
         feed_play(&af, a, (b + 1) * 1024, 48000);
         for (int i = 0; i < 2048; ++i) {
@@ -1188,7 +1182,7 @@ static void stereo_check(void) {
             if (fabsf(a[i]) > top) top = fabsf(a[i]);
         }
     }
-    assert(top > 0.999f && d->room && !d->feed.on);
+    assert(top > .88f && top <= .891251f && d->room && !d->feed.on);
     /* a volume change adds stock's filter from the command thread: the song's memory stays as it was */
     struct surround *room = d->room;
     af_data again = {0, 0, 48000, 2, 0x1d, 4};
@@ -1239,7 +1233,7 @@ static void stereo_check(void) {
     af.uninit(&af);
     assert(!unlink(PEQ_ACTIVE));
     *feed_file = *mono_file = 0;
-    puts("Stereo Width, Dynamics and Realistic Surround: 8 to 384 kHz, stage order, gapless, EQ, bounds, seek, switches and bypass");
+    puts("Stereo Width, Dynamics and Listening Rooms: 8 to 384 kHz, stage order, gapless, EQ, bounds, seek, switches and bypass");
 }
 /* The white paper's test values (docs/dse/reference.py, its Python version's). A change that moves them makes another
  * version of the engine. Crossfeed gives them once it has slid on, 20 ms in. */
@@ -1254,7 +1248,6 @@ static void paper_check(void) {
         {2, CLICK, {{0, 0.40898f, 0.01462f}, {1, -0.0091f, 0.01334f}, {10, -0.00288f, 0.00585f}}},
         /* reference.py's own: 1 ms hits of 0.6 and then 0.4 over 0.1, 40 ms apart (Dynamics' release) */
         {DYNAMICS_HIGH, ROLL, {{0, 0.84f, 0.84f}, {1920, 0.47667f, 0.47667f}, {3840, 0.50758f, 0.50758f}}},
-        {FEED_SURROUND, CLICK, {{20, 0.09368f, 0.00018f}, {21, 0.03896f, 0.00111f}, {1000, -0.00114f, 0.0003f}}},
     };
     for (unsigned t = 0; t < sizeof tests / sizeof *tests; ++t) {
         static float a[2 * 4800];

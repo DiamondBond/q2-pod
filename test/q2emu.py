@@ -3643,7 +3643,7 @@ from ipod import imagemagick
 
 # Sub-pages of stock's display_page (navigation.h) and playset_page (settings.c).
 DISPLAY_HOME, DISPLAY_STATUS, DISPLAY_PLAYING, DISPLAY_CHARGING, DISPLAY_TAGS, DISPLAY_KEYBOARD = range(17, 23)
-PLAY_RESUME, PLAY_VOLUME, PLAY_CHANNELS, PLAY_OUTPUT, PLAY_LIBRARY = range(1, 6)
+PLAY_RESUME, PLAY_VOLUME, PLAY_DSE, PLAY_CHANNELS, PLAY_OUTPUT, PLAY_LIBRARY = range(1, 7)
 
 from ipod import AUDIT, VALUE_NAMES
 
@@ -5726,7 +5726,7 @@ def display(config,card=True,sub=1,cls=None,setup=None):
     view=display_page(m,sub)
     return m,view,m.nodes[view]['children']
 def row_text(m,r):  # a row's label; a Classic value row (list_value) reads "title: value"
-    b=m.nodes[m.nodes[r]['children'][0]]; t=m.nodes[b['children'][1]]['text']
+    b=m.nodes[m.nodes[r]['children'][0]]; t=m.nodes[next(row_labels(m,r))]['text']
     v=[m.nodes[k]['text'] for k in b['children'] if m.nodes[k].get('name')=='_setting_value']
     return f'{t}: {v[0]}' if v else t
 # Settings rows (docs/ipod.md#settings). The real stock builders create their rows; the build

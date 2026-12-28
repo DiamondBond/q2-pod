@@ -123,6 +123,6 @@ void room_setup(stereo_dsp *d, int continuing) {
     int got = read(fd, &word, sizeof word);
     close(fd);
     if (got == sizeof word && (word & ((1 << WIDTH_SHIFT) - 1)) == FEED_SURROUND &&
-        (unsigned)word >> ROOM_SHIFT < ROOM_COUNT)
-        d->room = room_prepare(room_key(d->feed.rate, word >> ROOM_SHIFT));
+        room_id(word) < ROOM_LIMIT)
+        d->room = room_prepare(room_key(d->feed.rate, room_id(word)));
 }

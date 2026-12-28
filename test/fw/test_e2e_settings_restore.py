@@ -38,16 +38,17 @@ def test_imported_hidden_playback_and_cover_choices_take_effect_on_boot(saved):
         boot_imported(q)
         now_playing(q)  # loads the restored theme
         keys = ('POD_XFADE_SMOOTH', 'POD_ROOM', 'POD_CF_CARDS', 'POD_BLUR', 'POD_CF_BLUR', 'POD_POPUP_BLUR')
-        assert [pod_value(q.fw, key) for key in keys] == [1, 0, 0, 1, 1, 1]
+        assert [pod_value(q.fw, key) for key in keys] == [1, 4, 0, 1, 1, 1]
     finally:
         q.close()
 
 
-def test_room_choices_follow_the_restored_player_through_all_rooms_and_off(saved):
+@pytest.mark.parametrize('contrast', [b'', b'DSECONTRAST=0\n', b'DSECONTRAST=2\n'])
+def test_room_choices_follow_the_restored_player_through_all_rooms_and_off(saved, contrast):
     q, said = saved
     files = q.flash.files
     choices = (b'SURROUND=1\nDSEXROOM=1\nSTEREOWIDTH=9\nWIDTHMODE=0\nDYNAMICS=1\n'
-               b'DSEXDSP=81\nDSE1DSP=0\nDSESPDSP=115\nDSEFDSP=8\nDSESTDSP=123\nBLUR_1_=7\nBLUR_4_slate=15\n')
+               b'DSEXDSP=81\nDSE1DSP=0\nDSESPDSP=115\nDSEFDSP=8\nDSESTDSP=123\nBLUR_1_=7\nBLUR_4_slate=15\n') + contrast
     files[CONFIG] = PREFS.replace(b'[IPOD]', choices + b'[IPOD]')
     q.tap('Export Settings')
     assert said[-1] == 'Settings saved to SD card'
@@ -58,12 +59,29 @@ def test_room_choices_follow_the_restored_player_through_all_rooms_and_off(saved
     try:
         boot_imported(q)
         step = q.fw.fn('channel_step', C.c_int, C.c_int)
-        assert mix(q.fw) == (18, 1, 1)
-        assert step(POD['POD_ROOM']) and mix(q.fw) == (17, 1, 1)
-        assert step(POD['POD_ROOM']) and mix(q.fw) == (17, 1, 1)
-        assert step(POD['POD_ROOM']) and mix(q.fw) == (17, 1, 1)
-        assert step(POD['POD_ROOM']) and mix(q.fw) == (0, 0, 0)
+        assert pod_value(q.fw, 'POD_ROOM') == 4 and mix(q.fw) == (18, 1, 2)
+        assert pod_value(q.fw, 'POD_CONTRAST') == (int(contrast.split(b'=')[1]) if contrast else 1)
+        for expected in (3, 5, 4):
+            assert step(POD['POD_ROOM']) and pod_value(q.fw, 'POD_ROOM') == expected
+            assert mix(q.fw) == (17, 1, 1)
         assert step(POD['POD_SURROUND']) and mix(q.fw) == (9, 0, 1)
+    finally:
+        q.close()
+
+
+def test_room_off_and_spectral_contrast_survive_backup_without_reactivating_speakers(saved):
+    q, _ = saved
+    files = q.flash.files
+    settings = b'SURROUND=1\nDSEXROOM=7\nDSEDIRECT=93\nDSECONTRAST=2\nBLUR_4_slate=15\n'
+    files[CONFIG] = PREFS.replace(b'[IPOD]', settings + b'[IPOD]')
+    q.tap('Export Settings')
+    files[CONFIG] = PREFS
+    q.tap('Import Settings')
+    assert set(settings.splitlines()) <= set(files[CONFIG].splitlines())
+    try:
+        boot_imported(q)
+        assert pod_value(q.fw, 'POD_ROOM') == 5 and mix(q.fw) == (9, 0, 2)
+        assert pod_value(q.fw, 'POD_CONTRAST') == 2
     finally:
         q.close()
 

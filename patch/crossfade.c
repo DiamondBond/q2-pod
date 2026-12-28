@@ -11,8 +11,8 @@
  * that row, open it too (XFADE_AUTO and + 1): no switch, the time Auto starts and ends at, shown as
  * the bar's clock shows one (hour_text); the wheel steps NS_TICK minutes and a drag lands on a
  * quarter hour. Light Mode's page (DISPLAY_LIGHT) has the same two rows for Light Mode's Auto
- * (XFADE_AUTO + 2 and + 3). The Stereo Width row in Channels opens the page without a switch
- * (XFADE_WIDTH). The slider runs from 50% to 150% in 5% steps.
+ * (XFADE_AUTO + 2 and + 3). DSE and Channels open the same Stereo Width slider
+ * (XFADE_WIDTH), from 50% to 150% in 5% steps.
  * Mono Audio's row lives here too (mono_sync). Crossfade fades only with
  * stock's Gapless on, so turning it on turns Gapless on and, while it is on, Gapless's row stays on
  * (gapless_on, gapless_click, xfade_boot). */
@@ -276,7 +276,10 @@ void crossfeed_sync(void) {
     int width = pod_value(POD_WIDTH);
     if (surround_active(level, mode)) level = FEED_SURROUND;
     if (level && !headset_headphones()) level = 0;
-    if (level == FEED_SURROUND) level |= pod_value(POD_ROOM) << ROOM_SHIFT;
+    if (level == FEED_SURROUND) {
+        level |= pod_value(POD_ROOM) << ROOM_SHIFT;
+        level |= pod_value(POD_CONTRAST) << CONTRAST_SHIFT;
+    }
     if (width != WIDTH_NORMAL) level |= (width + 1) << WIDTH_SHIFT;
     if (width_percent(width) > 100 && pod_value(POD_WIDTH_MODE)) level |= WIDTH_SMART;
     level |= pod_value(POD_DYNAMICS) << DYNAMICS_SHIFT;

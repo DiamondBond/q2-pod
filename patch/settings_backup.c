@@ -100,7 +100,10 @@ enum {
     ROOM_SLOTS = THEME_SLOTS + 2,
     SPATIAL_SLOTS = THEME_SLOTS + 3,
     FIELD_SLOTS = THEME_SLOTS + 4,
-    SLOTS = THEME_SLOTS + ROOM_COUNT
+    STUDIO_SLOTS = THEME_SLOTS + ROOM_STUDIO + 1,
+    CONTRAST_SLOTS = STUDIO_SLOTS + 1,
+    CONTRAST_DEV_SLOTS = CONTRAST_SLOTS + 2,
+    SLOTS = CONTRAST_DEV_SLOTS + 1
 };
 /* Each table an export was made with: a new key goes at the end, as a layout of its own. */
 enum {
@@ -120,6 +123,9 @@ enum {
     LAYOUT_SPATIAL,
     LAYOUT_FIELD,
     LAYOUT_STUDIO,
+    LAYOUT_CONTRAST,
+    LAYOUT_CONTRAST_DEV,
+    LAYOUT_DIRECT,
     LAYOUTS
 };
 static const unsigned char layouts[LAYOUTS] = { [LAYOUT_OLD] = OLD_SLOTS,
@@ -137,7 +143,10 @@ static const unsigned char layouts[LAYOUTS] = { [LAYOUT_OLD] = OLD_SLOTS,
                                                 [LAYOUT_ROOMS] = ROOM_SLOTS,
                                                 [LAYOUT_SPATIAL] = SPATIAL_SLOTS,
                                                 [LAYOUT_FIELD] = FIELD_SLOTS,
-                                                [LAYOUT_STUDIO] = SLOTS };
+                                                [LAYOUT_STUDIO] = STUDIO_SLOTS,
+                                                [LAYOUT_CONTRAST] = CONTRAST_SLOTS,
+                                                [LAYOUT_CONTRAST_DEV] = CONTRAST_DEV_SLOTS,
+                                                [LAYOUT_DIRECT] = SLOTS };
 /* Night Listening's reader ignores the final two bytes. Keep its checksum and put "rm" or
  * "RM" there so an older Q2 can still restore every setting it knows. */
 enum { MOTION_OFF = 0x6d72, MOTION_ON = 0x4d52 };
@@ -185,8 +194,14 @@ static void options(option *keys, unsigned *sum) {
     const unsigned char added[] = { POD_XFADE_SMOOTH, POD_ROOM, POD_CF_CARDS };
     for (unsigned i = 0; i < sizeof added; ++i)
         keys[n++] = (option){ pod_key(added[i]), POD, pod_choices(added[i]) };
-    for (int i = 0; i < ROOM_COUNT; ++i)
+    for (int i = 0; i <= ROOM_STUDIO; ++i)
         keys[n++] = (option){ room_mix_keys[i], POD, ROOM_MIX_COUNT };
+    keys[n++] = (option){ pod_key(POD_CONTRAST), POD, SPECTRAL_MODES };
+    /* Two retired slots in development backups. Verify their checksum and
+     * range on import, but never read or write these keys in config.ini. */
+    keys[n++] = (option){ "DSEPHASE", POD, 4 };
+    keys[n++] = (option){ "DSEDEPTH", POD, 21 };
+    keys[n++] = (option){ room_mix_keys[ROOM_DIRECT], POD, ROOM_MIX_COUNT };
     unsigned h = FNV_SEED;
     for (int i = 0; i < n; ++i) {
         h = fnv(h, (const unsigned char *)headers[keys[i].section]);
@@ -194,6 +209,7 @@ static void options(option *keys, unsigned *sum) {
         for (int l = 0; l < LAYOUTS; ++l)
             if (i + 1 == layouts[l]) sum[l] = h;
     }
+    keys[CONTRAST_SLOTS].section = keys[CONTRAST_SLOTS + 1].section = SECTIONS;
 }
 
 static int valid(const option *k, int v) {
@@ -413,6 +429,7 @@ static int load_backup(backup *b, const option *keys, const unsigned *sum) {
     if (!n) return 0;
     if (n >= THEME_SLOTS && n < SLOTS) {
         unsigned rooms = n >= ROOM_SLOTS ? n - THEME_SLOTS : 2;
+        if (rooms > ROOM_STUDIO + 1) rooms = ROOM_STUDIO + 1;
         if (b->value[n] > BLUR_MAX || b->value[DSP_SLOTS + 1] > rooms) return 0;
         memmove(&b->themes, b->value + n, bytes - 8 - 2 * n);
     }
@@ -487,18 +504,21 @@ static void settings_file(backup *b, int restore) {
             b->value[KB_LAYOUT_SLOTS + 1] > 1)
             layout = LAYOUT_CHANNELS;
         if (b->value[CHANNEL_SLOTS] > 1 || b->value[CHANNEL_SLOTS + 1] > 1) layout = LAYOUT_DSP;
-        /* Smooth Crossfade defaults off, Listening Room to DSE Pro and Show Action Covers on. */
+        /* Older exports omitted room ID 1. Both that ID and a missing key select Studio. */
         if (b->value[DSP_SLOTS] > 1 || b->value[DSP_SLOTS + 1] == 1 ||
             b->value[DSP_SLOTS + 2] == 1 || b->themes)
             layout = LAYOUT_THEMES;
         for (int i = THEME_SLOTS; i < ROOM_SLOTS; ++i)
             if (b->value[i]) layout = LAYOUT_ROOMS;
+        /* Slot 2 predates Spatial. Preserve its key and layout for round trips. */
+        if (b->value[DSP_SLOTS + 1] == 3 || b->value[THEME_SLOTS + 2]) layout = LAYOUT_SPATIAL;
         if (b->value[DSP_SLOTS + 1] == ROOM_SPATIAL + 1 || b->value[THEME_SLOTS + ROOM_SPATIAL])
-            layout = LAYOUT_SPATIAL;
-        if (b->value[DSP_SLOTS + 1] == ROOM_FIELD + 1 || b->value[THEME_SLOTS + ROOM_FIELD])
             layout = LAYOUT_FIELD;
         if (b->value[DSP_SLOTS + 1] == ROOM_STUDIO + 1 || b->value[THEME_SLOTS + ROOM_STUDIO])
             layout = LAYOUT_STUDIO;
+        if (b->value[STUDIO_SLOTS]) layout = LAYOUT_CONTRAST;
+        if (b->value[DSP_SLOTS + 1] > ROOM_STUDIO + 1 || b->value[CONTRAST_DEV_SLOTS])
+            layout = LAYOUT_DIRECT;
         if (ok && !missing) {
             const char *ask = layout >= LAYOUT_TITLE /* 2.0.7 and earlier refuse these */
                                   ? tr("Replace backup?\nOlder versions can't import it.")

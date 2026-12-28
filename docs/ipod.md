@@ -308,7 +308,7 @@ under such a theme every picker does so when a tap opened it too. Another list w
 `set_row` carries an explicit `item_height`, so only the settings pages are told apart by it.
 
 System opens with Wireless, Network Services, Display and Appearance, followed by Controls, Power, Date & Time, Language (with a pack), System Update, Backup & Reset and About. Certification is in About above Credits and Tips.
-Playback opens with Play Mode, EQ, Gapless and Crossfade. Resume & Skip, Volume, Channels and Audio Output group the other controls. Library & Folders comes last, one wheel step up from Play Mode. While Crossfade is on, Smooth Crossfade appears just below it and Gapless's switch stays on. Pressing Gapless shows "Crossfade needs Gapless". Added binary settings
+Playback opens with Play Mode, EQ, Gapless and Crossfade. Resume & Skip, Volume, DSE, Channels and Audio Output group the other controls. Library & Folders comes last, one wheel step up from Play Mode. While Crossfade is on, Smooth Crossfade appears just below it and Gapless's switch stays on. Pressing Gapless shows "Crossfade needs Gapless". Added binary settings
 use Shanling's `switch_on` / `switch_off` images with the whole row as the tap target. Settings
 that cycle between named choices retain their value labels. Crossfade, Resume Songs and Wheel
 Sensitivity show a chevron, as do the added Library browsing rows.
@@ -381,14 +381,16 @@ settings slider and custom volume overlay retain their layouts.
 **Centre + Return** is off by default. In **System settings → Controls → Shortcut Gesture**
 you can assign one action. **DSP Panel** opens a pop-up above your current screen. Tap a
 control or turn the wheel and press Centre. The wheel starts on **EQ** at the top and moves
-clockwise to **Smart Width**, **Dynamics** and **Surround**. With EQ selected, press Centre to switch
+clockwise to **Smart Width**, **Dynamics** and **DSE**. With EQ selected, press Centre to switch
 EQ off or on. Hold Centre or touch and hold **EQ** to pick a preset. Do the same on
-**Smart Width** to set the Stereo Width. Press Return or
+**Smart Width** to set the Stereo Width. Tap **DSE** to resume your selection or switch between
+**Studio** and **Spatial**. If **Room** is **Off**, the tile reads **On** while DSE is active.
+Tap it for **Studio**. Switch DSE off in **Playback → DSE**. Press Return or
 Centre + Return, tap × or tap outside to close the panel. It also closes after five idle seconds.
 
 You can also choose a single action. **EQ Presets** opens Simple's preset list. Pick one to apply it and
 return, or press Return to cancel. **Cycle Crossfeed** steps through Off, Low, Medium and High.
-**Toggle Surround** switches Realistic Surround on or off. A paused effect resumes at its previous
+**Toggle Surround** switches the last listening room on or off. A paused effect resumes at its previous
 setting on the first press. **Toggle Smart Width** turns it on or off, keeping the
 Stereo Width percentage. **Cycle Dynamics** steps through Off, Low and High. The result appears briefly
 on the current page.
