@@ -97,6 +97,7 @@ enum {
     CHANNEL_SLOTS = KB_LAYOUT_SLOTS + 2,
     DSP_SLOTS = CHANNEL_SLOTS + 2,
     THEME_SLOTS = DSP_SLOTS + 3,
+    ROOM_SLOTS = THEME_SLOTS + 2,
     SLOTS = THEME_SLOTS + ROOM_COUNT
 };
 /* Each table an export was made with: a new key goes at the end, as a layout of its own. */
@@ -114,6 +115,7 @@ enum {
     LAYOUT_DSP,
     LAYOUT_THEMES,
     LAYOUT_ROOMS,
+    LAYOUT_SPATIAL,
     LAYOUTS
 };
 static const unsigned char layouts[LAYOUTS] = { [LAYOUT_OLD] = OLD_SLOTS,
@@ -128,7 +130,8 @@ static const unsigned char layouts[LAYOUTS] = { [LAYOUT_OLD] = OLD_SLOTS,
                                                 [LAYOUT_CHANNELS] = CHANNEL_SLOTS,
                                                 [LAYOUT_DSP] = DSP_SLOTS,
                                                 [LAYOUT_THEMES] = THEME_SLOTS,
-                                                [LAYOUT_ROOMS] = SLOTS };
+                                                [LAYOUT_ROOMS] = ROOM_SLOTS,
+                                                [LAYOUT_SPATIAL] = SLOTS };
 /* Night Listening's reader ignores the final two bytes. Keep its checksum and put "rm" or
  * "RM" there so an older Q2 can still restore every setting it knows. */
 enum { MOTION_OFF = 0x6d72, MOTION_ON = 0x4d52 };
@@ -146,7 +149,7 @@ typedef struct {
     unsigned short themes;
     blur_choice blur[];
 } backup;
-_Static_assert(sizeof(backup) == 8 + 2 * (SLOTS + 1) && sizeof(blur_choice) == 18,
+_Static_assert(__builtin_offsetof(backup, blur) == 8 + 2 * (SLOTS + 1) && sizeof(blur_choice) == 18,
                "Q2S1 has no padding around theme choices");
 /* Even the shortest entry takes ten bytes in config.ini. Keep this off the UI stack. */
 #define BLUR_MAX (CONFIG_MAX / 10)
@@ -370,11 +373,11 @@ int save_accent(const theme_t *T, int value, unsigned rgb) {
     return config_transfer(keys, &b, 1);
 }
 
-/* The theme count follows the last fixed slot, 113 before room settings, 115 with them.
+/* The theme count follows the last fixed slot, including for the earlier 113 and 115.
  * Both the count and the records are covered. Older layouts exclude their padding. */
 static unsigned data_bytes(const backup *b, unsigned slots) {
     if (slots < THEME_SLOTS) return slots * 2;
-    unsigned count = slots == THEME_SLOTS ? b->value[THEME_SLOTS] : b->themes;
+    unsigned count = slots < SLOTS ? b->value[slots] : b->themes;
     return slots * 2 + 2 + count * sizeof *b->blur;
 }
 static unsigned backup_bytes(const backup *b, unsigned slots) {
@@ -402,8 +405,8 @@ static int load_backup(backup *b, const option *keys, const unsigned *sum) {
             n = layouts[l];
     }
     if (!n) return 0;
-    if (n == THEME_SLOTS) {
-        if (b->value[n] > BLUR_MAX) return 0;
+    if (n >= THEME_SLOTS && n < SLOTS) {
+        if (b->value[n] > BLUR_MAX || b->value[DSP_SLOTS + 1] > 2) return 0;
         memmove(&b->themes, b->value + n, bytes - 8 - 2 * n);
     }
     if (b->themes > BLUR_MAX) return 0;
@@ -481,8 +484,10 @@ static void settings_file(backup *b, int restore) {
         if (b->value[DSP_SLOTS] > 1 || b->value[DSP_SLOTS + 1] == 1 ||
             b->value[DSP_SLOTS + 2] == 1 || b->themes)
             layout = LAYOUT_THEMES;
-        for (int i = THEME_SLOTS; i < SLOTS; ++i)
+        for (int i = THEME_SLOTS; i < ROOM_SLOTS; ++i)
             if (b->value[i]) layout = LAYOUT_ROOMS;
+        if (b->value[DSP_SLOTS + 1] == ROOM_SPATIAL + 1 || b->value[THEME_SLOTS + ROOM_SPATIAL])
+            layout = LAYOUT_SPATIAL;
         if (ok && !missing) {
             const char *ask = layout >= LAYOUT_TITLE /* 2.0.7 and earlier refuse these */
                                   ? tr("Replace backup?\nOlder versions can't import it.")
@@ -490,7 +495,7 @@ static void settings_file(backup *b, int restore) {
             if (confirm_over(ask, tr("Replace"), 0) != 10) return;
         }
         unsigned slots = layouts[layout];
-        if (slots == THEME_SLOTS)
+        if (slots >= THEME_SLOTS && slots < SLOTS)
             memmove(b->value + slots, &b->themes, 2 + b->themes * sizeof *b->blur);
         unsigned bytes = backup_bytes(b, slots);
         b->checksum = backup_sum(b, slots, sum[layout]);

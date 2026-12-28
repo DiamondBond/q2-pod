@@ -227,7 +227,7 @@ unsigned long long now_ms_on(int clock);
 #define MONO_FILE PEQ_ROOT "/tmp/q2mono"
 #define SWAP_FILE PEQ_ROOT "/tmp/q2swap"
 /* The headphone effect in bits 0..2, width ID plus one in 3..7 (zero at 100%),
- * Smart widening in bit 8, Dynamics in 9..10 and the listening room in bit 11
+ * Smart widening in bit 8, Dynamics in 9..10 and the listening room in bits 11..12
  * only while Surround is active. Zero leaves the chain idle. */
 enum {
     FEED_SURROUND = 4,
@@ -238,7 +238,8 @@ enum {
     DYNAMICS_LEVELS = 3,
     ROOM_SHIFT = 11,
     ROOM_CLASSIC = 0,
-    ROOM_X,
+    ROOM_X,       /* DSE Pro keeps its original file names and saved ID */
+    ROOM_SPATIAL, /* DSE X */
     ROOM_COUNT
 };
 #define CROSSFEED_FILE PEQ_ROOT "/tmp/q2crossfeed"
@@ -448,6 +449,7 @@ typedef struct {
     struct surround *room;
     struct surround *incoming;
     int selection, request, through_dry;
+    float spatial_width, spatial_dynamics;
     unsigned timed;
     long long cost;
     int started, unavailable;
@@ -495,6 +497,7 @@ typedef struct {
     peq_preset preset;
     stereo_dsp stereo;
     int id, fresh, ending;
+    float *drain; /* end-of-track output when the decoder buffer is too small */
 } player_state;
 /* mp3_filter: the block going through the filters is the first since a seek, by stock's own mark.
  * No position test: WMA and old APE files move the position over half a second at a time. */

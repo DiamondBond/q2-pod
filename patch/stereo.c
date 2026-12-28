@@ -562,6 +562,16 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
         width = level = dynamics = 0;
     int fade = d->started ? d->feed.rate / 50 : 0;
     stereo_history *h = &d->history;
+    int percent = width ? width_percent(width - 1) : 100;
+    int smart = (setting & WIDTH_SMART) && percent > 100 ? width : 0;
+    if (smart) width = 0;
+    /* DSE X measures coherence and attacks before routing to the two pairs.
+     * Let any previous controls slide out instead of applying them twice. */
+    if (d->selection == ROOM_SPATIAL && level == FEED_SURROUND && !d->unavailable) {
+        d->spatial_width = smart ? (percent - 100) * .01f : 0;
+        d->spatial_dynamics = .2f * dynamics;
+        smart = dynamics = 0;
+    }
     if (dynamics != h->dynamics.choice) {
         /* Turned on mid-song. From rest, what already plays would count as a hit and be lifted, so
          * let the envelopes fall to it from full scale. */
@@ -569,9 +579,6 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
         slide(&h->dynamics, dynamics, 0.2f * dynamics, fade);
     }
 
-    int percent = width ? width_percent(width - 1) : 100;
-    int smart = (setting & WIDTH_SMART) && percent > 100 ? width : 0;
-    if (smart) width = 0;
     if (width != d->width.choice) {
         int w = width ? percent : 100;
         float mix = (100 - w) / (2.0f * (w > 100 ? w : 100));

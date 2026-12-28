@@ -115,7 +115,8 @@ static void changing(int id) {
         assert(play(233, 1) == 233);
         if (d->request) usleep(100);
     }
-    assert(d->incoming && d->incoming->key == room_key(rate, id) && d->through_dry == slow);
+    assert(d->incoming && d->incoming->key == room_key(rate, id) );
+    assert(d->through_dry == !!(slow || d->room->spatial || d->incoming->spatial));
 }
 static void settled(int id) {
     for (int i = 0; i < 1000; ++i) {
@@ -315,7 +316,7 @@ static void failures(void) {
         fail = 1;
         *feed = mode(id);
         settled(id);
-        assert(!fail && opens == before + 2);
+        assert(!fail && opens == before + 2 + (id == ROOM_SPATIAL));
         stop();
     }
     track(48000, mode(0));
@@ -746,7 +747,12 @@ static void effects(void) {
         *feed = mode(id % ROOM_COUNT) | flags;
         settled(id % ROOM_COUNT);
         assert(!((player_state *)af.setup)->dsp.current.bypass);
-        assert(d->history.smart.choice == 10 && d->history.dynamics.choice == 2 && !d->feed.on);
+        assert(!d->feed.on);
+        if (id % ROOM_COUNT == ROOM_SPATIAL) {
+            assert(fabsf(d->room->spatial->width - .4f) < .0001f && fabsf(d->room->spatial->dynamics - .4f) < .0001f);
+            assert(!d->history.smart.choice && !d->history.dynamics.choice);
+        } else
+            assert(d->history.smart.choice == 10 && d->history.dynamics.choice == 2);
         assert(play(4096, 5) == 4096); /* linked overload protection */
         assert(!!d->history.focus.trim.choice == (id % ROOM_COUNT == ROOM_X));
         if (id % ROOM_COUNT)

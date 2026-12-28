@@ -733,7 +733,7 @@ af_data *peq_finish(af_instance *af, af_data *data, int capacity, const char *ne
     if (s->id != last_id || !s->stereo.started || !s->stereo.room || s->dsp.channels != 2)
         return data;
     int len = 8 * room_delay(&s->stereo);
-    if (!len || len > capacity || !data->audio) return data;
+    if (!len) return data;
     if (!xf.len && next && stereo_rate(next) == s->dsp.rate) {
         s->ending = 1; /* carry even if the file's reported duration was wrong */
         last_at = now_ns();
@@ -741,7 +741,15 @@ af_data *peq_finish(af_instance *af, af_data *data, int capacity, const char *ne
     }
     /* af_play stops at zero bytes. Restart at the float filter, including
      * Crossfade's hold, then run the remaining volume and format filters. */
-    memset(data->audio, 0, len);
+    /* At high rates the fixed room delay can exceed the decoder's scratch
+     * buffer. Keep the result alive through the last downstream filter. */
+    if (len > capacity || !data->audio) {
+        free(s->drain);
+        s->drain = calloc(1, len);
+        if (!s->drain) return data;
+        data->audio = s->drain;
+    } else
+        memset(data->audio, 0, len);
     *data = (af_data){ data->audio, len, s->dsp.rate, 2, AF_FORMAT_FLOAT_LE, 4 };
     sought = 0;
     data = play(af, data);
@@ -758,6 +766,7 @@ static void uninit(af_instance *af) {
         int ended = !NEXT_FLAG && !STOP_FLAG;
         if (!ended) s->ending = 0;
         leave(s);
+        free(s->drain);
         if (xf.len && xf.owner == s->id) xf.ended = ended;
     }
     free(af->data);

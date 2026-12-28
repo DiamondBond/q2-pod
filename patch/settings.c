@@ -323,7 +323,9 @@ static int listening_room __attribute__((section(".scratch")));
 /* The last slot is the ordinary Playback settings, also used while Surround is paused. */
 static int mixes[ROOM_COUNT + 1] __attribute__((section(".scratch")));
 static int upgrade_room __attribute__((section(".scratch")));
-const char *const room_mix_keys[ROOM_COUNT] = { [ROOM_CLASSIC] = "DSE1DSP", [ROOM_X] = "DSEXDSP" };
+const char *const room_mix_keys[ROOM_COUNT] = { [ROOM_CLASSIC] = "DSE1DSP",
+                                                [ROOM_X] = "DSEXDSP",
+                                                [ROOM_SPATIAL] = "DSESPDSP" };
 static const struct {
     int *value;
     const char *key;
@@ -457,6 +459,7 @@ static int mix_value(int width, int smart, int dyn) {
 }
 
 static int default_mix(int room) {
+    if (room == ROOM_SPATIAL) return mix_value(WIDTH_NORMAL, 0, 0);
     int percent = room == ROOM_X ? 150 : 115;
     return mix_value(width_id((percent - 50) / 5), 1, 1);
 }
@@ -573,7 +576,7 @@ static int headphones(int level, int mode, int room, mix_edit edit) {
             return 0;
     }
     if (to != ROOM_COUNT) {
-        /* Reset X on entry. Edits within a room use its saved mix, never a slider preview. */
+        /* Reset Pro on entry. Edits within a room use its saved mix, never a slider preview. */
         int v = to == ROOM_X && from != to ? default_mix(to) : remembered_mix(to);
         int width = edit.width ? edit.width - 1 : v % WIDTH_STEPS;
         int smart = edit.smart ? edit.smart - 1 : v / WIDTH_STEPS % 2;
@@ -757,7 +760,9 @@ void pod_text(int i) {
     if (!sg.pod_label[i]) return; /* its row has gone (setting_gone) */
     const char *name = pod_name(i, 0);
     if (i == POD_ROOM) {
-        static const char *const rooms[] = { [ROOM_CLASSIC] = "DSE 1.0", [ROOM_X] = "DSE Pro" };
+        static const char *const rooms[] = { [ROOM_CLASSIC] = "DSE 1.0",
+                                             [ROOM_X] = "DSE Pro",
+                                             [ROOM_SPATIAL] = "DSE X" };
         _Static_assert(sizeof rooms / sizeof *rooms == ROOM_COUNT, "one name per room");
         value_row(sg.pod_label[i], tr(name), rooms[listening_room], 104);
         return;

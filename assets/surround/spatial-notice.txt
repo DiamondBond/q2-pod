@@ -7,7 +7,7 @@ https://creativecommons.org/licenses/by-sa/4.0/
 
 Source measurements and changes
 
-Jon Francombe, 2017, Institute of Sound Recording, University of Surrey, UK
+Copyright Jon Francombe, 2017, Institute of Sound Recording, University of Surrey, UK
 IoSR Listening Room Multichannel BRIR dataset
 https://doi.org/10.15126/surreydata.00813511
 https://github.com/IoSR-Surrey/IoSR_ListeningRoom_BRIRs
@@ -21,14 +21,19 @@ A Spatial Audio Impulse Response Compilation Captured at the WDR Broadcast Studi
 Cologne University of Applied Sciences. Published in SOFA format by TH Köln.
 https://zenodo.org/records/3930833
 https://audiogroup.web.th-koeln.de/FILES/VDT2012_WDRIRC.pdf
-CC BY-SA 3.0 Unported  https://creativecommons.org/licenses/by-sa/3.0/
+The SOFA files and paper specify CC BY-SA 3.0 Unported.
+https://creativecommons.org/licenses/by-sa/3.0/
+Zenodo lists CC BY 4.0. https://creativecommons.org/licenses/by/4.0/
 The WDR CR7 B&W 803D stereo pair recorded with the KU100 at zero degrees
 contributes to the later stereo difference response. The recording has
 been aligned, filtered and combined with the Surrey responses.
 
-Fabian Brinkmann et al., 2019, Technical University of Berlin
+Fabian Brinkmann, Manoj Dinakaran, Robert Pelzer, Jan Joschka Wohlgemuth,
+Fabian Seipel, Daniel Voss, Peter Grosche and Stefan Weinzierl, 2019
+Technical University of Berlin
 The HUTUBS head-related transfer function (HRTF) database
 https://doi.org/10.14279/depositonce-8487
+Methods https://doi.org/10.17743/jaes.2019.0024
 CC BY 4.0  https://creativecommons.org/licenses/by/4.0/
 Averages of measured interaural coherence for pp5 through pp19 informed the
 diffuse response after 80 ms.
