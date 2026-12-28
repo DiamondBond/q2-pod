@@ -16,4 +16,6 @@ The zero-degree head measurements are aligned and normalised. A symmetric
 front is fitted to the ear ratios of the 30-degree pair and the spectral
 detail of the centre. Centre and front reflections are combined with
 delayed side and elevated arrivals. Their spectrum, level, stereo balance
-and decay are adjusted separately from the direct sound.
+and decay are adjusted separately from the direct sound. For centred
+input, the early reflections are adjusted to reduce narrow differences
+in level and phase between the ears.

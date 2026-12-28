@@ -553,6 +553,23 @@ def field_response(process, rate, room):
     assert np.argmax(abs(right[:, 1])) == near and np.all(np.argmax(abs(centre), axis=0) == near)
     if factor == 1:
         assert near-at == (1427 if base == 44100 else 1428)
+        # An unrelated backing must not change a held centre or its decay.
+        # Swap the backing's polarity and average to cancel its own response.
+        # Leave Dynamics off so the onset cannot lift the direct sound.
+        t = np.arange(rate)/rate
+        held = np.sin(2*np.pi*1800*t) + np.sin(2*np.pi*3770*t)
+        voice = .04*held[:, None] * [1, 1]
+        bed = .06*np.sin(2*np.pi*6000*t) * ((t > .25) & (t < .65))
+        side = bed[:, None] * [1, -1]
+        alone, a, b = (process(v, rate, room, width) for v in (voice, voice+side, voice-side))
+        assert np.max(abs((a+b)*.5-alone)) < 1e-6
+
+        # Check narrow cancellations at either ear, including between the
+        # frequency bins used to fit the room. Use a linear centre impulse.
+        mono = process(x+x[:, ::-1], rate, room)
+        l, r = np.fft.rfft(mono, n=rate, axis=0)[250:10001].T
+        assert np.max(abs((l-r)/(l+r))) < (.25 if room == 3 else .23)
+
         # Both ends of the delay search, a pan, and a deliberately narrow
         # stereo mix. Compare the settled side energy with Smart Width off.
         a, b = np.random.default_rng(3204).normal(0, .05, (2, rate//2))
@@ -574,7 +591,8 @@ def field_response(process, rate, room):
         ratio = 10*np.log10(np.sum(z[:split]**2)/np.sum(z[split:]**2))
         assert abs(ratio-target) < .75, (rate, ratio)
     if rate == 48000:
-        # Every long partition must carry its own upper bins.
+        # Every long partition must carry its own upper bins and preserve
+        # the measured waveform after the input gains have been applied.
         name = 'field' if room == 3 else 'studio'
         wet = np.fromfile(ASSETS/f'{name}-room-48000.wav', '<f4', offset=56).reshape(-1, 4)
         for start in range(2048, len(wet), 2048):
@@ -616,22 +634,6 @@ def studio(process, rate):
     backing = transfer(.5*(left-right), np.column_stack((side, -side)), 1587)
     assert np.max(abs(tilt)) < .6, (rate, tilt)
     assert np.max(abs(backing-vocal)) < .7, (rate, backing-vocal)
-
-    # A steady centre must not move when a wide backing starts or stops.
-    # Probe two notes where an adaptive common path moved one ear.
-    t = np.arange(rate)/rate
-    held = .04*(np.sin(2*np.pi*1800*t) + np.sin(2*np.pi*3770*t))
-    backing = .06*np.sin(2*np.pi*6000*t) * ((t > .25) & (t < .65))
-    voice = held[:, None]*[1, 1]
-    spread = backing[:, None]*[1, -1]
-    alone, a, b = (render(x, 0) for x in (voice, voice+spread, voice-spread))
-    assert np.max(abs(.5*(a+b)-alone)) < 1e-6
-
-    # Catch narrow cancellations that are invisible in third-octave levels.
-    impulse = np.zeros((rate, 2))
-    impulse[rate//10] = .1
-    l, r = np.fft.rfft(render(impulse, 0), n=rate, axis=0)[250:10001].T
-    assert np.max(abs((l-r)/(l+r))) < .23
 
     # A kick under two held notes. Compare the first 10 ms, then check
     # the detector has let go and the bed is back at its original level.

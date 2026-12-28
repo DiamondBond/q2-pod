@@ -601,6 +601,37 @@ static inline __attribute__((always_inline)) void frame(pair *p, double *t) {
     t[0] = biquad(&p->c, p->z[0], t[0]), t[1] = biquad(&p->c, p->z[1], t[1]);
 }
 
+/* Stacked high-Q shelves can exceed float range even after Auto's cut.
+ * Keep the whole frame within play()'s input range before narrowing it.
+ * The room measures products of powers, so even large finite floats can
+ * overflow. Ordinary peaks above full scale still reach the final limiter. */
+static const double pcm_peak = 1e6 - 1;
+static void trim_frame(float *audio, double *v, int channels) {
+    double peak = 0;
+    for (int i = 0; i < channels; ++i) {
+        if (!__builtin_isfinite(v[i])) v[i] = 0;
+        if (__builtin_fabs(v[i]) > peak) peak = __builtin_fabs(v[i]);
+    }
+    double gain = peak > pcm_peak ? pcm_peak / peak : 1;
+    for (int i = 0; i < channels; ++i) {
+        double x = v[i] * gain;
+        /* A one-sided boost can take its quiet companion into denormals.
+         * Allow for interpolation and FFT coefficients in the room
+         * and the final limiter, whose gain can fall to 1e-6. */
+        audio[i] = gain < 1 && __builtin_fabs(x) < 1e-20 ? 0 : (float)x;
+    }
+}
+
+static inline __attribute__((always_inline)) void pcm_frame(float *audio, double *v, int channels) {
+    for (int ch = 0; ch < channels; ++ch) {
+        if (!(__builtin_fabs(v[ch]) <= pcm_peak)) {
+            trim_frame(audio, v, channels);
+            return;
+        }
+        audio[ch] = (float)v[ch];
+    }
+}
+
 /* steady() for two channels with every listed band on both. The X2000's FPU takes five cycles for a
  * multiply or an add, and ones that don't wait on each other overlap, so a run of 64 frames goes
  * through as four such chains: both channels in step, and two bands a pass, the second a frame
@@ -630,13 +661,16 @@ static void stereo(peq_engine *e, const int *list, int n, float *audio, unsigned
         }
         for (unsigned i = 0; i < run; ++i) {
             /* NOLINTNEXTLINE(clang-analyzer-core.UndefinedBinaryOperatorResult): as frame() */
-            audio[i * 2] = (float)(t[i * 2] * left);
-            audio[i * 2 + 1] = (float)(t[i * 2 + 1] * right);
+            double l = t[i * 2] * left, r = t[i * 2 + 1] * right;
+            if (__builtin_fabs(l) <= pcm_peak && __builtin_fabs(r) <= pcm_peak)
+                audio[i * 2] = (float)l, audio[i * 2 + 1] = (float)r;
+            else
+                trim_frame(audio + 2 * i, (double[]){ l, r }, 2);
         }
     }
 }
 
-/* With no ramp or update waiting, each channel can run its own bands over the whole block.
+/* With no ramp or update waiting, select each channel's bands once per block.
  * Return 0 for sample() to handle a band still draining through the identity.
  * ponytail: mono, more than two channels and a preset with a one-channel band take the loop below,
  * which waits on each multiply and add in turn, about 80% more time a sample than stereo(); give
@@ -649,23 +683,30 @@ static int steady(peq_engine *e, const int *list, int n, float *audio, unsigned 
         both &= !e->only[list[k]];
     }
     if (both) return stereo(e, list, n, audio, frames), 1;
+    typedef struct {
+        const peq_coeff *c;
+        double *z;
+    } section;
+    section bands[PEQ_CHANNELS][PEQ_BANDS];
+    int count[PEQ_CHANNELS] = { 0 };
     for (int ch = 0; ch < channels; ++ch) {
-        const peq_coeff *c[PEQ_BANDS];
-        double *z[PEQ_BANDS];
-        int m = 0;
         for (int k = 0; k < n; ++k) {
             int i = list[k];
             if (e->only[i] && e->only[i] != ch + 1)
                 e->z[ch][i][0] = e->z[ch][i][1] = 0; /* as sample() does at each sample */
             else
-                c[m] = &e->c[i], z[m++] = e->z[ch][i];
+                bands[ch][count[ch]++] = (section){ &e->c[i], e->z[ch][i] };
         }
-        for (float *a = audio + ch, *end = audio + frames * channels; a < end; a += channels) {
-            double x = *a;
+    }
+    for (; frames; --frames, audio += channels) {
+        double v[PEQ_CHANNELS];
+        for (int ch = 0; ch < channels; ++ch) {
+            double x = audio[ch];
             if (!__builtin_isfinite(x)) x = 0;
-            for (int k = 0; k < m; ++k) x = biquad(c[k], z[k], x);
-            *a = (float)(x * e->gain[ch]);
+            for (int k = 0; k < count[ch]; ++k) x = biquad(bands[ch][k].c, bands[ch][k].z, x);
+            v[ch] = x * e->gain[ch];
         }
+        pcm_frame(audio, v, channels);
     }
     return 1;
 }
@@ -700,9 +741,10 @@ void peq_process(peq_dsp *d, float *audio, unsigned frames) {
             }
             nn = live(&d->next, nxt);
         }
-        for (int ch = 0; ch < d->channels; ++ch, ++audio) {
-            if (!d->ramp && d->current.bypass) continue; /* bit-exact steady bypass */
-            double x = *audio;
+        if (!d->ramp && d->current.bypass) return; /* bit-exact steady bypass */
+        double v[PEQ_CHANNELS];
+        for (int ch = 0; ch < d->channels; ++ch) {
+            double x = audio[ch];
             if (!__builtin_isfinite(x)) x = 0;
             double y = sample(&d->current, cur, nc, x, ch);
             if (d->ramp) {
@@ -710,10 +752,10 @@ void peq_process(peq_dsp *d, float *audio, unsigned frames) {
                 double mix = (double)(d->ramp_length - d->ramp + 1) / d->ramp_length;
                 y += (wet - y) * mix;
             }
-            /* Keep float headroom: the player limits what the volume after this leaves over full
-             * scale (peq_player.c eq_limit). */
-            *audio = (float)y;
+            v[ch] = y;
         }
+        pcm_frame(audio, v, d->channels);
+        audio += d->channels;
         /* NOLINTNEXTLINE(clang-analyzer-unix.cstring.UninitializedRead): only cur[0..nc) is read */
         if (d->ramp && !--d->ramp) d->current = d->next, nc = nn, memcpy(cur, nxt, sizeof(cur));
     }

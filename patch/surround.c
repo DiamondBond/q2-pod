@@ -141,7 +141,7 @@ static const room_file files[ROOM_COUNT][3] = {
                        { PEQ_ROOT "/etc/spatial-zenith-48000.wav", 0xc4f7e0dd },
                        { PEQ_ROOT "/etc/spatial-side-48000.wav", 0x499f199b } },
     [ROOM_FIELD] = { { PEQ_ROOT "/etc/field-48000.wav", 0xd18100ec },
-                     { PEQ_ROOT "/etc/field-room-48000.wav", 0x4d004e9f } },
+                     { PEQ_ROOT "/etc/field-room-48000.wav", 0x6e820633 } },
     [ROOM_STUDIO] = { { PEQ_ROOT "/etc/studio-48000.wav", 0xab176a08 },
                       { PEQ_ROOT "/etc/studio-room-48000.wav", 0x3759ffd6 } },
 };
@@ -837,16 +837,17 @@ static void spatial_block(struct surround *s, unsigned at) {
     for (unsigned i = 0; i < EARLY; i += HOP) spatial_hop(s, at + i, i);
     convolve(s, &s->early, s->input + 2 * at, r->ready, EARLY, 0, EARLY);
     convolve(s, &x->early, r->side + 2 * at, r->wet_early, EARLY, 0, EARLY);
-    /* Studio adjusts the send, leaving the decay already in flight alone.
-     * Only its reflection bank extends past the first partition. */
-    int studio = s->key % ROOM_COUNT == ROOM_STUDIO;
-    if (!studio) mix_return(r, at);
+    int id = s->key % ROOM_COUNT;
+    int field = id == ROOM_FIELD || id == ROOM_STUDIO;
+    if (!field) mix_return(r, at);
     /* High-rate playback adds the delayed native signal after interpolation.
      * Remove the original, equally delayed room-rate signal exactly once. */
     const float *dry = r->signal + 2 * (DIRECT - x->direct);
     for (unsigned i = 0; i < 2 * EARLY; i += 4) {
+        /* The Field and Studio fronts fit in the early partition. Their
+         * reflections have a tail. DSE X also has a late front. */
         four v = LOAD(r->ready + i);
-        if (studio)
+        if (field)
             v += LOAD(r->wet_early + i) + LOAD(r->wet_late + 2 * at + i);
         else
             v += LOAD(r->late + 2 * at + i);

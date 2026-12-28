@@ -9,9 +9,9 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* DSE Field. A fixed pair of front speakers and a separate room send.
- * Measure the recording before either response. Use the same 1024-frame
- * analysis, 256-frame hop and linked return ramp as DSE X. */
+/* DSE Field. Modified to keep the centre send fixed as the backing changes.
+ * Measure the recording before either response, using the same 1024-frame
+ * analysis and 256-frame hop as DSE X. */
 static void field_split(spatial *x, pair *front, pair *room, const float *in) {
     spatial_stream *v = &x->stream;
     scene_state *s = &v->scene;
@@ -56,9 +56,12 @@ static void field_split(spatial *x, pair *front, pair *room, const float *in) {
         float open = diffuse * smooth_level((common - .04f) / .44f);
         float width = x->width * (1 - s->lag) * open * (1 - b->rise);
         b->width = track_power(b->width, width, width > b->width ? .17f : .43f);
-        float send = 1 - .28f * diffuse - .06f * b->rise;
-        four next = { send * (1 - .05f * unit(common)), send * (1 - .4f * unit(-common)), b->width,
-                      lift };
+        /* The front and its reflections can nearly cancel at one ear.
+         * Keep the common signal at the gain used by field.py. Smooth
+         * changes to the difference signal before it enters the room. */
+        float send = (.96f - .28f * diffuse - .06f * b->rise) * (1 - .4f * unit(-common));
+        b->send_side = track_power(b->send_side, send, s->frames ? .08f : 1);
+        four next = { .9f, b->send_side, b->width, lift };
         if (!j) prev = next;
         unsigned end = j <= BANDS ? (lo + hi) / 2 : FREQ;
         four step = (next - prev) * (1.f / (end - at));
@@ -71,9 +74,9 @@ static void field_split(spatial *x, pair *front, pair *room, const float *in) {
         prev = next;
     }
 
-    /* Attenuate reflections already in flight gently, with the front and
-     * bass untouched. Freeze the return in silence to let the tail decay. */
-    if (!s->frames) s->room = s->return_gain = 1;
+    /* A wide or dense mix needs fewer new reflections from the sides.
+     * Let both channels' existing reflections decay at their own rate. */
+    if (!s->frames) s->room = 1;
     if (sum > 1e-12f) {
         float occupied = smooth_level((roots * roots / (BANDS * sum) - .48f) / .34f);
         float dense = occupied * smooth_level((steady / BANDS - .66f) / .25f);
@@ -84,11 +87,9 @@ static void field_split(spatial *x, pair *front, pair *room, const float *in) {
         float wide = smooth_level((stereo - .16f) / .29f);
         float space = 1 - .43f * (dense > wide ? dense : wide);
         float target = space - .08f * v->impact;
-        s->room += (target < s->room ? .32f : .065f) * (target - s->room);
+        s->room += (target < s->room ? .08f : .04f) * (target - s->room);
     }
     s->frames = 1;
-    s->return_target[s->step] = s->room;
-    s->step ^= 1;
 
     for (unsigned k = 0; k < SHORT_BINS; ++k) {
         four m = x->gain[k], d = x->gain[HOP + k], width = x->gain[2 * HOP - k],
@@ -97,7 +98,7 @@ static void field_split(spatial *x, pair *front, pair *room, const float *in) {
         vector l = unpack(&front[k].l), r = unpack(&front[k].r);
         vector mid = spatial_scale(add(l, r), (four){ .5f, .5f, .5f, .5f });
         vector side = spatial_scale(sub(l, r), (four){ .5f, .5f, .5f, .5f });
-        vector wet_m = spatial_scale(mid, m), wet_s = spatial_scale(side, d);
+        vector wet_m = spatial_scale(mid, m), wet_s = spatial_scale(side, d * s->room);
         pack(&room[k].l, add(wet_m, wet_s));
         pack(&room[k].r, sub(wet_m, wet_s));
         mid = spatial_scale(mid, lift);

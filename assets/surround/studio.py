@@ -1,9 +1,10 @@
-"""Fit DSE Studio from the two Field WAVs. See studio-notice.txt.
+"""Fit DSE Studio from the Surrey measurements. See studio-notice.txt.
 
-OPENBLAS_NUM_THREADS=1 python3 -B assets/surround/studio.py
+OPENBLAS_NUM_THREADS=1 python3 -B assets/surround/studio.py path/to/angle_0.0.mat
 Only the finished WAVs go on the player.
 """
 from pathlib import Path
+import sys
 
 import numpy as np
 from scipy.fft import irfft, rfft
@@ -11,14 +12,9 @@ from scipy.optimize import minimize
 from scipy.sparse import csr_matrix
 
 from field import (F, FRONT, N, PEAK, RATE, ROOM, T, W, components, curve, fft, filters,
-                   inverse, smooth, speakers)
+                   inverse, prepare, smooth, speakers)
 from mirror import fade, window
 from rooms import gain, write
-
-
-def read(name):
-    path = Path(__file__).with_name(f'{name}-48000.wav')
-    return np.fromfile(path, '<f4', offset=56).reshape(-1, 4).astype(float)
 
 
 def voicing():
@@ -149,9 +145,12 @@ def front(pair, room, target):
 
 
 if __name__ == '__main__':
+    # Share the measured pair at WAV precision. Each room then applies
+    # its own correction for narrow cancellations in the centre.
+    pair, room = (h.astype('f').astype(float) for h in prepare(Path(sys.argv[1]), steady=False))
     target = voicing()
-    wet = reflections(read('field-room'), target)
-    dry = front(read('field'), wet, target)
+    wet = reflections(room, target)
+    dry = front(pair, wet, target)
     for name, h in [('studio', dry), ('studio-room', wet)]:
         wav = Path(__file__).with_name(f'{name}-48000.wav')
         print(wav.name, f'0x{write(wav, RATE, h):08x}')

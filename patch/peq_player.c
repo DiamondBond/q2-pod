@@ -274,6 +274,13 @@ static int watch(watched *w, const char *path, int rate, unsigned frames) {
     return w->f && *w->f > 0 ? *w->f : 0;
 }
 
+/* A sample past any sound (a damaged float file, or other data named one)
+ * could overflow a mix or hold down later audio in a filter's memory. */
+static void clean_pcm(float *a, unsigned frames, int nch) {
+    for (float *end = a + frames * nch; a < end; ++a)
+        if (!(__builtin_fabsf(*a) < 1e6f)) *a = 0;
+}
+
 /* n frames between a and the ring's frame at (of cap), into the ring if put: two spans where it
  * wraps. */
 static void ring_copy(float *a, unsigned at, unsigned n, unsigned cap, int nch, int put) {
@@ -285,8 +292,13 @@ static void ring_copy(float *a, unsigned at, unsigned n, unsigned cap, int nch, 
         memcpy(a, r, 4 * m * nch), memcpy(a + m * nch, xf.ring, 4 * (n - m) * nch);
 }
 
+static void mono_audio(float *a, unsigned frames, int mode) {
+    for (float *end = a + 2 * frames; a < end; a += 2)
+        a[0] = a[1] = mode == 2 ? a[0] : mode == 3 ? a[1] : (a[0] + a[1]) * .5f;
+}
+
 /* Frames of a (interleaved, nch) put out in place: all of them, or fewer while the hold fills. */
-static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, int rate) {
+static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, int rate, int mono) {
     static watched fade = { 0, ~0u }; /* demo's fade for the next change */
     int said = watch(&fade, XFADE_FILE, rate, frames), ms = said & XF_MS,
         stopped = said >> XF_STOPS != xf.stops;
@@ -329,6 +341,7 @@ static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, i
             int hn = xf.nch; /* the ring holds the holder's channels */
             unsigned hcap = XF_FLOATS / (unsigned)hn;
             unsigned n = frames < xf.left ? frames : xf.left;
+            clean_pcm(a, n, nch);
             float release = 1 - 10.0f / rate;
             /* The gains turn by a fixed angle a frame: exact at each block's start, rotated after,
              * in double (and cos d as 1 - 2 sin^2 d/2) or a long fade's rounding drifts to 1e-4. */
@@ -350,6 +363,8 @@ static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, i
                 for (int c = 0; c < nch; ++c) {
                     /* stereo under mono is its mean, as Mono Audio's; mono is both sides */
                     int l = hn > nch ? 0 : c % hn, r = hn > nch ? 1 : l;
+                    /* Mono Audio can change after a stereo tail was stored. */
+                    if (mono && hn == 2) l = mono == 3, r = mono != 2;
                     float x0 = (h0[l] + h0[r]) * 0.5f, x1 = (h1[l] + h1[r]) * 0.5f;
                     a[i * nch + c] = a[i * nch + c] * fi + (x0 + (x1 - x0) * frac) * fo;
                     float v = __builtin_fabsf(a[i * nch + c]);
@@ -387,12 +402,14 @@ static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, i
         xf.smooth = said & XF_SMOOTH;
     }
     if (s->stereo.cut > 0) xf.over = 1;
+    clean_pcm(a, frames, nch);
     ring_copy(a, (xf.head + xf.len) % cap, frames, cap, nch, 1);
     xf.len += frames;
     unsigned k = (frames + 1) / 2;
     if (xf.len > want && xf.len - want > k) k = xf.len - want;
     if (k > frames) k = frames;
     ring_copy(a, xf.head, k, cap, nch, 0);
+    if (mono && nch == 2) mono_audio(a, k, mono); /* delayed frames while the hold fills */
     xf.head = (xf.head + k) % cap;
     xf.len -= k;
     xf.last = now;
@@ -590,6 +607,16 @@ static void eq_limit(float *a, unsigned frames, int nch, int rate, float room, i
     }
 }
 
+/* Keep the EQ slide and the loaded room. Drop the old signal from both
+ * sides of the slide and restart the headphone effects on the next block. */
+static void drop_history(player_state *s) {
+    memset(s->dsp.current.z, 0, sizeof s->dsp.current.z);
+    if (s->dsp.ramp) memset(s->dsp.next.z, 0, sizeof s->dsp.next.z);
+    if (s->stereo.feed.on) xfeed_reset(&s->stereo.feed, s->dsp.rate);
+    s->stereo.started = 0;
+    s->ending = 0;
+}
+
 static af_data *play(af_instance *af, af_data *data) {
     player_state *s = af->setup;
     if (!data || !data->audio || data->len <= 0 || data->nch < 1) return data;
@@ -603,20 +630,10 @@ static af_data *play(af_instance *af, af_data *data) {
         if (!s->dsp.current.bypass || s->dsp.ramp || s->dsp.waiting || level ||
             stereo_on(&s->stereo)) {
             double pts = decoded();
-            /* A seek, resume or overlapping tail breaks continuity. Drop the old sound
-             * from both sides of an EQ slide, keeping the slide and the room buffer. */
-            if (sought || (fresh && xf.len)) {
-                memset(s->dsp.current.z, 0, sizeof s->dsp.current.z);
-                if (s->dsp.ramp) memset(s->dsp.next.z, 0, sizeof s->dsp.next.z);
-                if (s->stereo.feed.on) xfeed_reset(&s->stereo.feed, data->rate);
-                s->stereo.started = 0;
-            }
+            if (sought || (fresh && xf.len)) drop_history(s);
             s->ending = LENGTH > 0 && pts >= 0 && pts > LENGTH - XF_LEAD_S;
             if (s->ending) last_at = now_ns();
-            /* A sample past any sound (a damaged float file, or other data named one) is silence
-             * here: in a filter's memory or a limiter's it would hold down what plays after it. */
-            for (float *a = data->audio, *end = a + frames * data->nch; a < end; ++a)
-                if (!(__builtin_fabsf(*a) < 1e6f)) *a = 0;
+            clean_pcm(data->audio, frames, data->nch);
         }
         /* AirPlay: the EQ is for the Q2's own output, so a speaker gets the song without it */
         cast_tap *cast = cast_live(data->rate, frames);
@@ -634,12 +651,13 @@ static af_data *play(af_instance *af, af_data *data) {
         static watched mono = {
             0, ~0u
         }; /* Mono Audio (crossfade.c mono_sync), after the EQ's sides */
-        int mixed = data->nch == 2 ? watch(&mono, MONO_FILE, data->rate, frames) : 0;
-        if (mixed)
-            for (float *a = data->audio, *end = a + 2 * frames; a < end; a += 2)
-                a[0] = a[1] = mixed == 2 ? a[0] : mixed == 3 ? a[1] : (a[0] + a[1]) * 0.5f;
+        /* A stereo tail can still be playing under a mono track. */
+        int stereo = data->nch == 2, pair = stereo || (xf.len && xf.nch == 2);
+        int mixed = pair ? watch(&mono, MONO_FILE, data->rate, frames) : 0;
+        if (mixed && stereo) mono_audio(data->audio, frames, mixed);
         static watched swap = { 0, ~0u };
-        if (data->nch == 2 && watch(&swap, SWAP_FILE, data->rate, frames))
+        int flipped = pair && watch(&swap, SWAP_FILE, data->rate, frames);
+        if (stereo && flipped)
             for (float *a = data->audio, *end = a + 2 * frames; a < end; a += 2) {
                 float left = a[0];
                 a[0] = a[1];
@@ -670,7 +688,9 @@ static af_data *play(af_instance *af, af_data *data) {
         int quiet = watch(&lift, NIGHT_LISTENING_FILE, data->rate, frames);
         if (mute) quiet = night.on = 0;
         night_run(&night, data->audio, frames, data->nch, data->rate, quiet);
-        frames = crossfade(s, data->audio, frames, data->nch, data->rate);
+        /* Held frames are already in output order. */
+        if (flipped && (mixed == 2 || mixed == 3)) mixed ^= 1;
+        frames = crossfade(s, data->audio, frames, data->nch, data->rate, mixed);
         data->len = (int)(frames * 4 * data->nch);
         /* The volume may have risen since Crossfade held these frames back. */
         eq_limit(data->audio, frames, data->nch, data->rate, room, eq || (xf.len && xf.over));
@@ -683,8 +703,11 @@ static af_data *play(af_instance *af, af_data *data) {
             0; /* DSD or the like plays between: the tail has nothing to mix under */
         cast_tap *cast = cast_live(data->rate, 4096);
         if (cast) cast->dsd = 1; /* played untouched: the app says so */
-    } else if (shaping(&s->stereo))
-        s->stereo.started = 0; /* a block outside the negotiated format broke continuity */
+    } else {
+        /* Audio outside the negotiated format played unfiltered between blocks. */
+        drop_history(s);
+        xf.len = xf.total = 0;
+    }
     /* Nothing held (a mix done, a tail dropped, DSD between): the ring goes back, and the next hold
      * callocs it again. ponytail: freed at the first block that finds nothing held, so a tail no
      * block drops (a stop in the hold with nothing played after it, a hold whose next track was

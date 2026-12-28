@@ -2,7 +2,7 @@
 
 - **2.1.4**:
   - **DSE Studio** joins **Listening Room** for headphones. It keeps voices close as the music opens out around them. **Dynamics** can bring out a kick drum under a sustained note. Studio starts at 115% **Stereo Width**, **Smart Width** On and **Dynamics** Low.
-  - **DSE Field** adds a fourth **Listening Room** for headphones. It keeps the speakers in front, leaves deep bass out of the room reflections and eases the reflections back in busy passages. Selecting it sets **Stereo Width** to 115%, **Smart Width** to On and **Dynamics** to Low.
+  - **DSE Field** adds a fourth **Listening Room** for headphones. It keeps the speakers in front and deep bass out of the reflections. As the backing widens, the room around a centred voice stays steady. Selecting it sets **Stereo Width** to 115%, **Smart Width** to On and **Dynamics** to Low.
   - **Bluetooth AAC** keeps packet numbers consecutive when you resume music, so a long pause no longer looks like lost audio to your headphones.
   - **Update Library** now picks up edits to CUE tracks even when only the track or disc number changes.
   - Previewing the first CUE chapter of an audiobook keeps your place in the whole file. **Resume** skips a jump if the chapter is missing from the list or the book is now too short.
@@ -10,9 +10,11 @@
   - **Most Played** and the scrobble log now count repeats of 31- and 32-second songs separately. A podcast or audiobook between two short listens to a song keeps those listens separate.
   - When the Q2 can’t check a song on the card, **Memory Playback** keeps the saved queue for the next startup and **My Fav** leaves favourites in place.
   - If a track appears twice in the queue, removing one copy from a card app keeps **Play Next** on the copy you picked. Removing the one you picked cancels that choice.
+  - Changing **Mono Audio** during **Crossfade** also switches the end of the outgoing song to Both, Left or Right.
   - **Export Settings** now saves **Smooth Crossfade**, **Listening Room**, **Show Action Covers** and each theme’s **Blur**, **Popup Blur**, **Full Cover** and **Blurred Background** choices.
   - **Listening Room** adds a new **DSE X** for headphones and IEMs. It keeps the lead in front and brings out quiet stereo detail at the sides. Extra reflections fade back on loud hits and in busy passages. Selecting it sets Stereo Width to 115%, Smart Width to On and Dynamics to Low. Dynamics lifts new attacks while limiting changes to sustained notes. The previous DSE X is now **DSE Pro** and keeps its saved settings. **DSE 1.0** keeps its original sound.
   - **DSE Pro** plays the last few milliseconds of a track when the queue ends or the next track changes sample rate.
+  - If the audio format changes unexpectedly during a track, **EQ**, **Crossfeed**, **Realistic Surround** and **Crossfade** no longer replay a fragment of the earlier sound.
   - **Import Playlists** keeps your existing playlist if the Q2 hits an error while reading or converting its replacement. Other files still import.
   - **DSE Pro** keeps the tone more even as instruments move across the stereo field. Bass attacks arrive earlier, and the room adds less reflection when it detects echoes in the recording.
   - **DSE Pro** uses measurements of the Genelec 8030A pair in TU Berlin’s Calypso room to tune reflection levels and decay. Voices stay closer to the centre, with less lingering sound between notes. The timing of the direct sound is unchanged.
@@ -21,6 +23,7 @@
   - Selecting **DSE Pro** sets Stereo Width to 150%, Smart Width to On and Dynamics to Low. **DSE 1.0** starts at 115%, On and Low and remembers your changes. Both rooms let you adjust all three settings. Turning Surround off or pausing it restores your other settings.
   - In **DSE Pro**, **Smart Width** adjusts the bass, midrange and treble separately. Above 100%, it brings out some early reflections in drier stereo mixes. It leaves a single panned instrument in place and eases back around a lead voice near the centre, even across a short pause.
   - Fixed a click when switching **DSE Pro** on and off quickly or changing rooms before the previous switch finished.
+  - **Advanced EQ** keeps loud peaks under control even when several bands boost the same frequency by the maximum amount.
   - In **Prism**, **Now Playing** shows the cover without an outline. The More, play mode and heart buttons have smoother edges.
   - In **Classic**, **Now Playing** no longer shows solid strips around the tilted cover and under the progress bar when **Blur** is on.
   - In **Luminous**, **Carbon** and other card themes with a thin progress bar, you can tap or drag just above or below the line to seek. This works with themes already on the card.
