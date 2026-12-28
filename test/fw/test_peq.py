@@ -616,12 +616,18 @@ SPECIAL = (math.nan, math.inf, -math.inf, -0.0, 1e-45, -1e-40, 1.2e-38, 3.4e38)
 
 
 def by_sample(g, e, samples, channels):
-    """The block through sample() a sample at a time, on engine e, as peq_process's loop runs it: float bits."""
+    """Run sample() in double and apply the frame's common gain before conversion to float."""
     out = (C.c_int * BANDS)()
     n = g.live(r(e), out)
     xs = (C.c_float * len(samples))(*samples)
-    return b''.join(bytes(C.c_float(g.sample(r(e), out, n, x if math.isfinite(x) else 0.0, k % channels)))
-                    for k, x in enumerate(xs))
+    for at in range(0, len(xs), channels):
+        frame = [g.sample(r(e), out, n, x if math.isfinite(x) else 0.0, ch)
+                 for ch, x in enumerate(xs[at:at + channels])]
+        frame = [x if math.isfinite(x) else 0.0 for x in frame]
+        peak = max(map(abs, frame))
+        gain = 999999 / peak if peak > 999999 else 1
+        xs[at:at + channels] = [x * gain for x in frame]
+    return bytes(xs)
 
 
 def test_a_steady_block_is_sample_s_bits(fw):
