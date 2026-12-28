@@ -1,4 +1,4 @@
-DSE X listening room (Spatial II)
+DSE X listening room
 
 spatial-48000.wav and spatial-side-48000.wav contain the front and ambience
 responses. Each contains four paths in LL, LR, RL, RR order, input first.
