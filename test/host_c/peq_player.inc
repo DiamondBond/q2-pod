@@ -1513,7 +1513,7 @@ static void mono_fade_check(float *buf, int from) {
 
 /* Change Mono Audio after Crossfade has stored stereo frames. Check both
  * the delayed part of the outgoing track and the overlap with the next. */
-static void mono_tail(float *buf) {
+static void mono_tail(float *buf, int channels) {
     af_instance a;
     xfade_view(1000);
     track(&a, 48000);
@@ -1528,17 +1528,22 @@ static void mono_tail(float *buf) {
     assert(n - out == 48000);
     a.uninit(&a);
 
-    track(&a, 48000);
-    for (n = 0; n < 48000;) {
-        unsigned start = n;
+    memset(&a, 0, sizeof a);
+    af_data in = {0, 0, 48000, channels, 0x1d, 4};
+    assert(peq_open(&a) == 1 && negotiate(&a, &in) == 1);
+    for (n = 0; n < 48000; n += 1024) {
         int mode = *mono_file = 1 + n / 1024 % 3;
-        assert(block(&a, buf, 1024, &n, 0, 48000) == 1024);
-        for (unsigned i = 0; i < 1024 && start + i < 48000; ++i) {
-            unsigned at = start + i;
+        for (int i = 0; i < 2048; ++i) buf[i] = i < channels * 1024 ? 0 : .75f;
+        peq_pts = (n + 1024.0) / 48000;
+        af_data data = {buf, 4096 * channels, 48000, channels, 0x1d, 4};
+        assert(a.play(&a, &data) == &data && data.len == 4096 * channels);
+        for (unsigned i = 0; i < 1024 && n + i < 48000; ++i) {
+            unsigned at = n + i;
             float p = (at + .5f) / 48000 * 1.5707963f;
-            float l = (out + at) * cosf(p) + at * sinf(p), r = cosf(p);
-            float want = mode == 2 ? l : mode == 3 ? r : (l + r) * .5f;
-            assert(buf[2 * i] == buf[2 * i + 1] && fabsf(buf[2 * i] - want) < .5f);
+            float value = mode == 2 ? out + at : mode == 3 ? 1 : (out + at + 1) * .5f;
+            assert(fabsf(buf[channels * i] * scale - value * cosf(p)) < (mode == 3 ? 1e-5f : .5f));
+            if (channels == 2) assert(buf[2 * i] == buf[2 * i + 1]);
+            else assert(buf[i + 1024] == .75f);
         }
     }
     *mono_file = 0;
@@ -1557,9 +1562,11 @@ static void crossfade_check(void) {
     mono_fade_check(buf, 1);
     mono_fade_check(buf, 2);
     volatile int *swap = mapped_file(SWAP_FILE, sizeof *swap);
-    mono_tail(buf);
+    mono_tail(buf, 2);
+    mono_tail(buf, 1);
     *swap = 1;
-    mono_tail(buf);
+    mono_tail(buf, 2);
+    mono_tail(buf, 1);
     *swap = 0;
     unsigned n = 0, out = 0, held, m = 0, mixed = 0;
 
