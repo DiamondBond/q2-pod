@@ -422,6 +422,23 @@ def test_left_bars_and_times_keep_their_boxes_across_duration_changes(fw, page, 
     assert fw.fn('np_beside', C.c_int)() == 0
 
 
+@pytest.mark.parametrize('t, box, touch, track', [
+    (MINIMAL, (33, 252, 309, 4), (232, 44), (252, 4)),  # Luminous
+    (COMPACT, (18, 235, 339, 5), (226, 23), (235, 5)),  # Carbon
+    (MODERN, (28, 238, 319, 3), (226, 28), (238, 4)),  # After, held to four pixels
+    (MODERN, (20, 228, 335, 13), (226, 17), (230, 8)),  # Marquee, just below the slide
+    (COMPACT, (89, 238, 197, 52), (238, 52), (260, 8)),  # Monodeck already has a tall target
+])
+def test_a_thin_track_keeps_room_to_seek_without_taking_the_slide(fw, page, t, box, touch, track):
+    x, y, w, h = box
+    p = page(f'move slider_play {x} {y}'.encode(), f'size slider_play {w} {h}'.encode(), t=t)
+    for scrub in (0, 1, 0):
+        fw.fn('np_fill', None, C.c_int)(scrub)
+        assert p.box('slider_play') == (x, touch[0], w, touch[1])
+        size = p.ui.ints[p.w['slider_play'], b'bar_size']
+        assert (touch[0] + (touch[1] - size) // 2, size) == track
+
+
 def test_a_hidden_art_hides_its_glyph_through_np_theme(fw, page):
     """Modern shows the play-state glyph (np_state_op 255): over a hidden art it would be an orphan, and the art's tap."""
     p = page(b'hide img_cover', t=MODERN)
@@ -470,6 +487,7 @@ def test_only_a_theme_request_pins_centred_buttons_above_the_slide(fw, card, st,
     ui.resize(now.win, 375, height)
     ui.place(now.col, 0, 0, 375, height - 35)
     ui.place(now.slide, 0, 0, 375, height - 95)
+    ui.place(now.slider, 83, height - 44, 209, 44)
     parents(now.cover, now.art_page)
     quality = ui.widget(now.win, QUALITY, 20, 298, 335, 22)
     ui.shown[quality] = 0
@@ -486,7 +504,8 @@ def test_only_a_theme_request_pins_centred_buttons_above_the_slide(fw, card, st,
     assert ui.box(now.dots) == (0, min(303, height - 10), 375, 10)
     assert ui.box(now.col)[3] == min(313, height) and ui.box(now.slide)[3] == height - 95
     fw.fn('np_fill', None, C.c_int)(1)
-    assert ui.box(now.slider) == (40, 270, 180, 4) and ui.ints[now.slider, b'bar_size'] == 4
+    touch = (40, 250, 180, 44) if height == 320 else (40, 254, 180, 36)
+    assert ui.box(now.slider) == touch and ui.ints[now.slider, b'bar_size'] == 4
 
 
 @pytest.mark.parametrize('t', [MINIMAL, MODERN], ids=['minimal', 'modern'])

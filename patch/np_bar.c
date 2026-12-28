@@ -336,11 +336,9 @@ void slider_clear(widget_t *slider) {
 }
 /* Keep even the thicker scrub inside a small slider. */
 static int track_height(int h) {
-    if (card_rules_bar_moved()) {
-        if (I(st.np_slider, W_H) < h) h = I(st.np_slider, W_H);
-        if (I(st.np_slider, W_W) < h) h = I(st.np_slider, W_W);
-    }
-    return h;
+    if (!card_rules_bar_moved()) return h;
+    int limit = card_bar_limit(st.np_slider);
+    return h < limit ? h : limit;
 }
 /* The accent's light tone (Minimal's own accent: MINIMAL_FILL) fills the progress bar in every
  * state a touch passes through; a white fill (Minimal: a thicker line) marks the scrub. */

@@ -787,6 +787,19 @@ def test_track_and_glow_stay_in_the_seek_box_at_both_ends(fw, card, st, world, s
                    for x, y, w, h, _ in np.canvas.fills)
 
 
+@pytest.mark.parametrize('scrubbing', [0, 1])
+def test_a_thin_glass_track_does_not_grow_into_its_touch_area(fw, card, st, world, scrubbing):
+    lines = GLASS + (b'page playing_page', b'move slider_play 33 252', b'size slider_play 309 4')
+    np = Np(fw, card, st, world, lines, files={}, first=False)
+    slider = world.add(np.win, 'slider_play', 'slider', box=(21, 233, 333, 44), value=50, max=100)
+    st('np_slider', C.c_void_p).value = slider
+    st('scrub').value = scrubbing
+    fw.fn('card_rules_apply', None, C.c_void_p, C.c_int)(np.win, 0)
+    assert world.at(slider) == (33, 232, 309, 44)
+    fw.fn('paint_scrubber', None, C.c_void_p, C.c_void_p)(slider, np.canvas.p)
+    assert bounds(np.canvas) == (0, 20, 309, 24) and not np.timers()
+
+
 @pytest.mark.parametrize('centred', [0, 1])
 @pytest.mark.parametrize('status', [2, PAUSED])
 def test_glass_keeps_the_wheel_seek_and_the_native_slider(fw, card, mcl, scratch, centred, status):

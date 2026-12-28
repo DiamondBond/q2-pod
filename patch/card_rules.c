@@ -400,6 +400,26 @@ static void apply_dots(widget_t *win, widget_t *dots, int shared) {
     }
 }
 
+/* Stock centres the track in the slider and takes a drag anywhere inside it. Restore as
+ * much of the asset's touch height as fits equally above and below a thin track. A bar
+ * below the sliding pages must leave their swipes and the cover's buttons alone. */
+static int seek_pad(widget_t *w, int y, int h, int bottom) {
+    int pad = fit((I(w, W_H) - h) / 2, 0, bottom - y - h);
+    widget_t *slide = st.np_slide, *col = slide ? P(slide, W_PARENT) : (void *)0;
+    if (col) {
+        int end = I(col, W_Y) + I(slide, W_Y) + I(slide, W_H);
+        if (y >= end) y -= end;
+    }
+    return pad < y ? pad : y;
+}
+
+/* The track, including the thicker scrub, still fits the theme's unpadded box. */
+int card_bar_limit(widget_t *w) {
+    int width = I(w, W_W), h = I(w, W_H);
+    if ((cr.flags[PLAY_BAR] & CR_SIZE) && card_playing_layout()) h = fit(h, 0, cr.box[PLAY_BAR][3]);
+    return width < h ? width : h;
+}
+
 /* ringnav_playing, before rate_bind (so the heart's rating fill goes where the heart is), and
  * lockscreen_init, after big_clock: page's rules on its window, once. A size is the rule's,
  * or, on a row that keeps its own, the box the Studio drew it in, the widget centred in
@@ -458,7 +478,9 @@ void card_rules_apply(widget_t *win, int page) {
                 h = bottom;
                 if (i == ART) ww = h;
             }
-            widget_move_resize(w, fit(x, 0, b[0] - ww), fit(y, 0, bottom - h), ww, h);
+            y = fit(y, 0, bottom - h);
+            int pad = i == PLAY_BAR ? seek_pad(w, y, h, bottom) : 0;
+            widget_move_resize(w, fit(x, 0, b[0] - ww), y - pad, ww, h + 2 * pad);
         }
         font(w, px);
         if (al) {

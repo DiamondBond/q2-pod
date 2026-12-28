@@ -15,6 +15,7 @@
   - In **DSE X**, **Smart Width** eases back the widening around a lead voice or instrument near the centre. It holds that adjustment when the same note resumes after a short pause. Reflections in the vocal range also fade sooner.
   - In **Prism**, **Now Playing** shows the cover without an outline. The More, play mode and heart buttons have smoother edges.
   - In **Classic**, **Now Playing** no longer shows solid strips around the tilted cover and under the progress bar when **Blur** is on.
+  - In **Luminous**, **Carbon** and other card themes with a thin progress bar, you can tap or drag just above or below the line to seek. This works with themes already on the card.
   - **Split Home** updates the song title and artist as playback advances, even when the next song uses the same cover.
   - When a theme sets **Light Mode**, the startup logo now matches its light or dark background. This also works with older themes installed as separate downloads.
   - In the **App Store**, **UPDATE** now uses the same colour as the app name so it stays readable with a dark accent.

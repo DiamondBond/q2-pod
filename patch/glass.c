@@ -457,7 +457,7 @@ void glass_thumb(canvas_t *canvas, const rect_t *track, int part, unsigned on) {
 void glass_progress(widget_t *w, canvas_t *canvas, int part) {
     int width = I(w, W_W), height = I(w, W_H);
     if (width < 1 || height < 1) return;
-    int d = width < height ? width : height;
+    int d = card_bar_limit(w);
     int h = st.scrub ? 8 : 6;
     if (h > d) h = d;
     unsigned saved = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
