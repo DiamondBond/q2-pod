@@ -285,8 +285,13 @@ static void ring_copy(float *a, unsigned at, unsigned n, unsigned cap, int nch, 
         memcpy(a, r, 4 * m * nch), memcpy(a + m * nch, xf.ring, 4 * (n - m) * nch);
 }
 
+static void mono_audio(float *a, unsigned frames, int mode) {
+    for (float *end = a + 2 * frames; a < end; a += 2)
+        a[0] = a[1] = mode == 2 ? a[0] : mode == 3 ? a[1] : (a[0] + a[1]) * .5f;
+}
+
 /* Frames of a (interleaved, nch) put out in place: all of them, or fewer while the hold fills. */
-static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, int rate) {
+static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, int rate, int mono) {
     static watched fade = { 0, ~0u }; /* demo's fade for the next change */
     int said = watch(&fade, XFADE_FILE, rate, frames), ms = said & XF_MS,
         stopped = said >> XF_STOPS != xf.stops;
@@ -350,6 +355,8 @@ static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, i
                 for (int c = 0; c < nch; ++c) {
                     /* stereo under mono is its mean, as Mono Audio's; mono is both sides */
                     int l = hn > nch ? 0 : c % hn, r = hn > nch ? 1 : l;
+                    /* Mono Audio can change after a stereo tail was stored. */
+                    if (mono && hn == 2) l = mono == 3, r = mono != 2;
                     float x0 = (h0[l] + h0[r]) * 0.5f, x1 = (h1[l] + h1[r]) * 0.5f;
                     a[i * nch + c] = a[i * nch + c] * fi + (x0 + (x1 - x0) * frac) * fo;
                     float v = __builtin_fabsf(a[i * nch + c]);
@@ -393,6 +400,7 @@ static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, i
     if (xf.len > want && xf.len - want > k) k = xf.len - want;
     if (k > frames) k = frames;
     ring_copy(a, xf.head, k, cap, nch, 0);
+    if (mono && nch == 2) mono_audio(a, k, mono); /* delayed frames while the hold fills */
     xf.head = (xf.head + k) % cap;
     xf.len -= k;
     xf.last = now;
@@ -637,12 +645,13 @@ static af_data *play(af_instance *af, af_data *data) {
         static watched mono = {
             0, ~0u
         }; /* Mono Audio (crossfade.c mono_sync), after the EQ's sides */
-        int mixed = data->nch == 2 ? watch(&mono, MONO_FILE, data->rate, frames) : 0;
-        if (mixed)
-            for (float *a = data->audio, *end = a + 2 * frames; a < end; a += 2)
-                a[0] = a[1] = mixed == 2 ? a[0] : mixed == 3 ? a[1] : (a[0] + a[1]) * 0.5f;
+        /* A stereo tail can still be playing under a mono track. */
+        int stereo = data->nch == 2, pair = stereo || (xf.len && xf.nch == 2);
+        int mixed = pair ? watch(&mono, MONO_FILE, data->rate, frames) : 0;
+        if (mixed && stereo) mono_audio(data->audio, frames, mixed);
         static watched swap = { 0, ~0u };
-        if (data->nch == 2 && watch(&swap, SWAP_FILE, data->rate, frames))
+        int flipped = pair && watch(&swap, SWAP_FILE, data->rate, frames);
+        if (stereo && flipped)
             for (float *a = data->audio, *end = a + 2 * frames; a < end; a += 2) {
                 float left = a[0];
                 a[0] = a[1];
@@ -673,7 +682,9 @@ static af_data *play(af_instance *af, af_data *data) {
         int quiet = watch(&lift, NIGHT_LISTENING_FILE, data->rate, frames);
         if (mute) quiet = night.on = 0;
         night_run(&night, data->audio, frames, data->nch, data->rate, quiet);
-        frames = crossfade(s, data->audio, frames, data->nch, data->rate);
+        /* Held frames are already in output order. */
+        if (flipped && (mixed == 2 || mixed == 3)) mixed ^= 1;
+        frames = crossfade(s, data->audio, frames, data->nch, data->rate, mixed);
         data->len = (int)(frames * 4 * data->nch);
         /* The volume may have risen since Crossfade held these frames back. */
         eq_limit(data->audio, frames, data->nch, data->rate, room, eq || (xf.len && xf.over));
