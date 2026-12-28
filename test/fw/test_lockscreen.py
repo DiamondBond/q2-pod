@@ -711,6 +711,20 @@ def test_a_card_picture_is_stock_s_to_paint(fw):
     assert bitmaps.made == {} and seen == [] and fw.calls('image_base_set_image') == []
 
 
+@pytest.mark.parametrize('picture, cleared, clock_y', [
+    (b'screensaver_default', 1, 50), (b'', 1, 50), (b'/mnt/mmc/lockscreenimage/a.jpg', 0, 16), (WALLS[AURORA], 1, 16),
+    (WALLS[BLACK], 1, 50)])
+def test_at_a_glance_clears_every_picture_but_the_user_s_own(fw, mcl, clock, picture, cleared, clock_y):
+    """Stock's default, no picture and Black are the large clock on black; the user's own and the other built-ins
+    have the small one over them. A built-in is cleared once, and Clock: Large is Default's: it moves nothing here."""
+    from test_lock_glance import Glance
+    Bitmaps(fw)
+    g = Glance(fw, mcl, picture=picture, LOCKCLOCK='1')  # its own assert: stock's answer comes back
+    assert [(name, C.string_at(image)) for name, (image, *_) in g.win.calls('image_base_set_image')] == [
+        ('img_screensaver', b'')] * cleared
+    assert g.boxes()['time'][1] == clock_y and 'clock_time' not in g.boxes()
+
+
 def test_one_render_serves_every_lock_window_of_that_picture_and_size(fw):
     bitmaps, seen = Bitmaps(fw), draws(fw)
     lock_window(fw, WALLS[AURORA], size=(60, 50))
@@ -1004,8 +1018,8 @@ def test_layout_follows_time_show_and_its_rows_follow_it(fw, layout, texts):
 def test_the_layout_row_steps_q2pod_locklayout_and_lays_the_rows_out_again(fw, layout):
     """A click saves the other layout and, a loop pass later on the page still in front, has stock's rows built
     again (Clock's comes or goes) with the wheel kept on Layout's row."""
-    Picker(fw, [b'screensaver_default'], LOCKLAYOUT=str(layout))
-    page = fw.var('lockscreen__rows_win', C.c_void_p)
+    picker = Picker(fw, [b'screensaver_default'], LOCKLAYOUT=str(layout))
+    page, row = fw.var('lockscreen__rows_win', C.c_void_p), fw.var('lockscreen__layout_row', C.c_void_p)
     layout_click = [click for _, click in handlers(fw, EVT_CLICK)][0]  # the first of the page's own rows
     n = len(fw.calls())
     layout_click()
@@ -1019,6 +1033,9 @@ def test_the_layout_row_steps_q2pod_locklayout_and_lays_the_rows_out_again(fw, l
     assert win and C.CFUNCTYPE(C.c_int, C.c_void_p)(fn)(0) == RET_OK
     assert [args[0] for args in calls_since(fw, n, 'stock_saverrows_trampoline')] == [win] and not page.value
     assert [t for t in row_texts(fw, n) if t.startswith(ROWS)] == [DEFAULT_ROWS, GLANCE_ROWS][1 - layout]
+    assert row.value == picker.rows[-1]
+    del picker.rows[1:]  # a page too short for the rows has no Layout row to keep
+    assert fw.fn('lockscreen_rows', C.c_int, C.c_void_p)(win) == 44 and row.value is None
 
 
 def test_rows_again_skip_a_page_no_longer_in_front(fw):
@@ -1882,6 +1899,13 @@ def test_a_framebuffer_that_cant_be_mapped_is_left_and_the_screen_still_goes_off
     ret, fb, order = screen_off(fw, 1, 0, fails='mmap')
     assert ret == 5 and fb == b'\xff' * 32 and order[0] == 'open' and order[-2:] == ['close', 'disable_fb']
     assert not [call for call in order if call.startswith('munmap')]
+
+
+@pytest.mark.parametrize('geometry', [(0, 2, 32), (4, 0, 32), (4, 2, 0), (4, 2, 7)])
+def test_a_framebuffer_with_no_usable_size_is_left_and_the_screen_still_goes_off(fw, geometry):
+    """No width, no height or under a byte a pixel: nothing is mapped; the file is closed and stock's screen-off runs."""
+    ret, fb, order = screen_off(fw, 1, 0, geometry=geometry)
+    assert ret == 5 and fb == b'\xff' * 32 and order == ['open', 'ioctl', 'close', 'disable_fb']
 
 
 @pytest.mark.parametrize('mode, locked', [(0, 0), (1, 1)])
