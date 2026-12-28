@@ -135,6 +135,17 @@ static void spatial_prepare(spatial *x, unsigned rate) {
     x->stream.skip = PRE / HOP;
 }
 
+/* A fade can reach the MIPS FPU's subnormal range when squared or
+ * multiplied by a nearly zero FFT coefficient. Flush below -300 dBFS
+ * before windowing and again on the inputs to the power detectors. */
+static const float spatial_floor = 1e-15f;
+static inline float analysis_sample(float v) {
+    return __builtin_fabsf(v) < spatial_floor ? 0 : v;
+}
+static inline four spatial_flush(four v, float minimum) {
+    return (four)((words)v & ((v >= minimum) | (v <= -minimum)));
+}
+
 /* One-sided cross-power in frequency order. The upper two lanes are
  * conjugates. Wide prefix sums keep a large bass hit from erasing quiet
  * high-frequency detail in the difference between two sums. */
@@ -144,7 +155,8 @@ static void spatial_power(spatial *x, const pair *spectrum) {
         int flip = i > HOP / 2;
         if (flip) i = HOP - i, lane = 3 - lane;
         const pair *p = spectrum + i;
-        float a = p->l.re[lane], b = p->l.im[lane], c = p->r.re[lane], d = p->r.im[lane];
+        float a = analysis_sample(p->l.re[lane]), b = analysis_sample(p->l.im[lane]);
+        float c = analysis_sample(p->r.re[lane]), d = analysis_sample(p->r.im[lane]);
         covariance v = { a * a + b * b, c * c + d * d, a * c + b * d,
                          flip ? a * d - b * c : b * c - a * d };
         x->line[k] = v;
@@ -208,7 +220,10 @@ static inline float spread(const covariance *v) {
     float product = v->l * v->r;
     if (product < 1e-22f) return 0;
     float sum = v->l + v->r + 1e-15f;
-    return unit(4 * (product - v->re * v->re - v->im * v->im) / (sum * sum));
+    float ratio = unit(4 * (product - v->re * v->re - v->im * v->im) / (sum * sum));
+    /* Even with the other spread at one, the geometric mean cannot
+     * open Zenith below this point. Drop it before multiplying. */
+    return ratio < .045f * .045f ? 0 : ratio;
 }
 
 static inline float smooth_level(float y) {
@@ -273,8 +288,8 @@ static float delayed_copy(spatial *x, const float *input) {
     int lag = x->lag_frames;
     float *first = x->left, *second = x->right;
     for (int i = 1; i < WINDOW; ++i) {
-        first[i] = input[2 * i] - .90f * input[2 * i - 2];
-        second[i] = input[2 * i + 1] - .90f * input[2 * i - 1];
+        first[i] = analysis_sample(input[2 * i] - .90f * input[2 * i - 2]);
+        second[i] = analysis_sample(input[2 * i + 1] - .90f * input[2 * i - 1]);
     }
     float left = 0, maximum = 0;
     for (int i = lag + 1; i < WINDOW - lag; i += 4) left += first[i] * first[i];
@@ -288,6 +303,9 @@ static float delayed_copy(spatial *x, const float *input) {
             right += b * b;
             product += b * first[i];
         }
+        /* Below this, even the minimum denominator gives at most .64,
+         * below the .76 threshold. Skip both potentially tiny products. */
+        if (__builtin_fabsf(product) < 8e-16f) continue;
         float score = product * product / (left * right + 1e-30f);
         if (score > maximum) maximum = score;
         if (maximum >= .98f) break;
@@ -303,7 +321,8 @@ static float room_permission(spatial *x, const float *in) {
     float peak = 0, block = 0;
     /* The middle hop of the current analysis window, two channels. */
     for (unsigned j = WINDOW - HOP; j < WINDOW + HOP; ++j) {
-        float e = in[j] * in[j];
+        float v = analysis_sample(in[j]);
+        float e = v * v;
         if (e > peak) peak = e;
         block += e;
     }
@@ -449,7 +468,10 @@ static void spatial_angles(spatial *x) {
 /* The angles never exceed 1.19 radians. Evaluate both rotations on the four
  * FFT lanes together, without a library call for each frequency. */
 static inline vector spatial_rotation(four a) {
-    four t = a * a;
+    /* At tiny angles sin(a) rounds to a and cos(a) to one. Keep the
+     * linear term without computing a subnormal cubic correction. */
+    four h = spatial_flush(a, 1e-10f);
+    four t = h * h;
     four p = 1.f / 362880 - t * (1.f / 39916800);
     four s = a + a * t * (-1.f / 6 + t * (1.f / 120 + t * (-1.f / 5040 + t * p)));
     four q = 1.f / 40320 - t * (1.f / 3628800);
@@ -554,8 +576,12 @@ static void spatial_hop(struct surround *s, unsigned at, unsigned start) {
     spatial *x = s->spatial;
     spatial_stream *v = &x->stream;
     const float *in = v->signal + 2 * (DIRECT + start);
-    for (unsigned i = 0; i < WINDOW; i += 4)
-        pack(s->work + i / 4, spatial_scale(stereo_pair(in + 2 * i), LOAD(x->window + i)));
+    for (unsigned i = 0; i < WINDOW; i += 4) {
+        vector a = stereo_pair(in + 2 * i);
+        a.re = spatial_flush(a.re, spatial_floor);
+        a.im = spatial_flush(a.im, spatial_floor);
+        pack(s->work + i / 4, spatial_scale(a, LOAD(x->window + i)));
+    }
     /* Unlike a convolution partition, the full analysis window is populated. */
     stage(s->work, s->phase, WINDOW / 16, 0, WINDOW);
     split_fft(s, s->sum, WINDOW);

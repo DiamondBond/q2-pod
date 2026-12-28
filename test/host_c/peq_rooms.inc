@@ -572,12 +572,28 @@ static void spatial_dynamics(int hz) {
 }
 
 /* Let one or both channels go silent while the coherence estimates decay. */
-static void spatial_tail(void) {
-    struct surround *s = room_prepare(room_key(48000, ROOM_SPATIAL));
+static void spatial_tail(int hz) {
+    struct surround *s = room_prepare(room_key(hz, ROOM_SPATIAL));
     assert(s);
     s->spatial->width = .15f;
     s->spatial->dynamics = .2f;
     float *in = s->spatial->stream.signal + 2 * DIRECT;
+    /* A fading channel still has nonzero samples before digital silence. */
+    for (int i = 0; i < WINDOW; ++i) {
+        float wave = sinf(.05f * i);
+        in[2*i] = .1f * wave;
+        in[2*i+1] = 1e-20f * wave;
+    }
+    feclearexcept(FE_UNDERFLOW);
+    assert(delayed_copy(s->spatial, in) == 0);
+    assert(!fetestexcept(FE_UNDERFLOW));
+    memset(s->sum, 0, SHORT_BINS * sizeof(pair));
+    s->sum[1].l.re[0] = 1e-20f;
+    s->sum[1].r.im[0] = -1e-20f;
+    spatial_power(s->spatial, s->sum);
+    assert(!fetestexcept(FE_UNDERFLOW));
+    spatial_hop(s, 0, 0);
+    assert(!fetestexcept(FE_UNDERFLOW));
     for (int keep = 0; keep <= 1; ++keep) {
         for (int i = 0; i < WINDOW; ++i)
             in[2*i] = in[2*i+1] = .1f * sinf(2 * 3.14159265f * i / 48);
@@ -959,7 +975,8 @@ int main(void) {
     spatial_protection(48000);
     spatial_dynamics(44100);
     spatial_dynamics(48000);
-    spatial_tail();
+    spatial_tail(44100);
+    spatial_tail(48000);
     width_changes(0);
     width_changes(180);
     width_changes(310);
