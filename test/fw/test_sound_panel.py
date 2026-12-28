@@ -228,7 +228,7 @@ def test_panel_taps_keep_width_and_offer_the_slider_only_when_needed(fw):
         assert p.labels(2) == ['Dynamics', level]
     p.click(3)
     assert p.labels(3) == ['Surround', 'On'] and pod_value(fw, 'POD_CROSSFEED') == 2
-    assert p.labels(1) == ['Smart Width', 'On', 'Hold · 115%'] and p.labels(2) == ['Dynamics', 'Low']
+    assert p.labels(1) == ['Smart Width', 'On', 'Hold · 150%'] and p.labels(2) == ['Dynamics', 'Low']
     fw.mock('write_int_config', lambda *_: -1)
     p.click(2)
     assert p.labels(2) == ['Dynamics', 'Low'] and p.text(p.dialog.children[-1]) == 'Could not save setting'

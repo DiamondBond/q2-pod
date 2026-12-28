@@ -7,11 +7,11 @@ assert texts()==['Mono Audio','Crossfeed: Off','Realistic Surround: Off','Listen
 assert click(-1)==[(1,'Q2POD','SWAPLR')] and texts()[-1]=='Swap L/R' and m.get(m.flag)==1
 assert click(-1)==[(0,'Q2POD','SWAPLR')] and texts()[-1]=='Swap L/R' and m.get(m.flag)==0
 assert not m.nodes[rows[3]]['visible']
-assert click(2)==[(80,'Q2POD','DSEXDSP'),(1,'Q2POD','SURROUND')] and m.nodes[rows[3]]['visible']
+assert click(2)==[(73,'Q2POD','DSEXDSP'),(1,'Q2POD','SURROUND')] and m.nodes[rows[3]]['visible']
 assert row_text(m,rows[3])=='Listening Room: DSE X'
+assert texts()[4:7]==['Stereo Width: 150%','Smart Width: On','Dynamics: Low']
+assert click(3)==[(80,'Q2POD','DSE1DSP'),(0,'Q2POD','DSEXROOM')] and row_text(m,rows[3])=='Listening Room: DSE 1.0'
 assert texts()[4:7]==['Stereo Width: 115%','Smart Width: On','Dynamics: Low']
-assert click(3)==[(5,'Q2POD','DSE1DSP'),(0,'Q2POD','DSEXROOM')] and row_text(m,rows[3])=='Listening Room: DSE 1.0'
-assert texts()[4:7]==['Stereo Width: 100%','Smart Width: Off','Dynamics: Off']
 assert click(2)==[(0,'Q2POD','SURROUND')] and not m.nodes[rows[3]]['visible']
 assert click(2) and m.nodes[rows[3]]['visible'] and row_text(m,rows[3])=='Listening Room: DSE 1.0'
 passed()
@@ -32,19 +32,22 @@ class RoomMachine(MonoMachine):
         return super().hook(u,address,size,unused)
 m,rows,texts,_,click=settings_page('audioset','scroll_view_playset',cfg,stock_rows=13,sub=PLAY_CHANNELS,cls=RoomMachine)
 m.handlers.pop(syms['mclGetOutputWay'])  # run the stock getter
-effects=(10<<3)|(1<<8)|(2<<9)  # Smart Width 140%, Dynamics High on every output
+classic=(10<<3)|(1<<8)|(2<<9)  # saved 140%, Smart, High
+x_mix=(11<<3)|(1<<8)|(1<<9)  # reset to 150%, Smart, Low
 for choice,(way,jack,po,bal,line,phones) in enumerate([
         (1,0,0,0,0,1),(0,0,1,0,0,1),(0,1,0,1,0,1),  # Bluetooth and both jacks
         (0,0,1,0,1,0),(2,0,1,0,0,0),(0,0,0,0,0,0),(0,0,1,0,0,1),(1,0,0,0,0,1)]):
     m.word(OUTPUT_WAY,way)
     for key,value in [('g_headset_output',jack),('g_po_status',po),('g_bal_status',bal),('g_output_way',line)]:
         m.byte(syms[key],value)
-    assert click(3)==[(choice%2,'Q2POD','DSEXROOM')]
+    reset=[(73,'Q2POD','DSEXDSP')] if choice==1 else []
+    assert click(3)==reset+[(choice%2,'Q2POD','DSEXROOM')]
+    effects=x_mix if choice%2 else classic
     assert m.get(m.flag)==effects|((4|((choice%2)<<11)) if phones else 0)
 m.refuse=True
 assert not click(3) and row_text(m,rows[3])=='Listening Room: DSE X' and m.get(m.flag)==effects|4|(1<<11)
 m.refuse=False
-assert click(1) and m.get(m.flag)==effects|2 and not m.nodes[rows[3]]['visible']
+assert click(1) and m.get(m.flag)==classic|2 and not m.nodes[rows[3]]['visible']
 assert click(2) and m.get(m.flag)==effects|4|(1<<11) and m.nodes[rows[3]]['visible']
 passed()
 

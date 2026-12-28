@@ -2919,16 +2919,16 @@ def test_app_dsp_does_not_overwrite_the_open_width_slider(fw):
 def test_app_edits_the_destination_and_never_saves_a_room_width_preview(fw):
     from test_misc import xf
     p, shared = dsp_page(fw, STEREOWIDTH=6, WIDTHMODE=1)
-    assert ask(fw, p.card, b'a\ndsp set surround=on smart=off').startswith(b'a ok\ndsp width=115 smart=off dynamics=low ')
+    assert ask(fw, p.card, b'a\ndsp set surround=on smart=off').startswith(b'a ok\ndsp width=150 smart=off dynamics=low ')
     xf(fw).page, xf(fw).ctx = p.page, 8
     fw.fn('width_preview', None, C.c_int)(9)
     assert ask(fw, p.card, b'b\ndsp set dynamics=high').startswith(b'b ok\ndsp width=140 smart=off dynamics=high ')
-    assert p.config[-1] == ('Q2POD', 'DSEXDSP', 101)  # 115% saved
+    assert p.config[-1] == ('Q2POD', 'DSEXDSP', 94)  # 150% saved
     assert ask(fw, p.card, b'c\ndsp set crossfeed=low').startswith(b'c error ')
     assert shared['/tmp/q2crossfeed'] == (1 << 11) | (2 << 9) | (10 << 3) | 4
     xf(fw).ctx = 0
     assert ask(fw, p.card, b'd\ndsp set surround=off').startswith(b'd ok\ndsp width=110 smart=on dynamics=off ')
-    assert ask(fw, p.card, b'e\ndsp set surround=on').startswith(b'e ok\ndsp width=115 smart=off dynamics=high ')
+    assert ask(fw, p.card, b'e\ndsp set surround=on').startswith(b'e ok\ndsp width=150 smart=on dynamics=low ')
 
 
 def test_a_seq_is_acted_on_once_after_demo_restarts_too(fw):

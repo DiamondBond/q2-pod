@@ -315,7 +315,7 @@ def room_decay(x, rate, direct):
 
 
 def room_tone(process, rate):
-    # Pink noise through the default 115% Smart Width and Low Dynamics.
+    # Pink noise through 115% Smart Width and Low Dynamics.
     # Compare against the same stereo input with all effects off. A single
     # level offset cancels in the bass-to-treble ratio across both ears.
     rng = np.random.default_rng(72219)
@@ -338,7 +338,7 @@ def room_tone(process, rate):
         delta = balance(process(x, rate, 1, flags)) - balance(x)
         assert abs(delta) < limit, (rate, delta)
 
-    # Same pan sweep through the default controls. Repeat a one-second
+    # Same pan sweep through those controls. Repeat a one-second
     # waveform so the measured part contains a full, settled response.
     rng = np.random.default_rng(3313)
     spectrum = np.fft.rfft(rng.normal(size=rate))

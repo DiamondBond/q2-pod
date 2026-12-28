@@ -11,7 +11,7 @@ from test_headset import BLUETOOTH, HEADPHONE, USB, Player
 from test_nav_painters import MINIMAL, click, playset, row, settings_page, value
 
 
-X_DEFAULT = (1 << 11) | (1 << 9) | 256 | (18 << 3) | 4  # X, Low, Smart, 115%, Surround
+X_DEFAULT = (1 << 11) | (1 << 9) | 256 | (11 << 3) | 4  # X, Low, Smart, 150%, Surround
 
 
 def mix(fw):
@@ -19,8 +19,9 @@ def mix(fw):
 
 
 @pytest.mark.parametrize('settings, expected', [
-    ({}, (17, 1, 1)),  # no previous choices
-    ({'DSEXDSP': 126}, (17, 1, 1)),  # out of range
+    ({}, (10, 1, 1)),  # no previous choices
+    ({'DSEXROOM': 0}, (17, 1, 1)),
+    ({'DSEXDSP': 126}, (10, 1, 1)),  # out of range
     ({'DSEXDSP': 0}, (0, 0, 0)),  # 50%, Off, Off
     ({'DSEXDSP': 5, 'STEREOWIDTH': 9}, (5, 0, 0)),  # deliberately neutral
     ({'DSE1DSP': 125, 'DSEXROOM': 0}, (20, 1, 2)),
@@ -40,14 +41,16 @@ def test_room_edits_and_the_original_playback_choices_are_independent(fw):
     step = fw.fn('channel_step', C.c_int, C.c_int)
     assert step(POD['POD_SURROUND']) and shared['/tmp/q2crossfeed'] == X_DEFAULT
     assert step(POD['POD_WIDTH_MODE']) and step(POD['POD_DYNAMICS'])
-    assert mix(fw) == (17, 0, 2)
-    assert step(POD['POD_ROOM']) and mix(fw) == (6, 0, 2)  # 1.0 inherits the pre-Surround mix
-    assert step(POD['POD_DYNAMICS']) and mix(fw) == (6, 0, 0)
-    assert step(POD['POD_ROOM']) and mix(fw) == (17, 0, 2)
+    fw.fn('width_preview', None, C.c_int)(8)
+    assert fw.fn('width_save', C.c_int)() and mix(fw) == (8, 0, 2)
+    assert step(POD['POD_ROOM']) and mix(fw) == (17, 1, 1)  # first visit to 1.0
+    assert step(POD['POD_DYNAMICS']) and mix(fw) == (17, 1, 2)
+    assert step(POD['POD_ROOM']) and shared['/tmp/q2crossfeed'] == X_DEFAULT
+    assert step(POD['POD_WIDTH_MODE']) and mix(fw) == (10, 0, 1)
     assert step(POD['POD_SURROUND']) and mix(fw) == (6, 0, 2)
     assert step(POD['POD_WIDTH_MODE']) and step(POD['POD_SURROUND'])
-    assert mix(fw) == (17, 0, 2)
-    assert step(POD['POD_ROOM']) and mix(fw) == (6, 0, 0)
+    assert mix(fw) == (10, 1, 1)
+    assert step(POD['POD_ROOM']) and mix(fw) == (17, 1, 2)
     assert step(POD['POD_SURROUND']) and mix(fw) == (6, 1, 2)
 
 
@@ -135,16 +138,16 @@ def test_the_room_follows_surround_through_a_crossfeed_pause_without_losing_the_
     mapped = shared.files['/tmp/q2crossfeed']
     width = 7 << 3
     assert value(ui, room) == 'DSE X' and mapped.value == X_DEFAULT
-    assert row(ui, view, 'Stereo Width: 115%')
+    assert row(ui, view, 'Stereo Width: 150%')
     feed = row(ui, view, 'Crossfeed: Paused')
     click(ui, feed)
     assert not room.visible and mapped.value == width | 3
     click(ui, feed)
     assert room.visible and value(ui, room) == 'DSE X' and mapped.value == X_DEFAULT
-    assert settings.written == [('DSE1DSP', 6), ('DSEXDSP', 80), ('DSEXROOM', 1), ('SURROUND', 2), ('CROSSFEED', 0)]
+    assert settings.written == [('DSE1DSP', 6), ('DSEXDSP', 73), ('DSEXROOM', 1), ('SURROUND', 2), ('CROSSFEED', 0)]
     click(ui, row(ui, view, 'Smart Width: On'))
     click(ui, row(ui, view, 'Dynamics: Low'))
-    assert mapped.value == (18 << 3) | (2 << 9) | 4 | (1 << 11)
+    assert mapped.value == (11 << 3) | (2 << 9) | 4 | (1 << 11)
     click(ui, row(ui, view, 'Realistic Surround: On'))
     assert not room.visible and mapped.value == width and row(ui, view, 'Stereo Width: 110%')
 

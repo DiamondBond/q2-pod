@@ -69,7 +69,7 @@ reflections. Measure interaural correlation in the first 80 ms from
 difference of the direct sound in each pair. Compare the correlation
 with and without reflections for the centre, the difference and each
 speaker. Hold the first 2 ms fixed during this reflection fit. Allow for
-the treble lift on the stereo difference at the default 115% Smart Width.
+the treble lift on the stereo difference at 115% Smart Width.
 Keep the same room files at other widths.
 
 From 80 ms onwards, use the 710 KEMAR directions to estimate how closely

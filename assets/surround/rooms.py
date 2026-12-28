@@ -321,7 +321,7 @@ def fit(reference, change, mask, t, *, flatten=False):
         # 10 dB in the measured treble. Retain some local variation.
         near = np.tanh(np.log(10)*8.95/20)
         contrast += .8 * window(hz, 2450, 4300, 11800, 14600) * (near-contrast)
-        # Allow for the high shelf in the default 115% width on the difference.
+        # Allow for the high shelf at 115% width on the difference.
         target[:, 1] *= gain(-1.6*fade(hz, 650, 1700))
         target[:, 6] = 0
         weights = np.column_stack([33/p, 13.5/q, 25/p, 10/q, 6.2/total,

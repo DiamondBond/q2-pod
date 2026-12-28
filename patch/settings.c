@@ -322,7 +322,7 @@ static int xfade_smooth __attribute__((section(".scratch")));
 static int listening_room __attribute__((section(".scratch")));
 /* The last slot is the ordinary Playback settings, also used while Surround is paused. */
 static int mixes[ROOM_COUNT + 1] __attribute__((section(".scratch")));
-static int first_x __attribute__((section(".scratch")));
+static int upgrade_room __attribute__((section(".scratch")));
 const char *const room_mix_keys[ROOM_COUNT] = { [ROOM_CLASSIC] = "DSE1DSP", [ROOM_X] = "DSEXDSP" };
 static const struct {
     int *value;
@@ -456,9 +456,14 @@ static int mix_value(int width, int smart, int dyn) {
     return width + WIDTH_STEPS * (smart + 2 * dyn);
 }
 
+static int default_mix(int room) {
+    int percent = room == ROOM_X ? 150 : 115;
+    return mix_value(width_id((percent - 50) / 5), 1, 1);
+}
+
 static int remembered_mix(int room) {
     if (mixes[room] >= 0) return mixes[room];
-    return room == ROOM_X ? first_x : mixes[ROOM_COUNT];
+    return room == upgrade_room ? mixes[ROOM_COUNT] : default_mix(room);
 }
 
 static void recall_mix(int value) {
@@ -495,10 +500,9 @@ void pod_settings(void) {
     mixes[ROOM_COUNT] = mix_value(stereo_width, width_mode, dynamics);
     for (int i = 0; i < ROOM_COUNT; ++i)
         mixes[i] = config_value("Q2POD", room_mix_keys[i], ROOM_MIX_COUNT, -1);
-    /* An upgrade with X already playing keeps any explicit choices, even 100% / Off / Off. */
+    /* On upgrade only the room already playing inherits explicit Playback choices. */
     int room = active_room();
-    first_x =
-        room == ROOM_X && changed ? mixes[ROOM_COUNT] : mix_value(width_id((115 - 50) / 5), 1, 1);
+    upgrade_room = changed ? room : ROOM_COUNT;
     st.pod_read = 1;
     if (room != ROOM_COUNT) recall_mix(remembered_mix(room));
 }
@@ -568,8 +572,8 @@ static int headphones(int level, int mode, int room, mix_edit edit) {
             return 0;
     }
     if (to != ROOM_COUNT) {
-        /* First visit to 1.0 inherits Playback. Keep an open slider's preview out of flash. */
-        int v = remembered_mix(to);
+        /* Reset X on entry. Edits within a room use its saved mix, never a slider preview. */
+        int v = to == ROOM_X && from != to ? default_mix(to) : remembered_mix(to);
         int width = edit.width ? edit.width - 1 : v % WIDTH_STEPS;
         int smart = edit.smart ? edit.smart - 1 : v / WIDTH_STEPS % 2;
         int dyn = edit.dyn ? edit.dyn - 1 : v / (2 * WIDTH_STEPS);
