@@ -9,10 +9,11 @@
   - If a track appears twice in the queue, removing one copy from a card app keeps **Play Next** on the copy you picked. Removing the one you picked cancels that choice.
   - **Export Settings** now saves **Smooth Crossfade**, **Listening Room**, **Show Action Covers** and each theme’s **Blur**, **Popup Blur**, **Full Cover** and **Blurred Background** choices.
   - **Import Playlists** keeps your existing playlist if the Q2 hits an error while reading or converting its replacement. Other files still import.
-  - **DSE X** balances early reflections between the ears to keep a centred voice steadier. Reflections ease down until they’re 1.5 dB quieter. Lower notes leave less sound between beats. The first 15 ms of each sound are unchanged.
+  - **DSE X** keeps the tone more even as instruments move across the stereo field. Bass attacks arrive earlier, and the room adds less reflection when it detects echoes in the recording.
+  - **DSE X** uses measurements of the Genelec 8030A pair in TU Berlin’s Calypso room to tune reflection levels and decay. Voices stay closer to the centre, with less lingering sound between notes. The timing of the direct sound is unchanged.
   - **DSE X** leaves headroom for peaks between samples and evens out the tone of early reflections. Later reflections fade faster, with less room sound behind a centred voice. **Dynamics** keeps bass notes from getting an extra kick on each cycle.
   - Each **Listening Room** remembers Stereo Width, Smart Width and Dynamics. DSE X starts at 115%, On and Low. DSE 1.0 starts with your settings from before Surround. Turning Surround off or pausing it brings those settings back.
-  - In **DSE X**, **Smart Width** eases back the widening around a lead voice or instrument near the centre. It holds that adjustment when the same note resumes after a short pause. Reflections in the vocal range also fade sooner.
+  - In **DSE X**, **Smart Width** adjusts the bass, midrange and treble separately. Above 100%, it brings out some early reflections in drier stereo mixes. It leaves a single panned instrument in place and eases back around a lead voice near the centre, even across a short pause.
   - In **Prism**, **Now Playing** shows the cover without an outline. The More, play mode and heart buttons have smoother edges.
   - In **Classic**, **Now Playing** no longer shows solid strips around the tilted cover and under the progress bar when **Blur** is on.
   - In **Luminous**, **Carbon** and other card themes with a thin progress bar, you can tap or drag just above or below the line to seek. This works with themes already on the card.

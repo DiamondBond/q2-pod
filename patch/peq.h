@@ -413,13 +413,24 @@ typedef struct {
     int hold;
 } attack_guard;
 typedef struct {
-    float band, low, last, power;
+    float band, low, last;
 } width_band;
+typedef struct {
+    float mid, side, cross;
+} width_energy;
+typedef struct {
+    width_energy energy, recent;
+    float to, step;
+} width_range;
 enum { LEAD_LAGS = 96 };
 typedef struct {
     width_band centre, side;
     stereo_ramp trim;
-    float wave[2 * LEAD_LAGS], pan, period, held_period;
+    width_range low, voice, high;
+    width_energy lead;
+    float last_band, slope, delay, low_delay;
+    int left;
+    float wave[2 * LEAD_LAGS], period, held_period;
     int count, ticks, moving, hold;
 } width_focus;
 typedef struct {
