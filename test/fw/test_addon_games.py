@@ -1305,8 +1305,9 @@ def test_a_game_starts_from_a_library_or_streaming_row_too(fw, row, press):
     assert g.sent == [(SNAKE_SOCK, b'k d 218')]
 
 
-def test_the_shortcut_finds_a_game_whose_row_is_elsewhere(fw):
-    g = CardGame(fw, snake=b'name=Snake\ngame=1\nrow=library\n', tools=b'name=Tools\nrow=games\nhidden=1\n')
+@pytest.mark.parametrize('row', [b'library', b'streaming'])
+def test_the_shortcut_finds_a_game_whose_row_is_elsewhere(fw, row):
+    g = CardGame(fw, snake=b'name=Snake\ngame=1\nrow=%s\n' % row, tools=b'name=Tools\nrow=games\nhidden=1\n')
     opened = fw.fn('addon_open_app', C.c_int, C.c_char_p)
     assert opened(b'tools') == -1 and opened(b'nothere') == -1 and not g.on()  # hidden, or no such app
     assert opened(b'snake') == 0 and g.on() == g.PID

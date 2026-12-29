@@ -708,6 +708,48 @@ def highlight(rows, at):
     return bounds(rows.canvas)
 
 
+def test_a_glass_lists_chevron_uses_its_quiet_ink_over_its_paper(fw, card, bitmaps):
+    picked(fw, card, {}, lines=GLASS + (b'color muted #B7CAD8',))
+    bm = bitmaps(fw, [[px(0xffffff), px(0xffffff, 83)]])
+    image_add(fw, b'list_into', bm)
+    mark = mix(0x090b10, 0xb7cad8, 7, 10)
+    assert bm.rows() == [[px(mark), px(mark, 83)]]
+
+
+@pytest.mark.parametrize('rounded', [0, 1])
+def test_a_pressed_glass_tile_draws_only_inside_the_tile(fw, card, world, rounded):
+    from test_nav_paint import press_row
+    picked(fw, card, {}, lines=GLASS, ROUNDED=rounded, REDUCEMOTION=1)
+    row, tile = press_row(world, tile=True)
+    canvas = Canvas(fw)
+    paint_bg(fw, row, canvas)
+    assert not bounds(canvas)
+    assert paint_bg(fw, tile, canvas, stock=5) == 0
+    x, y, r, b = bounds(canvas)
+    assert 0 < x < 62 < r < 125 and 0 < y < 26 < b < 52
+    world.set(tile, 'state_for_style', 'normal')
+    canvas.fills.clear()
+    assert paint_bg(fw, tile, canvas, stock=5) == 5 and not bounds(canvas)
+
+
+@pytest.mark.parametrize('rounded', [0, 1])
+def test_the_glass_selection_on_a_grid_follows_one_tile(fw, card, st, rounded):
+    from test_nav_painters import grid
+    rows = Rows(fw, card, st, GLASS, ROUNDED=rounded, REDUCEMOTION=1)
+    grid(rows)
+    rows.view.props['_ringnav_count'] = 12
+    left = highlight(rows, 3)
+    assert 0 < left[0] < 62 < left[2] < 125 and 48 <= left[1] < 72 < left[3] <= 96
+    assert highlight(rows, 4) == (left[0] + 125, left[1], left[2] + 125, left[3])
+
+
+def test_a_raised_selection_draws_its_lip_face_and_shadow_in_order(fw, card, st):
+    rows = Rows(fw, card, st, (b'controls raised', b'accent #3988ff'), ROUNDED=1)
+    assert bounds(rows.canvas) == (6, 48, 369, 97)
+    assert [cell_ink(rows.canvas, 180, y) for y in (48, 72, 95, 96)] == [
+        0x38ffffff, rgba(0x3988ff), 0x36000000, 0x58000000]
+
+
 def test_selected_chevron_leaves_the_glass_visible_in_light_mode(fw, card, st):
     card.files[DST] = theme_file(b'material glass', b'accent #163867')
     mark = Mark(fw, st, INDEX['modern'], 'list_into', LIGHT=b'1')

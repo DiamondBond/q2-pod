@@ -967,6 +967,17 @@ def test_pink_s_selection_text_is_near_black(fw, st, world, light, look, key):
     assert style_color(fw, rgba(0xffffff, 0x80), b'text_color') == rgba(0x171717, 0x80)
 
 
+@pytest.mark.parametrize('light', ['0', '1'])
+def test_moderns_selected_second_line_takes_a_little_of_the_bar_colour(fw, st, world, light):
+    from test_nav_painters import mix
+    theme(fw, MODERN, LIGHT=light, ACCENT=str(CRIMSON))
+    _, row, _ = selection(world, st)
+    st('sel_accent', C.c_void_p).value = row
+    want = mix(0xffffff, ACCENTS[CRIMSON][0], 3, 16)
+    assert style_color(fw, rgba(0xaaaaaa, 0x80), b'text_color') == rgba(want, 0x80)
+    assert style_color(fw, rgba(0xffffff, 0x80), b'text_color') == rgba(0xffffff, 0x80)
+
+
 def test_ivory_s_card_darkens_the_selected_row_s_text(fw, st, world, scheme):
     """On the off-white card (the scheme's fill) white text would vanish: both inks darker than the card, the
     title's darker than a second line's, which every grey shares; alpha kept."""
@@ -1914,6 +1925,14 @@ def test_a_flat_bar_is_black_or_its_light_half(fw, world, number, light, color):
     bar = system_bar(fw, world)
     canvas = bg_canvas(fw, bar)
     assert canvas.fills[0] == (0, 0, 375, 26, rgba(color)) and canvas.fill == 0xff123456
+
+
+@pytest.mark.parametrize('number', [MINIMAL, MODERN])
+def test_the_dark_rows_of_a_flat_bar_ignore_light_mode(fw, world, number):
+    theme(fw, number, LIGHT='1')
+    canvas = Canvas(fw)
+    fw.fn('dark_bar_rows', None, C.c_void_p, C.c_int, C.c_int)(canvas.p, 5, 13)
+    assert canvas.fills == [(0, 5, 375, 13, rgba(0))]
 
 
 def test_modern_s_light_bar_is_an_ipod_s_grey(fw, world, scheme):

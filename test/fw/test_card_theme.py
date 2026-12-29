@@ -1582,6 +1582,18 @@ def test_album_header_is_an_independent_compact_option(fw, card, base, line, ena
     assert fw.fn('card_theme_album_header', C.c_int)() == enabled
 
 
+def test_the_play_all_row_under_an_album_heading_lines_up_with_it(fw, world, card):
+    from test_nav_paint import action_view
+    card.files[DST] = theme_file(b'album header')
+    strings(fw)
+    start(fw, THEME=INDEX['compact'])
+    view, (label, play) = action_view(world, 2)
+    world.box(view, 0, 94, 375, 40)  # the album header's height
+    fw.fn('navigation__action_row', None, C.c_void_p)(view)
+    assert world.at(label)[:3] == (30, 0, 280) and world.at(play)[:3] == (0, 0, 300)
+    assert world[label].props['style:normal:font_size'] == 20
+
+
 @pytest.mark.parametrize('base, line, inset', [
     ('compact', b'album art inset', True), ('compact', b'', False),
     ('compact', b'album art inset 4', False), ('classic-light', b'album art inset', False)])
