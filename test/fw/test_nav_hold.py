@@ -3110,6 +3110,27 @@ def test_an_overlong_range_keeps_its_start_for_a_nearer_end(hold, recs, ui, fw):
     assert rows and len(hold.deques[fw.fn('qm_songs', C.c_void_p)()]) == 500
 
 
+@pytest.mark.parametrize('change', ['replace', 'remove', 'folder'])
+def test_a_range_is_checked_again_when_the_open_menu_takes_it(hold, recs, ui, fw, change):
+    rows, _ = picker(hold, recs, ui, fw)
+    hold.songs_page('allmusic_page', [song(recs, i) for i in range(3)], sel=2)
+    hold.choose('Start Selection')
+    fw.fn('ringnav_select', None, C.c_void_p, C.c_int, C.c_int)(hold.list, 0, 3)
+    hold.hold()
+    assert hold.menu()[0] == 'Add Selection to Playlist'
+    songs = hold.deques[fw.var('fw_ctx_p_deque_showlist', C.c_uint).value]
+    if change == 'remove':
+        songs.pop()
+    else:
+        songs[2] = recs(name='Jazz', kind=4) if change == 'folder' else song(recs, 7)
+    hold.pick('Add Selection to Playlist')
+    # A changed row count invalidates the whole menu before it can read the selection.
+    assert ui.toasts[-1] == ('Queue unchanged' if change == 'remove' else 'List changed') and not rows
+    if change != 'remove':
+        hold.hold()
+        assert hold.menu()[-1] == 'Start Selection'
+
+
 def test_a_range_can_be_cancelled_and_a_changed_first_song_drops_it(hold, recs, ui, fw):
     songs = [song(recs, i) for i in range(3)]
     hold.songs_page('allmusic_page', songs, sel=1)
