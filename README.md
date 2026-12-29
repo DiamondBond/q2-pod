@@ -16,11 +16,11 @@ To refresh the renders, use [test/rooms.py](https://github.com/DiamondBond/q2-po
 2. Keep 960,000 frames starting at frame 961,428 (zero-based). The first pass warms up the room. The extra 1,428 frames align the direct arrival with the original.
 3. Measure integrated BS.1770 loudness for each loop, carrying filter state across the boundary. Apply `10 ** ((-22.05 - LUFS) / 20)` before encoding the rooms as 16-bit `side-street-studio.flac` and `side-street-spatial.flac`. For Original, set the gain in `src/dsp.mjs`. Check loudness, true peaks and alignment after decoding.
 
-`dse/diamond-sound-engine.pdf` is a copy of the [white paper in the firmware repository](https://github.com/DiamondBond/q2-pod/tree/main/docs/dse). Change it there and copy it here.
-
 ## Publications
 
 `publications/index.html` lists the reports and guides. For a new one, add its file to this branch and an `<li>` to the list, newest first.
+
+The DSE 1.0 white paper and the Studio and Spatial report come from [the firmware repository](https://github.com/DiamondBond/q2-pod/tree/main/docs/dse). Edit them there and copy the PDF files and `studio-and-spatial.html` into `dse/`.
 
 ## Web emulator
 
