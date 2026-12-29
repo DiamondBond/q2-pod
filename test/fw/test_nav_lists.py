@@ -1240,6 +1240,23 @@ def test_a_tick_glides_the_carousel_one_card(fw, ui, code, way):
     assert home.started == [(way * home.stride, home.duration)] and home.duration > 0
 
 
+@pytest.mark.parametrize('index, direction', [(0, -1), (3, 1)])
+def test_an_artists_end_cover_bounces_only_once_the_glide_gets_there(fw, ui, index, direction):
+    from test_coverflow import ARTIST_ALBUMS
+    shelf = Carousel(fw, ui, n=4, index=index - direction)
+    cf(fw).slide, cf(fw).scoped = shelf.menu.at, ARTIST_ALBUMS
+    step = fw.fn('home_step', None, C.c_void_p, C.c_int, C.c_uint, C.c_int)
+    goal = -direction * shelf.stride
+    step(shelf.menu.at, direction, 100, 0)
+    shelf.live(goal // 2)
+    step(shelf.menu.at, direction, 150, 0)
+    assert len(shelf.started) == 1 and shelf.goal == goal and shelf.menu.int(SLIDE_OFFSET) == goal // 2
+    shelf.live(goal)
+    step(shelf.menu.at, direction, 200, 0)
+    assert len(shelf.started) == 2 and shelf.goal == goal
+    assert shelf.menu.int(SLIDE_OFFSET) == goal + goal // O['CF_BOUNCE']
+
+
 def test_a_tick_before_the_glide_lands_extends_it_and_hurries(fw, ui):
     home = Carousel(fw, ui)
     key(fw, ui, KEY_NEXT)
@@ -1320,6 +1337,30 @@ def test_coverflows_letter_shows_for_its_time_then_repaints_away(fw, ui):
     ui.invalidated.clear()
     ui.fire(timer)
     assert ui.invalidated == [page.view.at]
+
+
+@pytest.mark.parametrize('year, text, width', [(0, '–', 80), (1997, '1997', 120)])
+def test_a_held_year_replaces_the_timed_letter_until_the_thumb_lifts(fw, ui, year, text, width):
+    page = Page(ui, titles(10), name='coverflow_page')
+    show = fw.fn('coverflow_letter', None, C.c_void_p, C.c_uint, C.c_uint)
+    hold = fw.fn('coverflow_letter_hold', None, C.c_void_p, C.c_uint)
+    draw = fw.fn('ringnav_paint', C.c_int, C.c_void_p, C.c_void_p)
+    fw.mock('stock_paint_trampoline', lambda *_: 0)
+    show(page.view.at, ord('B'), ui.now)
+    assert ui.due('cf_letter_expire')
+    hold(page.view.at, 0x80000000 | year)  # CF_YEAR
+    assert not ui.due('cf_letter_expire')
+    ui.now += 2 * O['LETTER_MS']
+    canvas = Canvas(fw)
+    fw.mock('canvas_measure_text', lambda c, s, n, *_: 25.0 * n)
+    draw(page.view.at, canvas.at)
+    (label, box, _), = canvas.boxes
+    assert label == text and box == ((375 - width) // 2, (VIEW_H - 80) // 2, width, 80)
+    assert canvas.fill == LCD_FILL
+    show(page.view.at, 0, ui.now)
+    canvas.boxes.clear()
+    draw(page.view.at, canvas.at)
+    assert not canvas.boxes
 
 
 def test_coverflows_letter_cleared_stops_its_timer(fw, ui):
