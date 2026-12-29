@@ -501,7 +501,7 @@ struct surround *room_prepare(int key) {
     s->key = key;
     s->factor = factor;
     spatial *x = s->spatial = (void *)((char *)s->high + high);
-    spatial_prepare(x, rate);
+    spatial_prepare(x, rate, id);
     prepare(s);
     if (factor > 1) high_reset(s, rate);
     if (direct) return s;

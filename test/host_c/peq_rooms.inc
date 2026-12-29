@@ -568,7 +568,10 @@ static void spatial_routing(int hz, int id) {
         for (int block = 0; block < 4; ++block) {
             for (int i = 0; i < 8192; ++i) {
                 seed = 1664525u * seed + 1013904223u;
-                pcm[i] = block < 2 && (i & 1) ? pcm[i-1] : (int)seed * 0x1p-34f;
+                /* Mono, then a shared lead with stereo detail to widen.
+                 * Independent channels can already be too wide for Smart Width. */
+                pcm[i] = (int)seed * 0x1p-34f;
+                if (i & 1) pcm[i] = block < 2 ? pcm[i-1] : .5f * pcm[i-1] + .7f * pcm[i];
             }
             af_data data = {pcm, sizeof pcm, hz, 2, 0x1d, 4};
             assert(af.play(&af, &data) == &data && data.len == sizeof pcm);

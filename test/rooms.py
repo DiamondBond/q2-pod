@@ -191,7 +191,8 @@ def room_response(process, rate, room):
             plain, smart = (process(stereo, rate, room, f)[rate//4:] for f in (0, width))
             if detail:
                 side = [np.sum((y[:rate//4, 0]-y[:rate//4, 1])**2) for y in (plain, smart)]
-                assert 1.10 < side[1]/side[0] < 1.33
+                lo, hi = (1.05, 1.10) if room == 4 else (1.10, 1.33)
+                assert lo < side[1]/side[0] < hi, (rate, room, side[1]/side[0])
                 # After the front has drained, only reflections remain. Widening
                 # before the room split would change this tail as well.
                 tail = slice(-rate//25, None)
@@ -267,10 +268,22 @@ def balance(process, rate, room):
     mono = render(centre)
     tilt = transfer(mono, centre, 50) - transfer(mono, centre, 1587)
     assert np.max(abs(tilt)) < .6, (rate, tilt)
-    for hz, limit in [(1587, .7), (8000, .5 if room == 3 else .9)]:
+    for hz, limit in [(1587, .7), (8000, .5)]:
         vocal = transfer(.5*(left+right), centre, hz)
         backing = transfer(.5*(left-right), np.column_stack((side, -side)), hz)
         assert np.max(abs(backing-vocal)) < limit, (room, rate, hz, backing-vocal)
+
+    # Isolate the width control from the room's own treble and overall gain.
+    # Compare L-R at 115% and 100%, with Dynamics Low in both renders.
+    normal = process(x, rate, room, 1 << 9)[delay:]
+    assert np.max(abs(left.sum(axis=1)-normal.sum(axis=1))) < 1e-6
+    wide = left[:, 0]-left[:, 1]
+    plain = normal[:, 0]-normal[:, 1]
+    studio = (.22, .47 if rate == 44100 else .40, .52, .43, .53, .24)
+    spatial = (.64, .71, .73, .75, .70, .22)
+    for hz, target in zip((4000, 6350, 8000, 10080, 12700, 16000), studio if room == 4 else spatial):
+        added = transfer(wide, plain, hz)
+        assert abs(added-target) < .03, (room, rate, hz, added)
 
     # A kick under two held notes. Compare the first 10 ms, then check
     # the detector has let go and the bed is back at its original level.

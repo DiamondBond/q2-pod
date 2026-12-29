@@ -3,6 +3,7 @@
 - **2.1.4**:
   - **Playback → DSE** brings the DSE switch, Room, Stereo Width, Smart Width, Dynamics and Spectral Contrast together below Volume. **Channels** and **DSE** share one **Stereo Width** slider. Turn the wheel or drag to preview changes from 50% to 150% in 5% steps.
   - Choose **Studio** (default) for a focused nearfield sound or **Spatial** for more depth and ambience. Saved DSE 1.0, Pro and X selections open in Studio. DSE Field becomes Spatial. See the [Studio and Spatial measurements](https://diamondbond.github.io/q2-pod/dse/studio-and-spatial.html).
+  - In **Studio**, **Smart Width** now adds less treble to sounds spread across the stereo image. The centre and **Spatial** stay unchanged.
   - With **Room Off**, DSE skips the speakers and reflections. You still get 6 dB of headroom and can adjust width, dynamics and Spectral Contrast. You can choose a room while DSE is off or paused.
   - DSE starts **Off** with **Studio** and **Full range** selected. Studio and Spatial start with **Dynamics Low**. The first time you turn on DSE, **Stereo Width** defaults to **115%** and **Smart Width** to **On**. Saved width choices carry across rooms, Crossfeed and DSE Off.
   - **Stereo Width** keeps vocals closer to their original level when there’s headroom. With DSE off, **Smart Width** adapts to the recording’s stereo separation and backs off extra widening on peaks.

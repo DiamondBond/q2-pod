@@ -1890,7 +1890,9 @@ For the [DSE 1.0 white paper](dse/diamond-sound-engine.pdf), use the player, res
 Both rooms use [Jon Francombe’s binaural measurements](https://doi.org/10.15126/surreydata.00813511) in the University of Surrey IoSR listening room. The [offline fit](../assets/surround/studio.py) uses the forward-facing head and the speaker pair at ±30°. It fits the direct and reflected sound together, constrains narrow cancellations for centred sources and controls the delay at the far ear separately in the bass.
 
 - [Studio](../assets/surround/studio-notice.txt) favours early arrivals and limits added width most strongly in the vocal range.
-- [Spatial](../assets/surround/spatial-notice.txt) uses stronger, longer reflections. Its fit adjusts early reflections for a steadier centre. It allows more added width in the vocal range and less at the edges.
+- [Spatial](../assets/surround/spatial-notice.txt) uses stronger, longer reflections. Its fit adjusts early reflections for a steadier centre. It allows more added width in the vocal range.
+
+Studio matches Spatial’s 8 kHz side level on the report’s pink noise at 115% width with Smart Width on, Dynamics Low and Full range. The target scales the original 5–16 kHz side curve in dB by 0.665 / 1.158 ≈ 0.574. At 100% width Studio already adds 0.19 dB at 8 kHz and 0.45 dB at 10 kHz. To keep the shape, the loader scales the extra width to 49% at 8 kHz and 37% at 10 kHz, then relaxes the reduction as widening rolls off. This leaves the centre, reflections and 100% width alone. The result depends on the recording.
 
 [`patch/spatial.inc`](../patch/spatial.inc) analyses 1,024-frame sine windows every 256 frames. Four overlapping windows reconstruct the signal. A check for a delayed copy in the other channel backs off added width. The check keeps every fourth sample in the left search range and slides the right channel one frame at a time to test delays up to 5 ms in either direction.
 
