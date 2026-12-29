@@ -56,6 +56,7 @@
   "dseLimiter": "峰值限制器",
   "dseLimit": "控制峰值，防止削波",
   "dspGuide": "查看推荐的 DSP 处理流程",
+  "dspReport": "Studio 和 Spatial 的测量结果（英文）",
   "dspPaper": "DSE 1.0 技术白皮书（英文 PDF）",
   "storeTitle": "在应用商店探索更多功能。",
   "storeText": "在 {1} 中通过 Wi-Fi 安装、更新和移除应用、游戏及主题。",

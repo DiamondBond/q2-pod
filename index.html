@@ -207,10 +207,9 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
   .stages { grid-template-columns: 1fr 1fr; margin-block: 0; }
   .stages li + li::before { content: none; }
 }
-.dsp-link { display: flex; flex-wrap: wrap; gap: 10px 32px; margin: 20px 0 0; font-weight: 500; }
+.dsp-link { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 24px; margin: 20px 0 0; font-weight: 500; }
 .dsp-link a::after { content: "\a0›"; }
 .dsp-link a { text-underline-offset: 4px; text-wrap: balance; }
-.dsp-link a:last-child { margin-inline-start: auto; text-align: end; }
 @media (max-width: 800px) {
   .listening:not([hidden]) { grid-template-columns: minmax(0,1fr); gap: 24px; padding: clamp(16px, 5vw, 30px); }
   #field { flex: none; height: clamp(128px, 40vw, 220px); min-height: 0; }
@@ -550,7 +549,7 @@ html:lang(ar) { letter-spacing: normal; }
       </details>
       <details name="feature">
         <summary><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v10m0 4v4m7-18v3m0 4v11m7-18v8m0 4v6"/><circle cx="5" cy="15" r="2"/><circle cx="12" cy="8" r="2"/><circle cx="19" cy="13" r="2"/></svg><span data-t="eq">EQ and stereo sound</span></summary>
-        <p data-t="eqText">Use up to 30 parametric EQ bands or import AutoEQ and APO presets. Save gain and Crossfeed per <a href="guide/#eqgear">headphone preset</a>. In <a href="guide/#dse" dir="ltr">Playback → DSE</a>, set Room to Studio or Spatial. Switch on DSE to listen. Try 115% Stereo Width, Smart Width On, Dynamics Low and Spectral Contrast set to Full range. Choose from five <a href="guide/#digital-filters">digital filters</a>, including NOS.</p>
+        <p data-t="eqText">Use up to 30 parametric EQ bands or import AutoEQ and APO presets. Save gain and Crossfeed per <a href="guide/#eqgear">headphone preset</a>. In <a href="guide/#dse" dir="ltr">Playback → DSE (2.1.4+)</a>, set Room to Studio or Spatial. Switch on DSE to listen. Try 115% Stereo Width, Smart Width On, Dynamics Low and Spectral Contrast set to Full range. Choose from five <a href="guide/#digital-filters">digital filters</a>, including NOS.</p>
       </details>
       <details name="feature">
         <summary><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-7l-5 3zM7 9h10M7 13h6"/></svg><span data-t="lyrics">Lyrics and covers</span></summary>
@@ -642,7 +641,7 @@ html:lang(ar) { letter-spacing: normal; }
         <li><b data-t="dseLimiter">Peak limiter</b><small data-t="dseLimit">Controls peaks, prevents clipping</small></li>
       </ol>
     </div>
-    <p class="dsp-link"><a href="guide/#dsp" data-t="dspGuide">Recommended DSP pipeline</a> <a href="dse/diamond-sound-engine.pdf" type="application/pdf" data-t="dspPaper">DSE 1.0 white paper (PDF)</a></p>
+    <p class="dsp-link"><a href="guide/#dsp" data-t="dspGuide">Recommended DSP pipeline</a> <a href="dse/studio-and-spatial.html" data-t="dspReport">Studio and Spatial measurements</a> <a href="dse/diamond-sound-engine.pdf" type="application/pdf" data-t="dspPaper">DSE 1.0 white paper (PDF)</a></p>
   </section>
 
   <section id="apps">

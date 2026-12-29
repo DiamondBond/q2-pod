@@ -69,7 +69,7 @@ const keywords = [
   ['dse', 'Lower the volume', 'enable disable power bypass toggle surround limiter headroom quieter loud peaks'],
   ['dse', 'Cycle through Studio', 'listening room studio spatial realistic surround'],
   ['dse', 'turn the wheel or drag', 'stereo width widen wider narrow soundstage soundfield'],
-  ['dse', 'Above 100% width', 'smart width centre bass'],
+  ['dse', 'Above 100%', 'smart width centre bass'],
   ['dse', 'start of a drum hit', 'dynamics low high punch transients'],
   ['dse', 'Spectral Contrast', 'spectral contrast full range presence'],
   ['channels', 'pauses Crossfeed', 'crossfeed paused resume switch'],
