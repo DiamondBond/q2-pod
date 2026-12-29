@@ -1875,7 +1875,7 @@ For the [DSE 1.0 white paper](dse/diamond-sound-engine.pdf), use the player, res
 
 **Playback → DSE** starts off. The first row switches DSE on or off. **Room** selects Studio (default), Spatial or Off independently of power. Crossfeed and DSE pause each other. The DSP Panel switches between the speakers without passing through Off. The Toggle Surround shortcut switches DSE on or off with the last selection.
 
-`Q2POD DSEXROOM` stores 4 for Studio, 3 for Spatial and 7 for Room Off. Retired values 0–2, 5 and 6 fall back to Studio. `patch/settings.c` saves the mix as `width ID + 21 × (Smart Width + 2 × Dynamics)` in `DSESTDSP`, `DSEFDSP` or `DSEDIRECT`. Turning DSE on or changing the room to Studio or Spatial loads 115%, On and Low. Changing Room to Off keeps the current DSE mix. Edits survive a restart. DSE Off and Paused restore the separate `STEREOWIDTH`, `WIDTHMODE` and `DYNAMICS` values. Changing Room leaves EQ, output gain and the DAC filter alone. A preset can enable Surround and override individual controls. The width slider blocks changes that would overwrite its preview.
+`Q2POD DSEXROOM` stores 4 for Studio, 3 for Spatial and 7 for Room Off. Retired values 0–2, 5 and 6 fall back to Studio. `patch/settings.c` saves the mix as `width ID + 21 × (Smart Width + 2 × Dynamics)` in `DSESTDSP`, `DSEFDSP` or `DSEDIRECT`. Starting or switching to Studio or Spatial loads 115%, On and Low. Room Off inherits the current DSE mix. Resuming DSE in Room Off restores its saved mix. Edits survive a restart. DSE Off and Paused restore the separate `STEREOWIDTH`, `WIDTHMODE` and `DYNAMICS` values. Changing Room leaves EQ, output gain and the DAC filter alone. A preset can enable Surround and override individual controls. The width slider blocks changes that would overwrite its preview.
 
 **Room Off** uses the same overlapping analysis windows, Smart Width, Dynamics and linked peak limiter. It skips the speaker filters, bass compensation and reflections. It reads the direct delay from the input history and applies the 6 dB headroom gain across the native bandwidth. It requires no room files or convolution histories.
 
@@ -1906,9 +1906,9 @@ Both rooms target −1 dBTP after the two ears have been rendered. Three half-ba
 
 The target applies to the settled room returns. The dry portion of a switch, later Night Listening and Crossfade can change the peak. Reconstruction filters can also disagree near Nyquist. [The room checks](../test/rooms.py) use a separate 16× windowed sinc and phase a tone so its highest samples fit below the ceiling while its reconstructed peak exceeds full scale.
 
-For a live switch a worker prepares the latest request while the active room or Crossfeed plays. The worker also releases retired rooms. The player runs one room at a time. It blends to dry and back over 20 ms each way.
+For a live switch a worker prepares the latest request while the active room or Crossfeed keeps playing with its own settings. The worker also releases retired rooms. The player runs one room at a time. Crossfeed and DSE blend directly over 20 ms.
 
-During a room change the dry signal can be louder and arrive earlier than either room. A linked gain after the limiter fades to 4% in 10 ms and stays there until the new direct sound is ready. It rises over 80 ms as the reflections build. Both slopes reach zero at the endpoints. Switching off during a change restores the level from the current gain within 20 ms.
+When changing rooms, the outgoing room fades to silence in 10 ms. The player keeps the dry input out of the mix. It waits for the new direct sound and limiter lookahead, then fades up over 80 ms. Turning DSE off during the switch restores normal playback within 20 ms.
 
 The row shows the saved preference. If preparation fails the worker retries once after up to 50 ms. A persistent failure leaves the old room or Crossfeed playing, or passes the signal without Surround if neither was on. Another selection or track can try again. Reporting the audible room would require feedback from the player to the UI.
 

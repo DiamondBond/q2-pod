@@ -34,6 +34,7 @@ def mix(fw):
     ({'DSEXROOM': 5, 'DSEDIRECT': 115}, (17, 1, 1)),
     ({'DSEXROOM': 6, 'DSEDIRECT': 115}, (17, 1, 1)),
     ({'DSEXROOM': 7, 'DSEDIRECT': 115}, (10, 1, 2)),
+    ({'DSEXROOM': 7, 'DSEDIRECT': 5, 'STEREOWIDTH': 6}, (5, 0, 0)),
     ({'DSESTDSP': 126}, (17, 1, 1)),  # out of range
     ({'DSESTDSP': 0}, (0, 0, 0)),  # 50%, Off, Off
     ({'DSESTDSP': 5, 'STEREOWIDTH': 9}, (5, 0, 0)),  # deliberately neutral
@@ -69,6 +70,29 @@ def test_room_edits_and_the_original_playback_choices_are_independent(fw):
     assert step(POD['POD_ROOM']) and shared['/tmp/q2crossfeed'] == SPATIAL_DEFAULT
     assert step(POD['POD_SURROUND']) and mix(fw) == (6, 1, 2)
     assert step(POD['POD_SURROUND']) and shared['/tmp/q2crossfeed'] == SPATIAL_DEFAULT
+
+
+@pytest.mark.parametrize('width, dynamics, contrast', [(5, 0, 0), (9, 2, 2)])
+def test_room_off_keeps_its_edits_through_power_and_crossfeed(fw, width, dynamics, contrast):
+    Config(fw, SURROUND=1, DSEXROOM=3, CROSSFEED=3, STEREOWIDTH=6, DSECONTRAST=contrast)
+    shared = Shared(fw)
+    fw.mock('mclGetOutputWay', lambda *_: BLUETOOTH)
+    step = fw.fn('channel_step', C.c_int, C.c_int)
+    assert step(POD['POD_ROOM']) and pod_value(fw, 'POD_ROOM') == 5  # Spatial to Room Off
+    fw.fn('width_preview', None, C.c_int)(width)
+    assert fw.fn('width_save', C.c_int)() and step(POD['POD_WIDTH_MODE'])
+    assert step(POD['POD_DYNAMICS'])  # Low to High
+    if not dynamics:
+        assert step(POD['POD_DYNAMICS'])  # High to Off
+    direct = 4 | (5 << 11) | (contrast << 14) | (dynamics << 9)
+    if width != 5:
+        direct |= (width + 1) << 3
+    assert shared['/tmp/q2crossfeed'] == direct
+    for leave in ('POD_SURROUND', 'POD_CROSSFEED'):
+        assert step(POD[leave]) and shared['/tmp/q2crossfeed'] == (7 << 3) | 3  # ordinary 110% and Crossfeed
+        assert step(POD['POD_SURROUND']) and shared['/tmp/q2crossfeed'] == direct
+        assert mix(fw) == (width, 0, dynamics)
+    assert step(POD['POD_ROOM']) and mix(fw) == (17, 1, 1)  # Studio still starts at 115%, Smart, Low
 
 
 @pytest.mark.parametrize('left, level', [(0, None), (1, 0)])

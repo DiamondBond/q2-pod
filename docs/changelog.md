@@ -3,7 +3,8 @@
 - **2.1.4**:
   - **Playback → DSE** brings the DSE switch, Room, Stereo Width, Smart Width, Dynamics and Spectral Contrast together below Volume. **Channels** has the same Stereo Width slider.
   - Choose **Studio** (default) for a focused nearfield sound or **Spatial** for more depth and ambience. Choose **Room Off** to skip the speakers and reflections while keeping DSE headroom, width, dynamics and Spectral Contrast. Saved DSE 1.0, Pro and X selections open in Studio. DSE Field becomes Spatial.
-  - DSE starts **Off** with **Studio** and **Full range** selected. Turning on DSE or changing the room to Studio or Spatial sets **Stereo Width to 115%**, **Smart Width to On** and **Dynamics to Low**. Restarting the player keeps your adjustments.
+  - DSE starts **Off** with **Studio** and **Full range** selected. Starting or switching to Studio or Spatial sets **Stereo Width to 115%**, **Smart Width to On** and **Dynamics to Low**. Room Off remembers your mix when you turn DSE off and back on. Restarting the player keeps your adjustments.
+  - Room changes fade through silence to prevent a burst of unprocessed audio. Crossfeed and DSE now blend directly.
   - On the **DSP Panel**, tap **DSE** to resume your selection or switch between Studio and Spatial. With Room off, the tile reads **On**. Tap it for Studio. Switch DSE off in **Playback → DSE** or with **Toggle Surround**.
   - **Spectral Contrast** adds small peaks and dips from 2.5 to 20 kHz with **Full range** or up to 7.075 kHz with **Presence only**. DSE remembers your choice, including **Off**.
   - **Bluetooth AAC** keeps packet numbers consecutive when you resume music, so a long pause no longer looks like lost audio to your headphones.

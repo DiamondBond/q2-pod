@@ -134,7 +134,7 @@ static void loader_start(void) {
     assert(play(2048, .2f) == 2048 && d->room && d->room->key == room_key(rate, ROOM_SPATIAL));
     assert(!d->incoming && d->request == room_key(rate, ROOM_STUDIO));
     stop();
-    /* A failed load leaves the playing path in control of width and attacks. */
+    /* A failed load must not apply the requested room's mix to what is still playing. */
     for (int i = 0; i < 2; ++i) {
         track(48000, i ? mode(ROOM_STUDIO) : 0);
         quiet();
@@ -142,11 +142,8 @@ static void loader_start(void) {
         *feed = mode(ROOM_SPATIAL) | WIDTH_SMART | (18 << WIDTH_SHIFT) | (1 << DYNAMICS_SHIFT);
         assert(play(2048, .2f) == 2048 && d->room == old && !d->incoming);
         assert(d->request == room_key(rate, ROOM_SPATIAL));
-        if (old) {
-            assert(!d->history.smart.choice && !d->history.dynamics.choice);
-            assert(fabsf(old->spatial->width - .15f) < .0001f && fabsf(old->spatial->dynamics - .2f) < .0001f);
-        } else
-            assert(d->history.smart.choice == 18 && d->history.dynamics.choice == 1);
+        assert(!d->history.smart.choice && !d->history.dynamics.choice);
+        if (old) assert(!old->spatial->width && !old->spatial->dynamics);
         stop();
     }
     fail_start = 0;
@@ -177,8 +174,7 @@ static void late_setting(void) {
     stop();
 }
 
-/* The dry path can be much louder than either room. Measure the return
- * as well as the dip. An early release boosts sustained notes. */
+/* No dry audio between rooms, even on the way back up. */
 static void switch_level(int from, int to, int hz, int pan) {
     int flags = WIDTH_SMART | (18 << WIDTH_SHIFT) | (1 << DYNAMICS_SHIFT);
     track(48000, mode(from) | flags);
@@ -202,11 +198,61 @@ static void switch_level(int from, int to, int hz, int pan) {
         if (d->room->key != room_key(rate, to) || d->room->wet < rate/50) continue;
         if (d->hold || d->dip || ++settled_blocks < 24) continue;
         assert(high < 1.16f * fmaxf(before, power));
-        assert(low > 0 && low < .5f * fminf(before, power));
+        assert(before > 0 && power > 0 && low == 0);
         stop();
         return;
     }
     assert(!"room did not settle");
+}
+
+/* Start with just the headroom gain. The Studio menu also enables width and
+ * attacks. While its files load, the old room must keep its own controls. */
+static void direct_to_studio(void) {
+    track(48000, mode(ROOM_DIRECT));
+    quiet();
+    hold = AT_OPEN;
+    *feed = mode(ROOM_STUDIO) | WIDTH_SMART | (18 << WIDTH_SHIFT) | (1 << DYNAMICS_SHIFT);
+    assert(play(1024, .2f) == 1024);
+    wait_for_loader();
+    assert(play(4096, .2f) == 4096);
+    assert(d->request && !d->incoming && !d->room->spatial->width && !d->room->spatial->dynamics);
+    hold = 0;
+    settled(ROOM_STUDIO);
+    assert(fabsf(d->room->spatial->width - .15f) < .0001f);
+    assert(fabsf(d->room->spatial->dynamics - .2f) < .0001f);
+    stop();
+}
+
+/* Crossfeed and the room both attenuate low, out-of-phase bass. An
+ * intermediate dry signal is much louder than either endpoint. */
+static void crossfeed_level(int from, int to) {
+    track(48000, from);
+    float before = 0, during = 0, after = 0;
+    int stable = 0;
+    for (int i = -60; i < 1000; ++i) {
+        for (int k = 0; k < 240; ++k) {
+            pcm[2*k] = .5f * sin(2 * M_PI * 40 * (i * 240 + k) / 48000);
+            pcm[2*k+1] = -pcm[2*k];
+        }
+        stereo_run(d, pcm, 240, i < 0 ? from : to);
+        float power = 0;
+        for (int k = 0; k < 480; ++k) power += pcm[k] * pcm[k];
+        if (i < 0) {
+            if (i >= -20) before = fmaxf(before, power);
+            continue;
+        }
+        during = fmaxf(during, power);
+        if (d->request) usleep(100);
+        if (d->request || d->feed.ramp || (to == 2 ? d->room != NULL : !d->room || d->room->wet < 960))
+            continue;
+        if (++stable > 40) after = fmaxf(after, power);
+        if (stable == 60) {
+            assert(before > 0 && after > 0 && during < 1.16f * fmaxf(before, after));
+            stop();
+            return;
+        }
+    }
+    assert(!"Crossfeed transition did not settle");
 }
 
 /* Turning Surround off while waiting for the new direct sound must
@@ -220,9 +266,10 @@ static void interrupt_switch(void) {
     stereo_run(d, pcm, 17, 0);
     stereo_run(d, pcm + 34, 943, 0);
     assert(!d->room && !d->hold && !d->dip);
-    assert(pcm[0] > 0 && pcm[0] < .025f && pcm[1919] == .5f);
-    for (int i = 1; i < 1920; ++i)
-        assert(pcm[i] >= pcm[i-1] && pcm[i] - pcm[i-1] < .002f);
+    assert(pcm[0] == 0 && pcm[1] == 0 && pcm[1918] == .5f && pcm[1919] == .5f);
+    /* Compare consecutive frames of each ear, not one ear with the other. */
+    for (int i = 2; i < 1920; ++i)
+        assert(pcm[i] >= pcm[i-2] && pcm[i] - pcm[i-2] < .002f);
     stop();
 }
 
@@ -955,6 +1002,9 @@ int main(void) {
     bad_headers(ROOM_STUDIO);
     loader_start();
     late_setting();
+    direct_to_studio();
+    crossfeed_level(2, mode(ROOM_STUDIO));
+    crossfeed_level(mode(ROOM_STUDIO), 2);
     for (int from = ROOM_SPATIAL; from < ROOM_LIMIT; ++from)
         for (int to = ROOM_SPATIAL; to < ROOM_LIMIT; ++to) {
             if (from == to) continue;

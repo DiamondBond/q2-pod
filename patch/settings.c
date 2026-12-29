@@ -579,9 +579,12 @@ static int headphones(int level, int mode, int room, mix_edit edit) {
             return 0;
     }
     if (to != ROOM_LIMIT) {
-        /* Removing the speakers leaves the current DSE mix alone. */
-        int v = from != to ? default_mix() : remembered_mix(to);
-        if (to == ROOM_DIRECT && from != ROOM_LIMIT) v = remembered_mix(from);
+        /* Room Off inherits a playing room's mix and recalls its own when DSE resumes. */
+        int v;
+        if (to == ROOM_DIRECT)
+            v = remembered_mix(from == ROOM_LIMIT ? to : from);
+        else
+            v = from != to ? default_mix() : remembered_mix(to);
         int width = edit.width ? edit.width - 1 : v % WIDTH_STEPS;
         int smart = edit.smart ? edit.smart - 1 : v / WIDTH_STEPS % 2;
         int dyn = edit.dyn ? edit.dyn - 1 : v / (2 * WIDTH_STEPS);

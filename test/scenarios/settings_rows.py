@@ -27,7 +27,8 @@ class RoomMachine(MonoMachine):
 effects=(18<<3)|(1<<8)|(1<<9)  # 115%, Smart, Low
 studio=effects|4|(4<<11)
 spatial=effects|4|(3<<11)
-direct=effects|4|(5<<11)  # config.ini uses 7 to avoid old trial rooms 5 and 6
+direct_only=4|(5<<11)  # config.ini uses 7 to avoid old trial rooms 5 and 6
+direct=effects|direct_only
 full=1<<14
 presence=2<<14
 m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',stock_rows=13,sub=PLAY_DSE,cls=RoomMachine)
@@ -60,7 +61,8 @@ passed()
 
 # The left tile resumes the selected room, then alternates rooms without switching off.
 for config,initial,first,contrast in [({},'Off',studio,full),
-                                      ({'DSEXROOM':'7','DSEDIRECT':'93'},'Off',direct,full),
+                                      ({'DSEXROOM':'7','DSEDIRECT':'5','DSECONTRAST':'0'},'Off',direct_only,0),
+                                      ({'SURROUND':'2','CROSSFEED':'2','DSEXROOM':'7','DSEDIRECT':'5'},'Paused',direct_only,full),
                                       ({'SURROUND':'2','CROSSFEED':'2','DSEXROOM':'3','DSECONTRAST':'0'},'Paused',spatial,0)]:
     m,rows,texts,_,click=settings_page('audioset','scroll_view_playset',config,stock_rows=13,sub=PLAY_DSE,cls=RoomMachine)
     m.stack=[m.top]; m.nodes[m.wm]=dict(type='window_manager',name='',children=m.stack,visible=1)
@@ -74,8 +76,8 @@ for config,initial,first,contrast in [({},'Off',studio,full),
     assert tile('KEY_PREV')==['DSE',initial]
     pair=[spatial,studio] if first==studio else [studio,spatial]
     for word in [first]+pair*2:
-        name={studio:'Studio',spatial:'Spatial',direct:'Off'}[word]
-        assert tile('KEY_CENTER')==['DSE','On' if word==direct else name] and m.updates==[word|contrast]
+        name={studio:'Studio',spatial:'Spatial',direct_only:'Off'}[word]
+        assert tile('KEY_CENTER')==['DSE','On' if word==direct_only else name] and m.updates==[word|contrast]
         assert row_text(m,rows[0])=='DSE: On' and row_text(m,rows[1])=='Room: '+name
     m.refuse=True
     assert tile('KEY_CENTER')==['DSE',name] and not m.updates and m.get(m.flag)==word|contrast
@@ -102,10 +104,10 @@ m.refuse=False
 assert click(1)==[(93,'Q2POD','DSEDIRECT'),(7,'Q2POD','DSEXROOM')] and m.updates==[custom|(5<<11)]
 assert row_text(m,rows[2])=='Stereo Width: 140%' and switch_image(m,rows[3])=='switch_off' and row_text(m,rows[4])=='Dynamics: gain_high'
 assert click(0)==[(0,'Q2POD','SURROUND')] and not m.get(m.flag)
-assert click(0)==[(80,'Q2POD','DSEDIRECT'),(1,'Q2POD','SURROUND')] and m.get(m.flag)==direct|full
-assert click(3)==[(59,'Q2POD','DSEDIRECT')] and switch_image(m,rows[3])=='switch_off'
-assert click(4)==[(101,'Q2POD','DSEDIRECT')] and row_text(m,rows[4])=='Dynamics: gain_high'
-assert click(5)==[(2,'Q2POD','DSECONTRAST')] and m.get(m.flag)==(18<<3)|(2<<9)|4|(5<<11)|presence
+assert click(0)==[(1,'Q2POD','SURROUND')] and m.get(m.flag)==custom|(5<<11)
+assert click(3)==[(114,'Q2POD','DSEDIRECT')] and switch_image(m,rows[3])=='switch_on'
+assert click(4)==[(30,'Q2POD','DSEDIRECT')] and row_text(m,rows[4])=='Dynamics: Off'
+assert click(5)==[(2,'Q2POD','DSECONTRAST')] and m.get(m.flag)==(10<<3)|(1<<8)|direct_only|presence
 assert row_text(m,rows[0])=='DSE: On' and row_text(m,rows[1])=='Room: Off'
 passed()
 

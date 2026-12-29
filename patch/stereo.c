@@ -213,8 +213,7 @@ static void shape_run(stereo_dsp *d, float *a, unsigned frames, float *dry) {
     if (ramp_on(&h->smart)) smart_run(d, a, frames, dry);
 }
 
-/* The dry bridge between rooms can be much louder than either room.
- * Fade down in 10 ms. Give the incoming room 80 ms to build its reflections
+/* Fade out the old room in 10 ms. Give the incoming room 80 ms to build its reflections
  * on the way back up. Both ends have zero slope. Off takes the short way
  * back from the current gain, even if the switch was interrupted. */
 static void room_dip(stereo_dsp *d, float *a, unsigned frames, int room) {
@@ -229,7 +228,7 @@ static void room_dip(stereo_dsp *d, float *a, unsigned frames, int room) {
         } else
             d->dip = d->dip > release ? d->dip - release : 0;
         float x = 1 - d->dip * scale;
-        float gain = .04f + .96f * x * x * x * (4 - 3 * x);
+        float gain = x * x * x * (4 - 3 * x);
         a[0] *= gain;
         a[1] *= gain;
     }
@@ -282,8 +281,15 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
     float extra = smart ? (percent - 100) * .01f : 0;
     /* Both rooms measure coherence and attacks before routing each band.
      * Let any previous controls slide out instead of applying them twice. */
-    if (frames && (d->room || (room && !d->unavailable)) &&
-        room_controls(d, room, extra, .2f * dynamics)) {
+    int controls = frames && (d->room || (room && !d->unavailable))
+                       ? room_controls(d, room, extra, .2f * dynamics)
+                       : 0;
+    if (room && d->request && d->started) {
+        /* A new room's defaults must not lift the old signal during a slow read. */
+        width = d->width.choice;
+        smart = h->smart.choice;
+        dynamics = h->dynamics.choice;
+    } else if (controls) {
         smart = dynamics = 0;
         extra = 0;
     }

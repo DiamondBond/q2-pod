@@ -1003,6 +1003,13 @@ static void select_room(stereo_dsp *d, int on, int fade) {
             d->incoming = 0;
         }
     }
+    if (!on && d->incoming) {
+        /* The outgoing room has stayed fully wet. Begin a normal power-off
+         * from there, even if the listener reverses the switch again. */
+        room_retire(d->incoming);
+        d->incoming = 0;
+        d->room->wet = fade;
+    }
     if (!on || d->incoming) return;
     if (d->room && key == d->room->key) {
         if (d->request) room_cancel(d);
@@ -1026,10 +1033,10 @@ static void select_room(stereo_dsp *d, int on, int fade) {
         d->room = s;
         return;
     }
-    /* Run one renderer at a time. Keep dry playback down until the
-     * incoming direct sound is ready. */
+    /* Run one renderer at a time. Stay muted through the new room's
+     * input ramp, direct delay and limiter lookahead. */
     d->incoming = s;
-    d->hold = fade - 1 - s->wet;
+    d->hold = fade - 1 - s->wet + PEAK_DELAY;
 }
 
 /* One millisecond past the near peak lets the final direct pulse reach
@@ -1054,6 +1061,7 @@ int room_controls(stereo_dsp *d, int on, float width, float dynamics) {
     }
     struct surround *s = d->incoming ? d->incoming : d->room;
     if (!on || !s) return 0;
+    if (s->key != room_key(d->feed.rate, d->selection)) return 1;
     spatial *x = s->spatial;
     x->width = width;
     x->dynamics = dynamics;
@@ -1079,6 +1087,7 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
             if (on) {
                 replace_room(d, d->incoming);
                 s = d->room;
+                s->wet = fade;
                 continue;
             }
             room_retire(d->incoming);
@@ -1108,8 +1117,16 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
             }
             float x = __builtin_fabsf(a[0]), y = __builtin_fabsf(a[1]);
             float dry = x > y ? x : y;
-            if (d->feed.on || (!on && level)) xfeed_run(&d->feed, a, 1, on ? 0 : level, 0);
-            if (toward && s->wet == fade) {
+            /* Crossfade the two processed signals. Fading Crossfeed itself
+             * to unity first would briefly expose the unfiltered bass. */
+            if (d->feed.on && on && s->wet == fade) {
+                float peak = d->feed.peak;
+                xfeed_reset(&d->feed, d->feed.rate);
+                d->feed.peak = peak;
+            } else if (d->feed.on || (!on && level))
+                xfeed_run(&d->feed, a, 1, on ? d->feed.to : level, 0);
+            if (d->incoming || (toward && s->wet == fade)) {
+                if (d->incoming) --s->wet;
                 a[0] = l, a[1] = r;
             } else {
                 s->wet += toward ? 1 : -1;
@@ -1121,7 +1138,7 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
             }
             int left = s->wet > d->feed.ramp ? s->wet : d->feed.ramp;
             if (active != !!level) active += (!!level - active) / (1 + (on ? fade - s->wet : left));
-            float preview = anticipate(&s->detector, a, s->wet, fade);
+            float preview = anticipate(&s->detector, a, d->incoming ? fade : s->wet, fade);
             stereo_limit(&d->feed, out, a, dry, 1 - active, level ? 0 : left, x_ceiling, preview);
             ++i;
             a += 2;

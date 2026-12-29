@@ -90,8 +90,14 @@ unsigned xfeed_run(xfeed_dsp *d, float *a, unsigned frames, int want, stereo_out
     if (want != d->to) {
         d->to = want;
         design(d->to_c, want, d->rate);
-        d->ramp = d->rate / XF_RAMP_HZ;
-        for (int k = 0; k < 5; ++k) d->dc[k] = (d->to_c[k] - d->c[k]) / d->ramp;
+        if (!out && !d->on && d->mix == 1) {
+            /* A fully wet room starts us at zero gain. A partly dry
+             * return from Off still needs the coefficient ramp. */
+            memcpy(d->c, d->to_c, sizeof d->c);
+        } else {
+            d->ramp = d->rate / XF_RAMP_HZ;
+            for (int k = 0; k < 5; ++k) d->dc[k] = (d->to_c[k] - d->c[k]) / d->ramp;
+        }
         d->on = 1;
     }
     if (!d->on) return 0; /* Off and settled: bit-exact */

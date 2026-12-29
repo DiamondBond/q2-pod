@@ -433,7 +433,7 @@ typedef struct {
     struct surround *incoming;
     int selection, request;
     unsigned contrast;
-    int hold, dip;           /* room change via dry: frames to release, depth in frames */
+    int hold, dip;           /* room change: frames to release, depth in frames */
     unsigned pending_frames; /* settle the current room before switching again */
     int started, unavailable;
     stereo_ramp width, cross; /* cut from this channel and signed mix from the other */
