@@ -10,6 +10,7 @@ import pytest
 import host
 import art as tools_art  # tools/, on the path host.py set: the art's own sizes
 from conftest import NAVIGATION_SOURCE, O, Config, Deques, Files, Externpic, ask_cover, channels_low_first, in_fork, rgba, ui_name
+from test_nav_loop import keys, stock_bytes  # noqa: F401 (fixtures)
 from test_nav_painters import bright
 from test_card_theme import ct, ct_fields  # noqa: F401 (fixtures)
 
@@ -2074,7 +2075,7 @@ def test_a_second_paused_scrub_left_with_return_keeps_its_own_target(fw, ui, mcl
         now.key(KEY_NEXT)
     to = now.value()
     assert to > first
-    fw.fn('np_cancel', None)()  # Return
+    assert fw.fn('navigation__page_release', C.c_int, C.c_uint)(O['KEY_RETURN']) == STOP and not st.scrub
     assert [s[1] for s in now.seeks()] == [first, to] and now.value() == to
     assert len(ui.due('settle_poll')) == 1 and fw.calls('playing_timer_start') == []
 
@@ -2755,6 +2756,15 @@ def test_a_scrub_s_ticks_on_the_lyrics_page_move_its_target_and_no_lyrics(fw, ui
     assert tick(KEY_NEXT) == tick(KEY_PREV) == 0 and st.scrub == 1 and st.lyric_held == 0 and lyr.settle() == home
     st.scrub = 0
     assert tick(KEY_NEXT) == 1
+
+
+@pytest.mark.parametrize('key, step', [(KEY_NEXT, 1), (KEY_PREV, -1)])
+def test_a_wheel_key_on_lyrics_moves_one_line_and_leaves_playback_alone(fw, keys, ui, mcl, st, key, step):
+    theme(fw, st, CLASSIC)
+    lyr = Lyrics(fw, ui, mcl, st, sec=35)
+    home = lyr.settle()
+    assert keys(key) == STOP
+    assert lyr.settle() == home + step * SLOT and st.lyric_held == 1 and not lyr.seeks()
 
 
 def test_a_small_turn_only_nudges_and_springs_back_still_following(fw, ui, mcl, st, wheel):

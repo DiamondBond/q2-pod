@@ -1014,6 +1014,27 @@ class Table:
         return row
 
 
+def test_an_album_grid_under_a_sliding_page_keeps_its_own_count(fw, ui):
+    from test_nav_hold import Menu
+    fw.var('fw_ctx_album_modetype', C.c_int).value = 1
+    page = Table(fw, ui, 2, pool=2, name='album_page')
+    for row in page.pool:
+        struct.pack_into('<Q', row.block, W_EMITTER, 0)  # the tiles take taps, each on its own
+        for col in range(3):
+            ui.widget('button', row, (125 * col, 0, 125, ROW_H), click=True)
+    page.view.props.update({COUNT: 5, SEL: 4})
+    show_songs(fw, [1, 2])  # the open album's two songs
+    top = Page(ui, titles(2), name='albuminfo_page')
+    top.win.props[b'anim_hint'] = b'htranslate'
+    m = fw.var('g_menu', Menu)
+    paint(fw, page)
+    assert (m.cols, m.rows, list(m.id[:m.n])) == (3, 5, list(range(5)))
+    assert page.selected == 4
+    ui.top = page.win
+    paint(fw, page)
+    assert (m.rows, list(m.id[:m.n])) == (2, [0, 1])
+
+
 def show_songs(fw, records):
     fw.var('fw_ctx_p_deque_showlist', C.c_ulong).value = Deques(fw).new(records)
 

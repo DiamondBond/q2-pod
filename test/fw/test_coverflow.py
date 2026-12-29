@@ -4022,7 +4022,8 @@ def test_settings_slides_in_over_the_list_and_return_slides_the_list_back(fw):
     assert ui[h.art].visible and title() == b'Settings'
     ui.click(h.rows['img_settings'])  # open already: nothing moves
     assert len(ui.animators) == 1
-    assert not back(h.art) and back(h.win) == 1
+    assert not back(h.art)
+    assert fw.fn('navigation__page_release', C.c_int, C.c_uint)(O['KEY_RETURN']) == 11  # STOP
     assert ui[h.main].visible and ui[h.main].sensitive and not ui[h.sets].visible and not ui[h.sets].sensitive
     assert ui.at(h.main)[0] == -SPLIT_W and ui.animators[-1][0] == h.main  # in from the left
     assert title() == b'' and not back(h.win)
