@@ -1,33 +1,42 @@
 # Changelog
 
 - **2.1.5**:
-  - Glass themes keep **Quick Settings**, confirmations, the **DSP Panel** and the volume bar clear of the Q2’s rounded corners. On Compact, Home and Settings fit eight whole rows and keep the highlight inside the bezel.
-  - The first time you turn on **DSE**, it starts in **Spatial** with **Smart Width** and **Dynamics** on **Auto**. Saved room and width choices take precedence.
-  - Turning on or resuming **DSE** switches **Mono Audio** and **Night Listening** off. You can turn either one back on in Playback.
-  - **Dynamics Auto** adds up to the lift of **Low** and eases back on sharp peaks. Cycle through **Off → Auto → Low → High** in the menu or on the DSP Panel.
-  - When a recording already has reverb, **DSE → Spatial** softens its own later reflections, even if the reverb takes several seconds to fade. With **Dynamics Auto**, Spatial also gives cymbal hits less treble boost and softer reflections. Both **Studio** and **Spatial** gently soften the shimmer as a cymbal fades.
-  - **Studio** and **Spatial** reduce faint extra tones in the reflections when notes close in pitch play from different stereo positions.
-  - Turning on **DSE** while stopped applies it from the start of the next song.
-  - Starting **AirPlay** during a crossfade keeps the Q2’s headphone effects off the speaker, including the end of the previous song.
-  - Choose **Playback → DSE → Smart Width → Auto** to adjust width as the music changes. Auto keeps your manual percentage for later. Both **On** and **Auto** ease off on nearly mono and very wide recordings.
-  - With **DSE** on, **Smart Width Auto** keeps the backing steadier through repeated hits and changes in stereo width. Voices and instruments hold their positions better as other sounds move between the ears.
-  - Until you save a width, the manual setting follows the room at **115%** in **Studio** and **130%** in **Spatial**. Spatial Auto can reach **150%** in the midrange when the backing has room to spread.
-  - On the **DSP Panel**, hold **DSE** or hold Centre with DSE selected to open **Playback → DSE**. Press Return to see your changes on the panel.
-  - Holding **Return** after **Centre + Return** works even if you held the shortcut down. From settings opened through **Quick Settings** or the **DSP Panel**, a hold closes the panel and takes you to Now Playing or Home.
-  - Switching **DSE** on or off blends the two signals once, reducing brief dips and keeping the volume steady while the room loads.
-  - **Smart Width** treats a pause with quiet dither like digital silence. Outside DSE, switching to Auto or coming back from a short pause no longer causes a sudden jump in width.
-  - The **DSE** limiter eases into deep cuts more gently when a loud peak in one channel needs both channels to come down.
-  - **Dynamics Auto** responds more consistently to notes after short pauses and keeps adapting as you switch settings.
-  - The EQ’s **Auto preamp** catches narrow peaks where boosts and cuts overlap near the top of the playable range. Editing a band before a strong bass boost also avoids a brief surge from the old setting.
-  - A short peak hold keeps loud bass from making the volume or stereo width pulse during limiting.
-  - **Mono Audio** and **Swap L/R** blend over 5 ms when you change them during playback, including during Crossfade.
-  - **Crossfeed** now fades in and out at the same pace, including at high sample rates.
-  - **Night Listening** no longer briefly boosts the quiet sound immediately after a sharp hit.
-  - In the **App Store**, install [Calories](https://github.com/lampsonlnguyen/q2-calories) to log meals and activities offline, or [Audiobookshelf](https://github.com/mkitza/q2-audiobookshelf) to stream books from your server and download them to the card.
-  - The **Games** tab adds [Charades](https://github.com/lampsonlnguyen/q2-charade). Guess the word on the screen while your friends act it out. Your music keeps playing.
-  - [Dial 4](https://github.com/DiamondBond/q2-pod-themes/releases/tag/dial-4) adds six accents and a round album cover that turns during playback. Turn on **Reduce Motion** to keep it still.
-  - In an album or **Library → Songs**, turn the wheel up from the first song to select **Play All**, then press Centre.
-  - If the card fails to save a playlist cover, the Q2 tries that cover again later. Before, the playlist could stay without one.
+  - **Diamond Sound Engine (DSE)**
+    - On first use, [**Playback → DSE**](https://diamondbond.github.io/q2-pod/guide/#dse) starts in **Spatial** with **Smart Width** and **Dynamics** on **Auto**. Saved choices take priority. Turning on or resuming DSE switches **Mono Audio** and **Night Listening** off. You can turn either back on in Playback.
+    - **Smart Width Auto** adjusts the stereo width as the music changes. Its limit varies from 100% to 130%. In Spatial, it can reach 150% for sounds at the sides between 1 and 4.5 kHz. Both **On** and **Auto** ease off on nearly mono and very wide recordings.
+    - **Auto** locks the **Stereo Width** slider and keeps your manual setting for later. Until you save a percentage, the slider follows the room at **130% in Spatial** and **115% elsewhere**.
+    - **Smart Width** keeps voices and instruments in place more consistently through repeated drum hits, moving sounds and short pauses. Faint background dither in a pause no longer changes the width or reflections.
+    - **Dynamics Auto** gives drum hits up to the same boost as **Low** and backs off when peaks already stand out. It adapts more smoothly after short pauses. Cycle through **Off → Auto → Low → High** in Playback or on the **DSP Panel**.
+    - With **Dynamics Auto**, **Studio** and **Spatial** gently soften the shimmer as cymbals fade. Spatial also reduces the treble boost and softens reflections on sharp hits.
+    - When a recording already has a long reverb tail, **Spatial** reduces its own late reflections by up to 20%, leaving the direct sound and early reflections intact.
+    - **Studio** and **Spatial** keep centred sounds steadier and reduce faint extra tones when notes close in pitch come from different directions. **Spectral Contrast** halves the boost near 3 and 4 kHz.
+    - Switching DSE on or off causes less of a dip in volume. Turn it on while stopped and it takes effect from the first note of the next song.
+    - On the **DSP Panel**, hold **DSE** or hold Centre with DSE selected to open its settings. Press Return to see your changes on the panel.
+  - **Playback and EQ**
+    - When you switch to **AirPlay** during a crossfade, the speaker gets both songs without headphone effects. Switch back and the Q2 applies your effects to the rest of the fade.
+    - The **DSE** limiter reduces both channels more smoothly when one peaks. A short peak hold keeps loud bass from making the volume or stereo width pulse.
+    - **Auto preamp** catches narrow treble peaks where EQ boosts and cuts overlap. Editing a band before a strong bass boost no longer causes a brief surge.
+    - **Mono Audio** and **Swap L/R** blend over 5 ms during playback, including during **Crossfade**. **Crossfeed** fades in and out at the same pace at every sample rate.
+    - **Night Listening** no longer boosts the quiet sound immediately after a sharp hit.
+    - **EQ presets** can save both new Auto modes. If you plan to downgrade, keep your old settings backup and presets. Earlier firmware can reject files with the new settings.
+  - **Library and controls**
+    - In an album or **Library → Songs**, turn the wheel up from the first song to select **Play All**, then press Centre.
+    - **Cover Flow** and **Playlists** retry artwork the card couldn’t save. Cover Flow keeps the previous cover if it can’t replace it.
+    - Holding **Return** works again after holding **Centre + Return**. From settings opened through **Quick Settings** or the **DSP Panel**, hold Return to close the panel and go back to Now Playing or Home.
+    - **Play/Pause**, **Previous** and **Next** now reach the player app you have open. Switching to another app, a station or local music stops the previous player from taking control back while it pauses.
+    - Mark a radio station as a favourite and the heart updates for every entry with the same stream URL. After a card swap or USB storage session, the Q2 ignores taps on the heart until the app refreshes the list.
+    - If a card write fails, **Upload Scrobbles** tries to restore the previous archive so a retry won’t add the same listens twice.
+  - **Setup, themes and apps**
+    - **Setup** saves your language or theme and the next screen before restarting. If saving fails, you can try again on the same screen. If Setup can’t open, it tries again at the next startup.
+    - If a language download fails, **More Languages…** stays available. The **App Store** keeps language packs in their own section and still lets you remove installed apps that have left the catalogue.
+    - **Smart Wi-Fi** no longer turns Wi-Fi on for an offline app’s **Now Playing** screen unless a station is active.
+    - Old Home shortcuts to apps whose IDs the firmware now reserves no longer open the wrong player. Songs in those apps’ folders stay out of the scrobble log while the app is installed.
+    - Glass themes keep **Quick Settings**, confirmations, the **DSP Panel** and the volume bar clear of the Q2’s rounded corners. On Compact, Home and Settings fit eight whole rows and keep the highlight inside the bezel.
+    - [Dial 4](https://github.com/DiamondBond/q2-pod-themes/releases/tag/dial-4) adds six accents and a round album cover that turns during playback. Turn on **Reduce Motion** to keep it still.
+    - In the **App Store**, install [Calories](https://github.com/lampsonlnguyen/q2-calories) to log meals and activities offline, or [Audiobookshelf](https://github.com/mkitza/q2-audiobookshelf) to stream books from your server, sync your place and download books to the card.
+    - The **Games** tab adds [Charades](https://github.com/lampsonlnguyen/q2-charade). Guess the word on the screen while your friends act it out. Your music keeps playing.
+  - **Stability**
+    - Broader checks help catch playback gaps, lost queue or playlist changes, missing artwork, display glitches and failures to recover from interrupted downloads or settings saves.
 - **2.1.4**:
   - **Diamond Sound Engine (DSE)**
     - **Realistic Surround** and **Listening Room** have moved from **Playback → Channels** to [**Playback → DSE**](https://diamondbond.github.io/q2-pod/guide/#dse), just below **Volume**. Turn on **DSE** and choose a **Room**. You can change rooms even when DSE is off or paused.
