@@ -2128,6 +2128,26 @@ def test_centre_return_opens_the_selected_page(fw, stock_bytes, value, page):
     assert opened == [page] and not fw.calls('on_wm_tsmove_fun')
 
 
+@pytest.mark.parametrize('target', [16, 22])
+@pytest.mark.parametrize('first, second', [(KEY_RETURN, KEY_CENTER), (KEY_CENTER, KEY_RETURN)])
+@pytest.mark.parametrize('reverse', [False, True])
+def test_holding_the_shortcut_does_not_swallow_the_next_return_hold(fw, stock_bytes, target, first, second, reverse):
+    keys = Input(fw, stock_bytes)
+    Config(fw, CENTRERETURN=target)
+    keys(DOWN, first), keys(DOWN, second, 70)
+    for _ in range(4):
+        keys(DOWN, first, 190), keys(DOWN, second, 10)
+    a, b = (second, first) if reverse else (first, second)
+    keys(UP, a, 10), keys(UP, b, 20)
+    assert fw.calls('navigator_to')
+    keys.stock.clear()
+    keys(DOWN, KEY_RETURN, 50)
+    for _ in range(4):
+        keys(DOWN, KEY_RETURN, 200)
+    keys(UP, KEY_RETURN, 30)
+    assert keys.stock == [(DOWN, KEY_RETURN)] * 5 + [(UP, KEY_RETURN)]
+
+
 def sound_gesture(fw, stock_bytes, target, **settings):
     keys = Input(fw, stock_bytes)
     ui = keys.ui

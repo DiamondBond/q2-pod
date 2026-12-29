@@ -18,6 +18,15 @@ static struct {
 } panel __attribute__((section(".scratch")));
 
 int sound_panel_page(widget_t *top) { return top && panel.dialog == top; }
+/* Stock cannot switch to a window behind an open dialog, even when a settings
+ * page covers it. The panel may already be detached and awaiting destruction. */
+int sound_panel_close(widget_t *wm) {
+    if (!panel.dialog) return 0;
+    for (unsigned i = widget_count_children(wm); i; --i)
+        if (widget_get_child(wm, i - 1) == panel.dialog)
+            return window_manager_close_window_force(wm, panel.dialog);
+    return 0;
+}
 static int front(void) {
     return panel.dialog && panel.dialog == window_manager_get_top_window(window_manager());
 }

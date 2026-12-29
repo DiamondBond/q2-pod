@@ -3335,7 +3335,7 @@ int compact_now_playing(void) {
         if (top == kb_wheel_win) return kb_wheel_exit(), 0;
         /* Close the DSP Panel before routing the hold. Its destroy handler releases comparison. */
         if (sound_panel_page(top)) {
-            if (window_manager_close_window_force(wm, top)) return 0;
+            if (sound_panel_close(wm)) return 0;
             top = window_manager_get_top_window(wm);
             if (!top) return 0;
         }
@@ -3357,6 +3357,7 @@ int compact_now_playing(void) {
         if (st.hold_home && classic && coverflow_home_back(top)) {
             /* a list open on Home: its main list */
         } else if (st.hold_home && tk_strcmp(name, "home_page")) {
+            if (sound_panel_close(wm)) return 0;
             st.np_origin = (void *)0;
             if (classic) coverflow_home_top();
             navigator_back_to_home();
@@ -3375,6 +3376,7 @@ int compact_now_playing(void) {
             }
         } else if (queue_loaded()) { /* nothing loaded: no Now Playing to look at */
             static const int context[4] = { 0, 0, 0xff, 2 };
+            if (sound_panel_close(wm)) return 0;
             st.np_origin = top;
             navigator_switch_to_with_context("playing_page", context, 0);
         }

@@ -768,6 +768,51 @@ def test_panel_tracks_the_output_and_resumes_surround_without_a_write(fw):
     assert p.labels(3) == ['DSE', 'Studio'] and not fw.calls('write_int_config')
 
 
+@pytest.mark.parametrize('result', ['playing', 'home', 'refused', 'unloaded'])
+def test_hold_return_from_dse_settings_can_cross_the_panel_to_now_playing(fw, st, stand_in, result):
+    p = Panel(fw, EQ_3, HOLDRETURN=int(result == 'home'))
+    p.click(0)
+    assert p.card.state().hold == 1
+    p.key('PREV')
+    assert centre_hold(fw) == STOP and p.routes[-1] == b'playset/playset_page'
+    page = p.window('playset_page')
+    home = p.window('home_page', top=False)
+    p.wm.children[:] = [home, p.caller, p.dialog, page]
+    hold = Hold(fw, p, stand_in, hold_home=b'1' if result == 'home' else b'0', loaded=result != 'unloaded')
+
+    def close(wm, w, *_):
+        assert w == p.dialog.addr
+        if result == 'refused':
+            return 1
+        p.wm.children.remove(p.dialog)
+        return 0
+
+    def switch(name, ctx, *_):
+        # Stock refuses to bring an existing playing_page past an open dialog.
+        if p.dialog in p.wm.children:
+            return 2
+        p.wm.children.remove(p.caller)
+        p.wm.children.append(p.caller)
+        return 0
+
+    fw.mock('window_manager_close_window_force', close)
+    fw.mock('navigator_switch_to_with_context', switch)
+    pages = hold()
+    assert hold.latch() == 1
+    assert len(fw.calls('window_manager_close_window_force')) == int(result != 'unloaded')
+    if result in ('refused', 'unloaded'):
+        assert pages == ['home_page', 'playing_page', 'sortselect_dialog', 'playset_page']
+        assert not fw.calls('navigator_switch_to_with_context') and p.card.state().hold == 1
+        return
+    p.fire(p.dialog, O['EVT_DESTROY'])
+    assert p.card.state().hold == 0
+    if result == 'home':
+        assert pages == ['home_page']
+    else:
+        assert pages == ['home_page', 'playset_page', 'playing_page']
+        assert st('np_origin', C.c_void_p).value == page.addr
+
+
 @pytest.mark.parametrize('result', ['open', 'back', 'home', 'refused', 'empty'])
 def test_hold_return_closes_the_panel_and_acts_on_the_page_below(fw, st, stand_in, result):
     """Left open underneath, the panel kept the compared EQ level, so an EQ that read Off stayed turned down."""
@@ -796,6 +841,7 @@ def test_hold_return_closes_the_panel_and_acts_on_the_page_below(fw, st, stand_i
     fw.mock('window_manager_close_window_force', close)
     fw.mock('window_manager_get_top_window', lambda *_: p.wm.children[-1].addr if p.wm.children else 0)
     pages = hold()
+    assert len(fw.calls('window_manager_close_window_force')) == 1
     if result == 'refused':
         assert pages[-1] == 'sortselect_dialog' and p.card.state().hold == 1 and not hold.opened
         return

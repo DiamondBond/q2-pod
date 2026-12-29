@@ -999,6 +999,7 @@ int centre_return_set(int target, const char *id);
 
 /* sound_panel.c */
 void sound_panel_open(widget_t *top);
+int sound_panel_close(widget_t *wm);
 int sound_panel_key(widget_t *top, unsigned key);
 int sound_panel_page(widget_t *top);
 int sound_panel_hold(void);
