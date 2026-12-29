@@ -315,7 +315,8 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
         slide(&h->dynamics, dynamics, 0.2f * dynamics, fade);
     }
 
-    if (width != d->width.choice) {
+    /* A seek can interrupt a slide even when its target stays the same. */
+    if (!d->started || width != d->width.choice) {
         int w = width ? percent : 100;
         float mix = (100 - w) / (2.0f * (w > 100 ? w : 100));
         slide(&d->width, width, __builtin_fabsf(mix), fade);

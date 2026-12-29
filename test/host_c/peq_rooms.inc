@@ -843,6 +843,12 @@ static void room_reset(int hz, int id) {
         assert(x->response == curves[i] && s->detector.at == (i+1)*4093 % BATCH);
     }
     assert(!fetestexcept(errors));
+    /* Seek partway through the slide from plain width back to Smart Width.
+     * The new signal should start with only the room's width applied. */
+    *feed = base & ~WIDTH_SMART;
+    assert(play(4096, .1f) == 4096);
+    *feed = base;
+    assert(play(241, .1f) == 241 && d->width.left);
     sought = 1;
     for (int i = 0; i < 4; ++i) {
         assert(play(4096, .1f) == 4096);
