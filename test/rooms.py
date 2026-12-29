@@ -21,8 +21,9 @@ RATES = (44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000)
 AUTO = (31 << 3) | 256
 DRIVER = r'''
 #include "peq.h"
+#include <fenv.h>
 long long now_ns(void) { return 0; }
-int run(float *x, unsigned n, int rate, int id, int flags, unsigned block, float cut) {
+int run(float *x, unsigned n, int rate, int id, int flags, unsigned block, float cut, int check_fp) {
     stereo_dsp d;
     stereo_reset(&d, rate);
     int setting = flags;
@@ -32,6 +33,8 @@ int run(float *x, unsigned n, int rate, int id, int flags, unsigned block, float
         if (!d.room) return 0;
         setting |= FEED_SURROUND | (id << ROOM_SHIFT);
     }
+    int errors = FE_INVALID | FE_OVERFLOW | FE_UNDERFLOW;
+    if (check_fp) feclearexcept(errors);
     unsigned sizes[] = {1, 511, 17, 1024, 4037, 4096, 177, 2048, 3};
     for (unsigned i = 0; n; ++i) {
         unsigned m = block ? block : sizes[i % (sizeof sizes / sizeof *sizes)];
@@ -42,7 +45,7 @@ int run(float *x, unsigned n, int rate, int id, int flags, unsigned block, float
     }
     int ok = !id || d.room != 0;
     free(d.room);
-    return ok;
+    return ok && (!check_fp || !fetestexcept(errors));
 }
 '''
 
@@ -56,11 +59,11 @@ def compile_filter(folder, baseline=None):
                     '-o', lib], input=DRIVER, text=True, check=True)
     run = C.CDLL(str(lib)).run
     run.argtypes = [np.ctypeslib.ndpointer(np.float32, ndim=2, flags='C_CONTIGUOUS'),
-                    C.c_uint, C.c_int, C.c_int, C.c_int, C.c_uint, C.c_float]
+                    C.c_uint, C.c_int, C.c_int, C.c_int, C.c_uint, C.c_float, C.c_int]
 
-    def process(x, rate, room, flags=0, block=0, cut=0):
+    def process(x, rate, room, flags=0, block=0, cut=0, check_fp=False):
         y = np.array(x, dtype=np.float32, order='C', copy=True)
-        assert run(y, len(y), rate, room, flags, block, cut)
+        assert run(y, len(y), rate, room, flags, block, cut, check_fp)
         return y
     return process
 
@@ -466,6 +469,43 @@ def auto_dynamics(process, rate, room):
     assert .24 < hit < .31 and .85 < soft < 1.001, (rate, room, hit, soft)
 
 
+def treble_attacks(process, rate):
+    # Check the direct attack and its reflection separately in each ear.
+    # A centred hit and either pan must get the same upper-band treatment.
+    at = rate//3
+    flags = AUTO | (1 << 14)  # Smart Width Auto and Full range
+    # Leave over half a second for the attack detector to decay into silence.
+    x = np.zeros((rate, 2))
+    for room in (3, 4):
+        for pan in ((1, 0), (0, 1), (1, 1)):
+            x[at] = np.array(pan)*.28
+            pair = np.stack([process(x, rate, room, flags | (d << 9), check_fp=True) for d in (0, 3)])
+            start = np.argmax(abs(pair[0]).max(axis=1))
+            for band in ((6000, 14000), (700, 2600)):
+                sos = signal.butter(4, band, 'bandpass', fs=rate, output='sos')
+                y = signal.sosfiltfilt(sos, pair, axis=1)
+
+                def change(a, b):
+                    section = y[:, start+round(a*rate):start+round(b*rate)]
+                    off, auto = np.sum(section**2, axis=1)
+                    return 10*np.log10(auto/off)
+
+                direct = change(-.002, .0025)
+                reflected = change(.003, .065)
+                if room == 3 and band[0] == 6000:
+                    assert np.all((.10 < direct) & (direct < .18)), direct
+                    assert np.all((-1.8 < reflected) & (reflected < -1.4)), reflected
+                else:
+                    assert np.all(direct > .20), direct
+                    assert np.max(abs(reflected)) < .04, reflected
+
+    # A steady high note recovers its full level after the attack.
+    tone = .08*np.sin(2*np.pi*9100*np.arange(rate)/rate)
+    x = np.column_stack((tone, tone))
+    off, auto = (process(x, rate, 3, flags | (d << 9)) for d in (0, 3))
+    assert np.max(abs(off[rate//2:]-auto[rate//2:])) < 1e-5
+
+
 def width_onset(process, rate, room):
     # Repeat three entrances at different offsets within an analysis hop.
     # Start from silence, a held centre, or a centre with a panned kick
@@ -656,6 +696,7 @@ def check(process, old=None):
     for rate in RATES:
         if rate in RATES[:2]:
             auto_width(process, rate)
+            treble_attacks(process, rate)
             quiet_gap(process, rate)
             linked_peak(process, rate)
         for room in (0, 3, 4, 5):

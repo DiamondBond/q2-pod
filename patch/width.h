@@ -90,7 +90,7 @@ static inline float width_scale(const width_meter *m, int automatic) {
  * edge. An already wide recording has little common signal left. */
 typedef struct {
     float common, rank, detail;
-    float mid, side, pan, phase;
+    float side, pan, phase;
 } width_image;
 
 static inline width_image width_analyse(float ll, float rr, float re, float im) {
@@ -102,7 +102,7 @@ static inline width_image width_analyse(float ll, float rr, float re, float im) 
     float detail = smooth_level((.96f - r) / .38f) * smooth_level((a - .08f) / .40f);
     /* The source estimate stays defined for equal independent inputs. */
     float k = 1 / (1 + r);
-    return (width_image){ a, r, detail, (r + a) * k, (r - a) * k, b * k, c * k };
+    return (width_image){ a, r, detail, (r - a) * k, b * k, c * k };
 }
 
 #endif

@@ -9,7 +9,7 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Modified for DSE Studio and Spatial with shared analysis and recovery across quiet gaps. */
+/* Modified for DSE Studio and Spatial with shared analysis, quiet gaps and treble attacks. */
 
 /* The bass drum needn't make the voice louder to count as an attack.
  * A decaying peak rejects repeated cycles. A note sliding between bands
@@ -84,6 +84,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
      * At half scale this takes 115% to 130%, at full scale 130% to
      * 150%. Keep the usual bass and treble limits and the same vetoes. */
     float bias = x->automatic && id == ROOM_SPATIAL ? .20f * strength * (2 - strength) : 0;
+    float treble = id == ROOM_SPATIAL && x->dynamics == DYNAMICS_AUTO ? 1.f / x->top : 0;
     float sum = 0, roots = 0, diffuse = 0, attacks = 0;
     four last = { 0 }, prior = { 0 };
     unsigned at = 0;
@@ -103,7 +104,13 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         float rise = studio_attack(b, p, total, !j, v->impact, j > 1 ? adjacent : 0);
         width_image image = width_analyse(b->band.l, b->band.r, b->band.re, b->band.im);
         float common = image.common, rank = image.rank;
-        four source = { image.mid, image.side, image.pan, image.phase };
+        /* Spatial's longer reflections can reinforce a cymbal attack. Ease
+         * both ears' new reflections and the direct lift together from 4 to
+         * 8 kHz. Follow the band's release without touching a ringing tail. */
+        float high = smooth_level((lo + hi) * treble - 1);
+        /* Stop before squaring a vanishing release at the foot of the ramp. */
+        float wet = 1 - .18f * high * smooth_level(rise > 1e-6f ? 8 * rise : 0);
+        four source = { wet, image.side, image.pan, image.phase };
         if (j && j + 2 < COUNT) {
             float level = b->band.l + b->band.r;
             sum += level;
@@ -130,7 +137,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         float follow = width > b->width ? .11f + .25f * onset
                                         : (!width || lag ? .52f : .39f) + .20f * onset;
         b->width = track_power(b->width, width, follow);
-        float lift = 1 + lift_limit * rise * (j < 4 ? 1.09f : j < 13 ? .94f : .66f);
+        float lift = 1 + lift_limit * rise * (j < 4 ? 1.09f : j < 13 ? .94f : .66f - .26f * high);
         /* Restore bass lost to crossfeed. For a pan, compensate both
          * components equally. A wide backing under a centred source
          * needs the correction on the difference component alone. */
@@ -178,9 +185,9 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
     }
 
     for (unsigned k = 0; k < SHORT_BINS; ++k) {
-        four m = x->angle[k], d = x->angle[HOP + k], re = x->angle[2 * HOP - k],
+        four wet = x->angle[k], d = x->angle[HOP + k], re = x->angle[2 * HOP - k],
              im = x->angle[HOP - k];
-        transpose(&m, &d, &re, &im);
+        transpose(&wet, &d, &re, &im);
         /* The last two lanes represent negative frequencies. */
         im *= (four){ k ? 1.f : 0, 1, k ? -1.f : 0, -1 };
         four send = x->gain[k], body = x->gain[HOP + k], width = x->gain[2 * HOP - k],
@@ -201,8 +208,8 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         if (id != ROOM_DIRECT) {
             four residual = { .38f, .38f, .38f, .38f };
             vector ws = spatial_scale(add(ps, spatial_scale(ambient, residual)), send);
-            pack(&room[k].l, add(mid, ws));
-            pack(&room[k].r, sub(mid, ws));
+            pack(&room[k].l, spatial_scale(add(mid, ws), wet));
+            pack(&room[k].r, spatial_scale(sub(mid, ws), wet));
         }
         side = add(side, spatial_scale(ambient, width));
         mid = spatial_scale(mid, body);
