@@ -926,6 +926,44 @@ def dropped(lib):
     return sum(s.startswith(b'drop index') for s in lib.sqls)
 
 
+def test_a_row_without_a_path_leaves_no_stamps_for_the_next_scan(lib):
+    lib.scan()
+    unkeyed = C.create_string_buffer(0x60)
+    lib.during = lambda: lib.fw.fn('scan_known', C.c_int, C.c_void_p)(unkeyed)
+    lib.scan()
+    assert lib.rows() == sorted(lib.card) and STAMPS not in lib.files.files
+    lib.during = lambda: None
+    lib.scan()
+    assert lib.drops == 1 and lib.stamps() == len(lib.card)
+
+
+@pytest.mark.parametrize('missing', [1, 257])
+def test_a_failed_lookup_of_missing_files_discards_even_the_rows_already_seen(lib, missing):
+    lib.card = {f'{ROOT}/{i:04}.mp3': [1, 1, 'a'] for i in range(260)}
+    lib.scan()
+    original = lib.rows()
+    for path in original[:missing]:
+        del lib.card[path]
+    # Fail the second read of the song table, after its callback has marked the missing rows.
+    execute = lib.exec
+    reads = []
+
+    def read(db, sql, callback, ctx, err, *_):
+        result = execute(db, sql, callback, ctx, err)
+        if C.string_at(sql).startswith(b'select id,fileurl,time,time_end'):
+            reads.append(sql)
+            if len(reads) == 2:
+                return 1
+        return result
+
+    lib.fw.mock('sqlite3_exec', read)
+    lib.scan()
+    assert len(reads) == 2 and lib.rows() == original and not lib.wrote()
+    lib.fw.mock('sqlite3_exec', execute)
+    lib.scan()
+    assert lib.rows() == sorted(lib.card)
+
+
 @pytest.mark.parametrize('missing', [1, 256, 257])
 def test_up_to_a_batch_of_missing_files_reads_only_their_rows(lib, missing):
     lib.card = {f'{ROOT}/{i:04}.mp3': [1, 1, 'a'] for i in range(600)}
@@ -1089,6 +1127,19 @@ def test_a_folder_scan_after_an_update_still_asks_stock(lib):
     for path in lib.card:
         lib.refresh(lib.row(path), b'songtable', 0)
     assert lib.lookups == len(lib.card)
+
+
+def test_a_cue_tag_too_long_to_quote_leaves_the_stored_row_alone(lib):
+    path = f'{ROOT}/A/disc.flac'
+    lib.card = {path: [[1, 900, 1975, 'Track']]}
+    lib.scan()
+    updates = len(lib.fw.calls('toolsUpdateDbTable'))
+    album = C.create_string_buffer(b"'" * 4096)
+    row = lib.row(path, 1, 900, 1975, 'New')
+    C.c_void_p.from_address(row + O['REC_ALBUM']).value = C.addressof(album)
+    lib.fw.mock('toolsCheckItemExist', lambda *_: 1)
+    assert lib.refresh(row, b'songtable', 0) == 1
+    assert len(lib.fw.calls('toolsUpdateDbTable')) == updates and lib.rows('name') == ['cue 1975']
 
 
 def test_a_folder_scan_takes_the_tags_of_a_song_with_an_oversized_ogg_header(lib):

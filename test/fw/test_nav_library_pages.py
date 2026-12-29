@@ -3875,6 +3875,28 @@ def test_a_decade_closes_and_opens_again(fw, ui):
     assert len(ui.rows(ui.top())) == 5
 
 
+class TestEraMemory(faults.NoRoom):
+    @pytest.mark.parametrize('fail', [b'Grey', b'Band', b'/m/red/1.flac', b'window'])
+    def test_an_incomplete_decade_releases_the_copies_and_can_be_opened_again(self, fw, ui, fail):
+        EraDb(fw, decades=[(b'1990', b'3')], albums=ERA_ALBUMS)
+        call(fw, 'era_menu')
+        page, held = ui.top(), faults.held(fw)
+        if fail == b'window':
+            fw.mock('window_create', lambda *_: 0)
+        else:
+            faults.arm(fw, strdup_of=fail)
+        ui.click(page, 0)
+        assert ui.windows == [page] and faults.held(fw) == held
+        if fail == b'window':
+            assert not ui.toasts
+            fw.mock('window_create', lambda p, x, y, w, h, *_: ui.new('window_create', p, x, y, w, h))
+        else:
+            assert faults.failed(fw) and ui.toasts == ['Era unavailable']
+            faults.arm(fw)
+        ui.click(page, 0)
+        assert ui.captions(ui.top()) == ['Play All', 'Shuffle', 'Blue', 'Grey', 'Red']
+
+
 # a decade whose albums query fails says 'Era unavailable', as the decade list does, rather than opening an empty page
 def test_a_failing_decade_query_says_era_unavailable(fw, ui):
     db = EraDb(fw, decades=[(b'1990', b'3')], albums=ERA_ALBUMS)

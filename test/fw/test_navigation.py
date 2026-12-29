@@ -1487,13 +1487,15 @@ def test_td_named_sorts_by_name_and_no_name_first(fw):
 def test_card_songs_newest_first(fw):
     keep = []
     deques = Deques(fw)
-    rows = [record(keep, b'/m/%d' % i, kind=8 if i < 2 else 4) for i in range(3)]
+    rows = [record(keep, b'/m/%d' % i, kind=4 if i == 2 else 8) for i in range(4)]
     fw.mock('toolsLoadDirectory', lambda *_: deques[directory(fw)].extend(rows) and 0)
     def stat(version, path, info, *_):
+        if C.string_at(path) == b'/m/3':
+            return -1  # gone between listing the directory and opening the page
         C.c_uint.from_address(info + 64).value = {b'/m/0': 5, b'/m/1': 9}[C.string_at(path)]
         return 0
     fw.mock('fw___xstat', stat)
-    out = fw.fn('library_lists__card_songs', C.c_long, C.c_char_p, C.c_int)(b'/m', 0)
+    out = fw.fn('library_lists__card_songs', C.c_void_p, C.c_char_p, C.c_int, C.c_int)(b'/m', 0, 0)
     assert deques[out] == [rows[1], rows[0]]  # a row that isn't a song is left out
 
 
@@ -2822,6 +2824,17 @@ AA = b"ifnull(nullif(albumsonger,''),songer)"
 def test_library_query_rewrites(fw, sql, want):
     query = Query(fw)
     assert query.run(b'db', sql, None, 7) == 0 and query.seen == [(want, 7)]
+
+
+@pytest.mark.parametrize('term', [b"songer like 'Unfinished", b"style = 'Blues'", b"composer like 'Bach' or year=0",
+                                  b"album like 'Blue'", b"songer like 'Abba' order by id"])
+def test_unrecognised_tag_tests_keep_the_whole_clause_outside_the_music_filter(fw, term):
+    query = Query(fw)
+    fw.var('library_music', C.c_int).value = 1
+    assert query.run(b'db', b'select * from songtable where ' + term, None, 7) == 0
+    (sent, sort), = query.seen
+    assert sent.startswith(b'select * from (select * from songtable where ')
+    assert sent.endswith(b') where ' + term) and sort == 7
 
 
 def test_library_query_of_no_sql_passes(fw):
