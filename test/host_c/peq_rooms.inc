@@ -667,6 +667,15 @@ static void spatial_tail(int hz, int id) {
     s->sum[1].r.im[0] = -1e-20f;
     spatial_power(s->spatial, s->sum);
     assert(!fetestexcept(FE_UNDERFLOW));
+    /* Almost mono above the bass band. Squaring this tiny relative
+     * difference twice would underflow in the quiet bands. */
+    for (int k = 10; k <= FREQ; ++k) {
+        double *p = s->spatial->power[k];
+        p[0] = p[1] = .5;
+        p[2] = .5 - 5e-14;
+    }
+    studio_split(s->spatial, s->sum, s->past, in, id);
+    assert(!fetestexcept(FE_UNDERFLOW));
     spatial_hop(s, 0, 0);
     assert(!fetestexcept(FE_UNDERFLOW));
     for (int keep = 0; keep <= 1; ++keep) {

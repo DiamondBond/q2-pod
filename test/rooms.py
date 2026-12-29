@@ -336,6 +336,37 @@ def balance(process, rate, room):
         assert np.max(abs(off[steady]-high[steady])) < .0001
 
 
+def width_onset(process, rate, room):
+    # Repeat three entrances at different offsets within an analysis hop.
+    # Start from silence, a held centre, or a centre with a panned kick
+    # 80 ms before the stereo backing comes in.
+    n, at = rate//2, rate//5
+    noise = np.random.default_rng(762262).normal(size=(2, 24, n))
+    filt = signal.butter(3, (450, 10500), 'bandpass', fs=rate, output='sos')
+    mid, side = signal.sosfilt(filt, noise)
+    mid *= .035/mid.std()
+    side *= .0175/side.std()
+    side[:, :at] = 0
+    mid[::3, :at] = 0
+    x = np.stack((mid+side, mid-side), axis=-1)
+    t = np.maximum(np.arange(n)/rate-.12, 0)
+    x[2::3] += (.54*np.exp(-27*t)*np.sin(2*np.pi*77*t))[:, None]*[1, .5]
+    delay = 1428 if rate == 48000 else 1427
+    x = np.pad(x.reshape(-1, 2), ((0, delay), (0, 0)))
+
+    def energy(width):
+        flags = width | (1 << 9) | (1 << 14)  # Dynamics Low, Full range
+        y = process(x, rate, room, flags)[delay:]
+        s = (y[:, 0]-y[:, 1]).reshape(8, 3, n)[:, :, at:]
+        return [np.mean(s[:, :, rate*i//1000:rate*j//1000]**2, axis=(0, 2))
+                for i, j in [(0, 10), (25, 35), (150, 250)]]
+
+    # Protect the first 10 ms, then reach half the settled gain by 30 ms.
+    hit, early, settled = 10*np.log10(np.divide(energy((18 << 3) | 256), energy(0)))
+    assert np.all(hit < .2*settled), (rate, room, hit, settled)
+    assert np.all((.5*settled < early) & (early < .85*settled)), (rate, room, early, settled)
+
+
 def direct(process, rate, noise, impulse):
     # Room Off keeps the DSE preamp and delay but has no cross-ear filter,
     # reflections or bass compensation. Check independent broadband channels.
@@ -381,6 +412,8 @@ def check(process, old=None):
                 error = abs(y-reference(x, rate, room)).max()
                 assert error < 1e-6, (rate, room, error)
         for room, name in (*ROOMS.items(), (5, 'direct')):
+            if rate in RATES[:2]:
+                width_onset(process, rate, room)
             # An explicit 100% with Smart on must match neutral width, even
             # while Dynamics Low and Full range are processing a stereo mix.
             effects = (1 << 9) | (1 << 14)

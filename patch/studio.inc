@@ -37,6 +37,22 @@ static float studio_attack(spatial_bin *b, float power, float total, int bass, f
     return b->rise;
 }
 
+/* Stereo detail can enter under a steady centre without a rise in level.
+ * Measure L-R power above the kick band and up to the end of the width
+ * taper. A panned bass hit must not mask the next entrance. */
+static float studio_side_rise(spatial *x) {
+    const double *a = x->power[x->bass + 1], *z = x->power[x->width_end];
+    double total = (z[0] - a[0]) + (z[1] - a[1]);
+    double difference = total - 2 * (z[2] - a[2]);
+    float side = difference > 1e-18 ? (float)difference : 0;
+    float extra = side - 1.8f * x->stream.side_body;
+    float scale = .65f * side + .01f * (float)total + 1e-12f;
+    x->stream.side_body = track_power(x->stream.side_body, side, .10f);
+    /* The band envelope squares this result again. Drop tiny residuals
+     * before either square can underflow on the player. */
+    return extra > 1e-8f * scale ? smooth_level(extra / scale) : 0;
+}
+
 static void studio_split(spatial *x, pair *front, pair *room, const float *in, int id) {
     /* About two auditory bands per interval. The first four FFT lines
      * share a detector. Interpolate between centres before synthesis. */
@@ -51,6 +67,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
     if (x->width && !(s->tick++ % 4)) s->lag = delayed_copy(x, in);
     if (!s->frames) s->room = 1;
     float total = x->power[FREQ][0] + x->power[FREQ][1];
+    float new_side = studio_side_rise(x);
     float sum = 0, roots = 0, diffuse = 0, attacks = 0;
     four last = { 0 }, prior = { 0 };
     unsigned at = 0;
@@ -85,7 +102,12 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         /* Spatial uses less contrast between the vocal range and the sides. */
         float amount = id == ROOM_SPATIAL ? .68f - .05f * guard : 1 - .78f * guard;
         float width = x->width * image.detail * (1 - s->lag) * (1 - rise) * amount;
-        b->width = track_power(b->width, width, width > b->width ? .14f : .52f);
+        /* Follow new sounds promptly, then let small changes settle.
+         * Keep the fast retreat for a coherent source or a delayed copy. */
+        float onset = smooth_level(3 * rise + new_side);
+        float follow = width > b->width ? .11f + .25f * onset
+                                        : (!width || s->lag ? .52f : .39f) + .20f * onset;
+        b->width = track_power(b->width, width, follow);
         float lift = 1 + x->dynamics * rise * (j < 4 ? 1.09f : j < 13 ? .94f : .66f);
         /* Restore bass lost to crossfeed. For a pan, compensate both
          * components equally. A wide backing under a centred source

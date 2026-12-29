@@ -8,6 +8,7 @@
     - With DSE on and **Room** set to **Off**, you skip the speakers and reflections but keep 6 dB of headroom, width, dynamics and Spectral Contrast. Turning DSE off restores your usual Dynamics setting.
     - **Channels** and **DSE** share one **Stereo Width** slider. Turn the wheel or drag to preview changes from 50% to 150% in 5% steps. If you seek during a width change, playback resumes at the selected width.
     - In **Studio** and **Spatial**, **Smart Width** keeps the centre steady and limits extra widening in the treble.
+    - With DSE on, **Smart Width** responds faster after silence and when stereo backing joins a centred sound. It adjusts more gently during sustained passages.
     - **Stereo Width** keeps vocals closer to their original level when there’s headroom. With DSE off, **Smart Width** adapts to the recording’s stereo separation and backs off extra widening on peaks.
     - With **Smart Width** off, widening preserves loud peaks in the centre. With DSE off, **Smart Width** keeps the first sound after silence in its original position.
     - **Spectral Contrast** adds small peaks and dips from 2.5 to 20 kHz with **Full range** or up to 7.075 kHz with **Presence only**. DSE remembers your choice, including **Off**.

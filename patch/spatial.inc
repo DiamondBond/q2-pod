@@ -45,11 +45,12 @@ typedef struct {
     spatial_bin bin[ROOM_BANDS];
     float floor[3], impact;
     float wet_early[2 * EARLY], wet_late[2 * BLOCK];
+    float side_body;
 } spatial_stream;
 typedef struct spatial {
     bank room, early;
     float left[WINDOW / 4], right[WINDOW];
-    unsigned direct, bass, body, top, lag_frames;
+    unsigned direct, bass, body, top, lag_frames, width_end;
     float window[WINDOW], taper[FREQ];
     float width, dynamics;
     double power[FREQ + 1][4];
@@ -115,6 +116,7 @@ static void spatial_prepare(spatial *x, unsigned rate, int id) {
     for (unsigned k = 0; k < FREQ; ++k) {
         float f = (float)(k * rate) / WINDOW;
         x->taper[k] = raised((f - 190) / 265) * raised((17800 - f) / 5600);
+        if (x->taper[k] > 0) x->width_end = k + 1;
         /* Keep the shape of each room's treble rise at 115% width. The
          * 10 kHz band needs less added width because the front and room
          * already lift it. The final ramp follows the existing roll-off. */
