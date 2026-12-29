@@ -242,7 +242,8 @@ assert press(m.top,O['EVT_DESTROY'])==[(200,*W)]; passed()  # the page goes: the
 # Both pages and every room write the same width key.
 for room in ('4','3','7'):
     m=RoomMachine()
-    for sub,start,saved in [(PLAY_CHANNELS,115,7),(PLAY_DSE,120,18),(PLAY_CHANNELS,125,8)]:
+    steps=[(130,19),(135,9),(140,20)] if room=='3' else [(115,7),(120,18),(125,8)]
+    for sub,(start,saved) in zip([PLAY_CHANNELS,PLAY_DSE,PLAY_CHANNELS],steps):
         m,rows,texts,_,click=settings_page('audioset','scroll_view_playset',{'SURROUND':'1','DSEXROOM':room},stock_rows=13,sub=sub,cls=lambda:m)
         m.stack=[m.top]; m.nodes[m.wm]=dict(type='window_manager',name='',children=m.stack,visible=1)
         assert row_text(m,rows[2])==f'Stereo Width: {start}%'
