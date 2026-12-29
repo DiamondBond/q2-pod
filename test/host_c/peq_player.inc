@@ -830,7 +830,7 @@ static void shape_check(void) {
         for (int i = 2 * CHANGE; i < 2 * END; i += 2)
             assert(fabsf(a[i] + a[i + 1] - (a[i - 2] + a[i - 1])) < 0.002f);
     }
-    int bad[] = {SMART | 7, SMART | (3 << DYNAMICS_SHIFT), DYNAMICS_HIGH | (22 << WIDTH_SHIFT),
+    int bad[] = {SMART | 7, SMART | (1 << ROOM_SHIFT), DYNAMICS_HIGH | (22 << WIDTH_SHIFT),
                  DYNAMICS_HIGH | (31 << WIDTH_SHIFT), -1};
     feed_signal(a, &(unsigned){0});
     for (unsigned i = 0; i < sizeof bad / sizeof *bad; ++i) {

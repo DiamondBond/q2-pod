@@ -33,6 +33,19 @@ direct=effects|direct_only
 full=1<<14
 presence=2<<14
 m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',stock_rows=13,sub=PLAY_DSE,cls=RoomMachine)
+both_auto=(31<<3)|(1<<8)|(3<<9)
+assert row_text(m,rows[0])=='DSE: Off' and row_text(m,rows[1])=='Room: Spatial'
+assert click(0)==[(3,'Q2POD','DSEXROOM'),(1,'Q2POD','SURROUND'),(21,'Q2POD','STEREOWIDTH'),(155,'Q2POD','DSEFDSP'),(2,'Q2POD','WIDTHMODE')]
+assert [row_text(m,r) for r in rows[2:5]]==['Stereo Width: Auto','Smart Width: Auto','Dynamics: Auto']
+assert m.get(m.flag)==both_auto|4|(3<<11)|full
+for room,key,ident in [(7,'DSEDIRECT',5),(4,'DSESTDSP',4)]:
+    assert click(1)==[(164,'Q2POD',key),(room,'Q2POD','DSEXROOM')]
+    assert m.get(m.flag)==both_auto|4|(ident<<11)|full
+assert click(4)==[(80,'Q2POD','DSESTDSP')] and row_text(m,rows[4])=='Dynamics: gain_low'
+passed()
+
+# A previously configured player retains the original Studio and Low defaults.
+m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',{'SURROUND':'0'},stock_rows=13,sub=PLAY_DSE,cls=RoomMachine)
 assert texts()==['DSE','Room','Stereo Width','Smart Width','Dynamics','Spectral Contrast']
 assert [row_text(m,r) for r in rows]==['DSE: Off','Room: Studio','Stereo Width: 100%','Smart Width: Off','Dynamics: Off','Spectral Contrast: Full range']
 assert all(m.nodes[r]['visible'] for r in rows)
@@ -62,7 +75,7 @@ assert click(0)==[(1,'Q2POD','SURROUND')] and row_text(m,rows[1])=='Room: Off' a
 passed()
 
 # The left tile resumes the selected room, then alternates rooms without switching off.
-for config,initial,first,contrast in [({},'Off',studio,full),
+for config,initial,first,contrast in [({'SURROUND':'0'},'Off',studio,full),
                                       ({'DSEXROOM':'7','DSEDIRECT':'5','DSECONTRAST':'0'},'Off',direct_only,0),
                                       ({'SURROUND':'2','CROSSFEED':'2','DSEXROOM':'7','DSEDIRECT':'5'},'Paused',direct_only,full),
                                       ({'SURROUND':'2','CROSSFEED':'2','DSEXROOM':'3','DSECONTRAST':'0'},'Paused',spatial,0)]:
@@ -165,6 +178,9 @@ assert row_text(m,rows[2])=='Stereo Width: Auto' and m.get(m.flag)==(31<<3)|(1<<
 assert click(3)==[(0,'Q2POD','WIDTHMODE')] and row_text(m,rows[3])=='Smart Width: Off'
 assert row_text(m,rows[2])=='Stereo Width: 140%'
 assert click(4)==[(0,'Q2POD','DYNAMICS')] and m.get(m.flag)==(10<<3)|2
+for level,name in [(3,'Auto'),(1,'gain_low'),(2,'gain_high'),(0,'Off')]:
+    assert click(4)==[(level,'Q2POD','DYNAMICS')] and row_text(m,rows[4])=='Dynamics: '+name
+    assert m.get(m.flag)==(10<<3)|(level<<9)|2
 passed()
 
 # Folder Root (#49): the row cycles the card's top-level folders, case aside, then the card, saving Q2POD

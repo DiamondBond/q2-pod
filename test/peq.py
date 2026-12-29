@@ -1268,7 +1268,7 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
     (void)d, (void)a, (void)frames, (void)level, (void)out;
     return 0;
 }
-int room_controls(stereo_dsp *d, int on, float width, int automatic, float dynamics) {
+int room_controls(stereo_dsp *d, int on, float width, int automatic, int dynamics) {
     (void)d, (void)on, (void)width, (void)automatic, (void)dynamics;
     return 0;
 }
@@ -1297,7 +1297,7 @@ int underflows(int rate, int read, float rest, int dynamics, int room, int width
     for rate in (8000, 22050, 44100, 96000, 384000):
         for read in (1376, 3840):
             for rest in (0, 0.01):  # silence, and a constant offset
-                for dynamics in (0, 2):
+                for dynamics in (0, 2, 3):
                     for room in range(1 + (rate >= 44100)):
                         for width in (11, 31):  # 150% and Auto
                             args = rate, read, rest, dynamics, room, width

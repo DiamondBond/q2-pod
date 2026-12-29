@@ -1041,7 +1041,7 @@ static int action(void *ctx, event_t *event) {
     else if (id == WIDTH_MODE)
         ui.candidate.width_mode = (ui.candidate.width_mode + 1) % (SMART_MODES + 1);
     else if (id == DYNAMICS)
-        ui.candidate.dynamics = (ui.candidate.dynamics + 1) % (DYNAMICS_LEVELS + 1);
+        ui.candidate.dynamics = next_dynamics(ui.candidate.dynamics - 1, 1) + 1;
     else if (id == UPDATE_PRESET) {
         snprintf(ui.destination, sizeof(ui.destination), PEQ_SAVED "/%s.peq", ui.name);
         save_candidate(0);
@@ -1272,10 +1272,7 @@ static int screen_rows(widget_t *view, int rh, int fresh, int *offset) {
         row_dim(view, n++, tr("Smart Width"),
                 mode ? smart_width_name(mode - 1) : tr("Keep current"), WIDTH_MODE, 0);
         row_dim(view, n++, tr("Dynamics"),
-                !dynamics       ? tr("Keep current")
-                : dynamics == 1 ? tr("Off")
-                                : tr_key(dynamics == 2 ? "gain_low" : "gain_high"),
-                DYNAMICS, 0);
+                dynamics ? dynamics_name(dynamics - 1) : tr("Keep current"), DYNAMICS, 0);
         if (ui.from_file) row_dim(view, n++, tr("Update"), ui.name, UPDATE_PRESET, LONG);
         for (int i = 0; i < 10; ++i) {
             snprintf(value, sizeof(value), "Manual %02d", i + 1);

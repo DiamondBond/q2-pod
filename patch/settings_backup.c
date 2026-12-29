@@ -194,8 +194,11 @@ static void options(option *keys, unsigned *sum) {
     const unsigned char added[] = { POD_XFADE_SMOOTH, POD_ROOM, POD_CF_CARDS };
     for (unsigned i = 0; i < sizeof added; ++i)
         keys[n++] = (option){ pod_key(added[i]), POD, pod_choices(added[i]) };
-    for (int i = 0; i <= ROOM_STUDIO; ++i)
-        keys[n++] = (option){ room_mix_keys[i], POD, ROOM_MIX_COUNT };
+    for (int i = 0; i <= ROOM_STUDIO; ++i) {
+        /* Retired rooms never had Dynamics Auto. */
+        int count = i < ROOM_SPATIAL ? WIDTH_STEPS * 2 * DYNAMICS_AUTO : ROOM_MIX_COUNT;
+        keys[n++] = (option){ room_mix_keys[i], POD, count };
+    }
     keys[n++] = (option){ pod_key(POD_CONTRAST), POD, SPECTRAL_MODES };
     /* Two retired slots in development backups. Verify their checksum and
      * range on import, but never read or write these keys in config.ini. */

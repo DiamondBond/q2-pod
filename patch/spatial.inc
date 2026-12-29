@@ -9,7 +9,7 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Modified for DSE Spatial and Studio. Included by surround.c for its packed stereo FFT.
+/* Modified for DSE Spatial, Studio and adaptive Dynamics. Included by surround.c for its packed stereo FFT.
  * Separate the front and surrounding speakers before either room response.
  * Four overlapping sine windows have unit summed square. One pair of hops
  * fills an early partition, giving a fixed delay even on single-frame reads. */
@@ -56,15 +56,16 @@ typedef struct {
     float wet_early[2 * EARLY], wet_late[2 * BLOCK];
     float side_body;
     width_meter meter;
+    dynamics_meter crest;
     copy_meter copies;
 } spatial_stream;
 typedef struct spatial {
     bank room, early;
     float left[WINDOW / 4], right[WINDOW];
     unsigned direct, bass, body, top, lag_frames, width_end;
-    int automatic;
+    int automatic, dynamics;
     float window[WINDOW], taper[FREQ];
-    float width, dynamics;
+    float width, crest_step;
     double power[FREQ + 1][4];
     covariance dc;
     four gain[FREQ], angle[FREQ];
@@ -120,6 +121,7 @@ static float raised(float x) {
 static void spatial_prepare(spatial *x, unsigned rate, int id) {
     x->direct = direct_frame(rate);
     x->lag_frames = rate / 200;
+    x->crest_step = 5.f * HOP / rate;
     x->bass = 240 * WINDOW / rate;
     x->body = 1100 * WINDOW / rate;
     x->top = 8000 * WINDOW / rate;

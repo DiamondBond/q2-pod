@@ -226,7 +226,9 @@ def test_auto_compares_with_off_and_keeps_the_manual_slider_closed(fw):
 
 
 def test_auto_compares_at_the_room_default_until_a_percentage_is_saved(fw):
-    p = Panel(fw, WIDTHMODE=2)
+    p = Panel(fw)
+    p.click(3)
+    assert [p.labels(i) for i in (1, 2, 3)] == [['Smart Width', 'Auto'], ['Dynamics', 'Auto'], ['DSE', 'Spatial']]
     p.click(3)
     assert p.labels(3) == ['DSE', 'Studio'] and p.labels(1) == ['Smart Width', 'Auto']
     p.click(1)
@@ -263,22 +265,22 @@ def test_panel_taps_keep_width_and_offer_the_slider_only_when_needed(fw):
     assert p.labels(1) == ['Smart Width', 'Off', 'Hold · 110%']
     p.click(1)
     assert len(p.routes) == 2
-    for level in ('Low', 'High', 'Off'):
+    for level in ('Auto', 'Low', 'High', 'Off'):
         p.click(2)
         assert p.labels(2) == ['Dynamics', level]
     p.click(3)
-    assert p.labels(3) == ['DSE', 'Studio'] and pod_value(fw, 'POD_CROSSFEED') == 2
-    assert p.labels(1) == ['Smart Width', 'On', 'Hold · 110%'] and p.labels(2) == ['Dynamics', 'Low']
+    assert p.labels(3) == ['DSE', 'Spatial'] and pod_value(fw, 'POD_CROSSFEED') == 2
+    assert p.labels(1) == ['Smart Width', 'On', 'Hold · 110%'] and p.labels(2) == ['Dynamics', 'Auto']
     fw.mock('write_int_config', lambda *_: -1)
     p.click(2)
-    assert p.labels(2) == ['Dynamics', 'Low'] and p.text(p.dialog.children[-1]) == 'Could not save setting'
+    assert p.labels(2) == ['Dynamics', 'Auto'] and p.text(p.dialog.children[-1]) == 'Could not save setting'
 
 
 def test_panel_follows_a_running_apps_dsp_change(fw):
     p = Panel(fw, EQ_PEQ)
     assert ask(fw, p.card, b'a\ndsp set smart=on dynamics=low surround=on width=125').startswith(b'a ok\n')
-    assert [p.labels(i) for i in (1, 2, 3)] == [['Smart Width', 'On', 'Hold · 125%'], ['Dynamics', 'Low'], ['DSE', 'Studio']]
-    fw.mock('write_int_config', lambda v, s, k, *_: -int(C.string_at(k) == b'DSESTDSP'))
+    assert [p.labels(i) for i in (1, 2, 3)] == [['Smart Width', 'On', 'Hold · 125%'], ['Dynamics', 'Low'], ['DSE', 'Spatial']]
+    fw.mock('write_int_config', lambda v, s, k, *_: -int(C.string_at(k) == b'DSEFDSP'))
     assert ask(fw, p.card, b'b\ndsp set smart=off dynamics=high').startswith(b'b error ')
     assert [p.labels(i)[:2] for i in (1, 2)] == [['Smart Width', 'On'], ['Dynamics', 'Low']]  # one room write
 
@@ -395,7 +397,8 @@ def test_touch_and_hold_opens_its_page_once_without_toggling(fw, i, page):
 
 @pytest.mark.parametrize('how', ['centre', 'touch'])
 @pytest.mark.parametrize('settings, before, first, second', [
-    (dict(SURROUND=1, DSEXROOM=7), 'On', 'Off', 'On'), ({}, 'Off', 'Studio', 'Off'),
+    (dict(SURROUND=1, DSEXROOM=7), 'On', 'Off', 'On'), ({}, 'Off', 'Spatial', 'Off'),
+    (dict(SURROUND=0), 'Off', 'Studio', 'Off'),
     (dict(SURROUND=2, CROSSFEED=2), 'Paused', 'Studio', 'Off'),
     (dict(SURROUND=1, MONO=1), 'Bypassed', 'Bypassed', 'Bypassed'),
 ])
@@ -442,7 +445,7 @@ def test_holding_dse_opens_its_settings_without_changing_the_effect(fw, keys, ho
 def test_refused_dse_open_leaves_the_panel_ready_for_a_press_or_another_hold(fw, keys, how):
     p = Panel(fw)
     p.key('PREV')
-    for label in ('Studio', 'Spatial'):
+    for label in ('Spatial', 'Studio'):
         if how == 'centre':
             assert centre_hold(fw) == STOP and keys(O['KEY_CENTER']) == STOP
         else:
@@ -659,7 +662,7 @@ def test_the_key_and_paint_hooks_reach_the_panel(fw, keys):
     p = Panel(fw)
     for _ in range(2):
         assert keys(O['KEY_NEXT']) == STOP
-    assert keys(O['KEY_CENTER']) == STOP and p.labels(2) == ['Dynamics', 'Low']
+    assert keys(O['KEY_CENTER']) == STOP and p.labels(2) == ['Dynamics', 'Auto']
     fw.mock('stock_paint_bg_trampoline', lambda *_: 0)
     canvas = Canvas(fw)
     fw.fn('ringnav_paint_bg', C.c_int, C.c_void_p, C.c_void_p)(p.dialog.addr, canvas.addr)

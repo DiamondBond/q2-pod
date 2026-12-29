@@ -82,7 +82,7 @@ static void refresh(void) {
     show(SURROUND, active ? choice : room ? tr("Paused") : tr("Off"), active);
     int automatic = width == SMART_AUTO;
     show(WIDTH, smart_width_name(width), automatic || (width && percent > 100));
-    show(DYNAMICS, level ? tr_key(level == 1 ? "gain_low" : "gain_high") : tr("Off"), level);
+    show(DYNAMICS, dynamics_name(level), level);
     char foot[48];
     tk_snprintf(foot, sizeof foot, tr("Hold · %d%%"), percent);
     widget_set_text_utf8(panel.percent, automatic ? "" : foot);

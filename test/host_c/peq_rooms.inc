@@ -219,7 +219,7 @@ static void direct_to_studio(void) {
     hold = 0;
     settled(ROOM_STUDIO);
     assert(fabsf(d->room->spatial->width - .15f) < .0001f);
-    assert(fabsf(d->room->spatial->dynamics - .2f) < .0001f);
+    assert(d->room->spatial->dynamics == 1);
     stop();
 }
 
@@ -687,7 +687,7 @@ static void spatial_tail(int hz, int id) {
     struct surround *s = room_prepare(room_key(hz, id));
     assert(s && !fetestexcept(FE_UNDERFLOW));
     s->spatial->width = .15f;
-    s->spatial->dynamics = .2f;
+    s->spatial->dynamics = 1;
     float *in = s->spatial->stream.signal + 2 * DIRECT;
     /* A fading channel still has nonzero samples before digital silence. */
     for (int i = 0; i < WINDOW; ++i) {
@@ -880,7 +880,7 @@ static void live_controls(int id) {
         assert(play(241, .1f) == 241);
         spatial *x = d->room->spatial;
         assert(fabsf(x->width - (flags[i] & WIDTH_SMART ? .15f : 0)) < .0001f);
-        assert(fabsf(x->dynamics - .2f * (flags[i] >> DYNAMICS_SHIFT)) < .0001f);
+        assert(x->dynamics == flags[i] >> DYNAMICS_SHIFT);
         assert(!d->history.smart.choice && !d->history.dynamics.choice);
         assert(d->width.choice == (flags[i] & WIDTH_SMART ? 0 : 18));
     }
@@ -1100,7 +1100,7 @@ static void effects(void) {
         settled(id);
         assert(!((player_state *)af.setup)->dsp.current.bypass);
         assert(!d->feed.on);
-        assert(fabsf(d->room->spatial->width - .4f) < .0001f && fabsf(d->room->spatial->dynamics - .4f) < .0001f);
+        assert(fabsf(d->room->spatial->width - .4f) < .0001f && d->room->spatial->dynamics == 2);
         assert(!d->history.smart.choice && !d->history.dynamics.choice);
         assert(play(4096, 5) == 4096); /* linked overload protection */
         for (int i = 0; i < 8192; ++i) assert(fabsf(pcm[i]) <= x_ceiling);

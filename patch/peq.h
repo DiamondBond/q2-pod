@@ -237,7 +237,8 @@ enum {
     WIDTH_AUTO = WIDTH_MASK,
     WIDTH_SMART = 1 << 8,
     DYNAMICS_SHIFT = 9,
-    DYNAMICS_LEVELS = 3,
+    DYNAMICS_AUTO = 3,
+    DYNAMICS_LEVELS,
     ROOM_SHIFT = 11,
     ROOM_MASK = 7,
     CONTRAST_SHIFT = 14,
@@ -425,12 +426,16 @@ typedef struct {
     float share, average;
 } width_meter;
 typedef struct {
+    float peak, mean, recent;
+} dynamics_meter;
+typedef struct {
     float bass, band;
 } stereo_filter;
 typedef struct {
     stereo_ramp smart, dynamics;
     stereo_filter shelf, mid, side;
     width_meter meter;
+    dynamics_meter crest;
     float mid_power, side_power;
     float ll, rr, lr; /* running stereo power outside the rooms */
     float spread, want_spread;
@@ -466,7 +471,7 @@ static inline int room_key(int rate, int id) {
 void room_setup(stereo_dsp *d, int continuing);
 struct surround *room_request(int key, int wait);
 struct surround *room_prepare(int key);
-int room_controls(stereo_dsp *d, int on, float width, int automatic, float dynamics);
+int room_controls(stereo_dsp *d, int on, float width, int automatic, int dynamics);
 unsigned room_delay(const stereo_dsp *d);
 void room_retire(struct surround *s);
 void room_cancel(stereo_dsp *d);
@@ -1348,6 +1353,18 @@ int language_pack(const char *dir);
 void language_removed(void);
 static inline const char *smart_width_name(int mode) {
     return mode == SMART_AUTO ? tr("Auto") : mode == SMART_ON ? tr("On") : tr("Off");
+}
+static inline const char *dynamics_name(int level) {
+    if (level == DYNAMICS_AUTO) return tr("Auto");
+    return level ? tr_key(level == 1 ? "gain_low" : "gain_high") : tr("Off");
+}
+/* Off, Auto, Low, High. Preserve the original numeric IDs.
+ * Presets also have Keep current (-1). */
+static inline int next_dynamics(int level, int preset) {
+    if (level == 0) return DYNAMICS_AUTO;
+    if (level == DYNAMICS_AUTO) return 1;
+    if (level == 2) return preset ? -1 : 0;
+    return level + 1;
 }
 /* An installed theme, the card's .q2/themes/<id> (theme_pick.c), for the App Store's worker: the
  * pick's copies taken again after id's install or update, and gone after id's remove, while id is

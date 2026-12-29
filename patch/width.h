@@ -9,7 +9,7 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Modified for shared Smart Width analysis and automatic level selection. */
+/* Modified for shared Smart Width and Dynamics analysis. */
 #ifndef Q2_WIDTH_H
 #define Q2_WIDTH_H
 
@@ -23,6 +23,33 @@ static inline float analysis_sample(float v) { return __builtin_fabsf(v) < spati
 static inline float smooth_level(float y) {
     y = unit(y);
     return y * y * (3 - 2 * y);
+}
+
+/* Follow input power and its peak with the same 200 ms decay. Using both
+ * channels together keeps the ratio independent of gain and pan. */
+static inline void dynamics_measure(dynamics_meter *m, const float *a, unsigned n, float decay) {
+    float sum = 0, top = 0;
+    for (unsigned i = 0; i < n; ++i) {
+        float l = analysis_sample(a[2 * i]), r = analysis_sample(a[2 * i + 1]);
+        float p = l * l + r * r;
+        sum += p;
+        if (p > top) top = p;
+    }
+    float p = sum / n;
+    m->mean += decay * (p - m->mean);
+    m->peak += decay * (p - m->peak);
+    if (m->peak < top) m->peak = top;
+    /* Compare about 14 ms with 200 ms. A sustained level drop gives the
+     * next entrance its own reference even without a gap between tracks. */
+    m->recent += 14 * decay * (p - m->recent);
+    if (m->peak < 1e-18f || m->recent < .02f * m->mean) *m = (dynamics_meter){ 0 };
+}
+
+/* Scale the lift alone. Ease from Low at an 8 dB crest to one quarter
+ * of Low at 16 dB. The ratio is squared, so no logarithm is needed. */
+static inline float dynamics_auto(const dynamics_meter *m) {
+    float ratio = m->mean / (m->peak + 1e-20f);
+    return .05f + .15f * smooth_level((ratio - .025f) / .135f);
 }
 
 /* Measure the whole mix above the bass. (L-R)^2 / (L^2+R^2) is zero

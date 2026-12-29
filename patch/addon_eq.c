@@ -81,7 +81,7 @@ static int eq_text(const peq_preset *p, char *out, unsigned size) {
  * replace the curve or change the EQ switch. Use the same choices as a saved preset:
  * zero keeps the current value, a choice is its Playback value plus one. */
 static const char *const smart[] = { "off", "on", "auto", 0 };
-static const char *const dynamics[] = { "off", "low", "high", 0 };
+static const char *const dynamics[] = { "off", "low", "high", "auto", 0 };
 static const char *const crossfeed[] = { "off", "low", "medium", "high", 0 };
 static const char *const surround[] = { "off", "on", "paused", 0 };
 
