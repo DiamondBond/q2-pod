@@ -9,8 +9,8 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Modified for shared analysis, quiet gaps, treble attacks, stereo placement, reflections
- * and Smart Width Auto smoothing. */
+/* Modified for shared analysis, quiet gaps, treble attacks, reflections,
+ * stereo placement and Smart Width Auto smoothing. */
 
 /* The bass drum needn't make the voice louder to count as an attack.
  * A decaying peak rejects repeated cycles. A note sliding between bands
@@ -38,6 +38,8 @@ static float studio_attack(spatial_bin *b, float power, float total, int bass, f
     return b->rise;
 }
 
+enum { WIDTH_HOLD = 30, WIDTH_FADE = 20 };
+
 /* Stereo detail can enter under a steady centre without a rise in level.
  * Measure L-R power above the kick band and up to the end of the width
  * taper. A panned bass hit must not mask the next entrance. */
@@ -49,6 +51,12 @@ static float studio_side_rise(spatial *x) {
     /* The doubled one-sided spectra and sine window put the summed
      * stereo power at WINDOW squared times the mean channel power. */
     width_measure(&x->stream.meter, side, (float)total, WINDOW * WINDOW);
+    /* Count consecutive windows beyond the width limits. A loud hit
+     * can keep the averaged meter there long after the backing returns. */
+    if (x->automatic && (side <= .04f * total || side >= .80f * total)) {
+        if (x->stream.closed < WIDTH_HOLD + WIDTH_FADE) ++x->stream.closed;
+    } else
+        x->stream.closed = 0;
     float extra = side - 1.8f * x->stream.side_body;
     float scale = .65f * side + .01f * (float)total + 1e-12f;
     x->stream.side_body = track_power(x->stream.side_body, side, .10f);
@@ -82,13 +90,17 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
     /* Ease off before the band and whole-mix guards close together.
      * Auto already rolls off with the slower average above .20. */
     float strength = width_scale(&v->meter, x->automatic, x->automatic ? .28f : .44f);
-    /* Let the backing outlast a single beat. Retreat faster as the mix
-     * stays wide, or goes well beyond either end of the fast width check. */
-    float retreat = .02f + .125f * smooth_level((v->meter.average - .40f) * 5);
-    if (!strength) {
-        float share = v->meter.share;
-        retreat += .50f * smooth_level(share < .04f ? (.04f - share) * 100 : (share - .80f) * 5);
+    /* Let a hit pass before forcing out the stored width. Apply the
+     * remaining fraction of a smooth fade to the gain, squared for
+     * the power average. If interrupted it resumes from that level. */
+    float release = 0;
+    if (v->closed > WIDTH_HOLD) {
+        float left = WIDTH_HOLD + WIDTH_FADE - v->closed;
+        float keep = smooth_level(left / WIDTH_FADE) / smooth_level((left + 1) / WIDTH_FADE);
+        release = 1 - keep * keep;
     }
+    const float settle = 1.f / 80;
+    float retreat = settle + .065f * smooth_level((v->meter.average - .40f) * 5);
     float spread = x->width * strength;
     /* In Spatial, add up to 20 points where the speakers overlap.
      * At half scale this takes 115% to 130%, at full scale 130% to
@@ -178,14 +190,16 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         float limit = spread + bias * guard;
         if (bias && limit > x->width)
             limit = x->width + (limit - x->width) * smooth_level((common - .50f) / .20f);
-        float lag = v->copies.lag[j];
+        float lag = v->copies.lag[j], delayed = v->copies.delayed[j];
         /* A moving double can disappear between checks. Withhold the
          * pan discount for about a quarter second after a strong band matches. */
-        if (lag && power > .03f * total) v->pan_hold = 48;
+        if (delayed > .24f && power > .03f * total) v->pan_hold = 48;
         float width = limit * image.detail * (1 - lag) * (1 - rise) * amount;
+        if (x->automatic) width *= 1 - v->copies.pan[j];
         /* In an unbalanced band the source estimate can put some of a
          * centred voice into the residual. Ease only the extra width. */
-        width *= 1 - .70f * smooth_level((__builtin_fabsf(image.pan) - .10f) / .15f);
+        float imbalance = __builtin_fabsf(image.pan);
+        width *= 1 - .70f * smooth_level((imbalance - .10f) / .15f);
         /* Follow new sounds promptly, then let small changes settle.
          * Keep the fast retreat for a coherent source or a delayed copy. */
         float onset = smooth_level(3 * rise + new_side);
@@ -198,8 +212,15 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         float applied = b->width;
         float squared = applied * applied;
         if (x->automatic) {
-            float step = squared > b->width_power ? .02f : retreat;
-            step += .25f * lag + (!image.detail ? .10f : 0);
+            float step = squared > b->width_power ? settle : retreat;
+            /* Ease into the faster response as the band loses its
+             * common signal or resolves into one source. A strong pan
+             * can also expose old width before the estimate settles. */
+            float fixed = smooth_level((rank - .92f) / .06f);
+            float wide = smooth_level((.16f - common) / .16f);
+            float pan = smooth_level((imbalance - .24f) / .14f);
+            step += .25f * delayed + .16f * (fixed > wide ? fixed : wide) + .10f * pan;
+            step += release * (1 - step);
             b->width_power = track_power(b->width_power, squared, step);
             float held = __builtin_sqrtf(b->width_power);
             applied = held > applied ? applied + (held - applied) * (1 - rise) : held;
@@ -227,6 +248,9 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
          * Watch both axes of the cross spectrum so that turning through
          * either extremum doesn't pump the send at the beat frequency. */
         width_image instant = width_analyse(band.l, band.r, band.re, band.im);
+        /* When the backing cuts to a single source the old projection
+         * can still point elsewhere. Keep its width off the new note. */
+        if (x->automatic) applied *= smooth_level((.9999f - instant.rank) / .001f);
         float coherent = smooth_level((instant.rank - .80f) / .18f);
         float shift = __builtin_fabsf(instant.phase - image.phase);
         float turn = 2 * shift + __builtin_fabsf(instant.common - common);

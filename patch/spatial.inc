@@ -9,7 +9,7 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Modified for Spatial, Studio, adaptive Dynamics, quiet gaps and stereo placement.
+/* Modified for Spatial, Studio, adaptive Dynamics, quiet gaps, stereo placement and long decays.
  * Included by surround.c for its packed stereo FFT.
  * Separate the front and surrounding speakers before either room response.
  * Four overlapping sine windows have unit summed square. One pair of hops
@@ -38,14 +38,19 @@ enum { ROOM_BANDS = 23, COPY_FIRST = 11, COPY_END = 190 };
 typedef struct {
     unsigned tick;
     int delay;
-    float match, lag[ROOM_BANDS];
+    float match, lag[ROOM_BANDS], delayed[ROOM_BANDS], pan[ROOM_BANDS];
     float cross[COPY_END - COPY_FIRST][2];
 } copy_meter;
+typedef struct {
+    float low, high, fall;
+} decay_sample;
 typedef struct {
     float baseline, room, hold;
     unsigned frames;
     float centre[WINDOW / HOP], average, decay, trim;
     unsigned next;
+    decay_sample recent, history[8];
+    unsigned oldest;
 } scene_state;
 
 typedef struct {
@@ -57,7 +62,7 @@ typedef struct {
     float floor[3], impact;
     float wet_early[2 * EARLY], wet_late[2 * BLOCK];
     float side_body;
-    unsigned pan_hold;
+    unsigned pan_hold, closed;
     width_meter meter;
     dynamics_meter crest;
     copy_meter copies;
@@ -237,9 +242,13 @@ static inline float lag_sample(const float *p, int sides) {
 
 /* Search either sign of delay up to 5 ms. Split the original sample
  * budget between L/R and mid/side, still testing every whole-frame lag. */
-static float delay_score(spatial *x, const float *input, int sides, int step) {
+static float delay_score(spatial *x, const float *input, int sides, int step, float *zero) {
     int lag = x->lag_frames;
     int first = sides ? 6 : 1;
+    /* The fixed samples and the sliding ones see different parts of a
+     * transient. Anchor Auto's search on the louder channel in either
+     * orientation, especially when only the last hop has audio. */
+    int swap = !sides && x->automatic && x->power[FREQ][1] > x->power[FREQ][0];
     float left = 0, maximum = 0;
     int count = 0;
     /* A fixed stride sees one phase of a tone at rate/8. Visit each
@@ -248,7 +257,7 @@ static float delay_score(spatial *x, const float *input, int sides, int step) {
         int phase = step == 4 ? 0 : (count * (count + 1) / 2 ^ (count >> 3)) & 7;
         int at = i + phase < WINDOW - lag ? i + phase : i;
         const float *p = input + 2 * at;
-        float a = lag_sample(p, sides);
+        float a = lag_sample(p + swap, sides);
         if (sides) a += lag_sample(p + 1, sides);
         a = analysis_sample(a);
         x->point[count].sample = a;
@@ -258,7 +267,7 @@ static float delay_score(spatial *x, const float *input, int sides, int step) {
     if (left < 1e-15f) return 1;
     for (int i = first; i < WINDOW; ++i) {
         const float *p = input + 2 * i;
-        float b = lag_sample(p + 1, sides);
+        float b = lag_sample(p + 1 - swap, sides);
         if (sides) b -= lag_sample(p, sides);
         x->right[i] = analysis_sample(b);
     }
@@ -282,6 +291,9 @@ static float delay_score(spatial *x, const float *input, int sides, int step) {
             float p = product[j];
             if (__builtin_fabsf(p) < 8e-16f) continue;
             float score = p * p / (left * right[j] + 1e-30f);
+            /* At zero delay a centre matches L/R and a hard pan matches
+             * mid/side. Keep the match, but distinguish it from an echo. */
+            if (!k && !j) *zero = smooth_level((score - .55f) / .24f);
             if (score > maximum) {
                 maximum = score;
                 if (sides) x->stream.copies.delay = 2 * (d + j) + (p < 0);
@@ -297,7 +309,8 @@ static float delay_score(spatial *x, const float *input, int sides, int step) {
  * each bin in time before summing magnitudes, or the rotation can hide
  * a strong match. For M=L+R and S=L-R, the real and imaginary parts
  * of M S* are left minus right power and -2 Im(L R*). */
-static float band_copy(spatial *x, unsigned lo, unsigned hi, float ms, float relief) {
+static float band_copy(spatial *x, unsigned lo, unsigned hi, float ms, float relief, float *pan) {
+    *pan = 0;
     if (lo < COPY_FIRST || hi > COPY_END) return ms;
     const double *a = x->power[lo], *z = x->power[hi];
     double power = (z[0] - a[0]) + (z[1] - a[1]), common = 2 * (z[2] - a[2]);
@@ -314,6 +327,9 @@ static float band_copy(spatial *x, unsigned lo, unsigned hi, float ms, float rel
         balance += __builtin_fabsf(c[0]);
         real += c[0];
     }
+    /* Sum the magnitudes after averaging each line over time. Two
+     * instruments panned apart can cancel in the signed band sum. */
+    *pan = smooth_level((balance - .26f) / .24f);
     if (!norm) return ms;
     /* One pan keeps the same louder ear. Opposite pans alone can
      * alternate ears but have little energy out of phase. Require both
@@ -336,17 +352,22 @@ static void delayed_copy(spatial *x, const float *input, const unsigned short *e
     /* At startup only the last hop has audio. Keep the denser L/R
      * check until there is enough history to compare mid and side. */
     int ready = x->stream.meter.share != 0;
-    float lr = delay_score(x, input, 0, ready ? 8 : 4);
+    float lr0 = 0, ms0 = 0;
+    float lr = delay_score(x, input, 0, ready ? 8 : 4, &lr0);
     int delay = m->delay;
-    float ms = ready && lr < 1 ? delay_score(x, input, 1, 8) : 0;
+    float ms = ready && lr < 1 ? delay_score(x, input, 1, 8, &ms0) : 0;
     /* A moving copy can lose coherence within each band. Only release
      * unrelated backing while the delay and polarity both stay put. */
     if (delay != m->delay) m->match = 0;
     m->match = follow_component(m->match, ms);
     float relief = ms * smooth_level((m->match - .65f) / .23f);
     for (unsigned j = 0; j < n; ++j) {
-        float local = band_copy(x, edges[j], edges[j + 1], ms, relief);
+        float local = band_copy(x, edges[j], edges[j + 1], ms, relief, &m->pan[j]);
         m->lag[j] = lr > local ? lr : local;
+        /* All matches limit new width. Only a delay needs fast release.
+         * A strong centre in L/R can coexist with a quiet M/S double. */
+        float a = lr * (1 - lr0), b = local * (1 - ms0);
+        m->delayed[j] = a > b ? a : b;
     }
 }
 
@@ -380,6 +401,34 @@ static float centre_power(const spatial *x, unsigned lo, unsigned hi) {
     return (z[0] - a[0]) + (z[1] - a[1]) + 2 * (z[2] - a[2]);
 }
 
+/* A long tail can fall less in one window than the power fluctuates
+ * between windows. Smooth each band over about 65 ms. Once per window,
+ * compare with eight windows ago (171-186 ms), keeping the eight
+ * overlapping comparisons independent of one another. */
+static float long_decay(scene_state *s, float low, float high) {
+    decay_sample *now = &s->recent;
+    now->low = track_power(now->low, low, .08f);
+    now->high = track_power(now->high, high, .08f);
+    if (!s->next) {
+        decay_sample *past = &s->history[s->oldest];
+        float fall = 0;
+        /* Both bands must fall together. Reject a cut in either one,
+         * and ease off near a constant level or a steep drop. */
+        if (now->low < .96f * past->low && now->high < .96f * past->high &&
+            now->low > .20f * past->low && now->high > .20f * past->high) {
+            float ratio = (now->low + now->high) / (past->low + past->high);
+            fall = smooth_level((.975f - ratio) / .16f) * smooth_level((ratio - .26f) / .28f);
+        }
+        /* One drop can only reach .5, two can reach .75. A break in
+         * the run leaves the release to the existing trim envelope. */
+        float run = fall ? .5f * (past->fall + fall) : 0;
+        *past = (decay_sample){ now->low, now->high, run };
+        s->oldest = (s->oldest + 1) % (sizeof s->history / sizeof *s->history);
+        now->fall = .40f * smooth_level((run - .80f) / .125f);
+    }
+    return now->fall;
+}
+
 /* Look for exposed decays in the centre. Leave a gap between the two
  * bands so even a note at their boundary cannot pose as a broad tail.
  * Compare non-overlapping windows to reject silence and held notes. */
@@ -396,6 +445,7 @@ static void spatial_decay(spatial *x) {
      * The power of L+R is twice the stereo sum for a centred source. */
     if (centre <= 2 * quiet_power * WINDOW * WINDOW) mid = 0;
     s->average = track_power(s->average, mid, .035f);
+    float slow = long_decay(s, mid ? low : 0, mid ? high : 0);
     float past = s->centre[s->next], tail = 0;
     if (low > floor && high > floor && mid > .0001f * s->average && mid < past) {
         float depth = mid / s->average;
@@ -403,6 +453,7 @@ static void spatial_decay(spatial *x) {
         tail = smooth_level((.75f - depth) / .50f) * smooth_level((fall - .10f) / .20f) *
                smooth_level((1 - fall) / .30f);
     }
+    if (low > floor && high > floor && mid && mid < .90f * s->average && slow > tail) tail = slow;
     s->centre[s->next] = mid;
     s->next = (s->next + 1) % (WINDOW / HOP);
     /* Ease in over about half a second and out over two. The side

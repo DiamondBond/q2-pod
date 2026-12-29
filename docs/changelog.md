@@ -5,12 +5,12 @@
   - The first time you turn on **DSE**, it starts in **Spatial** with **Smart Width** and **Dynamics** on **Auto**. Saved room and width choices take precedence.
   - Turning on or resuming **DSE** switches **Mono Audio** and **Night Listening** off. You can turn either one back on in Playback.
   - **Dynamics Auto** adds up to the lift of **Low** and eases back on sharp peaks. Cycle through **Off → Auto → Low → High** in the menu or on the DSP Panel.
-  - **DSE → Spatial** eases back on later reflections when the recording already has lingering echoes. With **Dynamics Auto**, Spatial also gives cymbal hits less treble boost and softer reflections. Both **Studio** and **Spatial** gently soften the shimmer as a cymbal fades.
+  - When a recording already has reverb, **DSE → Spatial** softens its own later reflections, even if the reverb takes several seconds to fade. With **Dynamics Auto**, Spatial also gives cymbal hits less treble boost and softer reflections. Both **Studio** and **Spatial** gently soften the shimmer as a cymbal fades.
   - **Studio** and **Spatial** reduce faint extra tones in the reflections when notes close in pitch play from different stereo positions.
   - Turning on **DSE** while stopped applies it from the start of the next song.
   - Starting **AirPlay** during a crossfade keeps the Q2’s headphone effects off the speaker, including the end of the previous song.
   - Choose **Playback → DSE → Smart Width → Auto** to adjust width as the music changes. Auto keeps your manual percentage for later. Both **On** and **Auto** ease off on nearly mono and very wide recordings.
-  - With **DSE** on, **Smart Width Auto** keeps the backing steadier between repeated hits in one ear.
+  - With **DSE** on, **Smart Width Auto** keeps the backing steadier through repeated hits and changes in stereo width. Voices and instruments hold their positions better as other sounds move between the ears.
   - Until you save a width, the manual setting follows the room at **115%** in **Studio** and **130%** in **Spatial**. Spatial Auto can reach **150%** in the midrange when the backing has room to spread.
   - On the **DSP Panel**, hold **DSE** or hold Centre with DSE selected to open **Playback → DSE**. Press Return to see your changes on the panel.
   - Holding **Return** after **Centre + Return** works even if you held the shortcut down. From settings opened through **Quick Settings** or the **DSP Panel**, a hold closes the panel and takes you to Now Playing or Home.

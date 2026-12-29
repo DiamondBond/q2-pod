@@ -269,11 +269,28 @@ def reflections(process, rate, room):
         return
     # The front and first reflection partition stay intact. Both ears
     # and both banks keep one gain through the rest of this response.
-    after = probe(18)
-    assert np.max(abs(after[:512]-ref[:512])) < 1e-6
-    gain = np.linalg.norm(after[512:])/np.linalg.norm(ref[512:])
-    assert .80 <= gain < .90 and np.max(abs(after[512:]-gain*ref[512:])) < 1e-6
+    def late_gain(after):
+        assert np.max(abs(after[:512]-ref[:512])) < 1e-6
+        gain = np.linalg.norm(after[512:])/np.linalg.norm(ref[512:])
+        assert np.max(abs(after[512:]-gain*ref[512:])) < 1e-6
+        return gain
+
+    assert .80 <= late_gain(probe(18)) < .90
     assert np.linalg.norm(probe(27)[512:]) > .95*np.linalg.norm(ref[512:])
+
+    # A six-second decay falls only about .2 dB per window. Probe early
+    # and well into the tail, leaving a quarter second for the FIR to drain.
+    stereo = np.random.default_rng(9109).normal(0, .07, (6*rate, 2))
+    long_tail = stereo*10**(-3*np.arange(len(stereo))[:, None]/(6*rate))
+
+    def after(x):
+        stream = np.vstack((x, np.zeros((n//2, 2)), np.column_stack((hit, hit))))
+        return process(stream, rate, room, 0, check_fp=True)[-n+1280+128:][:len(ref)]
+
+    assert np.max(abs(after(stereo)-ref)) < 1e-6
+    assert np.max(abs(after(long_tail[:3*rate//10])-ref)) < 1e-6
+    for end in (2*rate, 6*rate):
+        assert .80 <= late_gain(after(long_tail[:end])) < .86
 
     # Dither after a wet passage cannot prolong the trim. Let the dither's
     # own reflections finish before probing the next hit.
@@ -640,17 +657,20 @@ def panning(process, rate, room):
         flags = width | (3 << 9) | (1 << 14)
         return process(pair, rate, room, flags, check_fp=True)[delay:delay+245*n].reshape(-1, n, 2)
 
-    # Keep one source fixed. Flip the moving part to isolate the centre.
-    centre = pan(x, 0)
+    # Flip the moving part to estimate the fixed source's balance at
+    # the centre and on either side. Compare with the same room at 100%.
     moving = pan(.75*y, np.sin(.9*np.pi*(t-1)))
 
-    def balance(width):
-        both = render(centre+moving, width) + render(centre-moving, width)
+    def balance(fixed, width):
+        both = render(fixed+moving, width) + render(fixed-moving, width)
         l, r = np.sum(both[50:]**2, axis=1).T
         return 10*np.log10(l/r)
 
-    shift = np.max(abs(balance(AUTO)-balance(0)))
-    assert shift < (.10 if room == 4 else .20), (rate, room, shift)
+    for p in (0, .35, -.5):
+        fixed = pan(x, p)
+        shift = np.max(abs(balance(fixed, AUTO)-balance(fixed, 0)))
+        limit = .10 if room == 4 else .20
+        assert shift < (limit if p else .03), (rate, room, p, shift)
 
     # Now pan the two sources apart, then back, at Smart 150%.
     p = np.clip(1-abs(t-2.9)/2, 0, 1)
@@ -732,6 +752,17 @@ def mixed_delay(process, rate, room):
                 voice, backing = 10*np.log10(bands(wide)/bands(plain))
                 assert abs(voice) < .02 if delayed else voice > .1, (room, rate, mode, lo, voice)
                 assert backing > .1, (room, rate, mode, lo, backing)
+
+    # A quiet double makes L/R look almost identical at zero delay.
+    # Its mid/side delay must still clear the preceding backing's width.
+    s = np.r_[.35*other[:rate], .20*copy[rate:]]
+    x = np.column_stack((lead+s, lead-s))
+    plain, auto = (process(x, rate, room, w, check_fp=True) for w in (0, AUTO))
+    for start, delayed in ((7*rate//10, False), (rate+3*rate//20, True)):
+        part = slice(start, start+rate//10)
+        a, b = (np.linalg.norm(y[part, 0]-y[part, 1]) for y in (plain, auto))
+        gain = 20*np.log10(b/a)
+        assert abs(gain) < .02 if delayed else gain > .1, (room, rate, gain)
 
     # A moving double can lose local coherence even when the full mix
     # has a strong delay match. Keep protecting it as the delay moves.
@@ -823,51 +854,83 @@ def auto_width(process, rate):
     moving = pair(mid, .5*side) + lead[:, None]*np.column_stack((np.cos(angle), np.sin(angle)))
 
     def backing_gain(x):
-        def backing(flags):
-            y = process(x, rate, 3, flags, check_fp=True)
+        def backing(y):
             s = (y[:, 0]-y[:, 1]).reshape(8, rate//2)[[1, 4, 7]]
             return np.linalg.norm(np.fft.rfft(s*np.hanning(rate//2))[:, 700:1800], axis=1)
 
-        return 20*np.log10(backing(AUTO)/backing(0))
+        plain, auto = (process(x, rate, 3, w, check_fp=True) for w in (0, AUTO))
+        return 20*np.log10(backing(auto)/backing(plain)), auto-plain
 
-    gain = backing_gain(moving)
+    gain, _ = backing_gain(moving)
     assert np.ptp(gain) < .3 and np.min(gain) > .5, (rate, gain)
 
     # Hold the pan and let the note drift over the boundary at bin 133.
     bins = 132.5 + np.interp(t, [1, 1.25, 2.5, 2.75], [-3, 0, 0, 3])
     moving = pair(mid, .5*side)
     moving[:, 0] += .032*np.sin(2*np.pi*np.cumsum(bins)/1024)
-    for x in (moving, moving[:, ::-1]):
-        gain = backing_gain(x)
+    left, right = (backing_gain(x) for x in (moving, moving[:, ::-1]))
+    for gain, _ in (left, right):
         assert np.ptp(gain) < .3 and np.min(gain) > .7, (rate, gain)
+    # Subtract the asymmetric room before comparing the two orientations.
+    assert np.max(abs(left[1]-right[1][:, ::-1])) < 1e-6
 
     # Two distinct notes in the same ear, separated across that boundary,
     # must not get the extra width allowed for a single moving note.
     phase = 2*np.pi*rate*t/1024
     separate = pair(mid, .5*side)
     separate[:, 0] += .032/np.sqrt(2)*(np.sin(131*phase) + np.sin(134*phase))
-    gain = backing_gain(separate)
+    gain, _ = backing_gain(separate)
     assert np.all((.3 < gain) & (gain < .85)), (rate, gain)
 
-    # Repeat the same 100 ms of stereo backing under a hard-left hit
-    # every half second. Measure only the backing, away from the hit.
-    size = rate//10
-    beats = np.tile(pair(mid[:size], .5*side[:size]), (40, 1))
-    u = t % .5
-    beats[:, 0] += .21*np.sin(2*np.pi*580*u)*(1-np.exp(-1000*u))*np.exp(-u/.055)
-
-    def levels(room, width):
-        y = process(beats, rate, room, width | (3 << 9) | (1 << 14), check_fp=True)
-        y = y[1428 if rate == 48000 else 1427:]
-        s = (y[:, 0]-y[:, 1])[:35*size].reshape(7, 5, size)[3:]
-        spectrum = np.fft.rfft(s*np.hanning(size), axis=-1)
-        return np.linalg.norm(spectrum[:, :, 150:360], axis=-1)
-
+    # Cut from a widened backing to a lone source without a gap. Once
+    # the analysis window has cleared, none of the old width may follow.
+    bed = pair(mid[:rate], .4*side[:rate])
+    note = mid[rate:rate+rate//4, None]
+    cuts = np.vstack([np.vstack((bed, note*pan)) for pan in ((1, 1), (1, .4), (0, 1))])
+    delay = 1428 if rate == 48000 else 1427
     for room in (*ROOMS, 5):
-        gain = 20*np.log10(levels(room, AUTO)/levels(room, 0))
-        cycle = gain.mean(axis=0)
-        assert cycle.mean() > (.15 if room == 3 else .015), (rate, room, cycle)
-        assert np.ptp(cycle) < (.30 if room == 3 else .04), (rate, room, cycle)
+        plain, auto = (process(cuts, rate, room, w | (3 << 9) | (1 << 14), check_fp=True)
+                       for w in (0, AUTO))
+        added = (auto-plain)[delay:]
+        for start in range(0, len(cuts), len(bed)+len(note)):
+            assert np.max(abs(added[start+rate//2:start+3*rate//4])) > 1e-4
+            at = start+rate
+            assert np.max(abs(added[at+3*rate//100:at+rate//5])) < 1e-6
+
+    # Repeat the same 100 ms of stereo backing under hard-left hits,
+    # then louder centred hits. Measure only the backing, away from the hit.
+    size = rate//10
+    u = t % .5
+    hit = np.sin(2*np.pi*580*u)*(1-np.exp(-1000*u))
+
+    def backing_levels(beats, room, frame):
+        def levels(width):
+            y = process(beats, rate, room, width | (3 << 9) | (1 << 14), check_fp=True)
+            y = y[delay:delay+35*size]
+            side = (y[:, 0]-y[:, 1]).reshape(-1, frame)
+            spectrum = np.fft.rfft(side*np.hanning(frame))
+            return np.linalg.norm(spectrum[:, 1500*frame//rate:3600*frame//rate], axis=1)
+
+        return 20*np.log10(levels(AUTO)/levels(0))
+
+    for channels, level, decay in ((1, .21, .055), (2, .40, .085)):
+        beats = np.tile(pair(mid[:size], .5*side[:size]), (40, 1))
+        beats[:, :channels] += (level*hit*np.exp(-u/decay))[:, None]
+        for room in (*ROOMS, 5):
+            gain = backing_levels(beats, room, size)
+            cycle = gain.reshape(7, 5)[3:].mean(axis=0)
+            assert cycle.mean() > (.15 if room == 3 else .015), (rate, room, cycle)
+            limit = .03 if channels == 1 else .06
+            assert np.ptp(cycle) < (.16 if room == 3 else limit), (rate, room, cycle)
+
+    # A sustained change must close the guard without a sudden drop.
+    # Check adjacent 20 ms frames through a centred, panned or opposite tone.
+    bed = np.tile(pair(mid[:size], .4*side[:size]), (40, 1))
+    held = .22*top*np.clip(500*(t-2.5), 0, 1)
+    for pan in ((1, 1), (1, 0), (1, -1)):
+        gain = backing_levels(bed+held[:, None]*pan, 3, rate//50)[100:]
+        assert gain[:20].mean() > .9 and np.max(abs(gain[42:])) < .001, (rate, pan, gain)
+        assert np.max(abs(np.diff(gain[24:]))) < .33, (rate, pan, gain)
 
 
 def direct(process, rate, noise, impulse):
