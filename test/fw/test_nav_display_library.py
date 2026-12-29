@@ -3,7 +3,6 @@ info page, touch and click dispatch, the settings and list rows' layouts, Hold R
 queue menu's checks and the Library's album and artist lists."""
 import ctypes as C
 import mmap
-import os
 import re
 import shlex
 import shutil
@@ -978,7 +977,7 @@ def test_the_child_saves_only_the_bytes_that_passed_the_check(fw, fail):
     fw.mock('fw_execl', lambda *args: calls.append('first frame') or -1)
     if not fail:
         expected += [(f'{BOOT_PICK}-a.jpg', 0x501), 'first frame']
-    fw.mock('child_exit', lambda code, *_: os._exit(0 if calls == expected and code == (1 if fail else 127) else 1))
+    fw.mock('child_exit', lambda code, *_: fw.child_exit(0 if calls == expected and code == (1 if fail else 127) else 1))
     start.pick(ui, page, 'wave.mp4')
     pytest.fail('the save child returned')
 

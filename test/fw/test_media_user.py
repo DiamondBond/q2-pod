@@ -25,7 +25,7 @@ O_EXCL_WRITE = 0x501  # MIPS O_WRONLY | O_CREAT | O_EXCL
 def child(fw, run, owner=UID, fail=None):
     """What the child run() forks does up to its exec or its exit, in order, in a real fork, as neither returns there.
     The card is owner's. Every file opens, as OPENED, but the OOM killer's; the syscall numbered fail, or the open of
-    the path fail, fails."""
+    the path fail, fails. 'dup2' and 'exec' fail that call."""
     read, write = os.pipe()
     pid = os.fork()
     if not pid:
@@ -35,7 +35,7 @@ def child(fw, run, owner=UID, fail=None):
             def end(what, value):
                 made.append([what, value])
                 os.write(write, json.dumps(made).encode())
-                os._exit(0)
+                fw.child_exit(0)
 
             def stat(_, path, info, *__):
                 if C.string_at(path) != b'/mnt/mmc':
@@ -55,10 +55,19 @@ def child(fw, run, owner=UID, fail=None):
             fw.mock('fw_open', opened)
             fw.mock('fw_write', lambda fd, data, n, *_: n)
             fw.mock('fw_close', lambda fd, *_: made.append(['close', fd]) or 0)
-            fw.mock('fw_dup2', lambda old, new, *_: made.append(['dup2', old, new]) or new)
+            fw.mock('fw_dup2', lambda old, new, *_: made.append(['dup2', old, new]) or (-1 if fail == 'dup2' else new))
+            fw.mock('fw_fcntl', lambda fd, cmd, flags, *_: made.append(['fcntl', fd, cmd, flags]))
             fw.mock('cf_syscall', lambda nr, a, *_: made.append(['syscall', nr, a]) or -(nr == fail))
+
+            def execute(path, *_):
+                name = C.string_at(path).decode()
+                if fail == 'exec':
+                    made.append(['exec', name])
+                    return -1
+                end('exec', name)
+
             for stub in 'fw_execl', 'chapter_execv':
-                fw.mock(stub, lambda path, *_: end('exec', C.string_at(path).decode()))
+                fw.mock(stub, execute)
             fw.mock('child_exit', lambda code, *_: end('exit', code))
             run()
         finally:
@@ -84,12 +93,12 @@ def logo(fw):
     fw.fn('system__logo_sync', C.c_void_p, C.c_void_p)(None)
 
 
-def tags(fw):
-    fw.fn('tidal__tag', None, C.c_char_p, C.c_void_p, C.c_int)(b'/mnt/mmc/a.flac.tmp', (C.c_char * 200 * 3)(), 0)
+def tags(fw, pic=0):
+    fw.fn('tidal__tag', None, C.c_char_p, C.c_void_p, C.c_int)(b'/mnt/mmc/a.flac.tmp', (C.c_char * 200 * 3)(), pic)
 
 
-def chapters(fw):
-    fw.mock('chapter_pipe2', lambda fds, *_: C.memmove(fds, (C.c_int * 2)(8, 9), 8) and 0)
+def chapters(fw, out=9):
+    fw.mock('chapter_pipe2', lambda fds, *_: C.memmove(fds, (C.c_int * 2)(8, out), 8) and 0)
     fw.fn('chapters_start', C.c_void_p, C.c_char_p, C.c_ulonglong)(b'/mnt/mmc/a.m4b', 0)
 
 
@@ -144,3 +153,20 @@ def test_ffmpeg_goes_before_demo_when_memory_runs_out(fw):
 def test_a_startup_picture_that_can_t_be_made_starts_no_ffmpeg(fw, data):
     made = child(fw, lambda: startup(fw, data), fail=f'{PICK}-a.jpg')
     assert made[-2:] == [['open', f'{PICK}-a.jpg', O_EXCL_WRITE], ['exit', 1]]
+
+
+def test_chapters_keep_stdout_open_across_exec_when_the_pipe_already_owns_it(fw):
+    made = child(fw, lambda: chapters(fw, out=1))
+    assert made[:3] == [['fcntl', 1, 2, 0], ['open', '/dev/null', 1], ['dup2', OPENED, 2]]
+    assert made[-1] == FFMPEG
+
+
+@pytest.mark.parametrize('start, code', [(chapters, 127), (startup, 1)])
+def test_a_failed_stdout_redirect_starts_no_ffmpeg(fw, start, code):
+    made = child(fw, lambda: start(fw), fail='dup2')
+    assert made[-2:] == [['dup2', 9 if start is chapters else OPENED, 1], ['exit', code]] and FFMPEG not in made
+
+
+@pytest.mark.parametrize('start', [lambda fw: tags(fw, pic=1), startup], ids=['tag with cover', 'startup'])
+def test_a_failed_ffmpeg_exec_ends_the_child(fw, start):
+    assert child(fw, lambda: start(fw), fail='exec')[-2:] == [FFMPEG, ['exit', 127]]

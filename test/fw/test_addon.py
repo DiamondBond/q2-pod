@@ -452,12 +452,11 @@ def test_a_runs_child_closes_demos_files_drops_root_then_runs_the_launcher_in_a_
 
 @pytest.mark.parametrize('fails', [SYS_SETGROUPS, SYS_SETGID, SYS_SETUID])
 def test_a_drop_that_doesn_t_take_ends_the_child_before_anything_runs(fw, fails):
-    """In a real fork, where child_exit (_exit) doesn't return: past a noreturn call there is no path, and gcov would
-    count one. The child's counts go with it."""
+    """A failed drop must exit the fork before any further setup or exec."""
     child = os.fork()
     if not child:
         try:
-            fw.mock('child_exit', lambda status, *_: os._exit(status))
+            fw.mock('child_exit', fw.child_exit)
             fw.mock('fw_execl', lambda *_: os._exit(99))  # the run, as root
             woken(fw, b'name=A\n', APP_UID, fork=0, fail=fails)
         finally:
