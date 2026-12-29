@@ -8,6 +8,7 @@ import struct
 import subprocess
 
 import pytest
+import faults
 import host
 from conftest import Card as BaseCard, Dirent, block
 from test_coverflow import exact
@@ -893,6 +894,19 @@ def test_list_files_past_a_page_grows_and_keeps_what_it_has(fw):
     names = [b'%04d.peq' % k for k in range(300)]
     files(fw, names[::-1])(b'/d', b'.peq')
     assert listed(fw) == names and ui(fw).capacity == 512
+
+
+class TestPresetMemory(faults.NoRoom):
+    @pytest.mark.parametrize('page', [1, 2])
+    def test_a_failed_preset_listing_shows_no_partial_page_and_can_be_retried(self, fw, page):
+        names = [b'%04d.peq' % k for k in range(129)]
+        faults.arm(fw, calloc_from=page * 128 * 256)
+        files(fw, names)(b'/d', b'.peq')
+        assert faults.failed(fw) and listed(fw) == [] and fw.calls('fw_closedir')
+        assert ui(fw).status == b'Out of memory; cannot list presets'
+        faults.arm(fw)
+        files(fw, names[::-1])(b'/d', b'.peq')
+        assert listed(fw) == names
 
 
 def test_list_files_a_name_of_255_is_taken_and_a_longer_can_t_be(fw):

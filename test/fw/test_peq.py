@@ -54,7 +54,8 @@ def api(fw):
            'peq_response': (None, ptr, i, d, ptr, ptr), 'peq_auto': (d, ptr, i), 'peq_reset': (None, ptr, i, i, ptr),
            'peq_update': (i, ptr, ptr), 'peq_process': (None, ptr, ptr, C.c_uint), 'decibels': (d, d),
            'peq__level': (None, ptr, d, d), 'peq__peak': (d, ptr, ptr, i), 'peq__live': (i, ptr, ptr),
-           'peq__sample': (d, ptr, ptr, i, d, i), 'peq__prepare': (i, ptr, i, ptr)}
+           'peq__sample': (d, ptr, ptr, i, d, i), 'peq__prepare': (i, ptr, i, ptr),
+           'peq__transfer': (None, ptr, d, d, i, ptr, ptr)}
     return SimpleNamespace(**{k.replace('peq__', ''): fw.fn(k, v[0], *v[1:]) for k, v in fns.items()})
 
 
@@ -613,6 +614,15 @@ def test_no_audio_or_no_frames_is_nothing(fw):
     assert list(audio) == [.5, .5]
 
 
+@pytest.mark.parametrize('peak, scale', [(1, 1), (999999, 1), (-1999998, .5)])
+def test_trimming_a_frame_silences_bad_samples_and_preserves_channel_ratios(fw, peak, scale):
+    values = (C.c_double * CHANNELS)(math.inf, math.nan, -math.inf, peak, -.75, .125, 1e-21, 0)
+    audio = (C.c_float * CHANNELS)()
+    fw.fn('peq__trim_frame', None, C.c_void_p, C.c_void_p, C.c_int)(audio, values, CHANNELS)
+    assert list(audio[:6]) == [0, 0, 0, peak * scale, -.75 * scale, .125 * scale]
+    assert audio[6] == (C.c_float(1e-21).value if scale == 1 else 0) and audio[7] == 0
+
+
 def test_eight_channels_each_keep_their_own_gain_and_the_last_is_reached(fw):
     g = api(fw)
     d = dsp(g, preset(g, preamp=-6), channels=8)
@@ -729,6 +739,17 @@ def test_the_latest_update_wins_and_a_crossfade_is_never_cut_short(fw):
     assert out[-1] == pytest.approx(.01, abs=1e-6)  # the last replaced the middle one
 
 
+@pytest.mark.parametrize('channels', [0, CHANNELS + 1])
+def test_an_update_outside_the_channel_range_preserves_the_pending_preset(fw, channels):
+    g = api(fw)
+    d = dsp(g, preset(g, preamp=-6))
+    assert g.peq_update(r(d), r(preset(g, preamp=-12)))
+    d.channels = channels
+    before = bytes(d)
+    assert not g.peq_update(r(d), r(preset(g)))
+    assert bytes(d) == before
+
+
 def test_a_refused_update_changes_nothing(fw):
     g = api(fw)
     d = dsp(g, preset(g, preamp=-6))
@@ -779,6 +800,29 @@ def test_bands_fade_in_alike_whatever_the_block(fw, before, after):
     gain = math.sqrt(sum(y * y for y in whole[-960:]) / sum(x * x for x in tone[-960:]))
     left, _ = response(g, compiled(g, preset(g, *after['bands']), 96000), 96000, 1000)
     assert gain == pytest.approx(math.sqrt(left), rel=1e-3)
+
+
+@pytest.mark.parametrize('kind', [PK, LS, HS])
+@pytest.mark.parametrize('hz', [30, 1200, 20000])
+def test_the_edit_transfer_applies_and_undoes_the_complex_band_response(fw, kind, hz):
+    g = api(fw)
+    band = compiled(g, preset(g, (kind, 1200, 6, 1.5))).c[0]
+    z = cmath.exp(1j * math.tau * hz / 48000)
+    response = (band.b0 + band.b1 / z + band.b2 / z**2) / (1 + band.a1 / z + band.a2 / z**2)
+    real, imag = C.c_double(.3), C.c_double(-.2)
+    before = complex(real.value, imag.value * z.imag)
+    for undo, expected in [(0, before * response), (1, before)]:
+        g.transfer(r(band), z.real, z.imag**2, undo, r(real), r(imag))
+        assert complex(real.value, imag.value * z.imag) == pytest.approx(expected, rel=1e-10, abs=1e-10)
+
+
+@pytest.mark.parametrize('undo', [0, 1])
+def test_a_zero_at_dc_cannot_leave_an_infinite_edit_gain(fw, undo):
+    # (1 - z^-1) in the section being undone, or in the new section's denominator.
+    band = Coeff(1, -1, 0, 0, 0) if undo else Coeff(1, 0, 0, -1, 0)
+    real, imag = C.c_double(1), C.c_double(-2)
+    api(fw).transfer(r(band), 1, 0, undo, r(real), r(imag))
+    assert (real.value, imag.value) == (0, 0)
 
 
 def test_a_preamp_edit_keeps_filter_memory_so_no_transient(fw):
