@@ -115,13 +115,15 @@ static void spatial_prepare(spatial *x, unsigned rate, int id) {
     for (unsigned k = 0; k < FREQ; ++k) {
         float f = (float)(k * rate) / WINDOW;
         x->taper[k] = raised((f - 190) / 265) * raised((17800 - f) / 5600);
-        /* Fit Studio's side lift to 57% of the measured treble rise in dB.
-         * The room already contributes more at 10 kHz than at 8 kHz.
-         * Scale only the extra width, easing off as the taper rolls out. */
-        if (id == ROOM_STUDIO)
-            x->taper[k] *= 1 - .51f * smooth_level((f - 4500) / 1000)
-                             - .12f * smooth_level((f - 8500) / 1500)
-                             + .42f * smooth_level((f - 10500) / 6000);
+        /* Keep the shape of each room's treble rise at 115% width. The
+         * 10 kHz band needs less added width because the front and room
+         * already lift it. The final ramp follows the existing roll-off. */
+        if (id != ROOM_DIRECT) {
+            int studio = id == ROOM_STUDIO;
+            x->taper[k] *= 1 - (studio ? .655f : .348f) * smooth_level((f - 4500) / 1000)
+                             - (studio ? .149f : .213f) * smooth_level((f - 8500) / 1500)
+                             + (studio ? .534f : .439f) * smooth_level((f - 10500) / 6000);
+        }
     }
     contrast_prepare(x, rate);
     x->stream.skip = PRE / HOP;

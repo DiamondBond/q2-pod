@@ -191,7 +191,7 @@ def room_response(process, rate, room):
             plain, smart = (process(stereo, rate, room, f)[rate//4:] for f in (0, width))
             if detail:
                 side = [np.sum((y[:rate//4, 0]-y[:rate//4, 1])**2) for y in (plain, smart)]
-                lo, hi = (1.05, 1.10) if room == 4 else (1.10, 1.33)
+                lo, hi = (1.04, 1.07) if room == 4 else (1.07, 1.10)
                 assert lo < side[1]/side[0] < hi, (rate, room, side[1]/side[0])
                 # After the front has drained, only reflections remain. Widening
                 # before the room split would change this tail as well.
@@ -279,8 +279,8 @@ def balance(process, rate, room):
     assert np.max(abs(left.sum(axis=1)-normal.sum(axis=1))) < 1e-6
     wide = left[:, 0]-left[:, 1]
     plain = normal[:, 0]-normal[:, 1]
-    studio = (.22, .47 if rate == 44100 else .40, .52, .43, .53, .24)
-    spatial = (.64, .71, .73, .75, .70, .22)
+    studio = (.22, .34 if rate == 44100 else .28, .365, .25, .39, .215)
+    spatial = (.64, .47, .48, .36, .41, .18)
     for hz, target in zip((4000, 6350, 8000, 10080, 12700, 16000), studio if room == 4 else spatial):
         added = transfer(wide, plain, hz)
         assert abs(added-target) < .03, (room, rate, hz, added)
