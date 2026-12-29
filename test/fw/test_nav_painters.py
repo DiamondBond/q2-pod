@@ -2513,6 +2513,38 @@ def test_playback_group_opens_stocks_page_again_and_keeps_stock_button_ids(fw, g
     assert len(again.children) == 11  # the next open is the main page again
 
 
+@pytest.mark.parametrize('group', ['PLAY_DSE', 'PLAY_CHANNELS'])
+def test_panel_dse_hold_restores_the_original_width_row(fw, group):
+    ui, win, view, _, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset', SURROUND=b'1')
+    fw.var('settings__playset_sub', C.c_int).value = c_enum('PLAY_MAIN')[group]
+    playset(fw, ui, view)
+    audioset = fw.fn('ringnav_audioset', C.c_int, C.c_void_p, C.c_void_p)
+    audioset(win.addr, None)
+    width = row(ui, view, 'Stereo Width')
+    assert value(ui, width) == '115%'
+
+    def open_page(*_):
+        page = ui.window('playset_page')
+        playset(fw, ui, ui.add('scroll_view', page, name='scroll_view_playset'))
+        return audioset(page.addr, None)
+
+    fw.mock('navigator_to', open_page)
+    fw.fn('playback_dse_open', None)()
+    second = ui.top.child('scroll_view_playset')
+    click(ui, row(ui, second, 'Room'))
+    click(ui, row(ui, second, 'Smart Width'))
+    for child in ui.top.walk():
+        ui.fire(child, EVT_DESTROY)
+    ui.top = win
+    ui.fire(win, O['EVT_WINDOW_FOREGROUND'])
+    assert value(ui, width) == 'Auto'
+    if group == 'PLAY_DSE':
+        assert value(ui, row(ui, view, 'Room')) == 'Spatial'
+        assert value(ui, row(ui, view, 'Smart Width')) == 'Auto'
+    assert fw.fn('channel_step', C.c_int, C.c_int)(POD['POD_WIDTH_MODE'])
+    assert value(ui, width) == '130%'
+
+
 @pytest.mark.parametrize('saved,shown', [(None, 'On'), (b'1', 'On'), (b'0', 'Off'), (b'bad', 'On')])
 def test_dac_boost_keeps_the_running_level_if_the_save_fails(fw, saved, shown):
     from test_nav_display_library import Prompts

@@ -630,6 +630,11 @@ static int headphones(int level, int mode, int room, mix_edit edit) {
     if (now != from || (to == from && now != ROOM_LIMIT && edit.dyn)) {
         int mix = remembered_mix(now);
         dynamics = mix / (2 * WIDTH_STEPS);
+        /* Match startup if the room saved but the first WIDTHMODE write failed. */
+        if (saved_smart < 0) {
+            width_mode = mix / WIDTH_STEPS % 2;
+            pod_text(POD_WIDTH_MODE);
+        }
         if (!editing && (saved_width == WIDTH_BY_ROOM || saved_width < 0)) {
             stereo_width = saved_width < 0 ? mix % WIDTH_STEPS : room_width(now, saved_width);
             pod_text(POD_WIDTH);
@@ -1404,6 +1409,23 @@ static int playset_open(void *ctx, event_t *event) {
 }
 void playback_dse_open(void) { playset_open((void *)PLAY_DSE, 0); }
 
+static const unsigned char dse_rows[] = { POD_SURROUND,   POD_ROOM,     POD_WIDTH,
+                                          POD_WIDTH_MODE, POD_DYNAMICS, POD_CONTRAST };
+
+/* Holding DSE on the panel can open another copy over DSE or Channels.
+ * Reclaim the original labels on return without rebuilding the list. */
+static int dse_front(void *view, event_t *event) {
+    for (unsigned k = 0; k < sizeof dse_rows; ++k) {
+        int i = dse_rows[k];
+        widget_t *label = widget_lookup(view, pod_key(i), 1);
+        if (label && label != sg.pod_label[i]) {
+            sg.pod_label[i] = label;
+            pod_text(i);
+        }
+    }
+    return 0;
+}
+
 /* The CS43131 takes its boost at power-up. Leave the running setting alone until the
  * restart, when codec_cs43131.sh loads the chosen initialisation tables. */
 static int dac_boost_click(void *ctx, event_t *event) {
@@ -1474,22 +1496,24 @@ int ringnav_audioset(widget_t *win, void *ctx) {
         reorder(view, order, sizeof order);
     } else if (sub == PLAY_DSE || sub == PLAY_CHANNELS) {
         int dse = sub == PLAY_DSE;
-        if (dse) {
-            pod_row(view, POD_SURROUND, 0);
-            pod_row(view, POD_ROOM, 0);
-        } else {
+        if (!dse) {
             mono_row(list_row(view, "playset_balance", mono_click, 0));
             pod_row(view, POD_CROSSFEED, "playset_balance");
         }
         /* Both pages open the same slider and edit the active mix. */
-        pod_label(list_row(view, dse ? 0 : "playset_balance", xfade_open, (void *)XFADE_WIDTH),
-                  POD_WIDTH);
-        if (dse) {
-            pod_row(view, POD_WIDTH_MODE, 0);
-            pod_row(view, POD_DYNAMICS, 0);
-            pod_row(view, POD_CONTRAST, 0);
-        } else
-            swap_row(list_row(view, "playset_balance", swap_click, 0));
+        for (unsigned k = 0; k < sizeof dse_rows; ++k) {
+            int i = dse_rows[k];
+            if (!dse && i != POD_WIDTH) continue;
+            if (i == POD_WIDTH)
+                pod_label(
+                    list_row(view, dse ? 0 : "playset_balance", xfade_open, (void *)XFADE_WIDTH),
+                    i);
+            else
+                pod_row(view, i, 0);
+            widget_set_name(sg.pod_label[i], pod_key(i));
+        }
+        if (!dse) swap_row(list_row(view, "playset_balance", swap_click, 0));
+        widget_on(win, EVT_WINDOW_FOREGROUND, dse_front, view);
     } else if (sub == PLAY_OUTPUT) {
         static const unsigned char order[] = { 3, 0, 4, 1, 2 }; /* boost after Digital Filters */
         char saved[256];

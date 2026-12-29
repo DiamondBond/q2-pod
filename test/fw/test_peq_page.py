@@ -2935,6 +2935,16 @@ def test_app_dsp_reports_a_partial_save_and_reads_back_what_played(fw):
     assert shared['/tmp/q2crossfeed'] == (2 << 9) | (7 << 3)
 
 
+def test_failed_first_auto_save_falls_back_to_the_packed_smart_bit(fw):
+    p, shared = dsp_page(fw)
+    fw.mock('write_int_config', lambda v, s, k, *_: -int(C.string_at(k) == b'WIDTHMODE'))
+    assert ask(fw, p.card, b'a\ndsp set surround=on smart=auto width=150').startswith(b'a error ')
+    assert ask(fw, p.card, b'b\ndsp get').startswith(b'b ok\ndsp width=150 smart=on ')
+    assert shared['/tmp/q2crossfeed'] & 256
+    fw.mock('write_int_config', lambda *_: 0)
+    assert ask(fw, p.card, b'c\ndsp set smart=auto').startswith(b'c ok\ndsp width=150 smart=auto ')
+
+
 def test_a_failed_pause_exit_cannot_resume_the_room_or_overwrite_shared_width(fw):
     p, shared = dsp_page(fw, SURROUND=2, CROSSFEED=2, STEREOWIDTH=6, WIDTHMODE=1)
     change = b'dsp set surround=off crossfeed=off width=150 smart=off'
