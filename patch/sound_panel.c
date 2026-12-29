@@ -29,9 +29,9 @@ static rect_t panel_box(void) {
 /* A stopped player can be set up before plugging in. Only the headphone effect
  * needs a particular output. */
 enum { NORMAL, NO_HEADPHONES, MONO_AUDIO, DSD, OTHER_PLAYER };
-static int route(void) {
+static int route(int starting_dse) {
     if (media_owner() != OWNER_LOCAL || media_receiving() || airplay_on()) return OTHER_PLAYER;
-    int status = mclGetPlayStatus(), mono = opt_on(0);
+    int status = mclGetPlayStatus(), mono = !starting_dse && opt_on(0);
     if (status == 2 || status == 3) {
         unsigned at, n;
         void *r = queue_now(&at, &n);
@@ -75,7 +75,7 @@ static void refresh(void) {
     int room = pod_value(POD_SURROUND), width = pod_value(POD_WIDTH_MODE),
         percent = width_percent(pod_value(POD_WIDTH)), level = pod_value(POD_DYNAMICS);
     int active = surround_active(pod_value(POD_CROSSFEED), room);
-    panel.route = route();
+    panel.route = route(0);
     panel.eq = g_equalizer_flag;
     show(EQ, panel.eq ? tr("On") : tr("Off"), panel.eq);
     const char *choice = pod_value(POD_ROOM) == ROOM_DIRECT ? tr("On") : room_name();
@@ -226,16 +226,16 @@ void sound_panel_poll(void) {
     }
     if (now - panel.checked < 500) return;
     panel.checked = now;
-    if (panel.route != route() || panel.eq != g_equalizer_flag) refresh();
+    if (panel.route != route(0) || panel.eq != g_equalizer_flag) refresh();
 }
 
 static void activate(int i) {
     widget_t *page = panel.dialog;
     panel.at = i;
     panel.used = time_now_ms();
-    panel.route = route();
     int feed = pod_value(POD_CROSSFEED);
     int resume = i == SURROUND && !surround_active(feed, pod_value(POD_SURROUND));
+    panel.route = route(resume);
     const char *reason = blocked(i);
     if (reason)
         shortcut_notice(page, reason);

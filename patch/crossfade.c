@@ -318,15 +318,16 @@ static void opt_row(widget_t *label, int k) {
     xf.opt_label[k] = label;
     opt_text(k);
 }
-static int opt_click(int k) {
-    int next = (opt_on(k) + 1) % opt_count[k];
-    if (write_int_config(next, "Q2POD", opt_key[k])) {
-        toast(tr("Could not save setting"));
-        return 0;
-    }
+static int opt_set(int k, int next) {
+    if (write_int_config(next, "Q2POD", opt_key[k])) return 0;
     xf.opt[k] = next;
     mono_sync();
     opt_text(k);
+    return 1;
+}
+int mono_off(void) { return !opt_on(0) || opt_set(0, 0); }
+static int opt_click(int k) {
+    if (!opt_set(k, (opt_on(k) + 1) % opt_count[k])) toast(tr("Could not save setting"));
     return 0;
 }
 void mono_row(widget_t *label) { opt_row(label, 0); }

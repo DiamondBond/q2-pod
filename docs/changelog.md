@@ -2,6 +2,7 @@
 
 - **2.1.5**:
   - The first time you turn on **DSE**, it starts in **Spatial** with **Smart Width** and **Dynamics** on **Auto**. Saved room and width choices take precedence.
+  - Turning on or resuming **DSE** switches **Mono Audio** and **Night Listening** off. You can turn either one back on in Playback.
   - **Dynamics Auto** adds up to the lift of **Low** and eases back on sharp peaks. Cycle through **Off → Auto → Low → High** in the menu or on the DSP Panel.
   - **DSE → Spatial** adds less room sound when the recording already has lingering echoes. The direct sound and earliest reflections stay the same.
   - Choose **Playback → DSE → Smart Width → Auto** to adjust width as the music changes. Auto keeps your manual percentage for later. Both **On** and **Auto** ease off on nearly mono and very wide recordings.

@@ -1817,6 +1817,8 @@ Checks in `test/peq.py` (host build of the filter): the hold window, half-rate e
 
 ## Mono Audio
 
+Starting DSE from Off or resuming it after Crossfeed saves Mono Audio and Night Listening as Off. This applies to presets too. Changing rooms, reconnecting headphones and restarting the player leave both settings as the listener last set them.
+
 **Playback → Channels → Mono Audio** (`ringnav_audioset`, stock's `playset_balance` icon, below Balance; `mono_row` and `mono_click` in `patch/crossfade.c`) cycles `Q2POD MONO` in `config.ini` through Off (0, stereo), Both (1, the original mix), Left (2) and Right (3). `mono_sync`, from `playback_poll` each UI pass and on each toggle, writes it to `/tmp/q2mono`, an `int` made under `.tmp`, renamed and mapped shared, as `/tmp/q2xfade` is. At boot, `xfade_boot` removes any old `/tmp/q2mono` and `/tmp/q2swap` files so a player returning from a takeover maps the new files. Nothing is created until Mono Audio is first turned on, and a missing file reads as off. Every reader maps the file and picks up a change within one block:
 
 - **hciplayer** (local music, Tidal; DAC, Bluetooth and USB): the PEQ filter's `play()` copies the mean or the chosen channel to both outputs after `peq_process` and before Swap L/R, crossfade and the visualizer's tap. Per-channel bands and the EQ's balance shape each side first. Stock's Balance acts after the mix. The file is looked for once a second of audio until it appears (`watch`, shared with the mono and swap files). Boot leaves the filter out with the EQ off, so `mono_sync` calls `peq_chain` while Mono Audio is on, as a fade does. ponytail: `peq_chain` waits for play (status not 1, stopped) for all three callers, since whether an attach while stopped sticks is unknown.

@@ -11,6 +11,7 @@ from conftest import Config, POD, c_enum, pod_value
 from test_crossfade import Shared
 from test_headset import BLUETOOTH, HEADPHONE, USB, Player
 from test_nav_painters import MINIMAL, click, playset, row, settings_page, value
+from test_peq_page import Preset
 
 
 FULL_RANGE = 1 << 14
@@ -57,6 +58,42 @@ def mix(fw):
 def test_boot_recalls_the_active_mix_without_writing(fw, settings, expected):
     Config(fw, **{'SURROUND': 1, **settings})
     assert mix(fw) == expected and not fw.calls('write_int_config')
+
+
+@pytest.mark.parametrize('mode, control, mono', [(0, 'POD_SURROUND', 1), (2, 'POD_CROSSFEED', 2), (0, 'preset', 3)])
+def test_starting_or_resuming_dse_turns_off_mono_and_night_listening(fw, mode, control, mono):
+    Config(fw, SURROUND=mode, CROSSFEED=3, MONO=mono, SWAPLR=1, NIGHTLISTEN=2)
+    shared = Shared(fw)
+    fw.mock('mclGetOutputWay', lambda *_: BLUETOOTH)
+    fw.fn('mono_sync', None)()
+    fw.fn('night_listening_sync', None)()
+    channel, night = shared.files['/tmp/q2mono'], shared.files['/tmp/q2nightlisten']
+    assert (channel.value, night.value) == (mono, 2)
+    if control == 'preset':
+        apply = fw.fn('eq_preset_output', C.c_char_p, C.POINTER(Preset))
+        assert not apply(C.byref(Preset(surround=2)))
+    else:
+        assert fw.fn('channel_step', C.c_int, C.c_int)(POD[control])
+    assert shared['/tmp/q2crossfeed'] == STUDIO_DEFAULT
+    assert channel.value == night.value == 0 and shared['/tmp/q2swap'] == 1
+    writes = [(C.string_at(a[2]), a[0]) for _, a in fw.calls('write_int_config')]
+    assert (b'MONO', 0) in writes and (b'NIGHTLISTEN', 0) in writes
+
+
+def test_changing_rooms_keeps_mono_and_night_listening_if_enabled_again(fw):
+    Config(fw, SURROUND=1, MONO=1, NIGHTLISTEN=1)
+    assert fw.fn('channel_step', C.c_int, C.c_int)(POD['POD_ROOM'])
+    assert fw.fn('opt_on', C.c_int, C.c_int)(0) == pod_value(fw, 'POD_NIGHT_LISTENING') == 1
+
+
+@pytest.mark.parametrize('key', [b'MONO', b'NIGHTLISTEN'])
+def test_dse_stays_off_if_mono_or_night_listening_cannot_be_cleared(fw, key):
+    Config(fw, SURROUND=0, MONO=1, NIGHTLISTEN=1)
+    shared = Shared(fw)
+    fw.mock('mclGetOutputWay', lambda *_: BLUETOOTH)
+    fw.mock('write_int_config', lambda v, s, k, *_: -int(C.string_at(k) == key))
+    assert not fw.fn('channel_step', C.c_int, C.c_int)(POD['POD_SURROUND'])
+    assert not pod_value(fw, 'POD_SURROUND') and not shared['/tmp/q2crossfeed']
 
 
 @pytest.mark.parametrize('settings, room, expected', [

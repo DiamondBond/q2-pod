@@ -411,7 +411,7 @@ def test_touch_and_hold_opens_its_page_once_without_toggling(fw, i, page):
     (dict(SURROUND=1, DSEXROOM=7), 'On', 'Off', 'On'), ({}, 'Off', 'Spatial', 'Off'),
     (dict(SURROUND=0), 'Off', 'Studio', 'Off'),
     (dict(SURROUND=2, CROSSFEED=2), 'Paused', 'Studio', 'Off'),
-    (dict(SURROUND=1, MONO=1), 'Bypassed', 'Bypassed', 'Bypassed'),
+    (dict(SURROUND=1, MONO=1), 'Bypassed', 'Bypassed', 'Studio'),
 ])
 def test_holding_dse_opens_its_settings_without_changing_the_effect(fw, keys, how, settings, before, first, second):
     p = Panel(fw, **settings)
@@ -679,6 +679,13 @@ def test_the_key_and_paint_hooks_reach_the_panel(fw, keys):
     fw.fn('ringnav_paint_bg', C.c_int, C.c_void_p, C.c_void_p)(p.dialog.addr, canvas.addr)
     drawn = p.paint().px
     assert drawn and canvas.px == drawn
+
+
+def test_dse_can_start_from_the_panel_while_mono_is_on(fw):
+    p = Panel(fw, MONO=3, NIGHTLISTEN=2)
+    p.click(3)
+    assert p.labels(3) == ['DSE', 'Spatial']
+    assert not fw.fn('opt_on', C.c_int, C.c_int)(0) and not pod_value(fw, 'POD_NIGHT_LISTENING')
 
 
 def test_bypassed_channels_explain_why_without_overwriting_the_preset(fw):

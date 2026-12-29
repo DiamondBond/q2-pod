@@ -639,6 +639,10 @@ static int headphones(int level, int mode, int room, mix_edit edit) {
         else if (!save_mix(to, packed))
             return 0;
     }
+    if (from == ROOM_LIMIT && to != ROOM_LIMIT) {
+        if (!mono_off() || !save_channel(POD_NIGHT_LISTENING, 0)) return 0;
+        night_listening_sync();
+    }
     /* Disable a paused room first when switching both effects off. A partial save
      * mustn't bring Surround back or apply a preset to the wrong mix. */
     int ok = (mode || save_channel(POD_SURROUND, 0)) && save_channel(POD_CROSSFEED, level) &&
