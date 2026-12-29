@@ -211,6 +211,16 @@
     <td><a href="https://github.com/DiamondBond/q2-manga#sources">Sources</a></td>
   </tr>
   <tr valign="top">
+    <td><b><a href="https://github.com/lampsonlnguyen/q2-calories">Calories</a></b></td>
+    <td>Log meals and activities in <b>Library → Apps → Calories</b>. Search foods offline or sync your diary with your own server. Sync keys are stored in plain text on the card. Removing the app deletes your diary, saved foods and settings.</td>
+    <td><a href="https://github.com/lampsonlnguyen/q2-calories#servers">Sync</a></td>
+  </tr>
+  <tr valign="top">
+    <td><b><a href="https://github.com/mkitza/q2-audiobookshelf">Audiobookshelf</a></b></td>
+    <td>Open <b>Streaming → Audiobookshelf</b> to stream books from your server, sync your place or download books for offline listening. The app saves your sign-in token on the card. Removing it clears your sign-in and settings but keeps downloaded books in <code>Audiobooks/</code>.</td>
+    <td><a href="https://github.com/mkitza/q2-audiobookshelf#first-run-and-sign-in">Sign in</a></td>
+  </tr>
+  <tr valign="top">
     <td><b><a href="https://github.com/DiamondBond/q2-langs">Languages</a></b></td>
     <td>Q2 Pod in 33 more languages (<a href="https://github.com/DiamondBond/q2-langs#languages">the list</a>), Arabic among them, picked in <b>System settings → Language</b>; Arabic, Persian and Urdu titles, and Tamil and Hindi lyrics, show in any language.</td>
     <td></td>
@@ -397,6 +407,11 @@ Install these from the App Store's **Games** tab. Open Artemis from **Streaming*
     <td><b><a href="https://github.com/causeburn/q2-infernal">Infernal Rhythms</a></b></td>
     <td>Scratch demons out of haunted records. Turn the wheel to pull the demon out, stop when the record turns red and press Centre when the demon growls. Starting the game stops your music. Removing it deletes your settings and best level from the card.</td>
     <td><a href="https://github.com/causeburn/q2-infernal#how-to-play">Guide</a></td>
+  </tr>
+  <tr valign="top">
+    <td><b><a href="https://github.com/lampsonlnguyen/q2-charade">Charades</a></b></td>
+    <td>Hold the Q2 to your forehead and guess the word as friends act it out. Press Centre for a correct guess or turn the wheel to pass. The game requests root access (<code>root=1</code>) to open the buzzer, then drops it before reading files or input. Removing the game deletes your decks, scores and settings.</td>
+    <td><a href="https://github.com/lampsonlnguyen/q2-charade#play">Guide</a></td>
   </tr>
 </table>
 
