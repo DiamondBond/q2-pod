@@ -239,6 +239,46 @@ def contrast(process, rate, room, impulse):
         assert np.max(abs(np.angle(ratio))) < .001
 
 
+def pink_pair(rate, n):
+    rng = np.random.default_rng(1173)
+    freq = np.fft.rfftfreq(n, 1/rate)
+    pink = np.fft.rfft(rng.normal(size=(2, n)))/np.sqrt(np.maximum(freq, 18))
+    a, b = np.fft.irfft(pink)
+    return a*.035/a.std(), b*.0175/b.std()
+
+
+def treble(process):
+    # Figure 3 uses 10 s of 48 kHz pink noise with the sides 6 dB below
+    # the centre. Match overall loudness to include the room's own lift.
+    rate = 48000
+    mid, side = pink_pair(rate, 10*rate)
+    x = np.column_stack((mid+side, mid-side)).astype('f')
+    weight = [[1.53512485958697, -2.69169618940638, 1.19839281085285,
+               1, -1.69065929318241, .73248077421585],
+              [1, -2, 1, 1, -1.99004745483398, .99007225036621]]
+
+    def levels(y):
+        y = y[rate//2:19*rate//2].astype(float)
+        # K-weighted 400 ms windows at 100 ms steps. All pass the loudness gate.
+        power = (signal.sosfilt(weight, y, axis=0)**2).sum(axis=1).reshape(-1, 4800).mean(axis=1)
+        energy = np.convolve(power, np.ones(4)/4, 'valid').mean()
+        f, psd = signal.welch(y[:, 0]-y[:, 1], rate, nperseg=16384)
+        centres = 1000*2**(np.arange(-3, 13)/3)  # 500 Hz to 16 kHz
+        bands = [psd[(f > hz*2**(-1/6)) & (f <= hz*2**(1/6))].sum() for hz in centres]
+        return 10*np.log10(np.array(bands)/energy)
+
+    ref = levels(x)
+    flags = (18 << 3) | 256 | (1 << 9)  # 115%, Smart Width, Dynamics Low
+    for room in ROOMS:
+        for mode, target in enumerate((.640, .657, .665)):  # Off, Full range, Presence only
+            y = process(x, rate, room, flags | (mode << 14))[1428:]
+            gain = levels(y)-ref
+            assert gain.max() <= .665, (room, mode, gain)
+            # The treble peaks in the 10 kHz band with each contrast setting.
+            assert gain[-3] == gain[-5:].max(), (room, mode, gain)
+            assert abs(gain[-3]-target) < .001, (room, mode, gain[-3])
+
+
 def balance(process, rate, room):
     delay = 1428 if rate == 48000 else 1427
     width = (18 << 3) | 256
@@ -248,12 +288,7 @@ def balance(process, rate, room):
 
     # Reverse the backing under an unchanged centre. The half-sum and
     # half-difference reveal a dip that a stereo average can conceal.
-    rng = np.random.default_rng(1173)
-    n = rate*4
-    freq = np.fft.rfftfreq(n, 1/rate)
-    pink = np.fft.rfft(rng.normal(size=(2, n)))/np.sqrt(np.maximum(freq, 18))
-    a, b = np.fft.irfft(pink)
-    mid, side = a*.035/a.std(), b*.0175/b.std()
+    mid, side = pink_pair(rate, 4*rate)
     x = np.column_stack((mid+side, mid-side))
     left, right = render(x), render(x[:, ::-1])
     centre = np.column_stack((mid, mid))
@@ -322,6 +357,7 @@ def direct(process, rate, noise, impulse):
 
 
 def check(process, old=None):
+    treble(process)
     rng = np.random.default_rng(129)
     for rate in RATES:
         n = rate//2 + 37
