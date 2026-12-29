@@ -255,7 +255,7 @@ def reflections(process, rate, room):
     wet = dry + noise*tail
     x = np.vstack((hit, dry, hit, wet, hit, dry, hit)).ravel()
     # Skip the analysis and limiter delays, retaining the FIR onset.
-    y = process(np.column_stack((x, x)), rate, room, 0)[1280+128:]
+    y = process(np.column_stack((x, x)), rate, room, 0, check_fp=True)[1280+128:]
 
     def probe(index):
         return y[index*n:index*n+10240]
