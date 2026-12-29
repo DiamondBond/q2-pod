@@ -156,19 +156,27 @@ static void feed_block(af_instance *af, unsigned *n, int rate, int level) {
     feed_signal(in, n);
     memcpy(out, in, sizeof in);
     static int mono;
+    int next = *mono_file, moving = next != mono;
     for (int i = 0; i < 1024; ++i) {
         float l = in[2*i], r = in[2*i+1];
-        if (mono != *mono_file && i + 1 < rate / 200) {
+        float value[] = {0, (l+r)*.5f, l, r};
+        if (next) in[2*i] = in[2*i+1] = value[next];
+        if (moving && i + 1 < rate / 200) {
             float t = route_fraction(i, rate);
-            float a = mono ? .5f - .5f*t : .5f*t, b = mono ? .5f + .5f*t : 1 - .5f*t;
-            float side = r-l;
-            in[2*i] = l + side*a, in[2*i+1] = l + side*b;
-        } else if (*mono_file) in[2*i] = in[2*i+1] = (l+r)*.5f;
+            float a = mono ? value[mono] : l, b = mono ? value[mono] : r;
+            in[2*i] = a + t*(in[2*i]-a);
+            in[2*i+1] = b + t*(in[2*i+1]-b);
+        }
     }
-    mono = *mono_file;
+    mono = next;
     memcpy(want, in, sizeof in);
     xfeed_run(&feed_want, want, 1024, level, &(stereo_output){0});
-    assert(feed_play(af, out, *n, rate) == 1024 && !memcmp(out, want, sizeof out));
+    assert(feed_play(af, out, *n, rate) == 1024);
+    /* Interpolating samples here and channel weights in the player can
+     * round differently on x87. Keep settled blocks bit-exact. */
+    if (moving) {
+        for (int i = 0; i < 2048; ++i) assert(fabsf(out[i]-want[i]) < 2e-7f);
+    } else assert(!memcmp(out, want, sizeof out));
     assert(!feed_want.on || memcmp(out, in, sizeof out)); /* a level is heard */
 }
 static void feed_end(af_instance *af, unsigned *n) { /* a track from rest, played to its end: 9 s on of 10 */
@@ -235,6 +243,14 @@ static void feed_check(void) {
     *mono_file = 1;
     for (int i = 0; i < 4; ++i) feed_block(&a, &n, 48000, 0);
     assert(!feed_want.on);
+    /* Mean to left only, then right only. Check the slide and settled block. */
+    for (int mode = 2; mode <= 3; ++mode) {
+        *mono_file = mode;
+        feed_block(&a, &n, 48000, 0);
+        feed_block(&a, &n, 48000, 0);
+    }
+    *mono_file = 1;
+    feed_block(&a, &n, 48000, 0);
     *mono_file = 0;
     feed_block(&a, &n, 48000, 3);
     *feed_file = 0;
@@ -1747,6 +1763,26 @@ static void crossfade_check(void) {
         mono_tail(buf, 1, swap, i == 2);
     }
     *swap = 0;
+    /* Night Listening was already following the left ear when the hold
+     * began. Switching Mono off must reopen stereo once, on the delayed
+     * samples, with the same gain in both ears throughout the slide. */
+    clock_skew += 31;
+    *lift_file = 1;
+    *mono_file = 2;
+    xfade_view(1000);
+    track(&a, 48000);
+    for (int b = 0; b < 4; ++b) {
+        if (b == 1) *mono_file = 0;
+        for (int i = 0; i < 1024; ++i) buf[2*i] = .04f, buf[2*i+1] = -.04f;
+        assert(feed_play(&a, buf, 8*48000 + (b+1)*1024, 48000) == 512);
+        for (int i = 0; i < 512; ++i) {
+            float t = b < 2 ? 0 : b == 2 ? route_fraction(i, 48000) : 1;
+            assert(buf[2*i] >= .04f && fabsf(buf[2*i+1] - buf[2*i]*(1-2*t)) < 1e-7f);
+        }
+    }
+    a.uninit(&a);
+    *lift_file = 0;
+    clock_skew += 31;
     unsigned n = 0, out = 0, held, m = 0, mixed = 0;
 
     /* No fade asked (another album next, Crossfade off, Gapless off): every block whole. */
