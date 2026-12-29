@@ -2230,6 +2230,15 @@ def test_a_song_takes_the_first_sheet_of_its_own_whole_name(fw, sheets, song, fo
     assert got == (None if found is None else C.addressof(texts[found])) and (found is None or at[0] == found)
 
 
+@pytest.mark.parametrize('name, suffix', [
+    (b'track.flac', b'.flac'), (b'.m3u8', b'.m3u8'), (b'one..mp3', b'.mp3'), (b'x.a.bc', b'a.bc'),
+    (b'file.txtx5', b'xtx5'), (b'none', b'none'), (b'a', b'89Aa'), (b'', b'789A')])
+def test_the_listing_checks_four_bytes_unless_the_last_extension_is_five(fw, name, suffix):
+    entry = C.create_string_buffer(b'0123456789A' + name)
+    at = fw.fn('ringnav_listing_suffix', C.c_void_p, C.c_void_p)(entry)
+    assert at == C.addressof(entry) + 11 + len(name) - len(suffix) and C.string_at(at) == suffix
+
+
 class PlaylistEntry(C.Structure):
     """playback.c's struct playlist_entry: stock's stack at toolsGetDirectoryM3u8."""
     _fields_ = [('path', C.c_char * 512), ('row', C.c_uint * (O['REC_SIZE'] // 4)), ('dot', C.c_void_p)]
@@ -2915,6 +2924,29 @@ def test_a_failed_write_stays_due(saved):
     assert saved.s.save_failed == 0 and saved.s.dirty == 0 and QUEUE_FILE in saved.disk.files
 
 
+@pytest.mark.parametrize('changed', [b'', b'/m/a', b'/m/much longer.flac', b'x' * 1024])
+def test_a_path_changed_while_saving_keeps_the_previous_snapshot_until_a_retry(fw, saved, changed):
+    rows = full_queue(saved)
+    saved.checkpoint()
+    before = dict(saved.disk.files)
+    after = saved.song(changed)
+    queue = saved.deques[saved.handle]
+
+    def read(q, i, *_):
+        if q == saved.handle and i == len(queue) - 1:  # first track sized, not packed yet
+            queue[0] = after
+        return saved.deques[q][i]
+
+    fw.mock('fw_deque_at', read)
+    saved.checkpoint(32)
+    assert saved.s.save_failed and saved.s.dirty and saved.disk.files == before
+    fw.mock('fw_deque_at', lambda q, i, *_: saved.deques[q][i])
+    queue[0] = rows[0]
+    saved.save()
+    assert not saved.s.save_failed and not saved.s.dirty
+    assert snapshot(saved.queue_file())['elapsed'] == 32
+
+
 def test_a_queue_past_the_limit_drops_its_snapshot(saved):
     full_queue(saved)
     saved.s.dirty, saved.disk.files[QUEUE_FILE] = 1, b'old'
@@ -3158,6 +3190,32 @@ def test_a_snapshot_restores_only_at_a_size_the_save_keeps(saved, n):
     kept = QUEUE_FILE in saved.disk.files
     saved.disk.files[QUEUE_FILE] = plain_snapshot(paths)
     assert restore(saved) == (0 if kept else -7)
+
+
+class TestResumeLookup(faults.NoRoom):
+    @pytest.mark.parametrize('fail', ['lookup', 'missing', 'query', 'folders'])
+    def test_a_failed_resume_lookup_releases_its_tables_and_can_retry(self, fw, saved, fail):
+        path = b'/mnt/mmc/mix.flac'
+        song = saved.song(path)
+        saved.deques[saved.library][:] = [song]
+        rows = saved.deques.new()
+        record = C.create_string_buffer(identity(path))
+        paths = (C.c_void_p * 1)(C.addressof(record) + 12)
+        index = C.c_uint()
+        lookup = fw.fn('playback__resume_lookup', C.c_int, C.c_void_p, C.c_void_p, C.c_uint, C.c_void_p, C.c_int)
+        held = faults.held(fw)
+        if fail == 'lookup':
+            faults.arm(fw, calloc_from=1)
+        else:
+            # The card check follows the first allocation. A query is larger than the one missing path's pointer.
+            fw.mock('fw_access', lambda *_: faults.arm(fw, calloc_from=32 if fail == 'query' else 1))
+        assert lookup(rows, paths, 1, C.byref(index), fail != 'folders') == 0
+        assert faults.failed(fw) == 1 and faults.held(fw) == held
+        assert not saved.deques[rows] and not fw.calls('toolsLoadDirectory')
+        faults.arm(fw)
+        saved.missing()
+        assert lookup(rows, paths, 1, C.byref(index), 1) == 1
+        assert saved.deques[rows] == [song] and index.value == 0 and faults.held(fw) == held
 
 
 def test_a_snapshot_whose_paths_hold_quotes_restores_whole(saved):
