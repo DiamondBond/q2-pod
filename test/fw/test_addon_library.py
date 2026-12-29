@@ -1101,6 +1101,7 @@ def test_a_retired_shortcut_never_opens_the_default_player(fw):
     seen = toasts(fw)
     open_shortcut = shortcut(fw, b'downpic')
     assert fw.fn('ipod_home_shown', C.c_int)() == 0
+    assert fw.fn('shortcut_is_app', C.c_int)() == 0  # no pane.png in a reserved folder
     assert open_shortcut(None, None) == 0
     assert seen == [b'downpic is not on the card'] and not world.of('system')
 

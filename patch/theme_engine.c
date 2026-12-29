@@ -478,7 +478,7 @@ static int shortcut_target(void) {
 }
 /* Whether the Shortcut opens a card app (coverflow_home.c's pane: its pane.png, else the Games
  * icon). */
-int shortcut_is_app(void) { return shortcut_target() == SHORTCUT_APP; }
+int shortcut_is_app(void) { return shortcut_target() == SHORTCUT_APP && valid_id(shortcut_id); }
 /* Whether a Home app's binary is on the card (ringnav_showface asks once a second). */
 int shortcut_app_there(const char *id) {
     if (!valid_id(id)) return 0;
