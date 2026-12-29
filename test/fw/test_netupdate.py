@@ -2346,8 +2346,6 @@ class Disk(Card):
             for f in [f for f in self.files if f.startswith(a + b'/')]:
                 self.files[b + f[len(a):]] = self.files.pop(f)
             return 0
-        if a in self.written and a not in self.files:
-            self.files[a] = self.written[a]
         if a not in self.files:  # ENOENT
             return -1
         self.files[b] = self.files.pop(a)
@@ -5644,6 +5642,19 @@ def test_a_theme_update_replaces_its_folder_whole(fw):
     assert {k: v for k, v in s.card.files.items() if b'/.q2/themes/' in k} == {
         CHALK: theme_txt(), b'/mnt/mmc/.q2/themes/chalk/LICENSE.txt': b'MIT'}
     assert not [k for k in s.card.files if b'staging' in k]
+
+
+def test_a_theme_update_removes_the_old_font_from_card_and_flash(fw):
+    Config(fw, THEME_ID=b'chalk')
+    font = b'/mnt/mmc/.q2/themes/chalk/regular.ttf'
+    s = theme_store(fw, {CHALK: theme_txt(b'1'), font: b'old font'})
+    s.card.files[PICK] = s.card.files[CHALK]
+    assert fw.fn('theme_sync', C.c_char_p, C.c_char_p)(b'chalk') == b'Theme saved. Restart to apply'
+    assert s.card.files[PICK + b'.regular.ttf'] == b'old font'
+    s.online_click(1)
+    assert s.run() == 0 and s.toasts[-1] == 'Theme saved. Restart to apply'
+    assert s.card.files[PICK] == s.card.files[CHALK] == theme_txt()
+    assert font not in s.card.files and PICK + b'.regular.ttf' not in s.card.files
 
 
 @pytest.mark.parametrize('now, said', [((0, 200, None, b'slate  1  1  Slate Night\n'), 'No update for this build'),
