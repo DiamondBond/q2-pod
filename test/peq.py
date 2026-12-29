@@ -1361,6 +1361,13 @@ def night_check(tmp):
                 assert loudest(part, out) < 1e-6, (block, hit, top, loudest(part, out))
                 assert all(abs(r / 9 - l) < 1e-6 for l, r in zip(out[2 * hit::2], out[2 * hit + 1::2])), (block, hit, top)
                 assert top < 0.3 or out[2 * (hit + 128):] == part[2 * (hit + 128):], (block, hit)
+    # A short hit at the start of a step must not restore the old lift on the next frame.
+    for rate, step in ((44100, 64), (48000, 64), (192000, 256), (384000, 512)):
+        for hit in (0, 1, step // 2, step - 2):
+            part = array.array('f', [.05, -.025] * step)
+            part[2 * hit] = .8
+            out = run(Night.from_buffer_copy(quiet), part, 2, rate=rate)
+            assert out[2 * hit:] == part[2 * hit:], (rate, hit)
     # one sharp peak takes the lift, and it comes back over about 0.2 s
     d = Night.from_buffer_copy(quiet)
     part = sine(-45, 48000); part[0] = part[1] = 0.2

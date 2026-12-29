@@ -8,6 +8,7 @@
   - Choose **Playback → DSE → Smart Width → Auto** to adjust width as the music changes. Auto keeps your manual percentage for later. Both **On** and **Auto** ease off on nearly mono and very wide recordings.
   - Until you save a width, the manual setting follows the room at **115%** in **Studio** and **130%** in **Spatial**. Spatial Auto can reach **150%** in the midrange when the backing has room to spread.
   - On the **DSP Panel**, hold **DSE** or hold Centre with DSE selected to open **Playback → DSE**. Press Return to see your changes on the panel.
+  - **Night Listening** no longer briefly boosts the quiet sound immediately after a sharp hit.
   - In the **App Store**, install [Calories](https://github.com/lampsonlnguyen/q2-calories) to log meals and activities offline, or [Audiobookshelf](https://github.com/mkitza/q2-audiobookshelf) to stream books from your server and download them to the card.
   - The **Games** tab adds [Charades](https://github.com/lampsonlnguyen/q2-charade). Guess the word on the screen while your friends act it out. Your music keeps playing.
   - [Dial 4](https://github.com/DiamondBond/q2-pod-themes/releases/tag/dial-4) adds six accents and a round album cover that turns during playback. Turn on **Reduce Motion** to keep it still.

@@ -76,6 +76,7 @@ void night_run(night_dsp *d, float *a, unsigned frames, int nch, int rate, int l
     while (frames) {
         unsigned m = frames < step ? frames : step;
         float peak = listen(d, a, m, nch, level, (double)m / rate);
+        float cap = d->gain;
         double g = d->gain; /* accumulating in float can slide past the peak's cap */
         int limit = peak * g > NL_LOUD;
         d->gain = d->lift < d->room ? d->lift : d->room;
@@ -86,7 +87,10 @@ void night_run(night_dsp *d, float *a, unsigned frames, int nch, int rate, int l
                 float top = 0;
                 for (int c = 0; c < nch; ++c)
                     if (__builtin_fabsf(a[c]) > top) top = __builtin_fabsf(a[c]);
-                if (top * now > NL_LOUD) now = top < NL_LOUD ? NL_LOUD / top : 1;
+                /* Keep the cut after the hit. The rest of the step mustn't
+                 * jump back up to the outgoing slide before the release. */
+                if (top * cap > NL_LOUD) cap = top < NL_LOUD ? NL_LOUD / top : 1;
+                if (now > cap) now = cap;
             }
             for (int c = 0; c < nch; ++c) a[c] *= now;
         }
