@@ -1871,6 +1871,8 @@ Width and Dynamics changes ramp over 20 ms. Turned on mid-song, Dynamics starts 
 
 ## Realistic Surround
 
+The [Studio and Spatial measurement report](dse/studio-and-spatial.pdf) compares both rooms across 40 songs, with Spectral Contrast off and at Full range.
+
 For the [DSE 1.0 white paper](dse/diamond-sound-engine.pdf), use the player, response files and measurement tools together at [the revision in the appendix](https://github.com/DiamondBond/q2-pod/tree/5507f6838c56b31d8e0e32d067544f3209747066). For the current player, run [`python3 test/rooms.py`](../test/rooms.py).
 
 **Playback → DSE** starts off. The first row switches DSE on or off. **Room** selects Studio (default), Spatial or Off independently of power. Crossfeed and DSE pause each other. The DSP Panel switches between the speakers without passing through Off. The Toggle Surround shortcut switches DSE on or off with the last selection.
