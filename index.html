@@ -139,7 +139,9 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 .features p { margin: 0; padding: 16px 0 20px; font-size: 16px; color: var(--muted); }
 @media (min-width: 880px) {
   @supports selector(details::details-content) {
-    .features { display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-flow: dense; column-gap: 32px; }
+    .features { display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-flow: dense; column-gap: 32px; padding-block: 4.5px; }
+    .features summary { min-height: 72px; }
+    .features summary svg { width: 25px; height: 25px; }
     .features details { display: contents; }
     .features details:not([open])::details-content { display: none; }
     .features details::details-content { grid-column: 1 / -1; }
@@ -156,45 +158,28 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 .browse { display: flex; align-items: center; gap: 14px; cursor: pointer; padding: 18px 24px; font-weight: 600; }
 #themes::before { content: ""; flex: none; width: 18px; height: 18px; margin-inline-end: 39px; border-radius: 50%; background: #4c92dc; box-shadow: 13px 0 #ffb344, 26px 0 #fb94bd, 39px 0 #61bda8; }
 .browse::after { content: ""; flex: none; width: 9px; height: 9px; margin-inline-start: auto; border: solid var(--muted); border-width: 2px 2px 0 0; transform: rotate(45deg); }
-#themes:hover, #emulator:hover, .players:has(summary:hover) { text-decoration: none; box-shadow: inset 0 0 0 1px var(--line); }
+#themes:hover, #emulator:hover, .players:has(summary:hover), #apps > details > summary:hover { text-decoration: none; box-shadow: inset 0 0 0 1px var(--line); }
 
-/* One continuous loop, three headphone mixes. */
-#dsp .head { margin-bottom: 30px; }
-#dsp .head, .compare fieldset { text-wrap: balance; }
-.listening:not([hidden]) { display: grid; grid-template-columns: 1.14fr 1fr; gap: 32px; padding: 30px; border-radius: 24px; color: #fafafa; background: #101115; color-scheme: dark; }
-.listening { --signal: #e3e3e6; --sub: #bcbcc2; }
-.listening :focus-visible { outline-color: #fff; }
-.listening input, .listening button, .compare label { cursor: pointer; }
-.listening input { accent-color: var(--signal); margin: 0; }
-.listening [type=range] { display: block; min-width: 0; width: 100%; height: 36px; appearance: none; background: linear-gradient(to right, var(--signal) var(--level), #48484a var(--level)) center / 100% 4px no-repeat; }
-.listening [type=range]::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; }
-.listening [type=range]::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: #fff; }
-.audition { display: flex; flex-direction: column; min-width: 0; }
-.phones, .demo-volume, .transport { display: flex; align-items: center; gap: 10px; }
-.phones, .demo-volume { font-size: 14px; color: var(--sub); }
+/* DSE */
+#dsp .head { margin-bottom: 30px; text-wrap: balance; }
+.listening { --sub: #bcbcc2; display: grid; grid-template-columns: 1.14fr 1fr; gap: 32px; padding: 30px; border-radius: 24px; color: #fafafa; background: #101115; }
+.sound-field { position: relative; display: flex; flex-direction: column; min-width: 0; }
+.sound-field::before {
+  content: ""; position: absolute; inset: 22px 0 0;
+  background: radial-gradient(circle, #aacbff45 .7px, transparent 1px) center / 14px 14px;
+  mask-image: radial-gradient(ellipse closest-side, #000 30%, transparent);
+}
+.phones { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--sub); }
 .dse { display: flex; flex: none; align-items: center; gap: 6px; margin-inline-end: auto; padding-inline-end: 14px; color: #fafafa; font-size: 13px; font-weight: 700; letter-spacing: .06em; }
-.phones svg, .demo-volume svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; flex: none; }
-#field { width: 100%; flex: 1; min-height: 160px; margin-block: 12px; }
-.transport { gap: 14px; }
-#demo-play { flex: none; display: grid; place-items: center; width: 50px; height: 50px; border: 0; border-radius: 50%; background: #fff; fill: #111; }
-#demo-play:hover { background: var(--signal); }
-#demo-play[aria-busy=true] { cursor: wait; opacity: .6; }
-#demo-play:not(.playing) path + path, #demo-play.playing path:first-child { display: none; }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.track { line-height: 1.4; white-space: nowrap; }
-.track span { display: block; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--sub); }
-.demo-volume { width: 106px; min-width: 44px; margin-inline-start: auto; }
-.demo-error { color: #ffc199; font-size: 14px; margin: 12px 0 0; }
-.compare fieldset { display: grid; height: 100%; border: none; padding: 0; margin: 0; min-width: 0; border-radius: 16px; overflow: hidden; background: #1c1c1e; }
-.compare fieldset label { padding: 15px 18px; display: flex; gap: 12px; align-items: center; }
-.compare fieldset label + label { border-top: 1px solid #373739; }
-.compare fieldset label:hover { background: #252528; }
-.compare fieldset label:has(:checked) { background: #303034; }
-.compare input[type=radio] { appearance: none; order: 1; margin-inline-start: auto; flex: none; width: 20px; height: 20px; display: grid; place-items: center; }
-.compare input[type=radio]:checked::after { content: ""; width: 6px; height: 12px; border: solid #fff; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
-.compare b, .compare small { display: block; line-height: 1.35; }
-.compare b, .track b { font-weight: 600; }
-.compare small { margin-top: 3px; font-size: 14px; color: var(--sub); }
+.phones svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; flex: none; }
+#field { position: relative; width: 100%; margin-block: auto; }
+.dse-overview { padding: 20px; border-radius: 16px; background: #1c1c1e; }
+.dse-overview p, .dse-overview dd { margin: 0; line-height: 1.45; text-wrap: pretty; }
+.dse-overview dd { font-size: 15px; color: var(--sub); }
+.dse-overview dl { margin: 16px 0 0; border-top: 1px solid #373739; }
+.dse-overview dt { margin: 12px 0 2px; font-size: 16px; font-weight: 600; }
+.dse-overview dt:first-child { color: #9dcaff; }
+.dse-overview dt:last-of-type { color: #c1afff; }
 /* The engine's stages, in signal order. */
 .stages { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 32px; margin: -10px 0 -12px; padding: 14px 0 0; border-top: 1px solid #373739; list-style: none; line-height: 1.4; }
 .stages li { position: relative; margin: 0; }
@@ -211,20 +196,12 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 .dsp-link a::after { content: "\a0›"; }
 .dsp-link a { text-underline-offset: 4px; text-wrap: balance; }
 @media (max-width: 800px) {
-  .listening:not([hidden]) { grid-template-columns: minmax(0,1fr); gap: 24px; padding: clamp(16px, 5vw, 30px); }
-  #field { flex: none; height: clamp(128px, 40vw, 220px); min-height: 0; }
+  .listening { grid-template-columns: minmax(0,1fr); gap: 18px; padding: clamp(16px, 5vw, 30px); }
+  #field { height: clamp(120px, 38vw, 200px); }
 }
 @media (max-width: 420px) {
   #dsp .head p:not(.kick) { font-size: 18px; }
-  .transport, .demo-volume { gap: 8px; }
-  .track bdi { display: none; }
-  #demo-play { width: 44px; height: 44px; }
-  .compare fieldset label { padding: 12px; gap: 10px; }
-  .compare b { font-size: 16px; }
-}
-@media (forced-colors: active) {
-  .compare input[type=radio], .listening [type=range] { appearance: auto; }
-  .compare input[type=radio]:checked::after { content: none; }
+  .dse-overview { padding: 16px; }
 }
 
 .store { background: var(--soft); border-radius: 22px; padding: 34px; }
@@ -272,28 +249,24 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 #emulator svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .store .more { margin: 0; font-size: 15px; }
 .more a:not(:hover) { text-decoration: none; }
-.community { margin-top: 64px; }
-#community { scroll-margin-top: 72px; }
+.community { margin-top: 16px; scroll-margin-top: 72px; }
 #apps > details > summary { border-radius: 18px; background: var(--soft); }
 #apps > details > summary::-webkit-details-marker { display: none; }
 #apps > details > summary svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 #apps > details[open] > summary::after { transform: rotate(135deg); }
 @media (min-width: 761px) {
-  .js #apps > details > summary { display: none; }
+  .js #catalogue > summary { display: none; }
 }
 @media (max-width: 760px) {
   #apps { padding-top: 72px; }
   #apps .browse { padding: 16px 18px; gap: 12px; font-size: 16px; line-height: 1.35; }
   #apps .head { margin: 16px 0; }
-  #apps .head h2, #apps .kick, #apps .love { display: none; }
+  #apps .head h2, #apps .kick { display: none; }
   #apps .head p, #apps .community > p { font-size: 16px; }
-  #apps .community { margin-top: 12px; }
-  #apps .community > p { margin-top: 16px; }
+  #apps .community, #emulator { margin-top: 12px; }
   #apps .store { padding: 20px; }
 }
-.community h3 { font-size: 19px; margin: 0 0 4px; }
-.community h3.love { font-size: 28px; letter-spacing: -0.02em; }
-.community > p { margin: 0; font-size: 17px; }
+.community > p { margin: 16px 0 0; font-size: 17px; }
 .people { list-style: none; padding: 0; margin: 24px 0 0; display: grid; gap: 16px; grid-template-columns: repeat(6, 1fr); }
 .people li { grid-column: span 2; }
 .people li.wide { grid-column: span 3; }
@@ -536,36 +509,36 @@ html:lang(ar) { letter-spacing: normal; }
     </div>
     <div class="features reveal">
       <details name="feature">
-        <summary><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h3l2-6 3 12 3-14 3 16 2-8h4"/></svg><span data-t="gapless">Gapless</span></summary>
-        <p data-t="gaplessText">FLAC, MP3, AAC, Opus and Ogg Vorbis play without gaps, also through a USB DAC. Crossfade up to 15s.</p>
-      </details>
-      <details name="feature">
         <summary><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="4" width="11" height="16" rx="2"/><path d="M3 6v12m18-12v12"/></svg><span>Cover Flow</span></summary>
         <p data-t="coverText">Turn the wheel or swipe through your album covers. Hold Play/Pause on a cover to sort your albums or choose <a href="guide/#cf">Random Album</a> to jump to another cover while the music keeps playing.</p>
       </details>
       <details name="feature">
-        <summary><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="3.2"/><path d="M11 5h2"/></svg><span data-t="wheel">The wheel</span></summary>
-        <p data-t="wheelText">The list moves faster when you turn the wheel faster. Menus remember your position. Hold Return to go to Now Playing. Type with it too, in English or 35 extra keyboard layouts.</p>
-      </details>
-      <details name="feature">
-        <summary><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v10m0 4v4m7-18v3m0 4v11m7-18v8m0 4v6"/><circle cx="5" cy="15" r="2"/><circle cx="12" cy="8" r="2"/><circle cx="19" cy="13" r="2"/></svg><span data-t="eq">EQ and stereo sound</span></summary>
+        <summary><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v10m0 4v4m7-18v3m0 4v11m7-18v8m0 4v6"/><circle cx="5" cy="15" r="2"/><circle cx="12" cy="8" r="2"/><circle cx="19" cy="13" r="2"/></svg><span data-t="eq">EQ &amp; DSP</span></summary>
         <p data-t="eqText">Use up to 30 parametric EQ bands or import AutoEQ and APO presets. Save gain and Crossfeed per <a href="guide/#eqgear">headphone preset</a>. In <a href="guide/#dse" dir="ltr">Playback → DSE (2.1.4+)</a>, set Room to Studio or Spatial. Switch on DSE to listen. Try 115% Stereo Width, Smart Width On, Dynamics Low and Spectral Contrast set to Full range. Choose from five <a href="guide/#digital-filters">digital filters</a>, including NOS.</p>
-      </details>
-      <details name="feature">
-        <summary><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-7l-5 3zM7 9h10M7 13h6"/></svg><span data-t="lyrics">Lyrics and covers</span></summary>
-        <p data-t="lyricsText">Synced <code>.lrc</code> lyrics show on Now Playing and full screen. The Q2 can download covers and lyrics.</p>
-      </details>
-      <details name="feature">
-        <summary><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16M9 4v16M14 5l6 15"/></svg><span data-t="library">Your library</span></summary>
-        <p data-t="libraryText">Search by wheel or touch, Era, Most Played, Hi-Res by artist or album, a play queue and ratings from 0 to 5 hearts. Repair playlists and import or export M3U. Choose <a href="guide/#queue">Restore Previous Queue</a> to pick up an album where you left off.</p>
       </details>
       <details name="feature">
         <summary><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8a13.5 13.5 0 0 1 18 0M6.5 12a8 8 0 0 1 11 0M10 16a3.3 3.3 0 0 1 4 0"/><circle cx="12" cy="20" r=".6"/></svg><span data-t="streaming">Streaming</span></summary>
         <p data-t="streamingText">Stream over AirPlay, tune in to Internet Radio or use <a href="guide/#installed-apps">Home Tunnel</a> to reach your home music server on another Wi-Fi network.</p>
       </details>
       <details name="feature">
+        <summary><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="3.2"/><path d="M11 5h2"/></svg><span data-t="wheel">The wheel</span></summary>
+        <p data-t="wheelText">The list moves faster when you turn the wheel faster. Menus remember your position. Hold Return to go to Now Playing. Type with it too, in English or 35 extra keyboard layouts.</p>
+      </details>
+      <details name="feature">
+        <summary><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-7l-5 3zM7 9h10M7 13h6"/></svg><span data-t="lyrics">Lyrics and covers</span></summary>
+        <p data-t="lyricsText">Synced <code>.lrc</code> lyrics show on Now Playing and full screen. The Q2 can download covers and lyrics.</p>
+      </details>
+      <details name="feature">
         <summary><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg><span data-t="bluetooth">Bluetooth and AirPods</span></summary>
         <p data-t="bluetoothText">AirPods stem controls, ear detection and bi-directional volume control. Bluetooth and wired output keep their own volume.</p>
+      </details>
+      <details name="feature">
+        <summary><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h3l2-6 3 12 3-14 3 16 2-8h4"/></svg><span data-t="gapless">Gapless</span></summary>
+        <p data-t="gaplessText">FLAC, MP3, AAC, Opus and Ogg Vorbis play without gaps, also through a USB DAC. Crossfade up to 15s.</p>
+      </details>
+      <details name="feature">
+        <summary><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v16M9 4v16M14 5l6 15"/></svg><span data-t="library">Your library</span></summary>
+        <p data-t="libraryText">Search by wheel or touch, Era, Most Played, Hi-Res by artist or album, a play queue and ratings from 0 to 5 hearts. Repair playlists and import or export M3U. Choose <a href="guide/#queue">Restore Previous Queue</a> to pick up an album where you left off.</p>
       </details>
       <details name="feature">
         <summary><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 17a9 9 0 1 1 13 0M8.5 14a5 5 0 1 1 7 0"/><circle cx="12" cy="10" r="1"/><path d="M10 16c0-2 4-2 4 0l-1 5h-2z"/></svg><span data-t="podcasts">Podcasts and audiobooks</span></summary>
@@ -605,39 +578,28 @@ html:lang(ar) { letter-spacing: normal; }
       <h2 id="dsp-title" data-t="dsp">Advanced DSP</h2>
       <p data-t="dspText">Binaural room simulation for IEMs and headphones.</p>
     </div>
-    <div class="listening reveal" hidden>
-      <div class="audition">
+    <div class="listening reveal">
+      <div class="sound-field">
         <div class="phones">
-          <span class="dse" role="img" aria-label="Diamond Sound Engine" title="Diamond Sound Engine™"><svg width="16" height="16" viewBox="0 0 14 14" aria-hidden="true"><path d="M1 5.5v3M4 3v8M7 .9v12.2M10 3v8M13 5.5v3"/></svg>DSE</span>
+          <span class="dse"><svg width="16" height="16" viewBox="0 0 14 14" aria-hidden="true"><path d="M1 5.5v3M4 3v8M7 .9v12.2M10 3v8M13 5.5v3"/></svg>DSE</span>
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16v-4a9 9 0 0 1 18 0v4M3 15a2 2 0 0 1 2-2h2v8H5a2 2 0 0 1-2-2zm18 0a2 2 0 0 0-2-2h-2v8h2a2 2 0 0 0 2-2z"/></svg>
-          <span data-t="dspPhones">Listen with headphones or IEMs</span>
+          <span data-t="dspPhones">Headphones &amp; IEMs</span>
         </div>
         <canvas id="field" width="960" height="440" aria-hidden="true"></canvas>
-        <div class="transport">
-          <button id="demo-play" type="button">
-            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.8Q6 2.3 7.4 3.1L21 11.2Q22.3 12 21 12.8L7.4 20.9Q6 21.7 6 20.2Z"/><path d="M5 4H10V20H5ZM14 4H19V20H14Z"/></svg>
-            <span class="sr-only" data-t="demoPlay">Play demo</span>
-            <span class="sr-only" data-t="demoPause" hidden>Pause demo</span>
-          </button>
-          <div class="track" dir="ltr"><b>Side Street</b><span><bdi>FLAC · 48 kHz · </bdi><time>0:00</time> / 0:20</span></div>
-          <label class="demo-volume">
-            <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9H7L12 5V19L7 15H3ZM16 9Q19 12 16 15M19 6Q25 12 19 18"/></svg>
-            <input type="range" min="0" max="100" value="55" dir="ltr" aria-label="Volume" data-t="demoVolume">
-          </label>
-        </div>
-        <p class="demo-error" role="alert" data-t="demoError" hidden>Couldn’t play the demo. Try again or use another browser.</p>
       </div>
-      <div class="compare">
-        <fieldset aria-labelledby="dsp-title">
-          <label><input type="radio" name="mix" value="dry" checked><span><b data-t="dspOriginal">Original</b><small data-t="dspDry">DSE off.</small></span></label>
-          <label><input type="radio" name="mix" value="studio"><span><b>DSE Studio</b><small data-t="dspRoom">Focused nearfield sound</small></span></label>
-          <label><input type="radio" name="mix" value="spatial"><span><b>DSE Spatial</b><small data-t="dspWide">More depth and ambience</small></span></label>
-        </fieldset>
+      <div class="dse-overview">
+        <p data-t="dseIntro">DSE uses real room measurements to recreate the sound of two speakers in front of you.</p>
+        <dl>
+          <dt>DSE Studio</dt>
+          <dd data-t="dspRoom">Vocals sound close and centred, as they would on nearfield studio speakers.</dd>
+          <dt>DSE Spatial</dt>
+          <dd data-t="dspWide">Instruments spread out across a wider stage with more depth and room ambience.</dd>
+        </dl>
       </div>
       <ol class="stages">
         <li><b>Smart Width</b><small data-t="dseWidth">Wider edges, stable centre</small></li>
         <li><b>Dynamics</b><small data-t="dseDynamics">Stronger attack and transients</small></li>
-        <li><b>Room</b><small data-t="dseRoom">Room impulse response</small></li>
+        <li><b>Room</b><small data-t="dseRoom">Adds natural room reflections.</small></li>
         <li><b data-t="dseLimiter">Peak limiter</b><small data-t="dseLimit">Controls peaks, prevents clipping</small></li>
       </ol>
     </div>
@@ -709,7 +671,6 @@ html:lang(ar) { letter-spacing: normal; }
         <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m0-17a4 4 0 0 1 0 8m2 2a5 5 0 0 1 4 5v2"/></svg>
         <span data-t="community">More from the community</span>
       </summary>
-      <h3 class="love"><span data-t="community">More from the community</span> <span aria-hidden="true">❤️</span></h3>
       <p class="muted" data-t="communityText">Apps for your phone and computer that work with Q2 Pod.</p>
       <ul class="people">
         <li><a href="https://github.com/DiamondBond/q2-deck">
@@ -728,11 +689,11 @@ html:lang(ar) { letter-spacing: normal; }
           <figure class="wide"><img src="img/community/q2-sync.webp" width="960" height="599" data-t="syncAlt" alt="Q2 Sync on a Mac: the artists to sync to the Q2" loading="lazy"></figure>
           <b>Q2 Sync</b><small>Mac · PaleoLabs</small></a></li>
       </ul>
-      <a id="emulator" class="browse" href="https://lampsonlnguyen.github.io/q2-emulation/runtime/" target="_blank" rel="noopener">
-        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3.5" width="20" height="17" rx="2.5"/><path d="M2 8h20M10 11.5v5.5l4.5-2.75z"/></svg>
-        <span data-t="tryEmulator">Try Q2 Pod in your browser</span>
-      </a>
     </details>
+    <a id="emulator" class="browse" href="https://lampsonlnguyen.github.io/q2-emulation/runtime/" target="_blank" rel="noopener">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3.5" width="20" height="17" rx="2.5"/><path d="M2 8h20M10 11.5v5.5l4.5-2.75z"/></svg>
+      <span data-t="tryEmulator">Try Q2 Pod in your browser</span>
+    </a>
   </section>
 
   <section id="install">
@@ -821,6 +782,6 @@ html:lang(ar) { letter-spacing: normal; }
   <div class="wrap" data-t="license">Q2 Pod is free software under the <a href="https://github.com/DiamondBond/q2-pod/blob/main/LICENSE">GPL-3.0</a>.</div>
 </footer>
 
-<script type="module" src="app.js?v=studio-spatial"></script>
+<script type="module" src="app.js?v=dse-features"></script>
 </body>
 </html>

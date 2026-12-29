@@ -10,7 +10,7 @@ import {
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 import { keepSection, language } from './language.mjs';
-import { listeningDemo } from './dsp.mjs';
+import { soundField } from './dsp.mjs';
 
 const SCREENS = [
   ['classic-home', 'Home', 'home'],
@@ -420,11 +420,10 @@ function release() {
 
 function appPanels() {
   const compact = matchMedia('(max-width: 760px)');
-  const catalogue = $('#catalogue'), community = $('#community');
+  const catalogue = $('#catalogue');
   const layout = () => {
     keepSection();
     catalogue.open = !compact.matches;
-    community.open = !compact.matches || location.hash === '#emulator';
   };
   catalogue.addEventListener('toggle', apps, { once: true });
   compact.addEventListener('change', layout);
@@ -564,7 +563,7 @@ language().then((words) => {
   $('#cap').textContent = SCREENS[0][1];
   $('#q2').setAttribute('aria-label', 'Q2 Pod · Shanling Q2 · ' + SCREENS[0][1]);
   document.documentElement.classList.replace('no-js', 'js');
-  listeningDemo();
+  soundField();
   reveals();
   release();
   appPanels();

@@ -4,17 +4,21 @@ The page at https://diamondbond.github.io/q2-pod/, published from this `gh-pages
 
 `index.html` is the page. `src/main.js` is the 3D Q2 and the page's script; build it into `app.js` with `npm install && npm run build`.
 
-## Headphone demo
+## DSE overview
 
-“Side Street” is an original 20-second stereo loop made for this page with OpenAI Sound. Pressing Play loads three lossless mixes and starts them on the same 48 kHz clock. Switching mixes crossfades between them without restarting playback.
+The [DSE overview](index.html#dsp) compares Studio and Spatial. The waveform in `src/dsp.mjs` runs silently while visible and respects reduced motion.
 
-**Original** plays `audio/side-street.flac` with only a loudness adjustment. **DSE Studio** and **DSE Spatial** use the Q2 Pod firmware filter at 115% Stereo Width with Smart Width on, Dynamics on Low and Spectral Contrast set to Full range. See the measurement credits and adaptations for [Studio](audio/studio-notice.txt) and [Spatial](audio/spatial-notice.txt).
+### Archived headphone demo
+
+“Side Street” is an original 20-second stereo loop made with OpenAI Sound for the former headphone demo.
+
+**Original** used `audio/side-street.flac` with only a loudness adjustment. **DSE Studio** and **DSE Spatial** use the Q2 Pod firmware filter at 115% Stereo Width with Smart Width on, Dynamics on Low and Spectral Contrast set to Full range. See the measurement credits and adaptations for [Studio](audio/studio-notice.txt) and [Spatial](audio/spatial-notice.txt).
 
 To refresh the renders, use [test/rooms.py](https://github.com/DiamondBond/q2-pod/blob/main/test/rooms.py) with the matching [room files](https://github.com/DiamondBond/q2-pod/tree/main/assets/surround).
 
 1. Feed two copies of the original loop followed by its first 4,096 frames through `compile_filter`’s processor in one call per room. Use 48 kHz, room 4 for Studio or 3 for Spatial, flags `912 | (1 << 14)` and 1,024-frame blocks.
 2. Keep 960,000 frames starting at frame 961,428 (zero-based). The first pass warms up the room. The extra 1,428 frames align the direct arrival with the original.
-3. Measure integrated BS.1770 loudness for each loop, carrying filter state across the boundary. Apply `10 ** ((-22.05 - LUFS) / 20)` before encoding the rooms as 16-bit `side-street-studio.flac` and `side-street-spatial.flac`. For Original, set the gain in `src/dsp.mjs`. Check loudness, true peaks and alignment after decoding.
+3. Measure integrated BS.1770 loudness for each loop, carrying filter state across the boundary. Apply `10 ** ((-22.05 - LUFS) / 20)` before encoding the rooms as 16-bit `side-street-studio.flac` and `side-street-spatial.flac`. The original demo applied a gain of 0.69166 to Original at playback. Check loudness, true peaks and alignment after decoding.
 
 ## Publications
 
