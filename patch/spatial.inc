@@ -42,6 +42,8 @@ typedef struct {
 typedef struct {
     float baseline, room, hold;
     unsigned frames;
+    float centre[WINDOW / HOP], average, decay, trim;
+    unsigned next;
 } scene_state;
 
 typedef struct {
@@ -352,6 +354,39 @@ static void spatial_synthesize(struct surround *s, const pair *spectrum, float *
 
 #include "studio.inc"
 
+static float centre_power(const spatial *x, unsigned lo, unsigned hi) {
+    const double *a = x->power[lo], *z = x->power[hi];
+    return (z[0] - a[0]) + (z[1] - a[1]) + 2 * (z[2] - a[2]);
+}
+
+/* Look for exposed decays in the centre. Leave a gap between the two
+ * bands so even a note at their boundary cannot pose as a broad tail.
+ * Compare non-overlapping windows to reject silence and held notes. */
+static void spatial_decay(spatial *x) {
+    scene_state *s = &x->stream.scene;
+    float low = centre_power(x, x->bass + 1, x->body + 1);
+    float high = centre_power(x, x->body + x->bass + 1, 4 * x->body + 1);
+    /* A nearly cancelling L+R can leave roundoff in the power sums. */
+    float power = x->power[FREQ][0] + x->power[FREQ][1];
+    float floor = .005f * centre_power(x, 0, FREQ) + 1e-8f;
+    float mid = low + high > 1e-8f + 3e-7f * power ? low + high : 0;
+    s->average = track_power(s->average, mid, .035f);
+    float past = s->centre[s->next], tail = 0;
+    if (low > floor && high > floor && mid > .0001f * s->average && mid < past) {
+        float depth = mid / s->average;
+        float fall = mid / past;
+        tail = smooth_level((.75f - depth) / .50f) * smooth_level((fall - .10f) / .20f) *
+               smooth_level((1 - fall) / .30f);
+    }
+    s->centre[s->next] = mid;
+    s->next = (s->next + 1) % (WINDOW / HOP);
+    /* Ease in over about half a second and out over two. The side
+     * signal does not steer this adjustment. */
+    s->decay = track_power(s->decay, tail, .03f);
+    float trim = .20f * smooth_level((s->decay - .12f) / .20f);
+    s->trim = track_power(s->trim, trim, trim > s->trim ? .010f : .0025f);
+}
+
 static void spatial_hop(struct surround *s, unsigned at, unsigned start) {
     spatial *x = s->spatial;
     spatial_stream *v = &x->stream;
@@ -369,6 +404,7 @@ static void spatial_hop(struct surround *s, unsigned at, unsigned start) {
     stage(s->work, s->phase, WINDOW / 16, 0, WINDOW);
     split_fft(s, s->sum, WINDOW);
     spatial_power(x, s->sum);
+    if (id == ROOM_SPATIAL) spatial_decay(x);
     spatial_impact(x);
     studio_split(x, s->sum, s->past, in, id);
     const pair *paths[] = { s->sum, s->past };

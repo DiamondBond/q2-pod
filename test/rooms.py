@@ -78,8 +78,8 @@ def reference(x, rate, room):
     base = 44100 if rate % 44100 == 0 else 48000
     stages = [(2*base, 20000, 48 if base == 44100 else 28), (176400, 23000, 9),
               (352800, 23000, 5)][:int(np.log2(rate//base))]
-    # With centred input and Dynamics off the sends are constant. Sum the
-    # two responses directly, independently of the player's FFT partitions.
+    # The impulse and steady noise keep the reflection level constant.
+    # Sum the two responses independently of the player's FFT partitions.
     assert np.array_equal(x[:, 0], x[:, 1])
     def paths(suffix):
         wav = ASSETS/f'{ROOMS[room]}{suffix}-48000.wav'
@@ -220,6 +220,46 @@ def room_response(process, rate, room):
             i = near-20+start
             b = np.column_stack((left[i:i+2048], right[i:i+2048]))
             assert np.corrcoef(a.ravel(), b.ravel())[0, 1] > .999, start
+
+
+def reflections(process, rate, room):
+    # Probe the same room before and after eight dry bursts, then those
+    # same bursts with a 600 ms decay. Leave time for each response to end.
+    n = rate//2
+    t = np.arange(n)/rate
+    hit = np.zeros(n)
+    hit[0] = .4
+    noise = np.random.default_rng(1059).normal(0, .08, (8, n))
+    dry = noise*(t < .025)
+    tail = .18*np.exp(-11.5*(t-.025))*((t >= .025) & (t < .25))
+    wet = dry + noise*tail
+    x = np.vstack((hit, dry, hit, wet, hit, dry, hit)).ravel()
+    # Skip the analysis and limiter delays, retaining the FIR onset.
+    y = process(np.column_stack((x, x)), rate, room, 0)[1280+128:]
+
+    def probe(index):
+        return y[index*n:index*n+10240]
+
+    ref = probe(0)
+    assert np.max(abs(probe(9)-ref)) < 1e-6
+    if room == 4:
+        assert np.max(abs(probe(18)-ref)) < 1e-6
+        return
+    # The front and first reflection partition stay intact. Both ears
+    # and both banks keep one gain through the rest of this response.
+    after = probe(18)
+    assert np.max(abs(after[:512]-ref[:512])) < 1e-6
+    gain = np.linalg.norm(after[512:])/np.linalg.norm(ref[512:])
+    assert .80 <= gain < .90 and np.max(abs(after[512:]-gain*ref[512:])) < 1e-6
+    assert np.linalg.norm(probe(27)[512:]) > .95*np.linalg.norm(ref[512:])
+
+    # Almost opposite channels can leave roundoff in the centre power.
+    # A decaying side must not turn that into evidence of a centre tail.
+    mid = 3e-7*(np.sin(2*np.pi*t*440)+.5*np.cos(2*np.pi*t*1800))
+    side = .05*np.sin(2*np.pi*t*400)*((t < .025)+tail)
+    quiet = np.vstack([np.column_stack((mid+side, mid-side))]*8+[np.column_stack((hit, hit))])
+    check = process(quiet, rate, room, 0)[8*n+1280+128:]
+    assert np.max(abs(check[:len(ref)]-ref)) < 1e-6
 
 
 def contrast(process, rate, room, impulse):
@@ -548,6 +588,7 @@ def check(process, old=None):
             room_response(process, rate, room)
             if rate in RATES[:2]:
                 balance(process, rate, room)
+                reflections(process, rate, room)
                 for speaker in (0, 1):
                     intersample(process, rate, speaker, room)
             # Exercise all resampler phases and compare with a single
