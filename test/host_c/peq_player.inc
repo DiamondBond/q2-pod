@@ -2455,32 +2455,32 @@ static void fade_level_check(void) {
 
 /* A 96 kHz tail under silence at 48 kHz. Downsampling must keep the
  * 1 kHz right channel and reject the 30 kHz left that would fold to 18 kHz. */
-static void fade_rate_check(void) {
+static void fade_rate_check(int ms, int frames, int tail) {
     af_instance a;
     float x[2048];
     peq_length = 10;
-    xfade_view(1000);
+    xfade_view(ms);
     track(&a, 96000);
-    for (int n = 0; n < 8192; n += 1024) {
+    for (int n = 0; n < frames; n += 1024) {
         for (int i = 0; i < 1024; ++i) {
             double t = 2 * M_PI * (n + i) / 96000;
             x[2*i] = .5 * cos(30000 * t);
             x[2*i+1] = .5 * cos(1000 * t);
         }
-        assert(feed_play(&a, x, 10 * 96000 - 8192 + n + 1024, 96000) == 512);
+        assert(feed_play(&a, x, 10 * 96000 - frames + n + 1024, 96000) == (n < 2 * tail ? 512 : 1024));
     }
     a.uninit(&a);
     xfade_view(0);
     track(&a, 48000);
-    for (int n = 0; n < 2048; n += 1024) {
+    for (int n = 0; n < tail / 2; n += 1024) {
         memset(x, 0, sizeof x);
         assert(feed_play(&a, x, n + 1024, 48000) == 1024);
         for (int i = 0; i < 1024; ++i) {
             int m = n + i;
-            if (m < 16 || m >= 2048 - 16) continue; /* filter endpoints */
-            double gain = cos((m + .5) * M_PI / 4096);
+            if (m < 16 || m >= tail / 2 - 16) continue; /* filter endpoints */
+            double gain = cos((m + .5) * M_PI / tail);
             assert(fabsf(x[2*i]) < .0005f);
-            assert(fabs(x[2*i+1] - .5 * gain * cos(2 * M_PI * (4096 + 2*m) / 96)) < .0005);
+            assert(fabs(x[2*i+1] - .5 * gain * cos(2 * M_PI * (frames - tail + 2*m) / 96)) < .0005);
         }
     }
     a.uninit(&a);
@@ -3039,7 +3039,8 @@ int main(void) {
     eq_release_check();
     level_reset_check();
     fade_level_check();
-    fade_rate_check();
+    fade_rate_check(1000, 8192, 4096); /* the track ends before the hold fills */
+    fade_rate_check(4000, 900 * 1024, 4 * 96000); /* the held audio wraps the ring */
     volume_check();
     carry_check();
 
