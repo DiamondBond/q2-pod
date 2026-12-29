@@ -34,14 +34,35 @@ static inline void dynamics_measure(dynamics_meter *m, const float *a, unsigned 
         sum += p;
         if (p > top) top = p;
     }
-    float p = sum / n;
+    float p = sum / n, short_step = 14 * decay;
+    if (n > 1) {
+        /* Match the 14 and 200 ms detectors to the sample path. At
+         * one update per hop, x alone overstates 1 - exp(-x). */
+        short_step /= 1 + short_step * (.5f + short_step / 12);
+        decay /= 1 + .5f * decay;
+    }
+    /* Fade the old powers together before adding the new input.
+     * As fast as 12.5 ms, then ease back over at most 100 ms. */
+    if (m->drop > 0) {
+        float x = 16 * decay * m->drop;
+        float keep = 1 - x * (1 - .5f * x);
+        m->mean *= keep;
+        m->peak *= keep;
+        m->recent *= keep;
+        if (m->recent < 1e-24f) m->recent = 0; /* avoid subnormals on long fades */
+        m->drop = unit(m->drop - 2 * decay);
+    }
     m->mean += decay * (p - m->mean);
     m->peak += decay * (p - m->peak);
+    m->recent += short_step * (p - m->recent);
+    /* Below one eighth of the average, retire more history as the
+     * gap deepens. A hop boundary mustn't decide the whole lift. */
+    if (m->recent < .125f * m->mean) {
+        float depth = 1 - 8 * m->recent / m->mean;
+        if (depth > m->drop) m->drop = depth;
+    }
     if (m->peak < top) m->peak = top;
-    /* Compare about 14 ms with 200 ms. A sustained level drop gives the
-     * next entrance its own reference even without a gap between tracks. */
-    m->recent += 14 * decay * (p - m->recent);
-    if (m->peak < 1e-18f || m->recent < .02f * m->mean) *m = (dynamics_meter){ 0 };
+    if (m->peak < 1e-18f) *m = (dynamics_meter){ 0 };
 }
 
 /* Scale the lift alone. Ease from Low at an 8 dB crest to one quarter

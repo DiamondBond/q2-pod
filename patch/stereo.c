@@ -128,10 +128,9 @@ static inline float dynamics_lift(stereo_dsp *d, float top, float amount) {
         h->hit = h->wide = 0;
         return 0;
     }
-    /* Outside a slide, compute Auto's ceiling only when there is
-     * an attack to lift. The next slide starts at the actual gain. */
-    if (h->dynamics.choice == DYNAMICS_AUTO && !h->dynamics.left)
-        amount = h->dynamics.mix = dynamics_auto(&h->crest);
+    /* Keep Auto live through a slide. The next hit can have a very
+     * different crest from the last one, even while turning Auto off. */
+    if (h->auto_lift) amount += h->auto_lift * dynamics_auto(&h->crest);
     if (h->peak > h->hit) h->hit = h->peak;
     if (h->peak < 2 * edge) amount *= 2 * (h->peak - edge) / h->peak;
     return amount > 1 - h->hit ? 1 - h->hit : amount;
@@ -246,18 +245,13 @@ static void shape_run(stereo_dsp *d, float *a, unsigned frames, float *dry) {
         if (ramp_on(&h->dynamics)) {
             stereo_ramp *r = &h->dynamics;
             int automatic = r->choice == DYNAMICS_AUTO;
-            float amount = automatic ? 0 : advance(r);
-            if (automatic || amount) {
+            if (r->left && (automatic || h->auto_lift))
+                h->auto_lift += (automatic - h->auto_lift) / r->left;
+            float amount = advance(r);
+            if (h->auto_lift || amount) {
                 a[0] = sample(a[0]);
                 a[1] = sample(a[1]);
-                if (automatic) {
-                    dynamics_measure(&h->crest, a, 1, .125f * d->follow);
-                    if (r->left) {
-                        amount = dynamics_auto(&h->crest);
-                        r->mix += (amount - r->mix) / r->left--;
-                        amount = r->mix;
-                    }
-                }
+                if (h->auto_lift) dynamics_measure(&h->crest, a, 1, .125f * d->follow);
                 lift = dynamics_lift(d, peak(a[0], a[1]), amount);
             } else
                 h->peak = h->body = h->hit = h->wide = h->wait = 0;
@@ -368,12 +362,17 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
         /* Turned on mid-song. From rest, what already plays would count as a hit and be lifted, so
          * let the envelopes fall to it from full scale. */
         if (fade && !ramp_on(&h->dynamics)) h->peak = h->body = 1;
-        if (dynamics == DYNAMICS_AUTO) {
-            h->crest = (dynamics_meter){ 0 };
-            h->dynamics.choice = dynamics;
+        int automatic = dynamics == DYNAMICS_AUTO;
+        if (automatic && !h->auto_lift) h->crest = (dynamics_meter){ 0 };
+        slide(&h->dynamics, dynamics, automatic ? 0 : .2f * dynamics, fade);
+        /* Auto and Off both have zero fixed gain. They still need the
+         * timer to slide Auto's share of the live gain. */
+        if (!fade)
+            h->auto_lift = automatic;
+        else if (!h->dynamics.left && h->auto_lift != automatic) {
             h->dynamics.left = fade;
-        } else
-            slide(&h->dynamics, dynamics, 0.2f * dynamics, fade);
+            h->dynamics.step = 0;
+        }
     }
 
     /* A seek can interrupt a slide even when its target stays the same. */

@@ -1292,6 +1292,20 @@ int room_controls(stereo_dsp *d, int on, float width, int automatic, int dynamic
     return 0;
 }
 void room_cancel(stereo_dsp *d) { d->request = 0; }
+float after_auto(int mode) {
+    stereo_dsp d;
+    stereo_reset(&d, 48000);
+    float a[2 * 960];
+    for (int n = 0; n < 20; ++n) {
+        for (int i = 0; i < 2 * 960; ++i) a[i] = .08f;
+        if (n == 12) a[0] = a[1] = .14f;
+        stereo_run(&d, a, 960, DYNAMICS_AUTO << DYNAMICS_SHIFT);
+    }
+    float hit[2 * 96] = { 0 };
+    hit[190] = hit[191] = .5f;
+    stereo_run(&d, hit, 96, mode << DYNAMICS_SHIFT);
+    return hit[190];
+}
 int underflows(int rate, int read, float rest, int dynamics, int room, int width) {
     static float a[2 * 3840];
     int bad = 0;
@@ -1312,6 +1326,11 @@ int underflows(int rate, int read, float rest, int dynamics, int room, int width
 }
 """)
     lib = compile_host(tmp, 'width_tail.so', harness, ROOT/'patch/stereo.c', ROOT/'patch/crossfeed.c', '-I', ROOT/'patch')
+    # Auto gave the soft tap full lift. A louder hit 2 ms into the 20 ms
+    # slide still needs Auto's current headroom on 90% of the mix.
+    lib.after_auto.restype = C.c_float
+    for mode, amount in enumerate((0, .2, .4, .05)):
+        assert abs(lib.after_auto(mode)-.5*(1 + .9*.05 + .1*amount)) < 1e-6
     lib.underflows.argtypes = [C.c_int, C.c_int, C.c_float, C.c_int, C.c_int, C.c_int]
     for rate in (8000, 22050, 44100, 96000, 384000):
         for read in (1376, 3840):

@@ -454,7 +454,7 @@ typedef struct {
     float share, average;
 } width_meter;
 typedef struct {
-    float peak, mean, recent;
+    float peak, mean, recent, drop;
 } dynamics_meter;
 typedef struct {
     float bass, band;
@@ -464,6 +464,7 @@ typedef struct {
     stereo_filter shelf, mid, side;
     width_meter meter;
     dynamics_meter crest;
+    float auto_lift; /* share of live Auto in the Dynamics slide */
     float mid_power, side_power;
     float ll, rr, lr; /* running stereo power outside the rooms */
     float spread, want_spread;

@@ -468,6 +468,19 @@ def auto_dynamics(process, rate, room):
     hit, soft = fraction(1.28, 1.5), fraction(3.5, 3.98)
     assert .24 < hit < .31 and .85 < soft < 1.001, (rate, room, hit, soft)
 
+    # A 53 ms gap used to reset the room's meter while leaving the
+    # sample path at full lift. Both should retire the old level gradually.
+    if rate <= 48000:
+        t = t[:2*rate//3]
+        mono = np.where(t < .5, .2*np.sin(1000*np.pi*t),
+                        .25*np.sin(2000*np.pi*np.maximum(t-.553, 0)))
+        lifts = []
+        for offset in (0, 64, 128, 192):
+            x = np.pad(np.column_stack((mono, mono)), ((offset, 0), (0, 0)))
+            off, low, auto = (process(x, rate, room, flags | (d << 9)) for d in (0, 1, 3))
+            lifts.append(fraction(.5, 2/3))
+        assert .45 < min(lifts) and max(lifts) < .82 and np.ptp(lifts) < .13, (rate, room, lifts)
+
 
 def treble_attacks(process, rate):
     # Check the direct attack and its reflection separately in each ear.
