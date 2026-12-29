@@ -125,11 +125,11 @@ dsp width=115 smart=on dynamics=low crossfeed=medium surround=off
 
 Crossfeed and Realistic Surround take turns. Setting a Crossfeed level pauses Surround if it was on. An explicit `surround=on` wins even if the request also sets a level. Use `surround=paused` to restore a pair with Crossfeed in front. Turning off the selected effect resumes the other if remembered.
 
-Each room remembers its own `width`, `smart` and `dynamics`. Off and paused share a separate set. A request that switches between them applies the supplied values to the new set and recalls its saved values for the rest.
+All modes share `width` and `smart`. On first activation, Surround supplies `115` and `on` for any choices still unset. Studio and Spatial start with `dynamics=low`. Off and paused share their own Dynamics setting. Explicit values in a request override these defaults.
 
 Send changes when the listener confirms them in your app. Saving a change rewrites the Q2’s settings file. Changes persist across restarts and apply across outputs, even with EQ per Output enabled. The reply describes the controls. Playback still follows the [output and bypass rules](internals.md#crossfeed), and an app playing its own preview handles its own processing.
 
-An error is one line, `<seq> error <reason>`. An unknown key, duplicate key, invalid value or extra line rejects the whole request. While the Stereo Width slider is open, reads show the live preview and requests that set `width` or switch between sets are rejected. A storage error can leave some changes in place. Send a fresh `dsp get` to check before retrying.
+An error is one line, `<seq> error <reason>`. An unknown key, duplicate key, invalid value or extra line rejects the whole request. While the Stereo Width slider is open, reads show the live preview and requests that set `width` or change the active room or switch Surround in or out are rejected. A storage error can leave some changes in place. Send a fresh `dsp get` to check before retrying.
 
 ## Audio ownership
 

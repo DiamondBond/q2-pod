@@ -13,6 +13,8 @@
  * Separate the front and surrounding speakers before either room response.
  * Four overlapping sine windows have unit summed square. One pair of hops
  * fills an early partition, giving a fixed delay even on single-frame reads. */
+#include "width.h"
+
 enum {
     WINDOW = 2 * EARLY,
     HOP = WINDOW / 4,
@@ -96,7 +98,6 @@ static void spatial_convert(const float *in, const float *kernel, float *out, un
     }
 }
 
-static float unit(float x) { return x > 0 ? (x < 1 ? x : 1) : 0; }
 static float raised(float x) {
     if (x <= 0) return 0;
     if (x >= 1) return 1;
@@ -119,13 +120,6 @@ static void spatial_prepare(spatial *x, unsigned rate) {
     x->stream.skip = PRE / HOP;
 }
 
-/* A fade can reach the MIPS FPU's subnormal range when squared or
- * multiplied by a nearly zero FFT coefficient. Flush below -300 dBFS
- * before windowing and again on the inputs to the power detectors. */
-static const float spatial_floor = 1e-15f;
-static inline float analysis_sample(float v) {
-    return __builtin_fabsf(v) < spatial_floor ? 0 : v;
-}
 static inline four spatial_flush(four v, float minimum) {
     return (four)((words)v & ((v >= minimum) | (v <= -minimum)));
 }
@@ -189,11 +183,6 @@ static inline void follow_power(covariance *v, covariance a) {
     v->r = follow_component(v->r, a.r);
     v->re = follow_component(v->re, a.re);
     v->im = follow_component(v->im, a.im);
-}
-
-static inline float smooth_level(float y) {
-    y = unit(y);
-    return y * y * (3 - 2 * y);
 }
 
 static inline float track_power(float old, float x, float a) {

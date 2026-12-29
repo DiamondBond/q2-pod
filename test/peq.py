@@ -1279,7 +1279,11 @@ int underflows(int rate, int read, float rest, int dynamics, int room) {
     stereo_dsp d;
     stereo_reset(&d, rate);
     for (int at = 0; at < 2 * rate; at += read) {
-        for (int i = 0; i < read; ++i) a[2 * i] = at + i < rate / 2 ? 0.3f * sinf(0.05f * (at + i)) : rest, a[2 * i + 1] = -0.5f * a[2 * i];
+        for (int i = 0; i < read; ++i) {
+            float t = .05f * (at + i);
+            a[2 * i] = at + i < rate / 2 ? .3f * sinf(t) : rest;
+            a[2 * i + 1] = at + i < rate / 2 ? .3f * sinf(t + 1) : -.5f * rest;
+        }
         feclearexcept(FE_UNDERFLOW);
         int flags = room ? FEED_SURROUND | (ROOM_SPATIAL << ROOM_SHIFT) : 0;
         stereo_run(&d, a, read, flags | WIDTH_SMART | (11 << WIDTH_SHIFT) | (dynamics << DYNAMICS_SHIFT));

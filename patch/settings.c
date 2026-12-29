@@ -317,11 +317,14 @@ static int keyboard[4] __attribute__((section(".scratch")));
 static int stereo_width __attribute__((section(".scratch")));
 static int surround __attribute__((section(".scratch")));
 static int width_mode __attribute__((section(".scratch")));
+/* A missing key takes the room default on first use. Keep a preview out of config.ini. */
+static int saved_width __attribute__((section(".scratch")));
+static int saved_smart __attribute__((section(".scratch")));
 static int dynamics __attribute__((section(".scratch")));
 static int xfade_smooth __attribute__((section(".scratch")));
 static int listening_room __attribute__((section(".scratch")));
 static int contrast __attribute__((section(".scratch")));
-/* The last slot is the ordinary Playback settings, also used while Surround is paused. */
+/* The last slot keeps ordinary Dynamics while DSE is playing. */
 static int mixes[ROOM_LIMIT + 1] __attribute__((section(".scratch")));
 /* Keep the old keys in the backup checksum, in their original order. */
 const char *const room_mix_keys[ROOM_LIMIT] = { "DSE1DSP",
@@ -470,15 +473,6 @@ static int default_mix(void) { return mix_value(width_id((115 - 50) / 5), 1, 1);
 
 static int remembered_mix(int room) { return mixes[room] < 0 ? default_mix() : mixes[room]; }
 
-static void recall_mix(int value) {
-    if (!width_editing()) stereo_width = value % WIDTH_STEPS;
-    width_mode = value / WIDTH_STEPS % 2;
-    dynamics = value / (2 * WIDTH_STEPS);
-    pod_text(POD_WIDTH);
-    pod_text(POD_WIDTH_MODE);
-    pod_text(POD_DYNAMICS);
-}
-
 void pod_settings(void) {
     if (st.pod_read) return;
     for (unsigned i = 0; i < sizeof pods / sizeof *pods; ++i)
@@ -503,15 +497,18 @@ void pod_settings(void) {
         listening_room = ROOM_DIRECT;
     else if (listening_room != ROOM_SPATIAL)
         listening_room = ROOM_STUDIO;
-    if (stereo_width < 0) stereo_width = WIDTH_NORMAL;
-    if (width_mode < 0) width_mode = 0;
+    saved_width = stereo_width;
+    saved_smart = width_mode;
     if (dynamics < 0) dynamics = 0;
-    mixes[ROOM_LIMIT] = mix_value(stereo_width, width_mode, dynamics);
+    mixes[ROOM_LIMIT] = mix_value(WIDTH_NORMAL, 0, dynamics);
     for (int i = ROOM_SPATIAL; i < ROOM_LIMIT; ++i)
         mixes[i] = config_value("Q2POD", room_mix_keys[i], ROOM_MIX_COUNT, -1);
-    int room = active_room();
+    /* An older backup may have only the active room's width. Global keys always win. */
+    int value = remembered_mix(active_room());
+    if (saved_width < 0) stereo_width = value % WIDTH_STEPS;
+    if (saved_smart < 0) width_mode = value / WIDTH_STEPS % 2;
+    dynamics = value / (2 * WIDTH_STEPS);
     st.pod_read = 1;
-    if (room != ROOM_LIMIT) recall_mix(remembered_mix(room));
 }
 /* A pod_rows row's value (POD_*, one with a pods entry), read once from config.ini. */
 int pod_value(int i) {
@@ -537,9 +534,13 @@ void width_preview(int step) {
 }
 
 static int save_channel(int i, int value) {
-    if (value < 0 || value == pod_value(i)) return 1;
+    int *stored = i == POD_WIDTH        ? &saved_width
+                  : i == POD_WIDTH_MODE ? &saved_smart
+                                        : pods[i].value;
+    if (value < 0 || value == *stored) return 1;
     int saved = i == POD_ROOM && value == ROOM_DIRECT ? SAVED_DIRECT : value;
     if (write_int_config(saved, "Q2POD", pod_key(i))) return 0;
+    *stored = value;
     *pods[i].value = value;
     /* Publish the room name only after its on/off and pause state is known. */
     if (i != POD_CROSSFEED && i != POD_SURROUND && i != POD_ROOM) pod_text(i);
@@ -553,11 +554,7 @@ static int save_mix(int room, int value) {
     return 1;
 }
 
-int width_save(void) {
-    int room = active_room();
-    if (room == ROOM_LIMIT) return !write_int_config(stereo_width, "Q2POD", pod_key(POD_WIDTH));
-    return save_mix(room, mix_value(stereo_width, width_mode, dynamics));
-}
+int width_save(void) { return save_channel(POD_WIDTH, stereo_width); }
 
 /* Preset fields use zero for Keep current. Resolve them against the destination room. */
 typedef struct {
@@ -573,21 +570,21 @@ static int headphones(int level, int mode, int room, mix_edit edit) {
     int from = active_room(), to = surround_active(level, mode) ? room : ROOM_LIMIT;
     if (width_editing() && (from != to || edit.width)) return 0;
     if (from != to) {
-        if (from == ROOM_LIMIT)
-            mixes[from] = mix_value(stereo_width, width_mode, dynamics);
-        else if (!save_mix(from, remembered_mix(from)))
-            return 0;
+        /* Once a room has played, even Off uses the same two width keys. */
+        int seed = from == ROOM_LIMIT ? default_mix() : remembered_mix(from);
+        if (!edit.width && saved_width < 0) edit.width = seed % WIDTH_STEPS + 1;
+        if (!edit.smart && saved_smart < 0) edit.smart = seed / WIDTH_STEPS % 2 + 1;
+        if (from == ROOM_LIMIT) mixes[from] = mix_value(WIDTH_NORMAL, 0, dynamics);
     }
-    if (to != ROOM_LIMIT) {
-        /* Room Off inherits a playing room's mix and recalls its own when DSE resumes. */
-        int v;
-        if (to == ROOM_DIRECT)
-            v = remembered_mix(from == ROOM_LIMIT ? to : from);
-        else
-            v = from != to ? default_mix() : remembered_mix(to);
-        int width = edit.width ? edit.width - 1 : v % WIDTH_STEPS;
-        int smart = edit.smart ? edit.smart - 1 : v / WIDTH_STEPS % 2;
-        int dyn = edit.dyn ? edit.dyn - 1 : v / (2 * WIDTH_STEPS);
+    if (to != ROOM_LIMIT && (from != to || edit.dyn)) {
+        /* Keep the packed backup format. Only Dynamics follows a room now. */
+        int v = remembered_mix(to);
+        int dyn = v / (2 * WIDTH_STEPS);
+        if (from != to && to != ROOM_DIRECT) dyn = 1;
+        if (from != ROOM_LIMIT && to == ROOM_DIRECT) dyn = dynamics;
+        if (edit.dyn) dyn = edit.dyn - 1;
+        int width = edit.width ? edit.width - 1 : saved_width < 0 ? v % WIDTH_STEPS : saved_width;
+        int smart = edit.smart ? edit.smart - 1 : width_mode;
         if (!save_mix(to, mix_value(width, smart, dyn))) return 0;
     }
     /* Disable a paused room first when switching both effects off. A partial save
@@ -595,11 +592,14 @@ static int headphones(int level, int mode, int room, mix_edit edit) {
     int ok = (mode || save_channel(POD_SURROUND, 0)) && save_channel(POD_CROSSFEED, level) &&
              save_channel(POD_ROOM, room) && (!mode || save_channel(POD_SURROUND, mode));
     int now = active_room();
-    if (now != from || (to == from && now != ROOM_LIMIT)) recall_mix(remembered_mix(now));
-    if (ok && to == ROOM_LIMIT) {
+    if (now != from || (to == from && now != ROOM_LIMIT && edit.dyn)) {
+        dynamics = remembered_mix(now) / (2 * WIDTH_STEPS);
+        pod_text(POD_DYNAMICS);
+    }
+    if (ok) {
         ok = save_channel(POD_WIDTH, edit.width - 1);
         ok &= save_channel(POD_WIDTH_MODE, edit.smart - 1);
-        ok &= save_channel(POD_DYNAMICS, edit.dyn - 1);
+        if (to == ROOM_LIMIT) ok &= save_channel(POD_DYNAMICS, edit.dyn - 1);
     }
     /* Publish all changes to the player together. */
     pod_text(POD_CROSSFEED);

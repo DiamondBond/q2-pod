@@ -1,0 +1,48 @@
+/* Diamond Sound Engine™ (DSE). Copyright (c) 2026 Diamond Bond
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * Additional terms under GPLv3 section 7(b) and 7(c): preserve this notice
+ * and the line below in this material and in the Appropriate Legal Notices
+ * displayed by works containing it. Mark changed versions as changed, and
+ * do not misrepresent their origin.
+ *
+ * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
+ * https://github.com/DiamondBond/q2-pod" */
+
+/* Shared Smart Width analysis, adapted from DSE Studio. */
+#ifndef Q2_WIDTH_H
+#define Q2_WIDTH_H
+
+static inline float unit(float x) { return x > 0 ? (x < 1 ? x : 1) : 0; }
+
+/* A fade can reach the MIPS FPU's subnormal range when squared or
+ * multiplied by a nearly zero FFT coefficient. Flush below -300 dBFS
+ * before windowing and again on the inputs to the power detectors. */
+static const float spatial_floor = 1e-15f;
+static inline float analysis_sample(float v) { return __builtin_fabsf(v) < spatial_floor ? 0 : v; }
+static inline float smooth_level(float y) {
+    y = unit(y);
+    return y * y * (3 - 2 * y);
+}
+
+/* One coherent source in a diffuse stereo bed. Normalise by total power
+ * before squaring. A single pan has rank one, even at the left or right
+ * edge. An already wide recording has little common signal left. */
+typedef struct {
+    float common, rank, detail;
+    float mid, side, pan, phase;
+} width_image;
+
+static inline width_image width_analyse(float ll, float rr, float re, float im) {
+    float scale = 1 / (ll + rr + 1e-15f);
+    float a = analysis_sample(2 * re * scale);
+    float b = analysis_sample((ll - rr) * scale);
+    float c = analysis_sample(2 * im * scale);
+    float r = unit(__builtin_sqrtf(a * a + b * b + c * c));
+    float detail = smooth_level((.96f - r) / .38f) * smooth_level((a - .08f) / .40f);
+    /* The source estimate stays defined for equal independent inputs. */
+    float k = 1 / (1 + r);
+    return (width_image){ a, r, detail, (r + a) * k, (r - a) * k, b * k, c * k };
+}
+
+#endif

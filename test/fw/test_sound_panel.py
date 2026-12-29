@@ -556,7 +556,7 @@ def test_surround_tile_cycles_both_rooms_and_only_announces_crossfeed_changes(fw
             assert p.text(p.dialog.children[-1]) == 'Crossfeed: Paused'
         else:
             assert len(fw.calls('timer_add')) == timers
-        assert p.labels(1)[1:] == ['On', 'Hold · 115%'] and p.labels(2)[1] == 'Low'
+        assert p.labels(1)[1:] == ['On', 'Hold · 110%'] and p.labels(2)[1] == 'Low'
         assert pod_value(fw, 'POD_ROOM') == (3 if name == 'Spatial' else 4)
         assert pod_value(fw, 'POD_SURROUND') == 1
 

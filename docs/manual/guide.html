@@ -935,7 +935,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li>Open <b>Playback → EQ → Advanced</b>. Set the curve or load a file under <b>Presets</b>.</li>
     <li>Open <b>Presets → Save editor preset</b>. Tap <b>Output gain</b> or push Centre to cycle through <b>Keep current</b>, <b>Low</b> and <b>High</b>. This is the same <b>Gain</b> setting as in <a href="#volume">Playback → Volume</a> and Quick Settings. <b>Preamp</b> adjusts the curve’s level in dB separately.</li>
     <li>Choose a <b>Crossfeed</b> level or turn on <b>Realistic Surround</b> to use the <b>Room</b> setting from <a href="#dse">Playback → DSE</a>. If you set both, the last one you turn on plays. The preset remembers which one is <b>Paused</b>.</li>
-    <li>Choose a <b>Stereo Width</b> percentage, set <b>Smart Width</b> to <b>On</b> or <b>Off</b> and choose a <b>Dynamics</b> level. Choose <b>Keep current</b> to leave a setting at the room’s starting value when the preset turns on a room, or at its current value if the room stays the same.</li>
+    <li>Choose a <b>Stereo Width</b> percentage, set <b>Smart Width</b> to <b>On</b> or <b>Off</b> and choose a <b>Dynamics</b> level. Choose <b>Keep current</b> to use your shared width settings or the Dynamics level for the selected mode.</li>
     <li>To make a copy, choose a free slot from <b>Save as Manual 01</b> to <b>Save as Manual 10</b>. To replace a loaded file, choose <b>Update</b> beside its name and confirm. Saving leaves playback unchanged.</li>
     <li>Press Return and select <b>Rename a preset</b>. Name each copy after the headphones you use with it.</li>
   </ol>
@@ -1044,12 +1044,12 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
       <tr><td>DSE</td><td>DSE starts <b>Off</b>. <b>Paused</b> means <a href="#channels">Crossfeed</a> is playing instead. Lower the volume before switching DSE off, as the level can rise.</td></tr>
       <tr><td>Room</td><td>Cycle through <b>Studio</b> (default) for a focused nearfield sound, <b>Spatial</b> for more depth and ambience, and <b>Off</b> to skip the speakers and reflections. You can change this setting while DSE is off or paused.</td></tr>
       <tr><td>Stereo Width</td><td>Turn the wheel or drag from 50% to 150% in 5% steps. Try 80% for a narrower stage or 100% for the original width. Centre or Return saves the change in both DSE and <a href="#channels">Channels</a>.</td></tr>
-      <tr><td>Smart Width</td><td>Above 100% width, turn this on to keep a lead voice in focus as the backing spreads out. With it off, widening lowers the centre level. At 100% or below, both sound the same.</td></tr>
+      <tr><td>Smart Width</td><td>Above 100%, turn this on to spread the backing while keeping a lead voice in focus. It adds less width to music that already sounds wide. At 100% or below, both sound the same.</td></tr>
       <tr><td>Dynamics</td><td>Choose <b>Off</b>, <b>Low</b> or <b>High</b>. Try Low to bring out the start of a drum hit under a sustained note.</td></tr>
       <tr><td>Spectral Contrast</td><td><b>Full range</b> (default) adds small peaks and dips from 2.5 to 20 kHz. <b>Presence only</b> stops at 7.075 kHz. Choose <b>Off</b> for neither. DSE remembers your choice. You can set it with DSE off and hear it with DSE on, even with Room off.</td></tr>
     </tbody>
   </table>
-  <p>Starting or switching to Studio or Spatial loads <a href="#dsp">115% Stereo Width, Smart Width On and Dynamics Low</a>. <b>Room Off</b> keeps your DSE mix and 6 dB of headroom. If you turn DSE off and back on with Room Off selected, your mix returns. Turning <b>DSE</b> off restores your regular playback settings. Restarting keeps your adjustments.</p>
+  <p>When you first turn on DSE, each width setting you haven’t saved takes its <a href="#dsp">recommended value</a> of <b>115% Stereo Width</b> or <b>Smart Width On</b>. Both settings stay with you across rooms, Crossfeed and DSE Off. Studio and Spatial start with <b>Dynamics Low</b>. <b>Room Off</b> keeps your DSE Dynamics setting and 6 dB of headroom. Turning DSE off restores your regular Dynamics setting.</p>
   <p>Rooms work with stereo music at 44.1, 48, 88.2, 96, 176.4, 192, 352.8 and 384 kHz. Playback stays at the original rate. Other rates play without the room effect.</p>
   </div>
 

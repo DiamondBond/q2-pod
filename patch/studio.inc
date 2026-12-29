@@ -9,21 +9,7 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Modified for DSE Studio and Spatial. Estimate a single coherent source in a diffuse stereo bed.
- * In mid/side coordinates, a,b,c describe the trace-normalised covariance
- * and r is its eigenvalue gap. Subtract the smaller eigenvalue from both
- * modes and divide by the larger to get the Wiener estimate of the source.
- * This form never divides by the gap, even for two equal independent inputs. */
-static four studio_source(const covariance *v, float *common, float *rank) {
-    float scale = 1 / (v->l + v->r + 1e-15f);
-    float a = analysis_sample(2 * v->re * scale);
-    float b = analysis_sample((v->l - v->r) * scale);
-    float c = analysis_sample(2 * v->im * scale);
-    float r = unit(__builtin_sqrtf(a * a + b * b + c * c));
-    *common = a;
-    *rank = r;
-    return (four){ r + a, r - a, b, c } * (1 / (1 + r));
-}
+/* Modified for DSE Studio and Spatial with shared Smart Width analysis. */
 
 /* The bass drum needn't make the voice louder to count as an attack.
  * A decaying peak rejects repeated cycles. A note sliding between bands
@@ -82,8 +68,9 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         float adjacent = left > right ? left : right;
         left = b->energy;
         float rise = studio_attack(b, p, total, !j, v->impact, j > 1 ? adjacent : 0);
-        float common, rank;
-        four source = studio_source(&b->band, &common, &rank);
+        width_image image = width_analyse(b->band.l, b->band.r, b->band.re, b->band.im);
+        float common = image.common, rank = image.rank;
+        four source = { image.mid, image.side, image.pan, image.phase };
         if (j && j + 2 < COUNT) {
             float level = b->band.l + b->band.r;
             sum += level;
@@ -93,12 +80,11 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         }
         /* Only widen the residual. Leave space for the lead where the
          * two speakers overlap most, and back off on attacks and delays. */
-        float detail = smooth_level((.96f - rank) / .38f) * smooth_level((common - .08f) / .40f);
         /* Most protection from about 1 to 4.5 kHz at either base rate. */
         float guard = smooth_level((lo + hi) / 28.f - .6f) * smooth_level(3.05f - (lo + hi) / 99.f);
         /* Spatial uses less contrast between the vocal range and the sides. */
         float amount = id == ROOM_SPATIAL ? .68f - .05f * guard : 1 - .78f * guard;
-        float width = x->width * detail * (1 - s->lag) * (1 - rise) * amount;
+        float width = x->width * image.detail * (1 - s->lag) * (1 - rise) * amount;
         b->width = track_power(b->width, width, width > b->width ? .14f : .52f);
         float lift = 1 + x->dynamics * rise * (j < 4 ? 1.09f : j < 13 ? .94f : .66f);
         /* Restore bass lost to crossfeed. For a pan, compensate both
