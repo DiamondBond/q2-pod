@@ -48,7 +48,7 @@ typedef struct {
 } spatial_stream;
 typedef struct spatial {
     bank room, early;
-    float left[WINDOW], right[WINDOW];
+    float left[WINDOW / 4], right[WINDOW];
     unsigned direct, bass, body, top, lag_frames;
     float window[WINDOW], taper[FREQ];
     float width, dynamics;
@@ -195,24 +195,28 @@ static inline float track_power(float old, float x, float a) {
  * Difference the samples for this test only. Never shift the music. */
 static float delayed_copy(spatial *x, const float *input) {
     int lag = x->lag_frames;
-    float *first = x->left, *second = x->right;
-    for (int i = 1; i < WINDOW; ++i) {
-        first[i] = analysis_sample(input[2 * i] - .90f * input[2 * i - 2]);
-        second[i] = analysis_sample(input[2 * i + 1] - .90f * input[2 * i - 1]);
-    }
+    /* Only the right channel slides. Keep just the left samples used by every lag. */
     float left = 0, maximum = 0;
-    for (int i = lag + 1; i < WINDOW - lag; i += 4) left += first[i] * first[i];
+    int count = 0;
+    for (int i = lag + 1; i < WINDOW - lag; i += 4) {
+        float a = analysis_sample(input[2 * i] - .90f * input[2 * i - 2]);
+        x->left[count++] = a;
+        left += a * a;
+    }
     if (left < 1e-15f) return 1;
+    for (int i = 1; i < WINDOW; ++i)
+        x->right[i] = analysis_sample(input[2 * i + 1] - .90f * input[2 * i - 1]);
     /* Test four delays in parallel without changing the order of any
      * dot product. Start with zero for mono. At 44.1 and 48 kHz a side
      * of the search is exactly 55 or 60 full vectors. */
     for (int k = 0; k <= 2 * lag; k += 4) {
         int d = !k ? 0 : k <= lag ? -k : k - lag - 3;
         four right = { 0 }, product = { 0 };
-        for (int i = lag + 1; i < WINDOW - lag; i += 4) {
-            four b = LOAD(second + i + d);
+        const float *start = x->right + (lag + 1 + d);
+        for (int i = 0; i < count; ++i) {
+            four b = LOAD(start + 4 * i);
             right += b * b;
-            product += b * first[i];
+            product += b * x->left[i];
         }
         for (int j = 0; j < 4; ++j) {
             /* Even the smallest denominator caps these scores at .64,

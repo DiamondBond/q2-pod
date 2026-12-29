@@ -6,6 +6,7 @@
   - With **Room Off**, DSE skips the speakers and reflections. You still get 6 dB of headroom and can adjust width, dynamics and Spectral Contrast. You can choose a room while DSE is off or paused.
   - DSE starts **Off** with **Studio** and **Full range** selected. Studio and Spatial start with **Dynamics Low**. The first time you turn on DSE, **Stereo Width** defaults to **115%** and **Smart Width** to **On**. Saved width choices carry across rooms, Crossfeed and DSE Off.
   - **Stereo Width** keeps vocals closer to their original level when there’s headroom. With DSE off, **Smart Width** adapts to the recording’s stereo separation and backs off extra widening on peaks.
+  - **DSE** uses about 104 KiB less memory at 88.2 and 96 kHz, 53 KiB less at 176.4 and 192 kHz and 3 KiB less at the other supported rates.
   - Room changes fade through silence to prevent a burst of unprocessed audio. Switching to **Crossfeed** pauses DSE. The two effects blend directly during the switch.
   - **DSE** plays the last few milliseconds of a song when the queue ends, the next track changes sample rate or the next FLAC changes bit depth. Seeking, skipping or restarting playback clears the previous EQ cut and Night Listening boost.
   - **Crossfade** plays short tracks in order, avoids sudden level changes with boosted EQ and filters out stray tones when sample rates change. Mono Left and Right still pick the correct side after you switch Swap L/R.

@@ -95,7 +95,6 @@ typedef struct {
     float low[2 * (2 * WING + BLOCK + BATCH)];
 } halfband;
 typedef struct {
-    halfband filter[LEVELS];
     unsigned levels, delay, pending;
     float *dry;
 } __attribute__((aligned(8))) high_rate;
@@ -469,9 +468,14 @@ static int load(struct surround *s, int fd, int rate, unsigned expected, bank *r
 }
 
 static void high_reset(struct surround *s, int base);
+
+/* The header is followed by one filter per 2:1 stage, then the dry delay.
+ * room_rate only accepts factors of 1, 2, 4 and 8 after the MAX_FACTOR check. */
+static halfband *high_filters(high_rate *h) { return (void *)(h + 1); }
 static unsigned high_bytes(unsigned factor) {
     if (factor == 1) return 0;
-    return sizeof(high_rate) + 8 * (MAX_DELAY + HIGH_BLOCK + 2 + SPATIAL_DELAY * factor);
+    return sizeof(high_rate) + __builtin_ctz(factor) * sizeof(halfband) +
+           8 * (MAX_DELAY + HIGH_BLOCK + 2 + SPATIAL_DELAY * factor);
 }
 
 struct surround *room_prepare(int key) {
@@ -678,40 +682,42 @@ static void expand_rate(halfband *restrict f, float *restrict x, unsigned n) {
 static void high_reset(struct surround *s, int base) {
     high_rate *h = s->high;
     if (h->levels) memset(h, 0, high_bytes(s->factor));
-    h->dry = (void *)(h + 1);
+    halfband *stages = high_filters(h);
     const float *filters[] = { base == 48000 ? half_96 : half_88, half_176, half_352 };
     const unsigned lengths[] = { base == 48000 ? sizeof half_96 : sizeof half_88, sizeof half_176,
                                  sizeof half_352 };
     h->delay = direct_frame(base) + SPATIAL_DELAY;
     for (unsigned m = 1; m < s->factor; m *= 2) {
         unsigned i = h->levels++;
-        halfband *f = &h->filter[i];
+        halfband *f = &stages[i];
         f->k = lengths[i] / sizeof(float);
         f->coeff = filters[i];
         /* Each filter delays by 2*k frames including the phase alignment. */
         h->delay = 2 * h->delay + 4 * f->k;
     }
+    h->dry = (void *)(stages + h->levels);
 }
 
 /* One room sample returns factor frames. Keep up to factor-1 for the next call,
  * so an odd decoder read neither drops samples nor moves the filter phase. */
 static void high_run(struct surround *s, const float *a, unsigned n) {
     high_rate *h = s->high;
+    halfband *stages = high_filters(h);
     float *in = h->dry + 2 * h->delay;
     clean(in, a, n);
     if (n > h->pending) {
         unsigned count = (n - h->pending + s->factor - 1) / s->factor;
         /* End the first group at the next frame due. The dry delay holds the prefix. */
         float *p = in + 2 * (h->pending + 1) - 2 * s->factor;
-        for (unsigned i = h->levels; i--;) p = reduce_rate(&h->filter[i], p, count << i);
+        for (unsigned i = h->levels; i--;) p = reduce_rate(&stages[i], p, count << i);
         room(s, p, p, count);
         for (unsigned i = 0; i < h->levels; ++i) {
             float *out = s->samples + 2 * h->pending;
-            if (i + 1 < LEVELS && i + 1 < h->levels) {
-                halfband *next = &h->filter[i + 1];
+            if (i + 1 < h->levels) {
+                halfband *next = &stages[i + 1];
                 out = next->low + 4 * next->k;
             }
-            expand_rate(&h->filter[i], out, count << i);
+            expand_rate(&stages[i], out, count << i);
         }
         h->pending += count * s->factor;
     }

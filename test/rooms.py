@@ -178,11 +178,12 @@ def room_response(process, rate, room):
         l, r = np.fft.rfft(mono, n=rate, axis=0)[250:10001].T
         assert np.max(abs((l-r)/(l+r))) < .23
 
-        # Both ends of the delay search, a pan, and a deliberately narrow
-        # stereo mix. Compare the settled side energy with Smart Width off.
+        # Test all four delay lanes in both directions and both limits.
+        # Compare the settled side energy with Smart Width off.
         a, b = np.random.default_rng(3204).normal(0, .05, (2, rate//2))
+        delays = [np.roll(a, sign*d) for d in (1, 2, 3, 4, rate//200) for sign in (-1, 1)]
         for r, detail in [(a, False), (.75*a, False), (-a, False),
-                          (np.roll(a, rate//200), False), (np.roll(a, -(rate//200)), False),
+                          *((delayed, False) for delayed in delays),
                           (.5*a+.7*b, True)]:
             stereo = np.column_stack((a, r))
             if detail:

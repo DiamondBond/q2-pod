@@ -818,6 +818,13 @@ static void room_reset(int hz, int id) {
         memcpy(first[i], pcm, sizeof pcm);
     }
     struct surround *s = d->room;
+    if (s->factor > 1) {
+        high_rate *h = s->high;
+        assert((1u << h->levels) == s->factor);
+        /* The dry delay starts after the active filters and fits before the room. */
+        assert((char *)h->dry == (char *)(h + 1) + h->levels * sizeof(halfband));
+        assert((char *)(h->dry + 2 * (h->delay + HIGH_BLOCK + 2)) <= (char *)s->spatial);
+    }
     /* Changing the contrast range must keep the room and its queued audio.
      * A seek with Contrast off must reproduce the original samples. */
     int before = opens;
@@ -1059,8 +1066,7 @@ int main(void) {
     stacked_shelves();
     for (int id = ROOM_SPATIAL; id < ROOM_LIMIT; ++id) {
         live_controls(id);
-        room_reset(48000, id);
-        room_reset(384000, id);
+        for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) room_reset(rates[i], id);
         intersample(id);
     }
     limiter_batches(44100);
