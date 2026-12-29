@@ -710,16 +710,18 @@ static void spatial_auto(int hz, int id) {
                 assert(x->gain[132][1] == 1 && x->angle[132][0] == 1 && !x->stream.scene.trim);
             }
         }
-        /* The fading treble eases equally in the direct and reflected paths.
-         * Both centre bands decay, so the later reflections also ease off. */
+        /* Both rooms ease the fading treble equally in the direct and reflected
+         * paths. Only Spatial also reduces later reflections as the centre fades. */
         float gain = x->gain[132][1];
         assert(fabsf(x->angle[132][0] - gain) < 1e-5f);
-        if (id == ROOM_SPATIAL) {
+        if (id == ROOM_DIRECT)
+            assert(gain == 1);
+        else
             assert(gain >= .945f && gain < .99f);
+        if (id == ROOM_SPATIAL)
             assert(x->stream.scene.trim > 0 && x->stream.scene.trim <= .20f);
-        } else {
-            assert(gain == 1 && !x->stream.scene.trim);
-        }
+        else
+            assert(!x->stream.scene.trim);
         stop();
     }
 }
