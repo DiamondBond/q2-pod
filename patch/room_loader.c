@@ -1,3 +1,14 @@
+/* Diamond Sound Engine™ (DSE). Copyright (c) 2026 Diamond Bond
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * Additional terms under GPLv3 section 7(b) and 7(c): preserve this notice
+ * and the line below in this material and in the Appropriate Legal Notices
+ * displayed by works containing it. Mark changed versions as changed, and
+ * do not misrepresent their origin.
+ *
+ * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
+ * https://github.com/DiamondBond/q2-pod" */
+
 /* Only hciplayer's audible filter requests a change.
  * The loader owns no filter pointer, so even a skip during a read is safe. */
 #include "peq.h"
