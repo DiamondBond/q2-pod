@@ -2123,6 +2123,38 @@ def test_space_lost_during_an_album_write_leaves_it_for_the_next_open(fw):
     assert card.files[art(0xabc)] == b'art'
 
 
+@pytest.mark.parametrize('log', [0, 1])
+def test_build_art_retries_a_refused_ffmpeg_rename(fw, log):
+    g = api(fw)
+    Config(fw, CFARTLOG=str(log))
+    dst = art(0xabc)
+    card = Card(fw, {'/m/a.mp3': b''})
+    builder(fw, card, ff=0)
+    fw.mock('fw_fork', lambda *_: card.files.update({dst + '.tmp.ff': b'jpg'}) or 1234)
+    refuse(fw, card, dst + '.tmp')
+    g.build_art(r(job(b'/m/a.mp3')))
+    expected = {'/m/a.mp3': b''}
+    if log:
+        expected[CRASH_LOG] = b'== cover flow art stopped\n/m/a.mp3\n'
+    assert card.files == expected
+    fw.mock('fw_rename', card.rename)
+    g.build_art(r(job(b'/m/a.mp3')))
+    assert card.files == {**expected, dst: b'jpg'}
+
+
+def test_build_art_a_refused_final_rename_with_room_still_leaves_a_marker(fw):
+    """ff_wait saved the picture. Only the last rename in build_art failed."""
+    g = api(fw)
+    Config(fw, CFARTLOG='1')
+    dst = art(0xabc)
+    card = Card(fw, {'/m/a.mp3': b'', dst + '.tmp.ff': b'jpg'})
+    builder(fw, card, ff=0)
+    refuse(fw, card, dst)
+    g.build_art(r(job(b'/m/a.mp3')))
+    assert len(fw.calls('fw_rename')) == 2
+    assert card.files == {'/m/a.mp3': b'', dst: b''}
+
+
 def test_build_art_a_killed_ffmpeg_leaves_no_marker_so_the_next_open_retries(fw):
     g = api(fw)
     card = Card(fw, {'/m/a.mp3': b''})
@@ -2580,6 +2612,21 @@ def test_an_ogg_file_s_own_picture_is_made_each_time_it_is_asked_for(fw, ask):
         card.files.pop('/d', None)
         card.files['/d.ff'] = b'jpg'
         assert getattr(g, ask)(b'/m/a.opus', b'/d', 110, 110) == 1 and card.files['/d'] == b'jpg'
+    assert len(fw.calls('fw_fork')) == 2
+
+
+@pytest.mark.parametrize('ask', ['coverflow_grid_cover', 'coverflow_album_cover'])
+def test_grid_cover_retries_a_refused_rename_without_losing_the_old_picture(fw, ask):
+    cover = getattr(api(fw), ask)
+    card = ogg_rig(fw, status=0)
+    card.files.update({'/d': b'old', '/d.ff': b'jpg'})
+    card.fail_rename = True
+    assert cover(b'/m/a.ogg', b'/d', 110, 110) == 0
+    assert card.files == {'/m/a.ogg': b'', '/d': b'old'}
+    card.fail_rename = False
+    card.files['/d.ff'] = b'jpg'
+    assert cover(b'/m/a.ogg', b'/d', 110, 110) == 1
+    assert card.files == {'/m/a.ogg': b'', '/d': b'jpg'}
     assert len(fw.calls('fw_fork')) == 2
 
 
