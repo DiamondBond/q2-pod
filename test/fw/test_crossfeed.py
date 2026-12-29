@@ -257,15 +257,20 @@ def test_auto_dynamics_follows_room_changes_but_not_a_crossfeed_pause(fw):
 
 
 @pytest.mark.parametrize('leave', ['POD_SURROUND', 'POD_CROSSFEED'])
-@pytest.mark.parametrize('dyn, studio, spatial', [(1, 80, 155), (3, 164, 71)])
-def test_changing_an_inactive_room_keeps_its_dynamics_separate_from_stereo(fw, leave, dyn, studio, spatial):
-    Config(fw, SURROUND=1, CROSSFEED=1, DYNAMICS=2, WIDTHMODE=2, STEREOWIDTH=21,
-           DSESTDSP=studio, DSEFDSP=spatial)  # The other room held the opposite choice, Low or Auto.
+@pytest.mark.parametrize('room, first, second', [(4, 17, 8), (3, 8, 17), (7, 17, 17)])
+@pytest.mark.parametrize('dyn', [0, 1, 2, 3])
+def test_changing_an_inactive_room_keeps_its_dynamics_separate_from_stereo(fw, leave, room, first, second, dyn):
+    # Preload the destination with a different level to catch stale room settings.
+    other = 1 if dyn == 3 else 3
+    mixes = {key: width + 21 + 42 * (dyn if room == slot else other) for slot, key, width in
+             [(4, 'DSESTDSP', 17), (3, 'DSEFDSP', 8), (7, 'DSEDIRECT', 17)]}
+    Config(fw, SURROUND=1, DSEXROOM=room, CROSSFEED=1, DYNAMICS=2, WIDTHMODE=2, STEREOWIDTH=21, **mixes)
     step = fw.fn('channel_step', C.c_int, C.c_int)
-    assert mix(fw) == (17, 2, dyn)
+    assert mix(fw) == (first, 2, dyn)
     assert step(POD[leave]) and mix(fw) == (17, 2, 2)
     assert step(POD['POD_ROOM']) and mix(fw) == (17, 2, 2)
-    assert step(POD['POD_SURROUND']) and mix(fw) == (8, 2, dyn)
+    expected = dyn if room == 3 or dyn == 3 else 1
+    assert step(POD['POD_SURROUND']) and mix(fw) == (second, 2, expected)
 
 
 @pytest.mark.parametrize('failed', [b'SURROUND', b'STEREOWIDTH'])

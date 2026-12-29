@@ -873,7 +873,8 @@ static void live_controls(int id) {
     int base = mode(id) | (18 << WIDTH_SHIFT);
     track(48000, base | (SPECTRAL_FULL << CONTRAST_SHIFT));
     assert(d->room && d->room->key == room_key(rate, id));
-    int flags[] = {0, WIDTH_SMART, WIDTH_SMART | (2 << DYNAMICS_SHIFT),
+    int flags[] = {0, WIDTH_SMART, WIDTH_SMART | (DYNAMICS_AUTO << DYNAMICS_SHIFT),
+                   WIDTH_SMART | (2 << DYNAMICS_SHIFT), DYNAMICS_AUTO << DYNAMICS_SHIFT,
                    1 << DYNAMICS_SHIFT, WIDTH_SMART, 0};
     for (unsigned i = 0; i < sizeof flags / sizeof *flags; ++i) {
         *feed = base | flags[i];

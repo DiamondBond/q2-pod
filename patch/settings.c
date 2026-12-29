@@ -482,6 +482,10 @@ static int room_width(int room, int width) {
     return width_id(((room == ROOM_SPATIAL ? 130 : 115) - 50) / 5);
 }
 
+static int room_dynamics(int room, int dyn) {
+    return room == ROOM_DIRECT || dyn == DYNAMICS_AUTO ? dyn : 1;
+}
+
 static int remembered_mix(int room) {
     return mixes[room] < 0 ? mix_value(room_width(room, WIDTH_BY_ROOM), 1, 1) : mixes[room];
 }
@@ -610,25 +614,19 @@ static int headphones(int level, int mode, int room, mix_edit edit) {
         if (first_dse && !edit.dyn) edit.dyn = DYNAMICS_AUTO + 1;
         if (from == ROOM_LIMIT) mixes[from] = mix_value(WIDTH_NORMAL, 0, dynamics);
     }
-    /* A room can change while DSE is off or paused. Carry its Auto or Low
-     * preference without publishing it to the regular stereo output. */
+    /* Changing rooms while DSE is off or paused follows the same rules
+     * without publishing the DSE level to the regular stereo output. */
     if (to == ROOM_LIMIT && room != listening_room && mixes[listening_room] >= 0 &&
         saved_width >= 0 && saved_smart >= 0) {
-        int dyn = mixes[listening_room] / (2 * WIDTH_STEPS);
-        if ((dyn == 1 || dyn == DYNAMICS_AUTO) &&
-            !save_mix(room, mix_value(room_width(room, saved_width), saved_smart, dyn)))
-            return 0;
+        int dyn = room_dynamics(room, mixes[listening_room] / (2 * WIDTH_STEPS));
+        if (!save_mix(room, mix_value(room_width(room, saved_width), saved_smart, dyn))) return 0;
     }
     int pending = -1;
     if (to != ROOM_LIMIT && (from != to || edit.dyn)) {
         /* Pack the actual slider ID so older room backups remain readable. */
         int v = remembered_mix(to);
         int dyn = v / (2 * WIDTH_STEPS);
-        if (from != to) {
-            /* Auto follows a DSE room change. Keep the separate level outside DSE. */
-            if (from != ROOM_LIMIT) dyn = dynamics;
-            if (to != ROOM_DIRECT && dyn != DYNAMICS_AUTO) dyn = 1;
-        }
+        if (from != to) dyn = room_dynamics(to, from == ROOM_LIMIT ? dyn : dynamics);
         if (edit.dyn) dyn = edit.dyn - 1;
         if (width < 0 && mixes[to] < 0) width = WIDTH_BY_ROOM;
         int live = width < 0 ? v % WIDTH_STEPS : room_width(to, width);

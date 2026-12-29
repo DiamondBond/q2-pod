@@ -451,7 +451,7 @@ def width_dynamics(process, rate, room, noise):
     side = .5*side
     side[:rate//6] = 0
     x = np.column_stack((mid+side, mid-side))
-    for dynamics in range(3):
+    for dynamics in range(4):
         flags = (dynamics << 9) | (1 << 14)
         normal, wide, widest = (process(x, rate, room, flags | w)
                                 for w in (0, (18 << 3) | 256, (11 << 3) | 256))
@@ -602,8 +602,8 @@ def check(process, old=None):
     for rate in RATES:
         if rate in RATES[:2]:
             auto_width(process, rate)
-            for room in (0, 3, 4, 5):
-                auto_dynamics(process, rate, room)
+        for room in (0, 3, 4, 5):
+            auto_dynamics(process, rate, room)
         n = rate//2 + 37
         impulse = np.zeros((n, 2), dtype='f')
         impulse[0] = .5
@@ -638,7 +638,8 @@ def check(process, old=None):
             assert np.array_equal(process(noise, rate, room, effects),
                                   process(noise, rate, room, effects | neutral))
             default = ((9 if room == 3 else 18) << 3) | 256 | effects  # Spatial 130%, otherwise 115%
-            for setting in (0, default, AUTO | effects, flags, flags | (1 << 14), flags | (2 << 14)):
+            both_auto = AUTO | (3 << 9) | (1 << 14)
+            for setting in (0, default, AUTO | effects, both_auto, flags, flags | (1 << 14), flags | (2 << 14)):
                 limited = process(hot, rate, room, setting)
                 assert np.array_equal(limited, process(hot, rate, room, setting, block=1024))
                 peak = true_peak_db(limited)
@@ -653,8 +654,8 @@ def check(process, old=None):
             # independent channels above deliberately veto widening.
             mid, side = hot.T
             narrow = np.column_stack((mid+.35*side, mid-.35*side))
-            plain = process(narrow, rate, room, effects)
-            for setting in (default, AUTO | effects):
+            for setting in (default, AUTO | effects, both_auto):
+                plain = process(narrow, rate, room, setting & ~AUTO)
                 limited = process(narrow, rate, room, setting)
                 assert np.max(abs(limited-plain)) > 1e-4, (rate, room, setting)
                 assert true_peak_db(limited) <= -.99, (rate, room, setting)

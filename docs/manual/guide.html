@@ -937,7 +937,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li>Open <b>Playback → EQ → Advanced</b>. Set the curve or load a file under <b>Presets</b>.</li>
     <li>Open <b>Presets → Save editor preset</b>. Tap <b>Output gain</b> or push Centre to cycle through <b>Keep current</b>, <b>Low</b> and <b>High</b>. This is the same <b>Gain</b> setting as in <a href="#volume">Playback → Volume</a> and Quick Settings. <b>Preamp</b> adjusts the curve’s level in dB separately.</li>
     <li>Choose a <b>Crossfeed</b> level or turn on <b>Realistic Surround</b> to use the <b>Room</b> setting from <a href="#dse">Playback → DSE</a>. If you set both, the last one you turn on plays. The preset remembers which one is <b>Paused</b>.</li>
-    <li>Choose a <b>Stereo Width</b> percentage, set <b>Smart Width</b> to <b>Off</b>, <b>On</b> or <b>Auto</b> and choose a <b>Dynamics</b> level. With Auto, leave Stereo Width at <b>Keep current</b> to keep your manual percentage.</li>
+    <li>Choose a <b>Stereo Width</b> percentage, set <b>Smart Width</b> to <b>Off</b>, <b>On</b> or <b>Auto</b> and choose a <b>Dynamics</b> level. With Smart Width Auto, leave Stereo Width at <b>Keep current</b> to keep your manual percentage.</li>
     <li>To make a copy, choose a free slot from <b>Save as Manual 01</b> to <b>Save as Manual 10</b>. To replace a loaded file, choose <b>Update</b> beside its name and confirm. Saving leaves playback unchanged.</li>
     <li>Press Return and select <b>Rename a preset</b>. Name each copy after the headphones you use with it.</li>
   </ol>
@@ -948,7 +948,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li>In <b>Advanced → Presets</b>, load the file, then select <b>Apply changes</b>. If the preset uses High gain, the Q2 shows <b>Apply will select High gain</b> first. Turn on <b>Enabled</b> to hear the curve if Advanced EQ is off.</li>
   </ul>
   <p>The Q2 saves the curve first, then each output setting separately. If a save fails or the Q2 loses power, only some choices may have changed. Check the message at the top. If gain is still High, lower the volume. In <b>Advanced</b>, select <b>Retry preset settings</b> before editing. In <b>Simple</b>, in the DSP Panel or after a restart, choose the preset again.</p>
-  <p>For firmware before 2.1.5, save a copy with <b>Smart Width</b> set to <b>On</b> or <b>Keep current</b> if you used <b>Auto</b>. For firmware without Smart Width or Dynamics, set both rows to <b>Keep current</b>.</p>
+  <p>For firmware before 2.1.5, save a copy with <b>Smart Width Auto</b> changed to <b>On</b> and <b>Dynamics Auto</b> changed to <b>Low</b>. You can also use <b>Keep current</b> for either row. For firmware without Smart Width or Dynamics, set both rows to <b>Keep current</b>.</p>
   </div>
 
   <div class="sec">
@@ -1044,15 +1044,16 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
     <tbody>
       <tr><td>DSE</td><td>DSE starts <b>Off</b>. <b>Paused</b> means <a href="#channels">Crossfeed</a> is playing instead. Lower the volume before switching DSE off, as the level can rise.</td></tr>
-      <tr><td>Room</td><td>Cycle through <b>Studio</b> (default) for a focused nearfield sound, <b>Spatial</b> for more depth and ambience, and <b>Off</b> to skip the speakers and reflections. When sounds in the recording repeatedly trail off, Spatial eases back on the later reflections it adds. You can change this setting while DSE is off or paused.</td></tr>
-      <tr><td>Stereo Width</td><td>Turn the wheel or drag from 50% to 150% in 5% steps. Try 80% for a narrower stage or 100% for the original width. Centre or Return saves the change. In Auto, the slider is locked in both DSE and <a href="#channels">Channels</a>.</td></tr>
+      <tr><td>Room</td><td>Choose <b>Studio</b> for a focused nearfield sound, <b>Spatial</b> for more depth and ambience, or <b>Off</b> to skip the speakers and reflections. When sounds in the recording repeatedly trail off, Spatial eases back on the later reflections it adds. You can change this setting while DSE is off or paused.</td></tr>
+      <tr><td>Stereo Width</td><td>Turn the wheel or drag from 50% to 150% in 5% steps. Try 80% for a narrower stage or 100% for the original width. Centre or Return saves the change. Smart Width Auto locks the slider in both DSE and <a href="#channels">Channels</a>.</td></tr>
       <tr><td>Smart Width</td><td><b>Auto</b> adjusts width throughout playback, in any play order. Its limit ranges from 100% to 130%. In Spatial it can reach 150% for detail at the sides around 1–4.5 kHz. <b>On</b> uses your percentage as the limit above 100%. Both modes protect the centre and ease off on nearly mono and very wide recordings. <b>Off</b> applies your percentage directly.</td></tr>
-      <tr><td>Dynamics</td><td>Choose <b>Off</b>, <b>Low</b> or <b>High</b>. Try Low to bring out the start of a drum hit under a sustained note.</td></tr>
+      <tr><td>Dynamics</td><td>Cycle through <b>Off → Auto → Low → High</b>. Low brings out the start of a drum hit under a sustained note. Auto adds up to the same lift and backs off when peaks already stand out. High gives attacks a stronger lift.</td></tr>
       <tr><td>Spectral Contrast</td><td><b>Full range</b> (default) adds small peaks and dips from 2.5 to 20 kHz. <b>Presence only</b> stops at 7.075 kHz. Choose <b>Off</b> for neither. DSE remembers your choice. You can set it with DSE off and hear it with DSE on, even with Room off.</td></tr>
     </tbody>
   </table>
-  <p>When you first turn on DSE, <b>Smart Width</b> starts <b>On</b> unless you’ve already chosen a mode. Until you save a percentage, Stereo Width follows the room at <b>130% in Spatial</b> and <b>115% elsewhere</b>. A percentage saved by you, a preset or an earlier version stays with you across rooms, Crossfeed and DSE Off. Auto ignores it until you choose On or Off.</p>
-  <p>Studio and Spatial start with <b>Dynamics Low</b>. <b>Room Off</b> keeps your DSE Dynamics setting and 6 dB of headroom. Turning DSE off restores your regular Dynamics setting.</p>
+  <p>On first use, DSE starts in <b>Spatial</b> with <b>Smart Width Auto</b> and <b>Dynamics Auto</b>. A room or width mode you’ve already chosen takes priority. If you used DSE before updating, you can select both Auto settings here.</p>
+  <p>Smart Width Auto ignores the manual percentage until you choose On or Off. Until you save a percentage, the slider follows the room at <b>130% in Spatial</b> and <b>115% elsewhere</b>. A percentage saved by you, a preset or an earlier version stays with you across rooms, Crossfeed and DSE Off.</p>
+  <p>Switching between Studio and Spatial keeps Dynamics Auto or returns to Low. <b>Room Off</b> keeps your DSE Dynamics setting and 6 dB of headroom. Turning DSE off restores your regular Dynamics setting.</p>
   <p>Rooms work with stereo music at 44.1, 48, 88.2, 96, 176.4, 192, 352.8 and 384 kHz. Playback stays at the original rate. Other rates play without the room effect.</p>
   </div>
 
@@ -1594,7 +1595,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
     <li><b>Cycle Crossfeed</b> steps through Off → Low → Medium → High → Off. If Crossfeed is paused, the first press restores the last level.</li>
     <li><b>Toggle Surround</b> turns <a href="#dse">DSE</a> on or off without changing the Room setting. When one effect pauses or resumes the other, both settings appear briefly on your screen.</li>
     <li><b>Toggle Smart Width</b> compares On or Auto with Off. If you switch Auto off, the shortcut brings it back until you change the manual width or restart the player. To select Auto again, go to <a href="#dse">Playback → DSE</a>.</li>
-    <li><b>Cycle Dynamics</b> steps through Off → Low → High → Off.</li>
+    <li><b>Cycle Dynamics</b> steps through Off → Auto → Low → High → Off.</li>
   </ul>
   </div>
 
