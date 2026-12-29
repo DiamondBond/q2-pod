@@ -1377,6 +1377,90 @@ def test_playlists_open_as_covers_with_no_key_saved(classic, ui, fw):
     assert ui.fn('playlists__pl_cf_open') in ui.pending()
 
 
+@pytest.mark.parametrize('front', [True, False], ids=['in front', 'under another window'])
+def test_a_veiled_page_unveils_next_pass_and_asks_for_its_covers_if_in_front(classic, ui, fw, front):
+    """The pass after a veiled open: the covers asked for while the page is in front, the page shown either way."""
+    p = classic()
+    Config(fw)  # no PLAYLISTCF
+    ui.nodes[p.win].props['anim_hint'] = 'htranslate'  # a page that opens with stock's slide
+    def opacity():
+        return [a[1] for _, a in fw.calls('widget_set_opacity') if a[0] == p.win]
+    p.ring(p.win)
+    assert ui.nodes[p.win].props['anim_hint'] == '' and opacity() == [0]  # opened unseen, without its slide
+    made: list = []
+    fw.mock('fw__create_deque', lambda *_: made.append(1) or 0)  # coverflow_playlists stops at its list: none made
+    if not front:
+        ui.window('playing_page')
+    ui.due('playlists__pl_cf_open')
+    assert len(made) == int(front)
+    # shown again, its slide back for its own Return
+    assert ui.nodes[p.win].props['anim_hint'] == 'htranslate' and opacity() == [0, 0xff]
+
+
+def test_a_page_closed_before_the_covers_pass_drops_the_pending_open(classic, ui, fw):
+    p = classic()
+    Config(fw)  # no PLAYLISTCF
+    p.ring(p.win)
+    assert ui.fn('playlists__pl_cf_open') in ui.pending()
+    ui.close(p.win)
+    assert ui.fn('playlists__pl_cf_open') not in ui.pending()
+
+
+def test_a_set_with_toolbars_opens_as_covers_over_stocks_rows(fw, ui, recs, st, stock_globals):
+    """A set with toolbars keeps stock's rows, none of them told of art made; its page still opens as covers."""
+    use_set(st, MINIMAL)
+    p = Playlists(fw, ui, recs)
+    Config(fw)  # no PLAYLISTCF
+    p.ring(p.win)
+    assert ui.fn('playlists__pl_cf_open') in ui.pending()
+    assert all(ui.handlers(p.playlist(i), EVT_CLICK) == [PLAYLIST_PICK] for i in range(3))
+    assert not fw.var('playlist_art_ready', C.c_void_p).value
+
+
+def test_a_toolbar_set_s_page_closed_before_its_covers_stops_the_art_builds_too(fw, ui, recs, st, stock_globals):
+    use_set(st, MINIMAL)
+    p = Playlists(fw, ui, recs)
+    Config(fw)  # no PLAYLISTCF
+    p.ring(p.win)
+    ui.close(p.win)
+    assert ui.fn('playlists__pl_cf_open') not in ui.pending()  # no covers for a page that went
+    assert len(fw.calls('fw_pthread_join')) == 1  # nor its art: the worker playlist_art_refresh started is joined
+
+
+def test_a_playlists_art_made_has_only_its_own_row_ask_again(classic, ui, fw):
+    """pl_art_ready: one playlist's art made, its row shows it; the others (theirs made too) keep the placeholder."""
+    p = classic()
+    # stock's rows as it builds them: each art image its placeholder, each button named by its place in the live list
+    def stock_rows(win, *_):
+        p.build()
+        for i in range(3):
+            ui.nodes[p.playlist(i)].name = str(i)
+            ui.nodes[ui.kids(p.playlist(i))[0]].image = 'playlist_default'
+        return 0x31
+    pictures = {f'/mnt/mmc/_explaylist_data/{name}.jpg' for name in p.names}
+    def stat(version, name, buf, *_):  # every playlist has a picture of its own
+        if cstr(name) not in pictures:
+            return -1
+        words = (C.c_uint * 36).from_address(buf)
+        words[5], words[12], words[16] = 0o100644, 24, 42
+        return 0
+    fw.mock('stock_playlist_trampoline', stock_rows)
+    fw.mock('fw___xstat', stat)
+    card = Files(fw)
+    p.ring(p.win)
+    ready = fw.var('playlist_art_ready', C.c_void_p).value
+    assert ready  # the page's rows hear of each art made
+    picture = fw.fn('playlist_art__picture', C.c_uint, C.c_char_p, C.c_void_p)
+    stem = fw.fn('playlist_art__stem', C.c_char_p, C.c_void_p, C.c_char_p, C.c_int, C.c_uint)
+    keys = [picture(name.encode(), C.create_string_buffer(600)) for name in p.names]
+    made = [stem(C.create_string_buffer(512), b'plc', cd, key).decode() for cd, key in enumerate(keys, 1)]
+    for at in made:
+        card.files[at + '.jpg'] = b'jpg'
+    C.CFUNCTYPE(None, C.c_int)(ready)(2)  # Road Trip's
+    art = [ui.nodes[ui.kids(p.playlist(i))[0]].image for i in range(3)]
+    assert art == ['playlist_default', f'file://{made[1]}_s.jpg', 'playlist_default']
+
+
 def test_an_empty_list_says_so_and_offers_import(classic, ui):
     p = classic(counts=())
     p.ring(p.win)
@@ -1428,6 +1512,25 @@ def test_a_covers_centre_opens_that_playlist_wherever_it_is_in_the_list(classic,
     for cd_num in (3, 1):
         fw.fn('playlist_open', None, C.c_void_p, C.c_int)(p.win, cd_num)
     assert clicks == [p.playlist(2), p.playlist(0)]
+
+
+def test_a_covers_centre_on_a_playlist_with_no_row_closes_the_covers_for_the_page(classic, ui, fw, recs):
+    """A playlist added since the rows were built has no row to click: the covers close for the page."""
+    p = classic()
+    p.ring(p.win)
+    for i in range(3):
+        ui.nodes[p.playlist(i)].name = str(i)
+    covers = ui.window('coverflow_page')
+    ui.nodes[ui.wm].children = ui.stack  # the window manager's children are its windows, as the covers walk them
+    cf = fw.var('cf', Cf)
+    cf.page, cf.scoped = covers, PLAYLISTS
+    lists = p.deques[fw.var('fw_ctx_p_deque_playlist', C.c_uint).value]
+    lists.append(recs(name='Zulu', title='Zulu', disc=4, id_=4))  # sorts in last: its place, 3, is past the rows
+    centre = fw.fn('playlist_open', None, C.c_void_p, C.c_int)
+    centre(p.win, 3)  # Sleep: its row opens
+    assert covers in ui.stack and [w for w, _ in ui.dispatched] == [p.playlist(2)]
+    centre(p.win, 4)
+    assert covers not in ui.stack and len(ui.dispatched) == 1
 
 
 def test_a_row_click_runs_stocks_handler_next_pass(classic, ui):
