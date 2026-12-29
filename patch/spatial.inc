@@ -30,7 +30,7 @@ typedef struct {
 } covariance;
 typedef struct {
     covariance band;
-    float energy, mid, side, width, rise, detail;
+    float energy, mid, side, width, width_power, rise, detail;
     float side_send, motion, last_phase;
 } spatial_bin;
 /* Whole bands from roughly 500 Hz to 8 kHz at either base rate. */

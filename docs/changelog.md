@@ -9,6 +9,7 @@
   - Turning on **DSE** while stopped applies it from the start of the next song.
   - Starting **AirPlay** during a crossfade keeps the Q2’s headphone effects off the speaker, including the end of the previous song.
   - Choose **Playback → DSE → Smart Width → Auto** to adjust width as the music changes. Auto keeps your manual percentage for later. Both **On** and **Auto** ease off on nearly mono and very wide recordings.
+  - With **DSE** on, **Smart Width Auto** keeps the backing steadier between repeated hits in one ear.
   - Until you save a width, the manual setting follows the room at **115%** in **Studio** and **130%** in **Spatial**. Spatial Auto can reach **150%** in the midrange when the backing has room to spread.
   - On the **DSP Panel**, hold **DSE** or hold Centre with DSE selected to open **Playback → DSE**. Press Return to see your changes on the panel.
   - Holding **Return** after **Centre + Return** works even if you held the shortcut down. From settings opened through **Quick Settings** or the **DSP Panel**, a hold closes the panel and takes you to Now Playing or Home.

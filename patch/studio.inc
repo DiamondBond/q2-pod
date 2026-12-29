@@ -9,7 +9,8 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Modified for shared analysis, quiet gaps, treble attacks, stereo placement and reflections. */
+/* Modified for shared analysis, quiet gaps, treble attacks, stereo placement, reflections
+ * and Smart Width Auto smoothing. */
 
 /* The bass drum needn't make the voice louder to count as an attack.
  * A decaying peak rejects repeated cycles. A note sliding between bands
@@ -81,6 +82,13 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
     /* Ease off before the band and whole-mix guards close together.
      * Auto already rolls off with the slower average above .20. */
     float strength = width_scale(&v->meter, x->automatic, x->automatic ? .28f : .44f);
+    /* Let the backing outlast a single beat. Retreat faster as the mix
+     * stays wide, or goes well beyond either end of the fast width check. */
+    float retreat = .02f + .125f * smooth_level((v->meter.average - .40f) * 5);
+    if (!strength) {
+        float share = v->meter.share;
+        retreat += .50f * smooth_level(share < .04f ? (.04f - share) * 100 : (share - .80f) * 5);
+    }
     float spread = x->width * strength;
     /* In Spatial, add up to 20 points where the speakers overlap.
      * At half scale this takes 115% to 130%, at full scale 130% to
@@ -184,6 +192,19 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         float follow = width > b->width ? .11f + .29f * onset
                                         : (!width || lag ? .52f : .39f) + .20f * onset;
         b->width = track_power(b->width, width, follow);
+        /* Auto follows the RMS of the added gain in each band. Keep the
+         * fast estimate for attacks and shed the stored gain more quickly
+         * on a coherent source or copy. Manual width uses the fast path. */
+        float applied = b->width;
+        float squared = applied * applied;
+        if (x->automatic) {
+            float step = squared > b->width_power ? .02f : retreat;
+            step += .25f * lag + (!image.detail ? .10f : 0);
+            b->width_power = track_power(b->width_power, squared, step);
+            float held = __builtin_sqrtf(b->width_power);
+            applied = held > applied ? applied + (held - applied) * (1 - rise) : held;
+        } else
+            b->width_power = squared;
         float lift = 1 + lift_limit * rise * (j < 4 ? 1.09f : j < 13 ? .94f : .66f - .26f * attack);
         /* Restore bass lost to crossfeed. For a pan, compensate both
          * components equally. A wide backing under a centred source
@@ -233,7 +254,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         send *= 1 - blend;
         float stable_send = b->side_send * blend;
         if (!j) prior_send = stable_send;
-        four next = { send, mid, b->width, side };
+        four next = { send, mid, applied, side };
         if (!j) last = next, prior = source;
         unsigned end = j + 1 < COUNT ? (lo + hi) / 2 : FREQ;
         float scale = 1.f / (end - at);

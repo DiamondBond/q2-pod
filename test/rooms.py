@@ -844,6 +844,26 @@ def auto_width(process, rate):
     gain = backing_gain(separate)
     assert np.all((.3 < gain) & (gain < .85)), (rate, gain)
 
+    # Repeat the same 100 ms of stereo backing under a hard-left hit
+    # every half second. Measure only the backing, away from the hit.
+    size = rate//10
+    beats = np.tile(pair(mid[:size], .5*side[:size]), (40, 1))
+    u = t % .5
+    beats[:, 0] += .21*np.sin(2*np.pi*580*u)*(1-np.exp(-1000*u))*np.exp(-u/.055)
+
+    def levels(room, width):
+        y = process(beats, rate, room, width | (3 << 9) | (1 << 14), check_fp=True)
+        y = y[1428 if rate == 48000 else 1427:]
+        s = (y[:, 0]-y[:, 1])[:35*size].reshape(7, 5, size)[3:]
+        spectrum = np.fft.rfft(s*np.hanning(size), axis=-1)
+        return np.linalg.norm(spectrum[:, :, 150:360], axis=-1)
+
+    for room in (*ROOMS, 5):
+        gain = 20*np.log10(levels(room, AUTO)/levels(room, 0))
+        cycle = gain.mean(axis=0)
+        assert cycle.mean() > (.15 if room == 3 else .015), (rate, room, cycle)
+        assert np.ptp(cycle) < (.30 if room == 3 else .04), (rate, room, cycle)
+
 
 def direct(process, rate, noise, impulse):
     # Room Off keeps the DSE preamp and delay but has no cross-ear filter,
