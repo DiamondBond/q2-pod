@@ -252,6 +252,48 @@ def dsp_check(lib):
     reference = process(lib, b, tone)[10000:]
     fade = [1 - (1 - 10**(-6/20)) * min(i + 1, 960) / 960 for i in range(10000)]
     assert max(abs(x - r*f) for x, r, f in zip(after, reference, fade)) < 1e-6
+    # The same resonator follows a changing shelf. Auto gives the 12 dB back
+    # when the shelf goes. Copying the old state would overload it,
+    # while clearing it loses half the bass. Only the right input changes.
+    shelf = parse(lib, 'Filter: ON LSC Fc 400 Hz Gain 12 dB Q 0.7071\nFilter: ON PK Fc 50 Hz Gain 12 dB Q 8')
+    shelf.automatic, shelf.bands[0].enabled = 1, 3
+    flat = Preset.from_buffer_copy(shelf)
+    flat.bands[0].enabled = 0
+    cycle = [0.6*math.sin(math.tau*i/960 + ph) for i in range(960) for ph in (math.pi/2, 0)]
+    for d, preset in ((a, shelf), (b, flat)):
+        lib.peq_reset(C.byref(d), 48000, 2, C.byref(preset))
+        process(lib, d, cycle * 60, 2)
+    old = process(lib, DSP.from_buffer_copy(a), cycle, 2)
+    new = process(lib, b, cycle, 2)
+    assert lib.peq_update(C.byref(a), C.byref(flat))
+    out = process(lib, a, cycle[:960], 2)
+    assert lib.peq_update(C.byref(a), C.byref(shelf))  # queued halfway through
+    out += process(lib, a, cycle[960:] + cycle*2, 2)
+    for j, (start, end) in enumerate(((old, new), (new, old), (old, old))):
+        want = [x + (y-x)*(i//2+1)/960 for i, (x, y) in enumerate(zip(start, end))]
+        assert max(abs(x-y) for x, y in zip(out[j*1920:], want)) < 0.004
+    # Raising an already active shelf must also retain the resonator.
+    step = Preset.from_buffer_copy(shelf)
+    step.bands[0].gain = 3
+    assert lib.peq_update(C.byref(a), C.byref(step))
+    process(lib, a, cycle*4, 2)
+    assert lib.peq_update(C.byref(a), C.byref(shelf))
+    assert max(abs(x-y) for x, y in zip(process(lib, a, cycle*2, 2)[1920:], old)) < 0.004
+    # An overlapping boost and cut can hide a large internal signal.
+    # Retuning the first band must not release it into the new path.
+    for kind, hz, q, freq, first, second, revised in [
+            ('LSC', 125, 8, 87.5, 12, -12, 6),
+            ('PK', 20, 4, 20, 24, -24, 18),
+            ('PK', 50, 3, 50, 3, 24, -6)]:
+        pair = parse(lib, f'Filter: ON {kind} Fc {hz} Hz Gain {first} dB Q {q}\n'
+                          f'Filter: ON {kind} Fc {hz} Hz Gain {second} dB Q {q}')
+        pair.automatic = 1
+        lib.peq_reset(C.byref(a), 48000, 1, C.byref(pair))
+        x = [0.9*math.sin(math.tau*freq*i/48000) for i in range(26400)]
+        process(lib, a, x[:24000])
+        pair.bands[0].gain = revised
+        assert lib.peq_update(C.byref(a), C.byref(pair))
+        assert max(map(abs, process(lib, a, x[24000:]))) < 1
     # A treble cut's state in a new bass cut used to ring above full scale, even into silence.
     treble = parse(lib, 'Filter: ON PK Fc 8500 Hz Gain -8 dB Q 3')
     bass = parse(lib, 'Filter: ON PK Fc 50 Hz Gain -4 dB Q 2')

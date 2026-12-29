@@ -28,7 +28,7 @@ class Engine(C.Structure):
 
 class Dsp(C.Structure):
     _fields_ = [('current', Engine), ('next', Engine), ('pending', Engine)] + \
-               [(k, C.c_int) for k in 'rate channels ramp ramp_length waiting'.split()]
+               [(k, C.c_int) for k in 'rate channels ramp ramp_length waiting fade_input'.split()]
 
 
 class Error(C.Structure):
@@ -843,6 +843,30 @@ def test_a_band_with_no_memory_past_the_new_end_is_dropped(fw):
 
 
 # Auto in the player
+
+def test_auto_edit_respects_the_dip_beside_a_resonant_shelf(fw):
+    g = api(fw)
+    p = preset(g, (HS, 22, 6, 3), (PK, 20, 12, 3), automatic=1)
+    d = dsp(g, p, rate=8000, channels=1)
+    cycle = [.9 * math.cos(math.tau * i / 400) for i in range(400)]
+    play(g, d, cycle * 10)
+    p.bands[0].gain = 3
+    assert g.peq_update(r(d), r(p))
+    assert max(map(abs, play(g, d, cycle * 5))) < .91
+
+
+def test_maximum_auto_cut_does_not_step_into_a_cold_filter_stack(fw):
+    g = api(fw)
+    p = preset(g, (LS, 3999, 12, 10), (PK, 3890, 18, .2), (LS, 3999.99, 24, .707),
+               (HS, 3501, -18, 4), (HS, 1945, 12, 10), (LS, 3950, 18, 10),
+               (PK, 3890, 12, 8), automatic=1)
+    d = dsp(g, p, rate=8000, channels=1)
+    x = [.9 * math.cos(math.tau * 3999 * i / 8000) for i in range(5333)]
+    play(g, d, x[:3555])
+    p.bands[0] = Band(1, HS, 900, 18, 8)
+    assert g.peq_update(r(d), r(p))
+    assert max(map(abs, play(g, d, x[3555:3572]) + play(g, d, x[3572:]))) < .4
+
 
 def test_auto_takes_this_rate_s_cut_and_a_picked_preamp_stands(fw):
     g = api(fw)

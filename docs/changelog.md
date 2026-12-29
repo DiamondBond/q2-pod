@@ -13,7 +13,7 @@
   - **Smart Width** treats a pause with quiet dither like digital silence. Outside DSE, switching to Auto or coming back from a short pause no longer causes a sudden jump in width.
   - The **DSE** limiter eases into deep cuts more gently when a loud peak in one channel needs both channels to come down.
   - **Dynamics Auto** responds more consistently to notes after short pauses and keeps adapting as you switch settings.
-  - The EQ’s **Auto preamp** catches narrow peaks where boosts and cuts overlap near the top of the playable range.
+  - The EQ’s **Auto preamp** catches narrow peaks where boosts and cuts overlap near the top of the playable range. Editing a band before a strong bass boost also avoids a brief surge from the old setting.
   - A short peak hold keeps loud bass from making the volume or stereo width pulse during limiting.
   - **Mono Audio** and **Swap L/R** blend over 5 ms when you change them during playback, including during Crossfade.
   - **Crossfeed** now fades in and out at the same pace, including at high sample rates.

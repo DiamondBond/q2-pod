@@ -541,15 +541,90 @@ void peq_reset(peq_dsp *d, int rate, int channels, const peq_preset *p) {
     if (!prepare(p, rate, &d->current)) d->current.bypass = 1;
 }
 
-int peq_update(peq_dsp *d, const peq_preset *p) {
-    if (!prepare(p, d->rate, &d->pending)) return 0;
-    d->waiting = 1; /* Latest complete update wins; never interrupt an in-flight crossfade. */
-    return 1;
-}
-
 /* Identity coefficients: with zero memory the band passes x through unchanged. */
 static inline __attribute__((always_inline)) int identity(const peq_coeff *c) {
     return c->b0 == 1 && !c->b1 && !c->b2 && !c->a1 && !c->a2;
+}
+
+/* Multiply the change in a band's input by H (or 1/H for an old section).
+ * Work at cos(w) = c, storing the imaginary part divided by sin(w). This
+ * cancels the small sin(w) in the state rotation near DC and Nyquist. */
+static void transfer(const peq_coeff *p, double c, double s2, int undo, double *r, double *j) {
+    double nr = p->b1 + (p->b0 + p->b2) * c, ni = p->b0 - p->b2;
+    double dr = p->a1 + (1 + p->a2) * c, di = 1 - p->a2;
+    double den = undo ? nr * nr + s2 * ni * ni : dr * dr + s2 * di * di;
+    if (!(den > 0)) {
+        *r = *j = 0;
+        return;
+    }
+    double re = (nr * dr + s2 * ni * di) / den;
+    double im = (undo ? nr * di - ni * dr : ni * dr - nr * di) / den;
+    double out = re * *r - s2 * im * *j;
+    *j = re * *j + im * *r;
+    *r = out;
+}
+
+static const peq_coeff *applied(const peq_engine *e, int i, int ch) {
+    return (e->only[i] && e->only[i] != ch + 1) || identity(&e->c[i]) ? 0 : &e->c[i];
+}
+
+/* Use the pending delays to plan how to carry each band's memory at
+ * the start of the fade. Changed sections start at rest. After one
+ * upstream edit, estimate the input change at a resonator's centre. */
+static void plan_carry(const peq_engine *old, peq_engine *next, int ch) {
+    const peq_coeff *from = 0, *to = 0;
+    for (int i = 0; i < next->used && i < old->used; ++i) {
+        const peq_coeff *a = applied(old, i, ch), *b = applied(next, i, ch);
+        if (!a && !b) continue;
+        if (!a || !b || a->b0 != b->b0 || a->b1 != b->b1 || a->b2 != b->b2 || a->a1 != b->a1 ||
+            a->a2 != b->a2) {
+            if (from || to) break; /* multiple edits: warm the rest in the fade */
+            from = a, to = b;
+            continue;
+        }
+        double *z = next->z[ch][i];
+        if (!from && !to) {
+            z[0] = 1; /* unchanged input, including a preamp-only edit */
+            continue;
+        }
+        /* Only RBJ peaks have b1 == a1. Skip shelves, real poles and
+         * peaks that decay as fast as either edited resonance. */
+        if (a->b1 != a->a1 || a->a1 * a->a1 >= 4 * a->a2 || (from && from->a2 >= a->a2) ||
+            (to && to->a2 >= a->a2))
+            continue;
+        double c = -a->a1 / (1 + a->a2), s2 = 1 - c * c, r = 1, j = 0;
+        if (to) transfer(to, c, s2, 0, &r, &j);
+        /* A notch starts cold. Let the following peak warm up with it
+         * if its centre falls inside the notch's half-power band. */
+        double cap = r * r + s2 * j * j;
+        if (to && to->b1 == to->a1 && cap < 0.5) continue;
+        /* Never amplify to undo a cut. Limit any boost to what the
+         * new section supplies and the new preamp takes back. */
+        double limit = old->gain[ch] / next->gain[ch];
+        /* Keep the dip on the far side of a resonant shelf boost. */
+        int dip = cap < 1 && to && to->b0 > 1 && to->b1 != to->a1;
+        if (dip) {
+            if (limit < 1) cap *= limit * limit;
+        } else {
+            if (cap > limit * limit) cap = limit * limit;
+            if (cap < 1) cap = 1;
+        }
+        if (from) transfer(from, c, s2, 1, &r, &j);
+        double power = r * r + s2 * j * j;
+        if (!__builtin_isfinite(power)) continue;
+        double scale = power > cap ? __builtin_sqrt(cap / power) : 1;
+        z[0] = r * scale, z[1] = j * scale;
+    }
+}
+
+int peq_update(peq_dsp *d, const peq_preset *p) {
+    if (d->channels < 1 || d->channels > PEQ_CHANNELS || !prepare(p, d->rate, &d->pending))
+        return 0;
+    const peq_engine *old = d->ramp ? &d->next : &d->current;
+    if (!old->bypass && !d->pending.bypass)
+        for (int ch = 0; ch < d->channels; ++ch) plan_carry(old, &d->pending, ch);
+    d->waiting = 1; /* Latest complete update wins; never interrupt an in-flight crossfade. */
+    return 1;
 }
 
 /* One band's step, transposed direct form II. Flush |y| < ~2e-34 to zero: decaying tails would
@@ -737,16 +812,22 @@ void peq_process(peq_dsp *d, float *audio, unsigned frames) {
             d->next = d->pending;
             d->waiting = 0;
             d->ramp = d->ramp_length;
-            /* A transposed biquad's memory belongs to its coefficients. Keep
-             * matching filters warm. The old path already fades removed bands
-             * out. Passing their delays through an identity makes a two-sample spike. */
-            for (int b = 0; !d->current.bypass && b < d->current.used && b < d->next.used; ++b) {
-                const peq_coeff *c = &d->next.c[b], *old = &d->current.c[b];
-                if (c->b0 != old->b0 || c->b1 != old->b1 || c->b2 != old->b2 || c->a1 != old->a1 ||
-                    c->a2 != old->a2)
-                    continue;
-                for (int ch = 0; ch < d->channels; ++ch)
-                    memcpy(d->next.z[ch][b], d->current.z[ch][b], sizeof d->next.z[ch][b]);
+            /* The old path keeps playing until this frame, even for a
+             * queued edit. Rotate its latest delays by the planned change.
+             * For a peak at its centre z0 is the resonant sample and -z1
+             * the preceding one. Other frequencies give an estimate. */
+            d->fade_input = !d->next.bypass && d->next.gain[0] <= .001 && d->next.gain[1] <= .001;
+            for (int b = 0; b < d->next.used; ++b) {
+                const peq_coeff *q = &d->next.c[b];
+                double c = -q->a1 / (1 + q->a2);
+                for (int ch = 0; ch < d->channels; ++ch) {
+                    double *z = d->next.z[ch][b], r = z[0], j = z[1];
+                    const double *v = d->current.z[ch][b];
+                    if (!r && !j) continue;
+                    d->fade_input = 0;
+                    z[0] = r * v[0] + j * (v[1] + c * v[0]);
+                    z[1] = r * v[1] - j * (v[0] + c * v[1]);
+                }
             }
             nn = live(&d->next, nxt);
         }
@@ -757,9 +838,14 @@ void peq_process(peq_dsp *d, float *audio, unsigned frames) {
             if (!__builtin_isfinite(x)) x = 0;
             double y = sample(&d->current, cur, nc, x, ch);
             if (d->ramp) {
-                double wet = sample(&d->next, nxt, nn, x, ch);
                 double mix = (double)(d->ramp_length - d->ramp + 1) / d->ramp_length;
-                y += (wet - y) * mix;
+                /* At the 60 dB preamp limit a cold cascade can ring
+                 * above full scale. Fade into its input to avoid a step. */
+                if (d->fade_input && nn > 1) {
+                    mix *= mix * (3 - 2 * mix);
+                    y = (1 - mix) * y + sample(&d->next, nxt, nn, x * mix, ch);
+                } else
+                    y += (sample(&d->next, nxt, nn, x, ch) - y) * mix;
             }
             v[ch] = y;
         }

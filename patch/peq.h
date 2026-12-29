@@ -169,7 +169,7 @@ typedef struct {
 } eq_state;
 typedef struct {
     peq_engine current, next, pending;
-    int rate, channels, ramp, ramp_length, waiting;
+    int rate, channels, ramp, ramp_length, waiting, fade_input;
 } peq_dsp;
 
 void peq_default(peq_preset *p);

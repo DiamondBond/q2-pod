@@ -1427,7 +1427,7 @@ Checks in `test/patch.py`: the row from each saved value and its place at the li
 
 ## Parametric EQ
 
-During the 20 ms preset change, `peq_process` carries a band’s filter memory only when its coefficients match. A removed band fades out on the old path. Copying its delays into a flat band would add them to the first two samples. A replacement filter starts at rest while the old one fades out. This prevents a treble filter’s state from exciting a low-frequency resonance and keeps preamp-only edits continuous.
+During the 20 ms preset change, `peq_process` keeps matching filters warm while their inputs stay the same. After one upstream edit, `peq_update` estimates the gain and phase change at a slower peaking filter’s centre. The fade starts with that adjustment to the latest filter memory on each affected channel. Changed filters, shelves after an edit and sections after multiple edits start at rest. At the 60 dB preamp limit, a cascade starting entirely at rest fades up at its input with zero slope at both ends to avoid exciting its resonances. Removed bands fade out on the old path. A preamp-only edit keeps the original filter memory.
 
 **Preset output settings.** In **Advanced → Presets → Save editor preset**, Output gain, Crossfeed, Realistic Surround, Stereo Width, Smart Width and Dynamics edit `ui.candidate`. **Update** writes the loaded file after confirmation. A Manual slot saves a copy. The draft takes the choices only on a successful save. The editor distinguishes built-ins from files with the same name for Update, Rename and Preamp.
 
