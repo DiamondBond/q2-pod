@@ -1857,6 +1857,8 @@ Above 100%, **Smart Width** uses [the same stereo covariance analysis](../patch/
 
 On uses the manual percentage as a ceiling. Auto ignores that percentage and follows the audio throughout playback. Both first measure the stereo image above the bass. Each hop contributes its own ratio of L−R power to the sum of left and right powers, so a loud passage cannot outweigh a quiet one. The ratio is zero for mono, 0.4 when side amplitude is half the centre’s, and 1 for equal mid and side power.
 
+Below −93 dBFS mean power per channel in the measured band, Smart Width clears its averages so dither during a pause cannot steer the next entrance. The room estimates also relax through quiet gaps. The audio and reflection buffers keep running.
+
 A fast average (10% new per hop) reduces added width near mono and on very wide mixes. The gain rises smoothly from zero to full between ratios 0.04 and 0.10 and falls back to zero between 0.60 and 0.80. Auto also follows a slower average (1/128 new per hop, about 0.7 seconds). Its base limit rises from 100% to 130% between 0.04 and 0.20 and falls to 100% by 0.60, passing through 115% at the initial ratio of 0.40.
 
 Spatial Auto reuses the room’s midrange weighting, strongest from about 1 to 4.5 kHz. For a fraction `s` of the available widening after both checks, it adds `20 × s × (2 − s)` percentage points there. That gives a reference of 130% at half scale and a ceiling of 150% at full scale. Above 130%, each band must also have a strong centre. The extra amount fades out as the band’s own difference ratio rises from 0.30 to 0.50. The limits apply only to residual side detail. The pan, delay, attack and peak checks can reduce it further.

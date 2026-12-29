@@ -253,6 +253,18 @@ def reflections(process, rate, room):
     assert .80 <= gain < .90 and np.max(abs(after[512:]-gain*ref[512:])) < 1e-6
     assert np.linalg.norm(probe(27)[512:]) > .95*np.linalg.norm(ref[512:])
 
+    # Dither after a wet passage cannot prolong the trim. Let the dither's
+    # own reflections finish before probing the next hit.
+    def paused(gap):
+        x = np.vstack((np.repeat(wet.reshape(-1, 1), 2, axis=1), gap, np.column_stack((hit, hit))))
+        return process(x, rate, room, 0)[-n+1280+128:][:len(ref)]
+
+    gap = np.zeros((6*n, 2))
+    silent = paused(gap)
+    rng = np.random.default_rng(9384)
+    gap[:-n//2] = np.rint(rng.triangular(-1, 0, 1, gap[:-n//2].shape))/32768
+    assert np.max(abs(paused(gap)-silent)) < 1e-6
+
     # Almost opposite channels can leave roundoff in the centre power.
     # A decaying side must not turn that into evidence of a centre tail.
     mid = 3e-7*(np.sin(2*np.pi*t*440)+.5*np.cos(2*np.pi*t*1800))
@@ -384,6 +396,31 @@ def balance(process, rate, room):
     for start in (rate//2, rate+rate//10):
         steady = slice(start, start+rate//10)
         assert np.max(abs(off[steady]-high[steady])) < .0001
+
+
+def quiet_gap(process, rate):
+    # After independent channels and a three-second pause, Auto should
+    # give the same stereo entrance as a fresh start. Dither at 16 bits
+    # must not set the width or count as a series of room decays.
+    rng = np.random.default_rng(9384)
+    n = rate//2
+    mid, side = rng.normal(0, .04, (2, n))
+    phrase = np.column_stack((mid+.5*side, mid-.5*side))
+    prior = rng.normal(0, .04, (n, 2))
+    quiet = np.zeros((3*rate, 2))
+    dither = np.rint(rng.triangular(-1, 0, 1, quiet.shape))/32768
+    for room in (0, 3, 4, 5):
+        def render(start, gap):
+            x = np.vstack((start, gap, phrase))
+            y = process(x, rate, room, AUTO)
+            if np.any(gap):
+                assert np.any(y[2*rate:3*rate])  # Keep the quiet samples themselves.
+            return y[-n+rate//10:]
+
+        fresh = render(np.zeros_like(prior), quiet)
+        for gap in (quiet, dither):
+            error = np.linalg.norm(render(prior, gap)-fresh)/np.linalg.norm(fresh)
+            assert error < .0003, (rate, room, error)
 
 
 def auto_dynamics(process, rate, room):
@@ -602,6 +639,7 @@ def check(process, old=None):
     for rate in RATES:
         if rate in RATES[:2]:
             auto_width(process, rate)
+            quiet_gap(process, rate)
         for room in (0, 3, 4, 5):
             auto_dynamics(process, rate, room)
         n = rate//2 + 37

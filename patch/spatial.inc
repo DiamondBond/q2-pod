@@ -9,7 +9,8 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Modified for DSE Spatial, Studio and adaptive Dynamics. Included by surround.c for its packed stereo FFT.
+/* Modified for DSE Spatial, Studio, adaptive Dynamics and quiet gaps.
+ * Included by surround.c for its packed stereo FFT.
  * Separate the front and surrounding speakers before either room response.
  * Four overlapping sine windows have unit summed square. One pair of hops
  * fills an early partition, giving a fixed delay even on single-frame reads. */
@@ -370,8 +371,12 @@ static void spatial_decay(spatial *x) {
     float high = centre_power(x, x->body + x->bass + 1, 4 * x->body + 1);
     /* A nearly cancelling L+R can leave roundoff in the power sums. */
     float power = x->power[FREQ][0] + x->power[FREQ][1];
-    float floor = .005f * centre_power(x, 0, FREQ) + 1e-8f;
+    float centre = centre_power(x, 0, FREQ);
+    float floor = .005f * centre + 1e-8f;
     float mid = low + high > 1e-8f + 3e-7f * power ? low + high : 0;
+    /* A dithered gap can look like repeated falls below a loud passage.
+     * The power of L+R is twice the stereo sum for a centred source. */
+    if (centre <= 2 * quiet_power * WINDOW * WINDOW) mid = 0;
     s->average = track_power(s->average, mid, .035f);
     float past = s->centre[s->next], tail = 0;
     if (low > floor && high > floor && mid > .0001f * s->average && mid < past) {

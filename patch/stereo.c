@@ -166,8 +166,9 @@ static inline float ambience(stereo_dsp *d, float l, float r) {
     float x = analysis_sample(l), y = analysis_sample(r);
     unsigned window = d->feed.rate / 200;
     /* Decaying all three sums together preserves their ratios. After a full
-     * window of silence start the next sound from rest. Let the shelf ring out. */
-    if (x || y)
+     * window of silence start the next sound from rest. Allow one 16-bit
+     * step of dither in the detector. Let the shelf ring out. */
+    if (peak(l, r) > 1.f / 32768)
         h->silent = 0;
     else if (h->silent == window)
         return 0;
@@ -186,7 +187,7 @@ static inline float ambience(stereo_dsp *d, float l, float r) {
     h->side_power += s * s;
     if (++h->measured >= window) {
         width_image image = width_analyse(h->ll, h->rr, h->lr, 0);
-        width_measure(&h->meter, h->side_power, .5f * (h->mid_power + h->side_power));
+        width_measure(&h->meter, h->side_power, .5f * (h->mid_power + h->side_power), 2 * window);
         h->mid_power = h->side_power = 0;
         /* Hold the last target while sliding out. Otherwise leaving Auto
          * could briefly restore the full amount before the fade ends. */

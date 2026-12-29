@@ -9,7 +9,7 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Modified for DSE Studio and Spatial with shared Smart Width and Dynamics analysis. */
+/* Modified for DSE Studio and Spatial with shared analysis and recovery across quiet gaps. */
 
 /* The bass drum needn't make the voice louder to count as an attack.
  * A decaying peak rejects repeated cycles. A note sliding between bands
@@ -45,7 +45,9 @@ static float studio_side_rise(spatial *x) {
     double total = (z[0] - a[0]) + (z[1] - a[1]);
     double difference = total - 2 * (z[2] - a[2]);
     float side = difference > 1e-18 ? (float)difference : 0;
-    width_measure(&x->stream.meter, side, (float)total);
+    /* The doubled one-sided spectra and sine window put the summed
+     * stereo power at WINDOW squared times the mean channel power. */
+    width_measure(&x->stream.meter, side, (float)total, WINDOW * WINDOW);
     float extra = side - 1.8f * x->stream.side_body;
     float scale = .65f * side + .01f * (float)total + 1e-12f;
     x->stream.side_body = track_power(x->stream.side_body, side, .10f);
@@ -158,7 +160,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
     }
     /* Repeated diffuse decays suggest the recording already has a room.
      * Keep the two ears linked and allow the last reflection to die away. */
-    if (sum > 1e-12f && total > 1e-12f) {
+    if (sum > 1e-12f && total > quiet_power * WINDOW * WINDOW) {
         float busy = smooth_level((roots * roots / ((COUNT - 3) * sum) - .45f) / .39f);
         float space = smooth_level((diffuse / sum - .17f) / .54f);
         float decay = space * smooth_level((.72f - sum / (s->baseline + 1e-12f)) / .55f);
@@ -167,8 +169,13 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         float hit = unit(attacks / sum);
         float target = (1 - .145f * busy) * (1 - .31f * space) * (1 - .34f * s->hold) - .09f * hit * busy;
         s->room = track_power(s->room, target, target < s->room ? .22f : .04f);
+        s->frames = 1;
+    } else {
+        /* Use the normal releases through silence. */
+        s->baseline = track_power(s->baseline, 0, .035f);
+        s->hold = track_power(s->hold, 0, .004f);
+        s->room = track_power(s->room, 1, .04f);
     }
-    s->frames = 1;
 
     for (unsigned k = 0; k < SHORT_BINS; ++k) {
         four m = x->angle[k], d = x->angle[HOP + k], re = x->angle[2 * HOP - k],

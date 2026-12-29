@@ -9,7 +9,7 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Modified for shared Smart Width and Dynamics analysis. */
+/* Modified for shared Smart Width and Dynamics analysis and dithered pauses. */
 #ifndef Q2_WIDTH_H
 #define Q2_WIDTH_H
 
@@ -52,12 +52,17 @@ static inline float dynamics_auto(const dynamics_meter *m) {
     return .05f + .15f * smooth_level((ratio - .025f) / .135f);
 }
 
+/* Mean power per channel at -93 dBFS, just above 16-bit dither.
+ * Scale by the weight of the time or frequency sum. */
+static const float quiet_power = 5e-10f;
+
 /* Measure the whole mix above the bass. (L-R)^2 / (L^2+R^2) is zero
  * for mono, .40 for a side half as loud as the centre, one for equal
  * mid and side power. Normalise each hop first so a loud passage can't
- * set the width of a quiet one that follows. Start Auto at half scale. */
-static inline void width_measure(width_meter *m, float difference, float total) {
-    if (!(total > 1e-15f)) {
+ * set the width of a quiet one that follows. Start Auto at half scale.
+ * A dithered pause must leave the next entrance at that same setting. */
+static inline void width_measure(width_meter *m, float difference, float total, float weight) {
+    if (!(total > quiet_power * weight)) {
         *m = (width_meter){ 0 };
         return;
     }
