@@ -515,8 +515,9 @@ def treble_attacks(process, rate):
     # A steady high note recovers its full level after the attack.
     tone = .08*np.sin(2*np.pi*9100*np.arange(rate)/rate)
     x = np.column_stack((tone, tone))
-    off, auto = (process(x, rate, 3, flags | (d << 9)) for d in (0, 3))
-    assert np.max(abs(off[rate//2:]-auto[rate//2:])) < 1e-5
+    for room in ROOMS:
+        off, auto = (process(x, rate, room, flags | (d << 9), check_fp=True) for d in (0, 3))
+        assert np.max(abs(off[rate//2:]-auto[rate//2:])) < 1e-5
 
 
 def treble_tail(process, rate):
@@ -541,13 +542,18 @@ def treble_tail(process, rate):
             return 10*np.log10(auto/off)
 
         attack = gain(top, 0, .01)
+        early = gain(top, .09, .11)
+        middle = gain(top, .17, .19)
         tail = gain(top, .24, .43)
-        assert np.min(attack) > .10, (room, rate, attack)
+        assert np.min(attack) > (.10 if room == 3 else .20), (room, rate, attack)
         assert np.max(abs(gain(low, .24, .43))) < .001
-        if room == 3:
+        if room in ROOMS:
+            assert np.all((-.14 < early) & (early < -.05)), (room, rate, early)
+            assert np.all((-.38 < middle) & (middle < -.25)), (room, rate, middle)
             assert np.all((-.51 < tail) & (tail < -.43)), (rate, tail)
+            assert np.max(abs(gain(top, .48, .62)-tail)) < .02
         else:
-            assert np.max(abs(tail)) < .001, (room, rate, tail)
+            assert np.max(np.abs([early, middle, tail])) < .001, (room, rate, early, middle, tail)
 
 
 def width_onset(process, rate, room):
