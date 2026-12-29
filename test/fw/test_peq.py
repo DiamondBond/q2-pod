@@ -806,6 +806,21 @@ def test_a_dropped_band_fades_only_on_the_old_path(fw):
     assert d.next.used == 1 and list(d.next.z[0][1]) == [0, 0]
 
 
+@pytest.mark.parametrize('after', [(), ((LS, 200, 0, .707),), ((LS, 200, 12, .707, 0),)],
+                         ids=['removed', 'flat', 'disabled'])
+def test_a_removed_band_fades_to_the_unfiltered_signal(fw, after):
+    g = api(fw)
+    d = dsp(g, preset(g, (LS, 200, 12, .707), automatic=1), channels=1)
+    n = d.ramp_length
+    tone = [.8 * math.cos(math.tau * 40 * i / 48000) for i in range(-4800, n)]
+    play(g, d, tone[:-n])
+    old = play(g, Dsp.from_buffer_copy(d), tone[-n:])
+    assert g.peq_update(r(d), r(preset(g, *after, automatic=1)))
+    out = play(g, d, tone[-n:])
+    want = [y + (x - y) * (i + 1) / n for i, (x, y) in enumerate(zip(tone[-n:], old))]
+    assert out == pytest.approx(want, abs=1e-6)
+
+
 def test_a_band_with_no_memory_past_the_new_end_is_dropped(fw):
     g = api(fw)
     d = dsp(g, preset(g, (PK, 1000, 6, 1), (PK, 3000, 6, 1)), channels=1)
