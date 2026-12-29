@@ -8,7 +8,7 @@
   - Choose **Playback → DSE → Smart Width → Auto** to adjust width as the music changes. Auto keeps your manual percentage for later. Both **On** and **Auto** ease off on nearly mono and very wide recordings.
   - Until you save a width, the manual setting follows the room at **115%** in **Studio** and **130%** in **Spatial**. Spatial Auto can reach **150%** in the midrange when the backing has room to spread.
   - On the **DSP Panel**, hold **DSE** or hold Centre with DSE selected to open **Playback → DSE**. Press Return to see your changes on the panel.
-  - Holding **Return** after **Centre + Return** works even if you held the shortcut down. From a page opened through the DSP Panel, a hold closes the panel and takes you to Now Playing or Home.
+  - Holding **Return** after **Centre + Return** works even if you held the shortcut down. From settings opened through **Quick Settings** or the **DSP Panel**, a hold closes the panel and takes you to Now Playing or Home.
   - Switching **DSE** on or off blends the two signals once, reducing brief dips and keeping the volume steady while the room loads.
   - **Smart Width** treats a pause with quiet dither like digital silence. Outside DSE, switching to Auto or coming back from a short pause no longer causes a sudden jump in width.
   - The **DSE** limiter eases into deep cuts more gently when a loud peak in one channel needs both channels to come down.

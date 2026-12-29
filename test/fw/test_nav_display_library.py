@@ -4143,6 +4143,55 @@ def test_hold_return_opens_now_playing_over_the_page_and_leaves_the_latch_to_swa
     assert hold.latch() == 1  # stock's filter swallows the hold's release; cleared, it went back from Now Playing
 
 
+@pytest.mark.parametrize('pages', [('playset_page',), ('playset_page', 'playset_page'), ('sysset_page',)])
+@pytest.mark.parametrize('from_library', [False, True])
+def test_hold_return_from_settings_over_quick_settings(fw, st, stand_in, pages, from_library):
+    """Playback → DSE opens a second playset_page. Both it and System can cover the pull-down."""
+    ui = Ui(fw)
+    ui.window('home_page')
+    playing = ui.window('playing_page')
+    if from_library:
+        ui.window('localmusic_page')
+    quick = ui.add('dialog', ui.wm, name='statusbar_dialog')
+    settings = [ui.window(name) for name in pages]
+    hold = Hold(fw, ui, stand_in)
+    fw.mock('time_now_ms', lambda *_: 1000)
+
+    def switch(name, ctx, *_):
+        # window_manager_switch_to refuses to move playing_page past a live dialog.
+        if quick in ui.wm.children:
+            return 2
+        ui.wm.children.remove(playing)
+        ui.wm.children.append(playing)
+        return 0
+
+    fw.mock('navigator_switch_to_with_context', switch)
+    poll = fw.fn('quick_poll', None)
+    hold()
+    poll()  # the dialog is already below Settings, but its close idle hasn't run
+    assert [args[:2] for _, args in fw.calls('dialog_quit')] == [(quick.addr, 0)]
+    assert not fw.calls('navigator_switch_to_with_context') and not st('np_origin', C.c_void_p).value
+    ui.wm.children.remove(quick)
+    poll()
+    poll()
+    assert ui.wm.children[-2:] == [settings[-1], playing] and hold.latch() == 1
+    assert len(fw.calls('navigator_switch_to_with_context')) == 1
+    assert st('np_origin', C.c_void_p).value == settings[-1].addr
+    hold()
+    assert ui.wm.children[-len(settings):] == settings
+
+
+def test_hold_return_can_pass_a_quick_settings_already_closing_under_system(fw, st, stand_in):
+    ui = Ui(fw)
+    ui.window('home_page')
+    ui.add('dialog', ui.wm, name='statusbar_dialog')
+    page = ui.window('sysset_page')
+    hold = Hold(fw, ui, stand_in)
+    fw.mock('dialog_quit', lambda *_: 16)  # the tap already quit the dialog
+    assert hold()[-1] == 'playing_page'
+    assert st('np_origin', C.c_void_p).value == page.addr and not st('qs_hold', C.c_uint).value
+
+
 @pytest.mark.parametrize('hold_home', [b'0', b'1'])
 def test_hold_return_with_nothing_loaded_opens_no_now_playing(fw, st, stand_in, hold_home):
     ui = Ui(fw)

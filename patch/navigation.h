@@ -558,6 +558,7 @@ int np_lyrics(unsigned key);
 int np_lyric_touch(void *ctx, event_t *event);
 
 /* quick_settings.c */
+int quick_hold(widget_t *wm, widget_t *top);
 int quick_dispatch(widget_t *target, event_t *event);
 void quick_fill(widget_t *w);
 void quick_page(widget_t *win, canvas_t *canvas);

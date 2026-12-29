@@ -559,6 +559,20 @@ static int quick_stuck(widget_t *top) {
            (unsigned)(I(g_dropdown_menu_state, 0) - 1) < 2 && !pointer_down() &&
            widget_get_prop_int(top, "timer_idex", -1) == -1;
 }
+/* Playback and System can cover the pull-down before it closes. Stock's
+ * window_manager_switch_to won't bring Now Playing past a live dialog. */
+static widget_t *quick_dialog(widget_t *wm, widget_t *top) {
+    if (!tk_strcmp(widget_get_prop_str(top, "name", ""), "statusbar_dialog")) return top;
+    return widget_lookup(wm, "statusbar_dialog", 0);
+}
+int quick_hold(widget_t *wm, widget_t *top) {
+    widget_t *qs = quick_dialog(wm, top);
+    if (!qs) return 0;
+    /* Stock can pass an already dismissed dialog still attached under a page. */
+    if (dialog_quit(qs, 0)) return qs == top;
+    st.qs_hold = (unsigned)time_now_ms();
+    return 1;
+}
 void quick_poll(void) {
     widget_t *wm = window_manager(), *top = window_manager_get_top_window(wm);
     unsigned up[12];
@@ -567,8 +581,7 @@ void quick_poll(void) {
     /* Return's hold over Quick Settings (compact_now_playing), once the dialog has gone: its own
      * idle closes it, a pass or two on. One still up QS_HOLD_MS later was no hold's to wait for. */
     if (st.qs_hold && (unsigned)time_now_ms() - st.qs_hold >= QS_HOLD_MS) st.qs_hold = 0;
-    if (st.qs_hold && top && !window_manager_is_animating(wm) &&
-        tk_strcmp(widget_get_prop_str(top, "name", ""), "statusbar_dialog")) {
+    if (st.qs_hold && top && !window_manager_is_animating(wm) && !quick_dialog(wm, top)) {
         st.qs_hold = 0;
         compact_now_playing();
     }

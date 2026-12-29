@@ -3340,10 +3340,6 @@ int compact_now_playing(void) {
             if (!top) return 0;
         }
         const char *name = widget_get_prop_str(top, "name", "");
-        if (!tk_strcmp(name, "statusbar_dialog")) {
-            if (!dialog_quit(top, 0)) st.qs_hold = (unsigned)time_now_ms(); /* not one refused */
-            return 0;
-        }
         /* A prompt (Shut Down? and ours) is usable, but Now Playing opened under its modal loop
          * and the prompt came back over it: a second Shut Down? (#303). The hold cancels it, as
          * the prompt's own Return does (dialog_quit 4, 0x499d5c). */
@@ -3351,6 +3347,7 @@ int compact_now_playing(void) {
             dialog_quit(top, 4);
             return 0;
         }
+        if (quick_hold(wm, top)) return 0;
         pod_settings();
         /* Classic's hold leaves a list open on Home for Home's main list */
         int classic = classic_pages();
