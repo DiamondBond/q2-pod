@@ -757,6 +757,20 @@ BITMAP_ORDERS = ((0, 1, 2, 3), (3, 2, 1, 0), (2, 1, 0, 3), (1, 2, 3, 0))
 
 
 @pytest.mark.parametrize('format, order', tuple(enumerate(BITMAP_ORDERS, 1)))
+def test_a_disc_fills_its_corners_and_bars_with_its_own_top_grey(fw, format, order):
+    def pixel(x, y):
+        channels = [0] * 4
+        if (x, y) == (2, 0):
+            for at, value in zip(order, (97, 98, 99, 255)):
+                channels[at] = value
+        return channels
+    bitmap(fw, 4, 2, rgba(4, 2, pixel), format)
+    ok, out = decoded(fw, bar=0xfffffffe)  # CF_DISC
+    assert ok and out[0] == out[40] == out[ART * ART - 1] == 0xff616161
+    assert out[80 * ART + 40] == 0xff616263 and len(fw.calls('bitmap_unlock_buffer')) == 1
+
+
+@pytest.mark.parametrize('format, order', tuple(enumerate(BITMAP_ORDERS, 1)))
 def test_decode_reads_each_32_bit_format(fw, format, order):
     r_, g_, b_ = 10, 20, 30
     colour = [0] * 4
@@ -3169,6 +3183,78 @@ class Fx(C.Structure):
 def deque_of(fw, recs):
     fw.mock('fw_deque_size', lambda *_: len(recs))
     fw.mock('fw_deque_at', lambda d, i, *_: recs[i].p if i < len(recs) else 0)
+
+
+@pytest.mark.parametrize('short', [False, True])
+def test_a_half_copy_is_spread_in_columns_or_replaced_by_the_full_cover(fw, short):
+    rec = Rec('One', artist='Band')
+    deque_of(fw, [rec])
+    cf(fw).albums = 0x5000
+    key = fw.fn('album_key', C.c_uint, C.c_void_p)(rec.p)
+    data = bytes(rgba(80, 80, lambda x, y: (x, y, 7, 255)))
+    disk = Card(fw, {art(key, '.half'): data[:-1] if short else data, art(key): b'jpg'})
+    bitmap(fw, 1, 1, rgba(1, 1, lambda *_: (1, 2, 3, 255)))
+    fx = fw.var('fx', Fx)
+    tex = (C.c_uint * (ART * ART))()
+    fx.tex = C.addressof(tex)
+    fill = fw.fn('fx_fill', None, C.c_int, C.c_int, C.c_int)
+    fill(0, 0, 1)
+    assert fx.art[0] == fx.tex and fx.half[0] == (not short)
+    assert (art(key, '.half') in disk.files) == (not short)
+    if not short:
+        assert not fw.calls('widget_load_image')
+        for x, y in [(0, 0), (8, 12), (77, 30), (79, 79)]:
+            for i in range(2):
+                for j in range(2):
+                    assert tex[(2 * x + i) * ART + 2 * y + j] == 0xff000007 | x << 16 | y << 8
+        fill(0, 0, 0)  # at rest it needs the full texture
+    assert not fx.half[0] and tex[0] == tex[-1] == 0xff010203
+    assert len(fw.calls('widget_load_image')) == len(fw.calls('widget_unload_image')) == 1
+
+
+def test_a_failed_cover_loader_is_retried_only_on_the_next_trip_by_letters(fw):
+    rec = Rec('One', artist='Band')
+    deque_of(fw, [rec])
+    cf(fw).albums = 0x5000
+    fx = fw.var('fx', Fx)
+    fw.mock('fw_pthread_create', lambda *_: 1)
+    ask = fw.fn('ld_ask', None, C.c_void_p, C.c_int)
+    want = (C.c_int * 1)(1)
+    ask(want, 1)
+    ask(want, 1)
+    assert fx.ld_on < 0 and fx.stage and len(fw.calls('fw_pthread_create')) == 1
+    fw.fn('fx_unletter', None, C.c_int)(0)
+    assert not fx.ld_on and not fx.stage and not fw.calls('fw_pthread_join')
+    fw.mock('fw_pthread_create', lambda *_: 0)
+    fw.mock('fw_sem_post', lambda *_: 0)
+    fw.mock('fw_pthread_join', lambda *_: 0)
+    ask(want, 1)
+    assert fx.ld_on == 1 and fx.stage and fx.ld[0].state == LD_WANT and fx.ld[0].album == 1
+    assert len(fw.calls('fw_pthread_create')) == 2 and len(fw.calls('fw_sem_post')) == 1
+    fw.fn('ld_quit', None)()
+    assert len(fw.calls('fw_pthread_join')) == 1 and not fx.stage and not fx.ld_on
+    assert all(slot.state == LD_FREE for slot in fx.ld)
+
+
+def test_an_unwanted_half_copy_in_flight_finishes_before_its_slot_is_reused(fw):
+    recs = [Rec(f'Album {i}', artist='Band') for i in range(4)]
+    deque_of(fw, recs)
+    cf(fw).albums = 0x5000
+    fx = fw.var('fx', Fx)
+    fx.ld_on = 1
+    fw.mock('fw_sem_post', lambda *_: 0)
+    ask = fw.fn('ld_ask', None, C.c_void_p, C.c_int)
+    ask((C.c_int * 3)(1, 2, 3), 3)
+    assert [(s.album, s.state, s.rank) for s in fx.ld[:3]] == [(i + 1, LD_WANT, i) for i in range(3)]
+    fx.ld[0].state, fx.ld[1].state = LD_READ, LD_READY
+    ask((C.c_int * 2)(3, 4), 2)
+    assert fx.ld[0].state == LD_READ and fx.ld[0].album == 1
+    assert fx.ld[1].state == LD_FREE and fx.ld[2].rank == 0
+    assert [(s.album, s.rank) for s in fx.ld if s.state == LD_WANT] == [(3, 0), (4, 1)]
+    fx.ld[0].state = LD_READY
+    ask(None, 0)
+    assert all(slot.state == LD_FREE for slot in fx.ld)
+    assert len(fw.calls('fw_sem_post')) == 2
 
 
 def test_a_half_copy_read_for_an_album_since_re_keyed_is_not_used_and_its_cover_is_asked_for_again(fw):

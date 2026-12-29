@@ -267,6 +267,52 @@ def test_cover_flow_keeps_the_theme_inks_through_the_style_hook(fw, card, st, pa
             assert ui[label].props['_final_n'] == 1
 
 
+@pytest.mark.parametrize('blurred', [False, True])
+def test_a_glass_track_panel_keeps_the_shelfs_blur_in_the_gap_and_behind_its_card(fw, card, blurred):
+    from test_nav_loop import Flip
+    picked(fw, card, {}, lines=GLASS + (b'coverflow popup',))
+    fw.fn('cf_restyle', None)()
+    c, fl, fx = cover.cf(fw), fw.var('fl', Flip), fw.var('fx', cover.Fx)
+    c.covers, fl.panel, fl.sheet, fl.card = 11, 12, 13, 202
+    fx.frame, fx.blur, fx.blurred = 14, 15, blurred
+    paint = fw.fn('coverflow_render__flip_paint', C.c_int, C.c_void_p, C.c_void_p)
+    canvas = cover.Canvas(fw)
+    assert paint(c.covers, canvas.p) == 1
+    h = canvas.images[0][1][3]
+    gap = (cover.CX - 24, 0, 48, h)
+    assert canvas.images[:2] == [(fx.frame, (24, 0, 163, h), (0, 0, 163, h)),
+                                (fx.frame, (187, 0, 164, h), (211, 0, 164, h))]
+    assert canvas.images[2:] == ([(fx.frame, gap, gap)] if blurred else [])
+    assert (gap in [r[1:] for r in canvas.rects]) == (not blurred)
+    assert canvas.fills[-1] == 0x12345678
+    canvas.images.clear()
+    assert paint(fl.sheet, canvas.p) == 0
+    y = 320 - fw.fn('client_h', C.c_int)() + 9
+    sample = (fx.blur, (40, y, 294, 208 - y), (0, 0, 294, 208 - y))
+    assert canvas.images == ([sample] if blurred else [])
+    assert paint(fl.panel, canvas.p) == 0 and canvas.images == ([sample] if blurred else [])
+
+
+@pytest.mark.parametrize('blurred', [False, True])
+def test_the_edge_on_turn_parts_the_covers_and_keeps_the_background(fw, card, blurred):
+    picked(fw, card, {}, lines=GLASS)
+    fw.fn('cf_restyle', None)()
+    fw.var('fx', cover.Fx).blurred = blurred
+    width, height, pitch = cover.VIEW_W, cover.FLIP_H, cover.VIEW_W + 1
+    row = [0xff100000 | x for x in range(width)]
+    shelf = (C.c_uint * (width * height))(*(row * height))
+    tex = (C.c_void_p * 3)(C.addressof(shelf), None, None)
+    frame = (C.c_uint * (pitch * height))()
+    render = fw.fn('coverflow_flip_render', None, C.c_void_p, C.c_int, C.c_int, C.c_void_p)
+    render(frame, pitch, cover.ONE // 2, tex)
+    paper = frame[(height - 1) * pitch]
+    left, right = cover.CX - 12, cover.CX + 12
+    gap = row[left:right] if blurred else [paper] * 24
+    assert frame[:width] == row[12:cover.CX] + gap + row[cover.CX:-12]
+    assert frame[-pitch:-1] == [paper] * width and paper not in row
+    assert not any(frame[width::pitch])  # never into the stride's padding
+
+
 @pytest.mark.parametrize('borrow', [False, True])
 @pytest.mark.parametrize('light', [0, 1])
 @pytest.mark.parametrize('reduced', [0, 1])
