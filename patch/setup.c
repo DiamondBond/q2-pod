@@ -315,11 +315,26 @@ int setup_restart(int language) {
 }
 
 /* Setup's window on screen: the page, its foreground and live timer, and the screen's rows. */
-static void page_open_at(int screen) {
+static void page_open_at(int screen, int startup) {
     su.page = page_open("setup_page", setup_closed, setup_keyup);
     if (!su.page) {
         su.alone = 0;
         return;
+    }
+    /* Consume the saved screen only once its window exists, before building its rows.
+     * Run Setup Again and Tips leave the startup and power settings alone. */
+    if (startup) {
+        if (write_int_config(SU_WELCOME, "Q2POD", "SETUP")) {
+            window_close(su.page);
+            toast(tr("Could not save setting"));
+            return;
+        }
+        if (screen == SU_WELCOME) {
+            if (write_int_config(0, "SYSSET", "STANDBYMODE"))
+                toast(tr("Could not save setting"));
+            else
+                g_standbyflag = 0;
+        }
     }
     widget_on(su.page, EVT_WINDOW_FOREGROUND, setup_front, 0);
     rearm(&su.tick, live_tick, 1000);
@@ -330,7 +345,7 @@ static void page_open_at(int screen) {
 /* Run Setup Again in Backup & Reset starts the same walkthrough without changing any preferences.
  */
 int setup_again(void *ctx, event_t *event) {
-    if (!su.page) page_open_at(SU_WELCOME);
+    if (!su.page) page_open_at(SU_WELCOME, 0);
     return 0;
 }
 
@@ -340,7 +355,7 @@ int setup_again(void *ctx, event_t *event) {
 void setup_tips(void) {
     if (su.page) return;
     su.alone = 1;
-    page_open_at(SU_TIPS);
+    page_open_at(SU_TIPS, 0);
 }
 
 /* power_poll, each UI pass: Setup opens on the first pass with Home on top and the screen lit, when
@@ -357,19 +372,5 @@ void setup_poll(void) {
     toolsReadConfig(SETUP_CONFIG, "Q2POD", "SETUP", v, "");
     su.checked = 1;
     unsigned at = (unsigned)atoi(v);
-    if (!*v || at - 1 < SU_TIPS) {
-        /* Only first run sets Auto-standby. A language or theme restart can also be part of
-         * Run Setup Again, which keeps the user's power settings. */
-        if (write_int_config(SU_WELCOME, "Q2POD", "SETUP")) {
-            toast(tr("Could not save setting"));
-            return;
-        }
-        if (!*v) {
-            if (write_int_config(0, "SYSSET", "STANDBYMODE"))
-                toast(tr("Could not save setting"));
-            else
-                g_standbyflag = 0;
-        }
-        page_open_at((int)at);
-    }
+    if (!*v || at - 1 < SU_TIPS) page_open_at((int)at, 1);
 }

@@ -250,6 +250,23 @@ def test_the_key_is_read_once_per_start(fw, library, tmp_path):
     assert q.top() == 'home_page' and q.setup_reads == 1
 
 
+@pytest.mark.parametrize('saved, title', [(None, 'Welcome to Q2 Pod'), (b'3', 'Playback')])
+def test_a_failed_setup_window_keeps_the_screen_for_the_next_start(q2, saved, title):
+    if saved:
+        q2.flash.ini[b'Q2POD', b'SETUP'] = saved
+    q2.var('g_standbyflag').value = 1
+    q2.fw.mock('window_create', lambda *_: 0)
+    lit(q2)
+    q2.loop()
+    assert q2.top() == 'home_page' and len(q2.fw.calls('window_create')) == 1
+    assert q2.flash.ini.get((b'Q2POD', b'SETUP')) == saved
+    assert q2.flash.get('SYSSET', 'STANDBYMODE') is None and q2.var('g_standbyflag').value == 1
+    q2.power_on()
+    q2.home()
+    lit(q2)
+    assert title in q2.rows() and q2.flash.get('Q2POD', 'SETUP') == '0'
+
+
 @pytest.mark.parametrize('key', [b'SETUP', b'STANDBYMODE'])
 def test_a_refused_first_run_write_leaves_auto_standby_alone(q2, key):
     q2.var('g_standbyflag').value = 1

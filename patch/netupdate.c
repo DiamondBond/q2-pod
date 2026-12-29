@@ -1507,7 +1507,7 @@ static int keep_installed(int own, int n) {
  * removal. Whether every installed tag was checked: a list that failed is fetched again with the
  * next check. */
 static int check(void) {
-    char text[SH_LIST_MAX * 120 + 8];
+    char text[SH_LIST_MAX * 120 + sizeof "[Languages]\n[Games]\n"];
     unsigned m = 0;
     long code = 0;
     char *list = get(SH_LIST_URL, &code);
@@ -1517,12 +1517,16 @@ static int check(void) {
         n = keep_installed(own, n);
     else
         memcpy(sh.next, apps, sizeof sh.next), n = shelf_n; /* a bad list never replaces one */
-    for (int g = 0, said = 0; fresh && g < 2; ++g) /* the apps, then [Games] and the games */
-        for (int k = 0; k < n; ++k)
-            if (sh.next[k].game == g && (k < own || k >= mine))
-                m += snprintf(text + m, sizeof text - m, "%s%s%s %s\n",
-                              g && !said++ ? "[Games]\n" : "", sh.next[k].dropped ? "-" : "",
-                              sh.next[k].repo, sh.next[k].name);
+    for (int g = 0; fresh && g < 3; ++g) {
+        const char *header = g == 1 ? "[Languages]\n" : g == 2 ? "[Games]\n" : "";
+        for (int k = 0; k < n; ++k) {
+            const shelf_app *a = &sh.next[k];
+            if ((a->game ? 2 : a->lang) != g || (k >= own && k < mine)) continue;
+            m += snprintf(text + m, sizeof text - m, "%s%s%s %s\n", header, a->dropped ? "-" : "",
+                          a->repo, a->name);
+            header = "";
+        }
+    }
     if (fresh) cache_save(SH_LIST, SD_POD "/sources.list", text, m);
     /* then the themes' list, kept as fetched when a line of it is a theme's (a bad list never
      * replaces one), for the UI thread to read at the check's end (th_load) */

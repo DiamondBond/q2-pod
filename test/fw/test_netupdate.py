@@ -43,6 +43,9 @@ class App(C.Structure):
                 ('keep', C.c_char_p)]
 
 
+ShelfApps = App * (SH_MAX + 1)  # the listed apps and Setup's private language pack slot
+
+
 class Sh(C.Structure):
     _fields_ = [('thread', C.c_ulong), *((n, C.c_int) for n in ('running', 'cancel', 'percent', 'stage', 'result', 'job', 'app', 'armed', 'rows', 'n')),
                 ('map', C.c_int * (SH_MAX + 2)), ('manual', C.c_int), ('need', C.c_uint), ('checked', C.c_ulonglong),
@@ -529,7 +532,7 @@ def test_no_list_is_no_match(fw):
 
 def apps(fw, *lines):
     """The App Store's list, as shelf_sources filled it."""
-    table = (App * SH_MAX).in_dll(fw.lib, 'shelf_apps')
+    table = fw.var('shelf_apps', ShelfApps)
     n = fw.fn('shelf_sources', C.c_int, C.c_char_p, C.c_void_p, C.c_int)(b'\n'.join(lines), table, SH_MAX)
     fw.var('shelf_n', C.c_int).value = n
     return table
@@ -1583,7 +1586,7 @@ def test_a_failed_download_says_why(fw):
 
 
 def state(fw, latest=b'', i=0):
-    (App * SH_MAX).in_dll(fw.lib, 'shelf_apps')[i].latest = latest
+    fw.var('shelf_apps', ShelfApps)[i].latest = latest
     return fw.fn('netupdate__sh_state', C.c_int, C.c_int)(i)
 
 
@@ -1672,7 +1675,7 @@ class Page:
 
     def checked(self, *latest, manual=0, result=SH_OK):
         """A check that found these latest tags, one an app, ended: sh_wait's toasts."""
-        self.sh.next = self.table
+        self.sh.next[:] = self.table[:SH_MAX]
         for i, tag in enumerate(latest):
             self.sh.next[i].latest = tag
         self.sh.n, self.sh.job, self.sh.manual, self.sh.result = self.fw.var('shelf_n', C.c_int).value, JOB_CHECK, manual, result
@@ -1985,7 +1988,7 @@ def test_a_check_begun_during_an_install_s_toast_ends_the_queue_its_new_list_wou
     fw.mock('navigator_to_with_context', toast)
     install_ends(p)
     assert p.sh.job == JOB_CHECK and waiting(p) == [1]  # b waits behind the check
-    p.sh.next = p.table
+    p.sh.next[:] = p.table[:SH_MAX]
     p.sh.next[1], p.sh.next[2] = p.table[2], p.table[1]  # GitHub's list has c before b now
     p.sh.n, p.sh.running, p.sh.result = 3, 0, SH_OK
     fw.fn('netupdate__sh_wait', C.c_int, C.c_void_p)(None)
@@ -2290,7 +2293,7 @@ def test_the_page_opens_on_the_cards_last_list(fw):
     fw.mock('window_create', lambda *_: 77)
     fw.mock('get_wifisignal', lambda *_: 0)
     fw.fn('shelf_open', C.c_int, C.c_void_p, C.c_void_p)(None, None)
-    assert fw.var('shelf_n', C.c_int).value == 1 and (App * SH_MAX).in_dll(fw.lib, 'shelf_apps')[0].id == b'foo'
+    assert fw.var('shelf_n', C.c_int).value == 1 and fw.var('shelf_apps', ShelfApps)[0].id == b'foo'
 
 
 def test_the_page_opens_with_wifi_and_checks(fw):
@@ -3117,7 +3120,7 @@ def test_each_tab_lists_its_apps_by_name_whatever_the_case(fw):
     keeps its own order (the card's copy, Update All's)."""
     card = Disk(fw, {SOURCES: b'me/q2-zed zed\nme/q2-foo Foo\nme/q2-apt apt\n[Games]\nme/q2-tic Tic\nme/q2-two 2048\n'})
     s = Store(fw, card, wifi=0)
-    table = fw.var('shelf_apps', App * SH_MAX)
+    table = fw.var('shelf_apps', ShelfApps)
     names = lambda: [table[i].name.decode() for i in list(s.sh.map)[1:s.sh.rows]]
     assert s.sh.map[0] == ROW_CHECK and names() == ['apt', 'Foo', 'zed'] and table[0].name == b'zed'
     fw.fn('shelf_tab', None, C.c_int)(1)
@@ -4386,7 +4389,7 @@ def test_a_tabs_badge_counts_its_own_updates(fw):
     store_net(fw)
     fw.mock('widget_factory_create_widget', lambda *_: 88)
     s = Store(fw, card, wifi=0)
-    fw.var('shelf_apps', App * SH_MAX)[1].latest = b'2.0'
+    fw.var('shelf_apps', ShelfApps)[1].latest = b'2.0'
     fw.fn('netupdate__sh_rows', None)()
     assert (s.props[(88, '_b0')], s.props[(88, '_b1')]) == (0, 1)
     card.files[b'/mnt/mmc/.foo/q2-foo'] = b''  # installed by hand: no tag, its row says Update
@@ -4415,7 +4418,7 @@ def test_update_all_counts_both_tabs_and_waits_each_update_its_turn(fw):
     store_net(fw)
     s = Store(fw, card, wifi=0)
     assert s.all_label() is None  # nothing to update: no row
-    table = fw.var('shelf_apps', App * SH_MAX)
+    table = fw.var('shelf_apps', ShelfApps)
     table[0].latest = table[2].latest = b'2.0'
     fw.fn('netupdate__sh_rows', None)()
     assert s.all_label() == '2 updates' and s.labels() == ['Update', 'Install']  # Bar's is the Games tab's
@@ -4431,7 +4434,7 @@ def test_a_running_job_writes_only_the_rows_it_changes(fw):
     card = Disk(fw, {SOURCES: b'me/q2-foo Foo\nme/q2-qux Qux\nme/q2-zed Zed\n', b'/mnt/mmc/.q2/store/apps/qux.tag': b'1.0'})
     store_net(fw)
     s = Store(fw, card, wifi=0)
-    fw.var('shelf_apps', App * SH_MAX)[1].latest = b'2.0'
+    fw.var('shelf_apps', ShelfApps)[1].latest = b'2.0'
     fw.fn('netupdate__sh_rows', None)()
     s.online_click()
     assert s.sh.job == JOB_INSTALL and s.labels() == ['Checking…', 'Update', 'Install'] and s.all_label() == '1 update'
@@ -4512,6 +4515,18 @@ def test_a_check_keeps_the_games_section_in_the_cards_list(fw):
     s = Store(fw, card)
     s.run()
     assert card.files[SOURCES] == b'me/q2-foo Foo\n[Games]\nme/q2-bar Bar\n' and s.labels() == ['Install']
+
+
+def test_a_check_keeps_the_language_section_in_the_cards_list(fw):
+    card = Disk(fw)
+    listed = b'me/q2-foo Foo\n[Languages]\nme/q2-langs Languages\nme/q2-more More\n[Games]\nme/q2-bar Bar\n'
+    store_net(fw, listed=listed)
+    s = Store(fw, card)
+    s.run()
+    assert card.files[SOURCES] == listed
+    table = (App * 4)()
+    assert fw.fn('shelf_sources', C.c_int, C.c_char_p, C.c_void_p, C.c_int)(card.files[SOURCES], table, 4) == 4
+    assert [ord(a.lang) for a in table] == [0, 1, 1, 0]
 
 
 CUSTOM = b'/mnt/mmc/.q2/custom-sources.list'
@@ -4596,7 +4611,7 @@ def test_the_language_pack_is_the_lists_entry_under_languages_installed_as_an_ap
     assert folders.index(b'/mnt/mmc/.q2') < folders.index(b'/mnt/mmc/.q2/store') < folders.index(STAGING.encode())
     assert card.files[b'/mnt/mmc/.langs/lang/de.tsv'] == b'# Deutsch\n' and card.files[b'/mnt/mmc/.q2/store/apps/langs.tag'] == b'2.0'
     assert s.net.urls.count(LIST_URL) == 1  # the list fetched once, for the entry and the install
-    table = (App * SH_MAX).in_dll(fw.lib, 'shelf_apps')
+    table = fw.var('shelf_apps', ShelfApps)
     assert [a.id for a in table[:fw.var('shelf_n', C.c_int).value]] == [b'foo', b'langs']
 
 
@@ -4649,7 +4664,7 @@ def test_the_language_pack_keeps_a_dropped_app_removable(fw, failed, first):
     if failed:
         s.free = 0
     stage(1)
-    table = (App * SH_MAX).in_dll(fw.lib, 'shelf_apps')
+    table = fw.var('shelf_apps', ShelfApps)
     assert C.CFUNCTYPE(C.c_void_p, C.c_void_p)(s.workers.pop())(None) is None
     assert table[0].id == b'old'  # the worker hasn't changed the open page's rows
     assert s.wait() == 0 and s.sh.result == (SH_SPACE if failed else SH_OK)
@@ -5549,7 +5564,7 @@ def test_update_all_stays_off_the_themes_tab(fw):
     """Update All updates apps and games: it shows on their tabs while one offers Update, and not over the themes'
     UPDATE rows, which it leaves alone."""
     s = theme_store(fw, {CHALK: theme_txt(b'1'), b'/mnt/mmc/.q2/store/apps/foo.tag': b'1.0'})
-    fw.var('shelf_apps', App * SH_MAX)[0].latest = b'2.0'
+    fw.var('shelf_apps', ShelfApps)[0].latest = b'2.0'
     fw.fn('shelf_tab', None, C.c_int)(0)
     assert s.all_label() is not None and s.labels() == ['Update']
     fw.fn('shelf_tab', None, C.c_int)(2)
@@ -5954,7 +5969,7 @@ def test_a_theme_pressed_during_a_job_waits_its_turn_inside_the_queue(fw):
     s.sh.wait[:] = [-1] * SH_MAX
     s.click(2)  # Quill, the queue full
     assert s.sh.waiting == SH_MAX and s.toasts[-1] == 'Wait for the one in progress'
-    table = fw.var('shelf_apps', App * SH_MAX)
+    table = fw.var('shelf_apps', ShelfApps)
     table[0].latest = b'2.0'
     s.card.files[b'/mnt/mmc/.q2/store/apps/foo.tag'] = b'1.0'
     fw.fn('netupdate__sh_all', None)()  # Update All, Foo offering Update
