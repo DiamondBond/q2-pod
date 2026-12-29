@@ -31,6 +31,7 @@ def config(values):
 
 def editor(fw, **values):
     fw.var('g_backlight_status', C.c_ubyte).value = 1
+    fw.mock('stock_systemset_trampoline', lambda *_: 0)
     ui = Ui(fw)
     page = appearance(fw, ui, **values)
     ui.click(button_of(page.view(), 'Accent'))
@@ -59,14 +60,15 @@ def turn(fw, page, *steps):
             fw.fn('setting_edit__edit_single', C.c_int, C.c_void_p)(None)
 
 
-def tap(ui, page, x, row):
+def tap(ui, page, x, row, *, release=None, abort=False):
     view = page.view()
     win = page.pages[-1]
-    y = view.box[1] + (view.box[3] - 4 * 56) // 2 + 56 * row + 28
-    for w, kind in ((view, O['EVT_POINTER_DOWN']), (win, O['EVT_POINTER_UP_BEFORE'])):
+    up = O['EVT_POINTER_ABORT' if abort else 'EVT_POINTER_UP_BEFORE']
+    for w, kind, (px, field) in ((view, O['EVT_POINTER_DOWN'], (x, row)), (win, up, release or (x, row))):
+        y = view.box[1] + (view.box[3] - 4 * 56) // 2 + 56 * field + 28
         event = C.create_string_buffer(64)
         struct.pack_into('I', event, O['EVENT_TYPE'], kind)
-        struct.pack_into('ii', event, O['EVENT_X'], x, y)
+        struct.pack_into('ii', event, O['EVENT_X'], px, y)
         (handler,) = [(fn, ctx) for addr, evt, fn, ctx in ui.handlers if addr == w.addr and evt == kind]
         C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_void_p)(handler[0])(handler[1], event)
 
@@ -157,6 +159,34 @@ def test_wheel_wraps_and_touch_picks_values_digits_and_apply(fw):
     tap(ui, page, 170, 3)
     assert len(fw.calls('navigator_back')) == 1 and picks(picker)[0] == ('Custom', 'select')
     assert b'MINIMAL_ACCENT_B=15\n' in disk.files[INI]
+
+
+def test_strength_stops_at_both_ends_and_a_second_tap_steps_only_that_hex_digit(fw):
+    ui, page, _ = editor(fw, THEME=0, **saved('MINIMAL_ACCENT', 0xff0000))
+    turn(fw, page, 1, 0, 1)  # Strength, Centre, one step past full red
+    assert preview(fw)[0] == 0xff0000
+    turn(fw, page, *([-1] * 10))
+    assert preview(fw)[0] == 0xffe5e5
+    turn(fw, page, 1)
+    assert preview(fw)[0] == 0xffcccc
+    for x, rgb in [(119, 0xffcccc), (158, 0x0fcccc), (159, 0x0fcccc), (159, 0x00cccc)]:
+        tap(ui, page, x, 2)  # 119..158 pick the first digit, 159 the next
+        assert preview(fw)[0] == rgb
+    assert not writes(fw)
+
+
+def test_apply_needs_a_press_and_release_on_the_button(fw):
+    original = config({'THEME': 0})
+    disk = Files(fw, {INI: original})
+    ui, page, picker = editor(fw)
+    tap(ui, page, 120, 0)
+    tap(ui, page, 120, 3, abort=True)
+    for outside in [(11, 3), (359, 3), (120, 2), (120, 4)]:
+        tap(ui, page, 120, 3, release=outside)
+        tap(ui, page, *outside, release=(120, 3))
+    assert disk.files[INI] == original and not fw.calls('navigator_back')
+    tap(ui, page, 120, 3)
+    assert len(fw.calls('navigator_back')) == 1 and picks(picker)[0] == ('Custom', 'select') and disk.files[INI] != original
 
 
 @pytest.mark.parametrize('look', range(4))

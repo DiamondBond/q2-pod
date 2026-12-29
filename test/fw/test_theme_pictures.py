@@ -791,18 +791,31 @@ def test_mask_alpha_rounds_down_for_every_pair_of_bytes(fw, card, spin):
     assert pics.picture(-1)[4][3::4] == bytes(a * b // 255 for a in range(256) for b in range(256))
 
 
-@pytest.mark.parametrize('spin', [False, True])
-def test_failed_output_lock_releases_each_cover_once_and_retries(fw, card, st, world, spin):
+@pytest.mark.parametrize('spin, writes', [(True, [False]), (False, [True, False]), (True, [True, False])])
+def test_failed_output_lock_releases_each_cover_once_and_retries(fw, card, st, world, spin, writes):
     cover, pics, opacity, _, paint = cover_page(fw, card, st, world, {'mask.png': png(3, 5, 6)},
                                                 lines=(b'cover spin',) if spin else ())
-    writes = iter([True, False])
-    fw.mock('bitmap_lock_buffer_for_write', lambda bm, *_: C.addressof(pics.pixels[bm][0]) if next(writes) else 0)
+    locks = iter(writes)  # first the crop, then the mask
+    fw.mock('bitmap_lock_buffer_for_write', lambda bm, *_: C.addressof(pics.pixels[bm][0]) if next(locks) else 0)
     paint()
     assert not pics.draws and not opacity
-    assert sorted(map(pics.name, pics.destroyed)) == ([0, 1] if spin else [0])
+    assert sorted(map(pics.name, pics.destroyed)) == ([0, 1] if spin and writes[0] else [0])
     fw.mock('bitmap_lock_buffer_for_write', lambda bm, *_: C.addressof(pics.pixels[bm][0]))
     paint()
     assert opacity == [(cover, 0)] and len(pics.draws) == 1
+
+
+@pytest.mark.parametrize('w, h, last', [(8, 1, (3, 1)), (1, 8, (1, 3))])
+def test_resizing_the_same_cover_replaces_both_spin_buffers(fw, card, st, world, w, h, last):
+    cover, pics, opacity, _, paint = cover_page(fw, card, st, world, {'mask.png': png(2, 2, 6)}, (b'cover spin',))
+    paint()
+    old = list(pics.made)
+    world.box(cover, 7, 9, w, h)
+    paint()
+    assert len(old) == 2 and sorted(pics.destroyed) == sorted(old)
+    assert opacity == [(cover, 0), (cover, 255), (cover, 0)]
+    assert pics.draws[-1] == (3, (0, 0, w, h), (7, 9, w, h))
+    assert pics.picture(3)[4][-4:] == bytes((*last, 7, 128))  # crop to at least one source row or column
 
 
 @pytest.fixture
@@ -842,6 +855,42 @@ def test_cover_spin_turns_the_one_cropped_copy_while_a_song_plays(fw, card, st, 
     poll()
     assert len(shown) == (45 if ms else 0)  # not yet due, then paused
     assert fw.calls('sleep_ms')[-1][1][0] == O['IDLE_SLEEP_MS']
+
+
+def test_a_delayed_spin_takes_one_step_per_poll_and_returns_upright(fw, card, st, world):
+    clock, poll = Clock(fw), fw.fn('theme_pictures_poll', None)
+    fw.mock('mclGetPlayStatus', lambda *_: 2)
+    _, pics, _, _, paint = cover_page(fw, card, st, world, {'mask.png': png(2, 2, 6, alpha=128)}, (b'cover spin',))
+    paint()
+    upright = pics.picture(1)[4]
+    # The top centre samples the 4 x 4 cover every sixth of a turn, keeping the mask's alpha.
+    for x, y in [(0, 1), (0, 3), (2, 3), (3, 3), (3, 1), (2, 0)]:
+        for _ in range(30):
+            clock.now += 1000
+            poll()
+        paint()
+        assert pics.picture(1)[4][16:20] == bytes((x, y, 7, 64))
+    assert pics.picture(1)[4] == upright and pics.loads.count('album') == 1 and len(pics.made) == 2
+
+
+@pytest.mark.parametrize('lock', ['read', 'write'])
+def test_a_busy_spin_buffer_keeps_the_last_frame_and_retries_on_repaint(fw, card, st, world, lock):
+    clock = Clock(fw)
+    fw.mock('mclGetPlayStatus', lambda *_: 2)
+    cover, pics, opacity, _, paint = cover_page(fw, card, st, world, {'mask.png': png(8, 8, 6)}, (b'cover spin',))
+    paint()
+    upright = pics.picture(1)[4]
+    clock.now += 33
+    fw.fn('theme_pictures_poll', None)()
+    locks = iter([False, True])
+    fw.mock('bitmap_lock_buffer_for_' + lock, lambda bm, *_: C.addressof(pics.pixels[bm][0]) if next(locks) else 0)
+    unlocked = []
+    fw.mock('bitmap_unlock_buffer', lambda bm, *_: unlocked.append(pics.name(bm)) or 0)
+    paint()
+    assert pics.picture(1)[4] == upright and unlocked == ([0] if lock == 'write' else [])
+    paint()  # no further tick
+    assert pics.picture(1)[4] != upright and pics.draws == [(1, (0, 0, 8, 8), (7, 9, 8, 8))] * 3
+    assert opacity == [(cover, 0)] and not pics.destroyed and len(pics.made) == 2
 
 
 @pytest.mark.parametrize('away', ['hidden', 'dark', 'other page', 'not on top'])
