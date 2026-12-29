@@ -201,6 +201,11 @@
     <td></td>
   </tr>
   <tr valign="top">
+    <td><b><a href="https://github.com/lampsonlnguyen/q2-youtube">YouTube</a></b></td>
+    <td>Search YouTube or YouTube Music, stream audio and save songs for offline listening. Open <b>Streaming → YouTube</b>. Needs Q2 Pod 2.0 or later. No account needed. If you sign in, the app stores your Google session cookie unencrypted on the card. Signing in over Wi-Fi also sends it over plain HTTP.</td>
+    <td><a href="https://github.com/lampsonlnguyen/q2-youtube#account-optional">Account</a></td>
+  </tr>
+  <tr valign="top">
     <td><b><a href="https://github.com/DiamondBond/q2-manga">Manga</a></b></td>
     <td>Read manga while your music plays. Turn the wheel to follow panels or pages, bookmark a spot and pick up where you left off. Open CBZ, ZIP or image folders from the card, browse MangaDex or add a catalogue and save chapters offline. Open <b>Library → Apps → Manga</b>.</td>
     <td><a href="https://github.com/DiamondBond/q2-manga#sources">Sources</a></td>
