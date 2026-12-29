@@ -2654,6 +2654,15 @@ def test_an_app_keeps_its_folders_songs_out_of_the_scrobble_log(fw, manifest, pa
     assert fw.fn('addon_scrobbles', C.c_int, C.c_char_p)(path) == logs
 
 
+def test_a_retired_app_does_not_start_logging_its_songs(fw):
+    world = card(fw, downpic=b'name=Old\nscrobble=0\n')
+    logs = fw.fn('addon_scrobbles', C.c_int, C.c_char_p)
+    assert not logs(b'/mnt/mmc/.downpic/album/song.flac')
+    assert b'/mnt/mmc/.downpic/q2app' not in world.names.values()
+    del world.files[b'/mnt/mmc/.downpic/q2app']
+    assert logs(b'/mnt/mmc/.downpic/album/song.flac')
+
+
 SYNCED = b'/mnt/mmc/Jellyfin/Broadcast/Tender Buttons/01 - Tears.flac'
 
 

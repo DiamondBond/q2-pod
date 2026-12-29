@@ -1913,6 +1913,7 @@ def test_a_restart_tells_a_stop_for_every_song_left_playing(fw):
              b'/tmp/q2-.now': b'1\t1\tplaying\t1\t1\n'}
     playing = b'4\t2\tplaying\t77\t200\n'
     edges = [b'/tmp/q2-a.now', b'/tmp/q2-' + b'i' * 15 + b'.now']  # an id's one byte, and its fifteen
+    edges.append(b'/tmp/q2-downpic.now')  # a former app id, now reserved
     # left: another prefix or ending, an id with a bad last byte or a sixteenth, and a file with no tab or one
     files.update({**dict.fromkeys(edges, playing), b'/tmp/xx-foo.now': playing, b'/tmp/q2-abc.nox': playing, b'/tmp/q2-ok!.now': playing,
                   b'/tmp/q2-' + b'i' * 16 + b'.now': playing, b'/tmp/q2-nt.now': b'playing', b'/tmp/q2-ot.now': b'4\tplaying'})
@@ -1922,7 +1923,7 @@ def test_a_restart_tells_a_stop_for_every_song_left_playing(fw):
     assert world.files[b'/tmp/q2-foo.now'] == b'4\t2\tstopped\t77\t200\n'
     assert world.files[b'/tmp/q2-bar.now'] == b'x9\t0\tstopped\t5\t0\n'
     assert world.files[b'/tmp/q2-odd.now'] == b'playing\t1\tstopped\t1\t1\n'  # the third field is the state
-    assert [world.files[p] for p in edges] == [b'4\t2\tstopped\t77\t200\n'] * 2
+    assert [world.files[p] for p in edges] == [b'4\t2\tstopped\t77\t200\n'] * len(edges)
     assert {p: world.files[p] for p in files if p not in told} == {p: files[p] for p in files if p not in told}
     # each written whole through the one temporary file in /tmp, and the folder closed
     assert [a for a, _ in world.of('rename')] == [b'/tmp/q2-now.tmp'] * len(told) and len(fw.calls('fw_closedir')) == 1

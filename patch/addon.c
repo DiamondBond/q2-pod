@@ -179,20 +179,25 @@ static struct {
     int boots, boot[APPS_MAX]; /* the takeover apps' slots by name (addon_takeovers) */
 } ap __attribute__((section(".scratch")));
 
+/* Old shortcuts and playback files can still name an id the firmware has since reserved. */
+int app_id_spelling(const char *s) {
+    unsigned k = 0;
+    for (; s[k]; ++k)
+        if (k + 1 >= APP_ID ||
+            !((s[k] >= 'a' && s[k] <= 'z') || (s[k] >= '0' && s[k] <= '9') || s[k] == '-'))
+            return 0;
+    return k > 0;
+}
 /* An id goes into shell commands: lowercase letters, digits and '-' only. None of the firmware's
  * own card folders is an app's: the lyrics save puts a streamed song's lyrics in .downpic under its
  * title, with no extension, so a file there called q2app, run or q2-downpic is a title's, not an
  * app's. */
 int valid_id(const char *s) {
     static const char *const reserved[] = { CARD_RESERVED };
-    unsigned k = 0;
-    for (; s[k]; ++k)
-        if (k + 1 >= APP_ID ||
-            !((s[k] >= 'a' && s[k] <= 'z') || (s[k] >= '0' && s[k] <= '9') || s[k] == '-'))
-            return 0;
+    if (!app_id_spelling(s)) return 0;
     for (unsigned i = 0; i < sizeof reserved / sizeof *reserved; ++i)
         if (!strcmp(s, reserved[i])) return 0;
-    return k > 0;
+    return 1;
 }
 
 /* raw's needs= into ids: comma-separated, spaces trimmed, a bad id skipped, NEEDS_MAX kept; how
@@ -798,7 +803,7 @@ static void now_sweep(void) {
             strcmp(e->d_name + k - 4, ".now"))
             continue;
         tk_snprintf(id, k - 6, "%s", e->d_name + 3); /* q2-<id>.now */
-        if (!valid_id(id)) continue;
+        if (!app_id_spelling(id)) continue;
         tk_snprintf(path, sizeof path, "/tmp/%s", e->d_name);
         state_read(path, raw, sizeof raw); /* raw[0] is its newline */
         char *t = strstr(raw + 1, "\t"), *st = t ? strstr(t + 1, "\t") : 0;
@@ -3418,15 +3423,16 @@ int addon_sorted(int game, int *slots) {
     return n;
 }
 
-/* An app's id from a path under either installation root. */
-static int card_id(const char *path, char *id) {
+/* Copy the folder name under either installation root and return the directory path's length. */
+static int app_folder(const char *path, char *id) {
     const char *p = card_id_start(path);
     unsigned k = 0;
     while (p && p[k] && p[k] != '/' && k < APP_ID - 1) ++k; /* an id fits id with its NUL */
     if (!p || p[k] != '/') return 0;
     tk_snprintf(id, k + 1, "%s", p);
-    return valid_id(id);
+    return (int)(p + k - path);
 }
+static int card_id(const char *path, char *id) { return app_folder(path, id) && valid_id(id); }
 /* The app whose folder holds path, when its q2app says goto=1; 0 for any other. */
 static app_t *goto_app(const char *path) {
     char id[APP_ID], raw[512], file[64];
@@ -3452,7 +3458,15 @@ int addon_goes(const char *path) {
  * own folder still logs. Knowing the app means keeping it per queue, if one ever needs that. */
 int addon_scrobbles(const char *path) {
     char id[APP_ID], raw[512], file[64], v[4];
-    if (!card_id(path, id)) return 1;
+    int n = app_folder(path, id);
+    if (!n) return 1;
+    if (!valid_id(id)) {
+        if (!app_id_spelling(id)) return 1;
+        /* A retired app may have opted out. Keep its songs private while q2app is there,
+         * without reading a file in a reserved folder as a manifest. */
+        tk_snprintf(file, sizeof file, "%.*s/q2app", n, path);
+        return access(file, 0) != 0;
+    }
     char dir[APP_DIR_SIZE];
     card_app_dir(dir, id);
     tk_snprintf(file, sizeof file, "%s/q2app", dir);

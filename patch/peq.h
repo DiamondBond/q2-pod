@@ -1449,6 +1449,7 @@ void kb_cursor(widget_t *kb); /* kb_cursor.c: a held space bar slides the cursor
 #define CARD_RESERVED                                                                              \
     "coverflow", "downpic", "q2", "sldp", "tidal", "art-file", "bt", "log", "player", "playing",   \
         "scan-file"
+int app_id_spelling(const char *s); /* addon.c: includes formerly allowed ids, for saved data */
 int valid_id(const char *s); /* addon.c: a card app's id */
 #define NEEDS_MAX 4          /* the most apps a card app's q2app needs= may name */
 #define QR_RAW 1536          /* an app's status file as far as it is read (addon.c, source.c) */

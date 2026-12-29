@@ -907,7 +907,7 @@ static int pane_app(canvas_t *canvas, int x, int y, const char *id) {
     int flat = flat_pages(), look = flat ? 1 + ipod_light() : 0, w = 0, h = 0;
     unsigned bitmap[64];                   /* bitmap_t */
     if (flat && !T->pane_icon_x) return 0; /* a flat pane that doesn't follow the rows */
-    if (!*id) return 0;
+    if (!valid_id(id)) return 0;
     if (tk_strcmp(home.app_name, id) || (home.app_look != look && home.app_look >= 0)) {
         char dir[APP_DIR_SIZE], name[APP_DIR_SIZE + 16];
         card_app_dir(dir, id);

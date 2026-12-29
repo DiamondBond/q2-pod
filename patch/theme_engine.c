@@ -332,7 +332,7 @@ __attribute__((noinline)) static void settings_read(void) {
         st.shortcut = SHORTCUT_APP;
     else
         toolsReadConfig("/mnt/data/config.ini", "IPOD", "SHORTCUT_APP", id, "rockbox");
-    tk_snprintf(shortcut_id, sizeof shortcut_id, "%s", valid_id(id) ? id : "rockbox");
+    tk_snprintf(shortcut_id, sizeof shortcut_id, "%s", app_id_spelling(id) ? id : "rockbox");
     id[0] = 0;
     toolsReadConfig("/mnt/data/config.ini", "IPOD", "PINNED_APP", id, "");
     pin_read(id);
@@ -481,7 +481,7 @@ static int shortcut_target(void) {
 int shortcut_is_app(void) { return shortcut_target() == SHORTCUT_APP; }
 /* Whether a Home app's binary is on the card (ringnav_showface asks once a second). */
 int shortcut_app_there(const char *id) {
-    if (!*id) return 0;
+    if (!valid_id(id)) return 0;
     char bin[64], dir[APP_DIR_SIZE];
     card_app_dir(dir, id);
     tk_snprintf(bin, sizeof bin, "%s/q2-%s", dir, id);

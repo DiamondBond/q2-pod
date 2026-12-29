@@ -1096,6 +1096,15 @@ def test_a_card_app_shortcut_says_when_the_card_has_no_such_app(fw, folder, said
     assert seen == [said] and not fw.calls('fw_fork')
 
 
+def test_a_retired_shortcut_never_opens_the_default_player(fw):
+    world = card(fw, downpic=b'name=Old\n', rockbox=b'name=Player\ntakeover=1\n')
+    seen = toasts(fw)
+    open_shortcut = shortcut(fw, b'downpic')
+    assert fw.fn('ipod_home_shown', C.c_int)() == 0
+    assert open_shortcut(None, None) == 0
+    assert seen == [b'downpic is not on the card'] and not world.of('system')
+
+
 @pytest.mark.parametrize('pinned', [False, True])
 def test_a_card_app_shortcut_opens_its_page(fw, pinned):
     opened = shortcut(fw, b'foo', pinned)  # the settings read before the page's theme() reads them
