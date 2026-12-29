@@ -2246,6 +2246,15 @@ def test_setups_theme_screen_ends_the_pick_with_a_restart_too(fw, st, answer):
     assert len(fw.calls('stock_reboot_trampoline')) == (answer == 10)
 
 
+def test_a_refused_builtin_theme_write_keeps_the_installed_theme_and_does_not_restart(fw, st):
+    card, ui, page = picked(fw)
+    prompts = Prompts(fw, 10, st)
+    fw.mock('write_int_config', lambda *_: -1)
+    tap(ui, page, 'Minimal')
+    assert [p[3] for p in prompts.seen] == ['Restart to apply?', 'Could not save setting']
+    assert PICK in card.files and not fw.calls('stock_reboot_trampoline')
+
+
 def test_a_restart_for_another_setting_keeps_the_pick(fw, st):
     card, _, _ = picked(fw)
     Prompts(fw, 10, st)

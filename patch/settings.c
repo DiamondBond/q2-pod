@@ -1885,11 +1885,8 @@ int restart_asked(void) { return confirm_over(tr("Restart to apply?"), tr("Resta
  * restart went ahead, else 0. */
 int restart_confirm(int setting, int value) {
     if (shelf_hold_restart() || !restart_asked()) return 0;
-    if (setting == SETTING_THEME) {
-        theme_remember();
-        theme_unpick(); /* a built-in ends a pick */
-    }
-    restart_into(setting, value, 0);
+    if (setting == SETTING_THEME) theme_remember();
+    if (restart_into(setting, value, 0) < -1) return 0;
     ringnav_reboot();
     return 1;
 }
@@ -1898,10 +1895,19 @@ int restart_confirm(int setting, int value) {
 int restart_into(int setting, int value, const char *id) {
     const theme_t *T = theme();
     int was = *option_slot(T, setting);
-    setting_put(&was, value, option_key(T, setting));
-    int palette = setting == SETTING_THEME ? theme_preset(&themes[value], T, 0, id) : -1;
-    setup_restart();
-    return palette;
+    const char *key = option_key(T, setting);
+    if (was != value && write_int_config(value, "IPOD", key)) {
+        toast(tr("Could not save setting"));
+        return -2;
+    }
+    if (!setup_restart(0)) {
+        if (was != value) write_int_config(was, "IPOD", key);
+        toast(tr("Could not save setting"));
+        return -2;
+    }
+    if (setting != SETTING_THEME) return -1;
+    if (!id) theme_unpick(); /* a built-in ends a pick only once the save has succeeded */
+    return theme_preset(&themes[value], T, 0, id);
 }
 /* A built-in theme; a restart whenever a pick runs (theme_pick.c: its copy goes). */
 static int theme_pick(void *ctx, event_t *event) {

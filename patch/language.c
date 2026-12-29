@@ -482,6 +482,12 @@ int language_pick(int i, int ask) {
         toast(tr("Could not save setting"));
         return -1;
     }
+    if (!ask && !setup_restart(1)) {
+        /* Keep the old copy until Setup has saved Playback. Undo LANG so the same pick retries. */
+        if (!toolsWriteConfig("/mnt/data/config.ini", "Q2POD", "LANG", was) && i >= 0) unlink(copy);
+        toast(tr("Could not save setting"));
+        return -1;
+    }
     if (had) unlink(old);
     return 1;
 }

@@ -250,6 +250,22 @@ def test_the_key_is_read_once_per_start(fw, library, tmp_path):
     assert q.top() == 'home_page' and q.setup_reads == 1
 
 
+@pytest.mark.parametrize('key', [b'SETUP', b'STANDBYMODE'])
+def test_a_refused_first_run_write_leaves_auto_standby_alone(q2, key):
+    q2.var('g_standbyflag').value = 1
+    q2.flash.ini[b'SYSSET', b'STANDBYMODE'] = b'1'
+    said = toasts(q2)
+
+    def write(value, group, name, *_):
+        return 1 if C.string_at(name) == key else q2.put(group, name, b'%d' % value)
+
+    q2.fw.mock('stock_write_config_trampoline', write)
+    lit(q2)
+    assert said == ['Could not save setting']
+    assert q2.top() == ('home_page' if key == b'SETUP' else 'setup_page')
+    assert q2.flash.get('SYSSET', 'STANDBYMODE') == '1' and q2.var('g_standbyflag').value == 1
+
+
 def test_auto_standby_is_off_after_setup_whatever_it_was(q2):
     q2.var('g_standbyflag').value = 1
     q2.flash.ini[(b'SYSSET', b'STANDBYMODE')] = b'1'
@@ -425,6 +441,16 @@ def test_key_tone_on_setup_does_not_touch_controls_row(q2):
     assert len(q2.fw.calls('widget_set_visible')) == shown
 
 
+def test_a_refused_auto_shutdown_change_keeps_the_row_and_countdown(q2):
+    lit(q2)
+    reach(q2, 'Power')
+    said = toasts(q2)
+    q2.fw.mock('stock_write_config_trampoline', lambda *_: 1)
+    q2.click('Auto-shutdown')
+    assert said == ['Could not save setting'] and q2.row('Auto-shutdown') == 'Auto-shutdown: Off'
+    assert q2.var('g_savepower_mode').value == 0 and q2.flash.get('SYSSET', 'SAVEPOWERMODE') is None
+
+
 def test_auto_shutdown_cycles_off_then_10min_30min_1h_and_the_standby_page_names_each_time(q2):
     keys = [b'standbyoff_deep', b'standbyoff_saver', b'standbyoff_1min', b'standbyoff_3min', b'standbyoff_5min',
             b'standbyoff_10min']
@@ -567,6 +593,37 @@ def test_a_theme_pick_that_restarts_is_refused_and_setup_stays(q2):
     assert q2.dialogs == [CONFIRM] and q2.top() == 'setup_page' and 'Classic' in q2.rows()
     assert q2.flash.get('IPOD', 'THEME') is None and not q2.fw.calls('stock_reboot_trampoline')
     assert q2.flash.get('Q2POD', 'SETUP') == '0'
+
+
+@pytest.mark.parametrize('choice,key', [('Classic', b'THEME'), ('Classic', b'SETUP'), ('Deutsch', b'SETUP')])
+def test_a_refused_pick_or_checkpoint_stays_on_its_screen_and_retries(q2, choice, key):
+    language = choice == 'Deutsch'
+    if language:
+        on_card(q2, de='Deutsch')
+    lit(q2)
+    reach(q2, 'Language' if language else 'Theme')
+    q2.confirm = 10
+    said, refused = toasts(q2), []
+
+    def write(value, group, name, *_):
+        if not refused and C.string_at(name) == key:
+            refused.append(value)
+            return 1
+        return q2.put(group, name, b'%d' % value)
+
+    q2.fw.mock('stock_write_config_trampoline', write)
+    q2.tapped(choice)
+    assert refused and said == ['Could not save setting'] and choice in q2.rows()
+    assert not q2.fw.calls('stock_reboot_trampoline') and q2.flash.get('Q2POD', 'SETUP') == '0'
+    assert not q2.flash.get('Q2POD', 'LANG') and '/mnt/data/q2-lang-de.tsv' not in q2.flash.files
+    assert q2.flash.get('IPOD', 'THEME') in (None, str(THEMES.index('Minimal')))
+    q2.tap(choice)
+    assert len(q2.fw.calls('stock_reboot_trampoline')) == 1
+    assert q2.flash.get('Q2POD', 'SETUP') == ('3' if language else '7')
+    if language:
+        assert q2.flash.get('Q2POD', 'LANG') == 'de'
+    else:
+        assert q2.flash.get('IPOD', 'THEME') == str(THEMES.index('Classic'))
 
 
 def test_a_restart_from_appearance_over_another_setup_screen_leaves_the_key_at_0(q2):
@@ -984,7 +1041,7 @@ def test_the_pack_s_end_on_another_screen_and_a_restart_with_setup_shut_change_n
         q2.tapped('Continue')
     assert 'Theme' in q2.rows()
     q2.shut(q2.screen.top)
-    q2.fw.fn('setup_restart', None)()  # Appearance's, with no Setup under it
+    assert q2.fw.fn('setup_restart', C.c_int, C.c_int)(0)  # Appearance's, with no Setup under it
     assert q2.flash.get('Q2POD', 'SETUP') == '0'
 
 

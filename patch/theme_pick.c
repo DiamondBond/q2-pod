@@ -445,7 +445,9 @@ static int save_pick(const char *id, const char *vid) {
         toast(tr("Could not save theme"));
         return 0;
     }
-    pick_lines(restart_into(SETTING_THEME, base, id));
+    int palette = restart_into(SETTING_THEME, base, id);
+    if (palette < -1) return 0;
+    pick_lines(palette);
     ringnav_reboot();
     return 0;
 }

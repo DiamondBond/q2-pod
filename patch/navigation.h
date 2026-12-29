@@ -877,7 +877,7 @@ void theme_variant_rows(widget_t *view);
 void theme_unpick(void);
 int theme_id(char *id);
 int restart_confirm(int setting, int value); /* settings.c */
-/* settings.c: restart_confirm's writes, no reboot. Returns the saved palette index or -1. */
+/* settings.c: restart_confirm's writes, no reboot. Palette index, -1 for none, -2 on failure. */
 int restart_into(int setting, int value, const char *id);
 /* card_rules.c (card_rules_apply: peq.h) */
 int card_words(char *to, const char *s, unsigned n);
@@ -1053,7 +1053,7 @@ int save_accent(const theme_t *T, int value, unsigned rgb);
 /* setup.c: the first-run Setup over Home (docs/internals.md#setup), polled from power_poll */
 void setup_poll(void);
 int setup_again(void *ctx, event_t *event);
-void setup_restart(void); /* restart_into: from Setup's Theme, Setup comes back on Tips */
+int setup_restart(int language); /* save Setup's next screen before a language or theme restart */
 void setup_tips(void);    /* settings.c's System settings row: the Tips screen alone */
 
 /* side_seek.c: a dark hold of Previous or Next (ple_key's phases) */

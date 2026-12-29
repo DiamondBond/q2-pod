@@ -155,7 +155,7 @@ static int wifi_click(void *ctx, event_t *event) {
 static int lang_click(void *ctx, event_t *event) {
     int r = (int)(long)ctx == su.lang ? 0 : language_pick((int)(long)ctx - 1, 0);
     if (!r) later(su.screen + 1);
-    if (r > 0) write_int_config(SU_PLAYBACK, "Q2POD", "SETUP"), ringnav_reboot();
+    if (r > 0) ringnav_reboot();
     return 0;
 }
 /* With no link the pack cannot download: the Wi-Fi screen comes up instead, to join one. The pack's
@@ -189,8 +189,11 @@ static int shutdown_click(void *ctx, event_t *event) {
     /* Off to on asks while Charge Limit is on, as the Standby page does; the question's loop ran
      * under this click, so the mode must still be Off. */
     if (!m && st.charge_limit && (!shutdown_asked() || (signed char)g_savepower_mode)) return 0;
+    if (write_int_config(next, "SYSSET", "SAVEPOWERMODE")) {
+        toast(tr("Could not save setting"));
+        return 0;
+    }
     g_savepower_mode = (unsigned char)next;
-    write_int_config(next, "SYSSET", "SAVEPOWERMODE");
     reset_poweroptions_timer(1, 1, 0);
     shutdown_text();
     return 0;
@@ -304,11 +307,11 @@ void setup_languages(int failed) {
     if (su.page && su.screen == SU_LANGUAGE) later(SU_LANGUAGE);
 }
 
-/* settings.c's restart_into, just before the restart (restart_confirm's or a theme's pick): on
- * Setup's Theme screen (its pick, or Appearance's over it), the next start opens Setup on Tips.
- * Elsewhere the key stays 0. */
-void setup_restart(void) {
-    if (su.page && su.screen == SU_THEME) write_int_config(SU_TIPS, "Q2POD", "SETUP");
+/* A language pick continues at Playback, a theme pick (including Appearance's over Theme)
+ * at Tips. A refused checkpoint leaves the pick on screen for another try. */
+int setup_restart(int language) {
+    if (!su.page || su.screen != (language ? SU_LANGUAGE : SU_THEME)) return 1;
+    return !write_int_config(language ? SU_PLAYBACK : SU_TIPS, "Q2POD", "SETUP");
 }
 
 /* Setup's window on screen: the page, its foreground and live timer, and the screen's rows. */
@@ -357,10 +360,15 @@ void setup_poll(void) {
     if (!*v || at - 1 < SU_TIPS) {
         /* Only first run sets Auto-standby. A language or theme restart can also be part of
          * Run Setup Again, which keeps the user's power settings. */
-        write_int_config(SU_WELCOME, "Q2POD", "SETUP");
+        if (write_int_config(SU_WELCOME, "Q2POD", "SETUP")) {
+            toast(tr("Could not save setting"));
+            return;
+        }
         if (!*v) {
-            g_standbyflag = 0;
-            write_int_config(0, "SYSSET", "STANDBYMODE");
+            if (write_int_config(0, "SYSSET", "STANDBYMODE"))
+                toast(tr("Could not save setting"));
+            else
+                g_standbyflag = 0;
         }
         page_open_at((int)at);
     }
