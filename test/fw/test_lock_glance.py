@@ -196,6 +196,15 @@ def test_the_song_s_lines_and_the_clock(fw, mcl, now):
     assert g.text('words') == 'slide to unlock'
 
 
+def test_a_queue_lost_while_updating_the_song_clears_the_album_and_count(fw, mcl, now):
+    g = Glance(fw, mcl, queue=1)
+    assert g.text('album') and g.text('count')
+    g.queue(0)
+    g.played = (-1, -1)
+    fw.fn('lock_glance__song_lines', None)()
+    assert (g.text('album'), g.text('count'), g.text('place')) == ('', '', '0:00 / 0:00')
+
+
 def test_the_lock_screens_count_under_the_shuffle_button_is_the_songs_heard(fw, mcl, now):
     mcl.mode, mcl.type = 2, 0xf001
     g = Glance(fw, mcl, queue=3, pos=1)
@@ -774,6 +783,18 @@ def test_the_clock_held_a_second_flips_through_the_plain_ground(fw, mcl, now, li
     assert ground(fw, g)[1] == [((0, 0, 375, 320), rgba(fw.fn('flat_page', C.c_uint)()), 0)]
 
 
+def test_unlocking_during_the_fade_cancels_its_timer_and_a_queued_step(fw, mcl, now):
+    ms = Clock(fw, 5000)
+    g = Glance(fw, mcl, queue=1)
+    fronted(fw)
+    assert flip(fw, g, ms, 80) == RET_REPEAT
+    fw.fn('lock_glance__forget', C.c_int, C.c_void_p, C.c_void_p)(g['img_screensaver'], 0)
+    assert g.timers.of(fw, 'fade_step')[-1] in g.timers.removed
+    ms.now += 150
+    assert run(fw, g, 'fade_step') == RET_OK
+    assert g.text('day') == 'Thursday'
+
+
 def test_a_late_fade_step_still_turns(fw, mcl, now):
     ms = Clock(fw, 5000)
     g = Glance(fw, mcl, queue=1)
@@ -992,3 +1013,6 @@ def test_a_language_that_translates_md_as_dm_puts_the_day_first(fw, mcl, now, la
     lang.files[COPY] = lines(('MD', 'MD', 'DM'))
     g = Glance(fw, mcl, queue=1, LANG='de')
     assert (g.text('day'), g.text('date')) == ('Thursday', '1 Jan')
+    g.queue(0)
+    tick(fw)
+    assert (g.text('day'), g.text('date')) == ('Thursday, 1 Jan', '')

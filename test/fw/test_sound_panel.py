@@ -77,6 +77,19 @@ class Panel(Ui):
         self.fw.fn('sound_panel_poll', None)()
 
 
+@pytest.mark.parametrize('name', ['other_dialog', 'sortselect_dialog'])
+def test_an_unexpected_panel_or_one_without_a_destroy_handler_is_closed(fw, name):
+    ui = Ui(fw)
+    caller = ui.window('playing_page')
+    closed = []
+    fw.mock('navigator_to', lambda *_: ui.window(name, kind='dialog').addr)
+    fw.mock('widget_on', lambda *_: 0)
+    fw.mock('window_close', lambda w, *_: closed.append(w))
+    fw.fn('sound_panel_open', None, C.c_void_p)(caller.addr)
+    assert closed == [ui.top.addr] and ui.top is not caller
+    assert not ui.top.children and not ui.top.handlers
+
+
 def test_panel_keeps_the_caller_and_visits_four_buttons_clockwise(fw):
     p = Panel(fw, EQ_PEQ, STEREOWIDTH=6, WIDTHMODE=1, DSESTDSP=69, SURROUND=1)
     assert not p.dialog.child('stock').visible and p.caller.visible
