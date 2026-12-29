@@ -35,7 +35,7 @@ int __wrap_clock_gettime(clockid_t clock, struct timespec *t) {
     return result;
 }
 static int left = -1; /* calloc calls before one fails; -1: never */
-static void *xf_ring;  /* crossfade's 6 MB ring while the filter holds it */
+static void *xf_ring, *xf_extra;  /* allocations still held by Crossfade */
 static float *kernel;  /* the AirPlay tap's resampler kernel (RS_PHASES floats a tap, and one), a NaN at each end */
 void *test_calloc(size_t n, size_t size) {
     if (!left--) return 0;
@@ -46,12 +46,17 @@ void *test_calloc(size_t n, size_t size) {
         return kernel = memset(p + 1, 0, n * size);
     }
     void *p = malloc(n * size);
-    if (p && n * size == 6u << 20) xf_ring = p;
+    if (p && n * size == 6u << 20) {
+        assert(!xf_extra);
+        if (xf_ring) xf_extra = p;
+        else xf_ring = p;
+    }
     return p ? memset(p, 0, n * size) : p;
 }
 void __real_free(void *p);
 void __wrap_free(void *p) {
     if (p && p == xf_ring) xf_ring = 0;
+    if (p && p == xf_extra) xf_extra = 0;
     if (p && p == kernel) p = kernel - 1, kernel = 0;
     __real_free(p);
 }
@@ -2082,6 +2087,103 @@ static void cast_song_check(cast_tap *t) {
     unlink(PEQ_ACTIVE);
 }
 
+/* Start casting with a full hold, or partway through its cross-rate mix.
+ * A hard left source must reach the speaker in order at its original level,
+ * even though the room has already put some of it in the right ear. */
+static void cast_tail(cast_tap *t, int rate, int during_mix) {
+    af_instance a;
+    float buf[2048];
+    t->mute = 0, t->volume = -1;
+    *feed_file = FEED_SURROUND | (ROOM_SPATIAL << ROOM_SHIFT) | SMART;
+    peq_length = 10;
+    xfade_view(1000);
+    track(&a, rate);
+    unsigned held = 0;
+    for (int blocks = 220; blocks; --blocks) {
+        for (int i = 0; i < 1024; ++i) buf[2*i] = .25f, buf[2*i+1] = 0;
+        t->want = CAST_CLOCK(now_ns());
+        if (!during_mix && blocks == 10) t->mute = 1;
+        unsigned seq = t->seq;
+        unsigned k = feed_play(&a, buf, 10*rate - (blocks-1)*1024, rate);
+        held += 1024 - k;
+        if (blocks == 11) assert(fabsf(buf[1]) > .001f);
+        if (!t->mute) continue;
+        assert(t->seq > seq);
+        for (unsigned i = 0; i < 2*k; ++i) assert(!buf[i]);
+        for (; seq != t->seq; ++seq) {
+            short *p = t->ring[seq & (CAST_RING-1)];
+            assert(!p[1] && abs(p[0]-8192) <= 2);
+        }
+    }
+    assert(held == (unsigned)rate);
+    a.uninit(&a);
+    xfade_view(0);
+    track(&a, CAST_RATE);
+    for (unsigned n = 0; n < CAST_RATE; n += 1024) {
+        memset(buf, 0, sizeof buf);
+        if (n == 10*1024) t->mute = 1;
+        t->want = CAST_CLOCK(now_ns());
+        unsigned seq = t->seq;
+        assert(feed_play(&a, buf, n + 1024, CAST_RATE) == 1024 && t->seq == seq + 1024);
+        if (!t->mute) {
+            assert(fabsf(buf[1]) > .001f);
+            continue;
+        }
+        for (unsigned i = 0; i < 1024; ++i) {
+            assert(!buf[2*i] && !buf[2*i+1]);
+            short *p = t->ring[(seq+i) & (CAST_RING-1)];
+            float gain = n+i < CAST_RATE ? cosf(1.5707963f*(n+i+.5f)/CAST_RATE) : 0;
+            assert(!p[1] && fabsf(p[0]-8192*gain) <= 2);
+        }
+    }
+    a.uninit(&a);
+    assert(!xf_ring && !xf_extra);
+    *feed_file = 0;
+}
+
+/* Both versions of a short fade fit in one allocation. Lengthen it
+ * after the ring wraps and check the position on both outputs. */
+static void cast_storage(cast_tap *t) {
+    af_instance a;
+    float buf[2048];
+    active(-6, 0);
+    peq_length = 10;
+    track(&a, CAST_RATE);
+    t->mute = 0;
+    xfade_view(10000);
+    left = 1; /* no space for the second ring, play the whole block with EQ */
+    for (int i = 0; i < 2048; ++i) buf[i] = .25f;
+    assert(feed_play(&a, buf, 1024, CAST_RATE) == 1024 && !xf_ring && !xf_extra);
+    assert(fabsf(buf[0] - .25f*powf(10, -.3f)) < 1e-6f);
+    xfade_view(5000);
+    unsigned out = 0;
+    for (unsigned n = 0; n < 430*1024; n += 1024) {
+        if (n == 400*1024) {
+            assert(xf_ring && !xf_extra);
+            xfade_view(10000);
+            left = 0; /* cannot grow yet, retain the existing hold */
+        }
+        if (n == 410*1024) t->mute = 1;
+        t->want = CAST_CLOCK(now_ns());
+        unsigned seq = t->seq;
+        for (unsigned i = 0; i < 2048; ++i) buf[i] = (n+i/2)*0x1p-20f;
+        unsigned k = feed_play(&a, buf, n + 2048, CAST_RATE);
+        if (n > 400*1024) assert(xf_extra);
+        assert(t->seq == seq+k);
+        for (unsigned i = 0; i < k; ++i, ++out) {
+            float level = out*0x1p-20f;
+            if (!t->mute) level *= powf(10, -.3f);
+            assert(fabsf(t->ring[(seq+i) & (CAST_RING-1)][0] - 32768*level) <= 2);
+        }
+    }
+    xfade_view(0);
+    sought = 1;
+    assert(feed_play(&a, buf, 1024, CAST_RATE) == 1024 && !xf_ring && !xf_extra);
+    sought = 0;
+    a.uninit(&a);
+    unlink(PEQ_ACTIVE);
+}
+
 /* AirPlay's tap (peq_player.c cast_live, cast_copy): CAST_FILE found within a second of audio; while the
  * app beats, what plays goes to the ring at CAST_RATE, 16-bit, and mute silences the Q2's own output;
  * a stale beat gives the sound back and writes nothing; another rate is resampled at unity gain. */
@@ -2255,8 +2357,9 @@ static void cast_check(void) {
         }
         a.uninit(&a);
     }
-    t->mute = 1;
-    xfade_view(0);
+    cast_tail(t, CAST_RATE, 0);
+    cast_tail(t, 48000, 1);
+    cast_storage(t);
     cast_song_check(t);
     t->want = CAST_CLOCK(now_ns()) - CAST_STALE_PLAYER; /* the filter keeps its map: the app gone */
     munmap(t, sizeof *t);

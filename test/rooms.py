@@ -33,7 +33,7 @@ int run(float *x, unsigned n, int rate, int id, int flags, unsigned block, float
         if (!d.room) return 0;
         setting |= FEED_SURROUND | (id << ROOM_SHIFT);
     }
-    int errors = FE_INVALID | FE_OVERFLOW | FE_UNDERFLOW;
+    int errors = FE_INVALID | FE_DIVBYZERO | FE_OVERFLOW | FE_UNDERFLOW;
     if (check_fp) feclearexcept(errors);
     unsigned sizes[] = {1, 511, 17, 1024, 4037, 4096, 177, 2048, 3};
     for (unsigned i = 0; n; ++i) {
@@ -588,26 +588,30 @@ def width_onset(process, rate, room):
 
 
 def close_pitches(process, rate, room):
-    # The 4 Hz beat can generate two neighbours in the reflections.
-    # Use whole cycles after settling and measure both ears together.
+    # Measure the two neighbours one beat frequency outside the pair.
+    # Two seconds after settling include a whole cycle even at 0.5 Hz.
     t = np.arange(3*rate)/rate
     a, b = np.cos(np.pi/8), np.sin(np.pi/8)
-    low = np.sin(2*np.pi*997*t)[:, None]*[a, b]
-    high = np.sin(2*np.pi*1001*t+.75)[:, None]
+    low = np.sin(2*np.pi*997*t)[:, None]
 
-    def neighbours(pan, flags):
-        x = low + high*pan
+    def neighbours(gap, left, right, flags):
+        high = np.sin(2*np.pi*(997+gap)*t+.75)[:, None]
+        x = low*left + high*right
         y = process(.25*x/abs(x).max(), rate, room, flags, check_fp=True)
-        z = np.fft.rfft(y[-2*rate:], axis=0)[2*np.array([993, 997, 1001, 1005])]
+        bins = 2*997 + int(2*gap)*np.arange(-1, 3)
+        z = np.fft.rfft(y[-2*rate:], axis=0)[bins]
         level = np.linalg.norm(z[1:3])
         assert level > .05*rate
         return max(np.linalg.norm(z[0]), np.linalg.norm(z[3])) / level
 
-    # Same position, then opposing pans with and without the optional effects.
-    assert neighbours([a, b], 0) < 1e-5
+    # Fixed pans, including a fixed polarity reversal, don't move.
+    for pan in ([a, b], [1, -1]):
+        assert neighbours(4, pan, pan, 0) < 1e-5
     for flags in (0, AUTO | (3 << 9) | (1 << 14)):
-        ratio = neighbours([b, a], flags)
-        assert ratio < .015, (rate, room, flags, ratio)
+        for gap in (.5, 1, 2, 4):
+            for pan in ([a, b], [1, 0]):
+                ratio = neighbours(gap, pan, pan[::-1], flags)
+                assert ratio < (.015 if gap == 4 else .008), (rate, room, flags, gap, pan, ratio)
 
 
 def panning(process, rate, room):

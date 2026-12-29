@@ -195,18 +195,23 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
             mid *= 1 + bass[j] * pan;
             side *= 1 + bass[j] * (1.4f - .4f * pan);
         }
-        /* A single pan keeps its balance. Let the previous hop's room
-         * estimate attenuate the send where the field is diffuse. */
-        float send = (1 - .50f * unit(-common)) * (rank + (1 - rank) * s->room);
+        /* A fixed out-of-phase source needs less reflected difference.
+         * Two nearby notes also cross through opposite phase once a beat.
+         * Watch both axes of the cross spectrum so that turning through
+         * either extremum doesn't pump the send at the beat frequency. */
+        width_image instant = width_analyse(band.l, band.r, band.re, band.im);
+        float coherent = smooth_level((instant.rank - .80f) / .18f);
+        float shift = __builtin_fabsf(instant.phase - image.phase);
+        float turn = 2 * shift + __builtin_fabsf(instant.common - common);
+        float moving = coherent * smooth_level((turn - .002f) / .013f);
+        float send = (1 - .50f * unit(-common) * (1 - moving)) * (rank + (1 - rank) * s->room);
         /* When nearby pitches move the phase between ears, the changing
          * projection can add tones. Blend at most half of the reflected
          * difference toward a steadier gain with the same estimated power.
          * Leave the direct sound and reflections already in flight alone. */
-        width_image instant = width_analyse(band.l, band.r, band.re, band.im);
         float phase = __builtin_fabsf(instant.phase);
         if (phase < 1e-8f) phase = 0;
-        float motion = phase * smooth_level((instant.rank - .80f) / .18f) *
-                       smooth_level((__builtin_fabsf(instant.phase - image.phase) - 1e-5f) * 14);
+        float motion = phase * coherent * smooth_level((shift - 1e-5f) * 14);
         float present = smooth_level((__builtin_fabsf(instant.phase - b->last_phase) +
                                       phase - .002f) / .012f);
         b->last_phase = instant.phase;

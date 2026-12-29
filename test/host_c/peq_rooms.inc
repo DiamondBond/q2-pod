@@ -128,8 +128,18 @@ static void settled(int id) {
  * The next track can start the worker and honour a live change. */
 static void loader_start(void) {
     fail_start = 1;
+    /* The previous track played before the first DSE setting existed.
+     * Enabling it while stopped must take effect on the very first read. */
+    const char *saved = CROSSFEED_FILE ".saved";
+    assert(!rename(CROSSFEED_FILE, saved));
+    track(48000, 0);
+    assert(play(1024, .25f) == 1024 && pcm[0] == -.25f);
+    stop();
+    assert(!rename(saved, CROSSFEED_FILE));
     track(48000, mode(ROOM_SPATIAL));
-    quiet();
+    struct surround *ready = d->room;
+    assert(ready && play(1024, .25f) == 1024 && d->room == ready && !d->request);
+    for (int i = 0; i < 2048; ++i) assert(pcm[i] == 0);
     *feed = mode(ROOM_STUDIO);
     assert(play(2048, .2f) == 2048 && d->room && d->room->key == room_key(rate, ROOM_SPATIAL));
     assert(!d->incoming && d->request == room_key(rate, ROOM_STUDIO));
