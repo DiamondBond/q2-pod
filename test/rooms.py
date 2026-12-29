@@ -367,6 +367,25 @@ def width_onset(process, rate, room):
     assert np.all((.5*settled < early) & (early < .85*settled)), (rate, room, early, settled)
 
 
+def width_dynamics(process, rate, room, noise):
+    # The backing enters under a held centre. Below the limiter, the
+    # extra difference at 115% should be 15/50 of that at 150% even
+    # while Dynamics is lifting an attack. The centre must stay put.
+    mid, side = noise.T
+    side = .5*side
+    side[:rate//6] = 0
+    x = np.column_stack((mid+side, mid-side))
+    for dynamics in range(3):
+        flags = (dynamics << 9) | (1 << 14)
+        normal, wide, widest = (process(x, rate, room, flags | w)
+                                for w in (0, (18 << 3) | 256, (11 << 3) | 256))
+        added = wide-normal
+        assert np.array_equal(wide[:rate//6], normal[:rate//6]), (rate, room, dynamics)
+        assert np.max(abs(added)) > 1e-4, (rate, room, dynamics)
+        assert np.max(abs(added.sum(axis=1))) < 1e-6, (rate, room, dynamics)
+        assert np.max(abs(added-.3*(widest-normal))) < 1e-6, (rate, room, dynamics)
+
+
 def direct(process, rate, noise, impulse):
     # Room Off keeps the DSE preamp and delay but has no cross-ear filter,
     # reflections or bass compensation. Check independent broadband channels.
@@ -412,6 +431,7 @@ def check(process, old=None):
                 error = abs(y-reference(x, rate, room)).max()
                 assert error < 1e-6, (rate, room, error)
         for room, name in (*ROOMS.items(), (5, 'direct')):
+            width_dynamics(process, rate, room, noise)
             if rate in RATES[:2]:
                 width_onset(process, rate, room)
             # An explicit 100% with Smart on must match neutral width, even
@@ -420,7 +440,8 @@ def check(process, old=None):
             neutral = (6 << 3) | 256
             assert np.array_equal(process(noise, rate, room, effects),
                                   process(noise, rate, room, effects | neutral))
-            for setting in (0, flags, flags | (1 << 14), flags | (2 << 14)):
+            default = (18 << 3) | 256 | effects  # 115%, Smart, Dynamics Low, Full range
+            for setting in (0, default, flags, flags | (1 << 14), flags | (2 << 14)):
                 limited = process(hot, rate, room, setting)
                 assert np.array_equal(limited, process(hot, rate, room, setting, block=1024))
                 peak = true_peak_db(limited)

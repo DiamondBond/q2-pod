@@ -645,6 +645,29 @@ static void spatial_dynamics(int hz, int id) {
     assert(fabs(power[1][1] - power[0][1]) < .02 * power[0][1]);
 }
 
+/* A panned kick and energy above the taper must neither trigger the
+ * detector nor hide a quieter stereo entrance in the middle. */
+static void side_onsets(int hz) {
+    struct surround *s = room_prepare(room_key(hz, ROOM_DIRECT));
+    assert(s);
+    spatial *x = s->spatial;
+    memset(s->sum, 0, SHORT_BINS * sizeof(pair));
+    s->sum[2].l.re[0] = 10;   /* bin 2, below 100 Hz */
+    s->sum[64].r.re[2] = 10;  /* bin 448, above 19 kHz */
+    s->sum[24].l.re[0] = s->sum[24].r.re[0] = 1;
+    spatial_power(x, s->sum);
+    assert(studio_side_rise(x) == 0);
+    s->sum[24].r.re[0] = .5f;
+    spatial_power(x, s->sum);
+    assert(studio_side_rise(x) > .9f);
+    for (int i = 0; i < 20; ++i) studio_side_rise(x);
+    assert(studio_side_rise(x) == 0); /* sustained */
+    reset_room(s, hz, 0);
+    spatial_power(x, s->sum);
+    assert(studio_side_rise(x) > .9f); /* the same entrance after a seek */
+    checked_free(s);
+}
+
 /* Let one or both channels go silent while the coherence estimates decay. */
 static void spatial_tail(int hz, int id) {
     feclearexcept(FE_UNDERFLOW);
@@ -1075,6 +1098,7 @@ int main(void) {
         for (int id = ROOM_SPATIAL; id < ROOM_LIMIT; ++id) room_silence(rates[i], id);
     }
     for (int i = 0; i < 2; ++i) {
+        side_onsets(rates[i]);
         for (int id = ROOM_SPATIAL; id < ROOM_LIMIT; ++id) {
             spatial_routing(rates[i], id);
             spatial_dynamics(rates[i], id);
