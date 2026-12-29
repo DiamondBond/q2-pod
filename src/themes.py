@@ -28,7 +28,7 @@ categories = {
     "contemporary": "cupertino cupertino-32 atelier neo q2-midnight q2-prism".split(),
     "retro": "walkman zune winamp luna-xp cassette".split(),
     "type": "oled terminus paper bunny-bow atelier sorbet marquee carbon".split(),
-    "records": "cd-noir liquid-disc vinyl-strobe luminous-var vinyl-shelf carbon after monodeck".split(),
+    "records": "cd-noir dial liquid-disc vinyl-strobe luminous-var vinyl-shelf carbon after monodeck".split(),
 }
 # The first firmware that shows a collection as its screenshots do, when that is after 2.0.8.
 needs = {"vinyl-shelf": "2.1.0"}
@@ -51,8 +51,8 @@ captions = {
     "sorbet-blueberry": "Blueberries with star-shaped centres on ice blue.",
     "sorbet-lavender": "Violet flower spikes and purple lettering on lilac.",
     "sorbet-bubblegum": "Pink and purple bubbles with a smiling face.",
-    "dial": "An ivory pointer and fine dial markings on black.",
-    "dial-light": "An orange pointer on ivory, with fine dial markings around the cover.",
+    "dial": "Your album cover spins inside a charcoal dial. Choose from six colours in <b>Appearance → Accent</b>.",
+    "dial-light": "Your album cover spins inside an ivory dial. Choose from six colours in <b>Appearance → Accent</b>.",
     "neo": "Blue on charcoal, with audio details below the album. Inspired by jackngzx’s Q2 Neo.",
     "neo-light": "Blue on white, with audio details below the album. Inspired by jackngzx’s Q2 Neo.",
     "q2-midnight": "Charcoal menus beside the playing cover, with twelve accents that carry into Quick Settings.",
