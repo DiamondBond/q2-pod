@@ -1698,6 +1698,15 @@ def test_a_title_too_long_or_stock_s_null_name(fw, world, st, text, title):
     assert world[label].text == title
 
 
+def test_a_new_page_with_the_same_title_needs_no_bar_repaint(fw, world, st):
+    label = bar_title(fw, world, st)
+    for _ in range(2):
+        win, _ = navbar_page(world, 'Albums')
+        sync(fw, win)
+    assert world[label].text == 'Albums'
+    assert len(fw.calls('widget_set_text_utf8')) == len(world.timers) == 1
+
+
 def test_a_payload_page_s_caption_on_show_titles_the_bar(fw, world, st):
     label = bar_title(fw, world, st)
     win = world.window('games_page')

@@ -1084,6 +1084,15 @@ def test_the_new_above_notice_sits_on_the_edge_away_from_the_song(fw, ui, row, l
     assert text == '3 new above' and y == edge and kind == 'fill' and box == (x, y, w, h)
 
 
+def test_a_partial_list_repaint_can_miss_the_new_above_notice(fw, ui):
+    from test_nav_library_pages import Songs
+    table = reopened_with_songs_above(fw, ui, Songs(), 12, 3)
+    canvas = Canvas(fw, clip=(0, 80, 375, 40))
+    fw.fn('paint_new_above', None, C.c_void_p, C.c_void_p)(table.view.at, canvas.at)
+    assert not canvas.clips and not canvas.rounds and not canvas.boxes
+    assert above_text(fw, table.view) == ['3 new above']
+
+
 def test_the_new_above_notice_is_painted_over_its_own_list_only(fw, ui):
     from test_nav_library_pages import Songs
     song = Songs()

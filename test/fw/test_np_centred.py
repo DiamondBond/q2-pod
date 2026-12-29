@@ -71,6 +71,20 @@ def test_the_icons_show_as_the_page_opens_then_fade_and_hide(page):
     assert page.shown() == 0  # hidden: no touch
 
 
+@pytest.mark.parametrize('reason', ['motion', 'backlight', 'covered', 'visible'])
+def test_glass_skips_icon_fade_steps_when_they_cannot_be_seen(fw, ui, mcl, st, reason):
+    from test_card_theme import parse, theme_file
+    page = Page(fw, ui, mcl, st, MODERN)
+    assert parse(fw, theme_file(b'material glass'))
+    fw.fn('pod_settings', None)()
+    fw.var('settings__reduce_motion', C.c_int).value = int(reason == 'motion')
+    fw.var('g_backlight_status', C.c_ubyte).value = int(reason != 'backlight')
+    ui.top = 0 if reason == 'covered' else page.win
+    steps = page.run()
+    assert len(steps) == (10 if reason == 'visible' else 1) and steps[-1] == 0
+    assert not page.shown() and not ui.due('icons_fade')
+
+
 def test_the_fade_steps_every_50_ms(page):
     page.ui.run(page.ui.due('icons_fade')[0])  # the hold's end hands over to the steps' timer
     assert page.fade() == 50 and page.ui.run(page.ui.due('icons_fade')[0]) == RET_REPEAT

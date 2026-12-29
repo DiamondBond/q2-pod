@@ -386,6 +386,24 @@ def test_status_bar_shows_a_card_app_s_icon_left_of_wifi(fw, st, ui):
     assert ui.lookup(bar.row, 'img_addon', 0) == icon and ui.shown[icon] == 0  # made once, hidden
 
 
+def test_the_app_icon_reflows_with_wifi_and_the_icons_new_width(fw, st, ui):
+    theme(fw, st)
+    bar = Bar(fw, ui)
+    card_app_icon(fw)
+    bar.sync()
+    icon = ui.lookup(bar.row, 'img_addon', 0)
+    x, _, w, h = ui.box(icon)
+    wx, wy, ww, wh = ui.box(bar.wifi)
+    sync = fw.fn('bar_addon_sync', None, C.c_int)
+    ui.place(bar.wifi, wx, wy + 2, ww, wh)
+    for width in (w, w - 2):
+        card_app_icon(fw, width)
+        before = len(fw.calls('widget_layout_children'))
+        sync(1)
+        assert ui.box(icon) == (x, wy + 2, width, h)
+        assert fw.calls('widget_layout_children')[before][1][0] == bar.row
+
+
 def card_app_icon(fw, w=16):
     """addon.c's table: an app running whose status file names a w px bar icon."""
     from test_addon import ap
@@ -832,6 +850,15 @@ def test_percent_inside_centres_bold_digits_over_the_charge_level(fw, st, ui, li
     (nx, ny, nw, nh, nub_color), tip = canvas.rects[-2:]
     assert nx == x + w + 1 and abs(2 * ny + nh - (2 * y + h)) <= 1 and nub_color == edge
     assert nw == 1 and tip == (nx + 1, ny + 1, 1, nh - 2, edge)
+
+
+@pytest.mark.parametrize('level', [0, 100])
+def test_an_empty_or_full_battery_paints_the_digits_once(fw, st, ui, level):
+    theme(fw, st, BATTERY=3)
+    canvas = Paint(fw, ui, Bar(fw, ui))(f'{level}%')
+    (digits, body, face, _, clip), = canvas.texts
+    assert digits == str(level) and clip == body and face == (b'bold', 13)
+    assert canvas.clip == (0, 0, 375, 320)
 
 
 def test_no_lcd_paints_nothing(fw, st, ui):

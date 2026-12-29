@@ -1467,18 +1467,36 @@ def test_centre_right_after_a_tap_types_that_key_and_a_tapped_suggestion_leaves_
     assert focus.value == before
 
 
-def test_turning_forward_passes_the_live_pinyin_suggestions_and_starts_over(fw, keys):
+@pytest.mark.parametrize('inactive', ['none', 'hidden', 'empty', 'strip'])
+def test_turning_forward_passes_the_live_pinyin_suggestions_and_starts_over(fw, keys, inactive):
     ui, kb, panel = typing(fw)
     focus = fw.var('kb_focus', C.c_void_p)
     strip = kb.add(W(ui, 'candidates', 'candidates', w=100))
     live = [strip.add(W(ui, 'button', name, text=text, w=40)) for name, text in (('ni', 'ni'), ('choice', '你'))]
-    strip.add(W(ui, 'button', 'unused', text='old')).visible = 0
+    if inactive == 'hidden':
+        strip.add(W(ui, 'button', 'unused', text='old')).visible = 0
+    elif inactive == 'empty':
+        strip.add(W(ui, 'button', 'unused', text=''))
+    elif inactive == 'strip':
+        strip.visible = 0
+        live = []
     panel.children[0].name = b'chinese'
     ui.emit(panel, EVT_VALUE_CHANGED)
     round_ = [key.p for line in panel.children[0].children for key in line.children] + [w.p for w in live]
     assert focus.value == round_[0]
     for key in round_[1:] + round_[:1]:
         assert keys(KEY_NEXT, 100) == STOP and focus.value == key
+
+
+def test_wheel_typing_leaves_a_key_under_the_finger_to_the_tap(fw, keys):
+    ui, kb, panel = typing(fw)
+    focus = fw.var('kb_focus', C.c_void_p)
+    fw.mock('window_manager_get_pointer_pressed', lambda *_: 1)
+    keys(KEY_NEXT)
+    keys(KEY_CENTER)
+    assert focus.value == kb.find(b'.').p and not ui.clicks
+    fw.mock('window_manager_get_pointer_pressed', lambda *_: 0)
+    assert keys(KEY_NEXT) == STOP and focus.value == kb.find(b'abc').p
 
 
 def test_wheel_typing_scrolls_through_all_rows_and_centre_clicks_the_key(fw, keys):
@@ -2071,6 +2089,21 @@ class Input:
         if kind not in (DOWN, UP, LONG):
             struct.pack_into('<ii', e, O['EVENT_X'], x, y)
         return self.send(self.ui.wm.p, e)
+
+
+@pytest.mark.parametrize('first, second', [(KEY_CENTER, KEY_RETURN), (KEY_RETURN, KEY_CENTER)])
+def test_a_lost_release_does_not_leave_the_shortcut_holding_the_next_press(fw, stock_bytes, first, second):
+    keys = Input(fw, stock_bytes)
+    Config(fw, CENTRERETURN=14)
+    keys.ui.window('playing_page')
+    keys(DOWN, first)
+    keys(DOWN, second, 90)
+    keys(UP, first, 30)
+    assert keys.stock == [(DOWN, first), (UP, first)]
+    keys(DOWN, first, 301)
+    keys(UP, first, 50)
+    assert keys.stock == [(DOWN, first), (UP, first)] * 2
+    assert not fw.calls('on_wm_tsmove_fun')
 
 
 @pytest.mark.parametrize('first, second', [(KEY_CENTER, KEY_RETURN), (KEY_RETURN, KEY_CENTER)])

@@ -836,7 +836,7 @@ def test_press_compresses_the_surface_and_clears_the_whole_row_on_release(fw, ca
 @pytest.mark.parametrize('name, label, icon', [
     ('key:backspace', None, 'keyboard_del'), ('space', None, 'keyboard_space'),
     ('action', 'Done', 'keyboard_enter'), ('page:lower_full', None, 'keyboard_upper'),
-    ('page:upper', None, 'keyboard_lower'), ('page:lower', 'abc', None), ('opt:abc', 'abc', None)])
+    ('page:upper', None, 'keyboard_lower'), ('page:lower', 'abc', None), ('opt:abc', 'abc', None), ('unused', None, None)])
 def test_wheel_key_keeps_the_glyph_over_the_tint(fw, card, world, name, label, icon):
     picked(fw, card, {}, lines=GLASS)
     win = world.window('keyboard')
