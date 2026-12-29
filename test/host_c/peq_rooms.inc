@@ -681,6 +681,49 @@ static void side_onsets(int hz) {
     checked_free(s);
 }
 
+/* A tone at bin 132.5 falls on just two lines of the sine window.
+ * Compare it with two distinct notes of equal combined power in the same ear. */
+static void spatial_auto(int hz, int id) {
+    int flags = mode(id) | WIDTH_SMART | (WIDTH_AUTO << WIDTH_SHIFT) |
+                (DYNAMICS_AUTO << DYNAMICS_SHIFT);
+    for (int split = 0; split <= 1; ++split) {
+        track(hz, flags);
+        spatial *x = d->room->spatial;
+        for (int block = 0; block < 36; ++block) {
+            for (int i = 0; i < 4096; ++i) {
+                double t = 2 * M_PI * (i % (2 * WINDOW)) / WINDOW;
+                double mid = sin(12.5 * t) + sin(42.5 * t);
+                double pan = split ? sin(130.5 * t) + sin(134.5 * t) : sqrt(2) * sin(132.5 * t);
+                int frame = (block - 32) * 4096 + i;
+                float gain = .05f * (frame < 0 ? 1 : exp(-8.0 * frame / hz));
+                pcm[2*i] = gain * (mid + pan);
+                pcm[2*i+1] = gain * mid;
+            }
+            stereo_run(d, pcm, 4096, flags);
+            if (block == 31) {
+                /* L-R power is a third of L and R power combined. Spatial's
+                 * slow meter discounts 70% of one note, only 35% of the pair. */
+                float weight = id == ROOM_SPATIAL ? (split ? .65f : .30f) : 1;
+                assert(x->automatic && x->dynamics == DYNAMICS_AUTO);
+                assert(fabsf(x->stream.meter.share - 1.f / 3) < .001f);
+                assert(fabsf(x->stream.meter.average - weight / 3) < .01f);
+                assert(x->gain[132][1] == 1 && x->angle[132][0] == 1 && !x->stream.scene.trim);
+            }
+        }
+        /* The fading treble eases equally in the direct and reflected paths.
+         * Both centre bands decay, so the later reflections also ease off. */
+        float gain = x->gain[132][1];
+        assert(fabsf(x->angle[132][0] - gain) < 1e-5f);
+        if (id == ROOM_SPATIAL) {
+            assert(gain >= .945f && gain < .99f);
+            assert(x->stream.scene.trim > 0 && x->stream.scene.trim <= .20f);
+        } else {
+            assert(gain == 1 && !x->stream.scene.trim);
+        }
+        stop();
+    }
+}
+
 /* Let one or both channels go silent while the coherence estimates decay. */
 static void spatial_tail(int hz, int id) {
     feclearexcept(FE_UNDERFLOW);
@@ -1234,6 +1277,7 @@ int main(void) {
         for (int id = ROOM_SPATIAL; id < ROOM_LIMIT; ++id) {
             spatial_routing(rates[i], id);
             spatial_dynamics(rates[i], id);
+            spatial_auto(rates[i], id);
             spatial_tail(rates[i], id);
         }
     }
