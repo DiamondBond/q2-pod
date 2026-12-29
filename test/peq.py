@@ -1146,9 +1146,9 @@ PLAYER = (HERE/'host_c/peq_player.inc').read_text()
 
 class Xfeed(C.Structure):  # crossfeed.c's xfeed_dsp, as peq.h lays it out
     _fields_ = [('rate', C.c_int), ('to', C.c_int), ('ramp', C.c_int), ('on', C.c_int),
-                ('c', C.c_double * 5), ('to_c', C.c_double * 5), ('dc', C.c_double * 5),
+                ('c', C.c_double * 5), ('to_c', C.c_double * 5), ('from_c', C.c_double * 5),
                 ('lo', C.c_double * 2), ('hi', C.c_double * 2), ('prev', C.c_double * 2),
-                ('peak', C.c_float), ('release', C.c_float), ('mix', C.c_float),
+                ('peak', C.c_float), ('release', C.c_float), ('mix', C.c_float), ('start', C.c_float),
                 ('goal', C.c_float), ('recent', C.c_float), ('hold', C.c_int)]
 
 def crossfeed_check(tmp):
@@ -1198,6 +1198,24 @@ def crossfeed_check(tmp):
     assert tail[1918:] == [0x80000000, 0x7fc00001] * 3 and rest(d)
     for level in (-1, 4): assert run(d, noise, level) == f32(noise)
     for rate in (7999, 384001): assert run(reset(rate), noise, 2) == f32(noise)
+    # The audible contribution, including the bass, reaches half at 10 ms
+    # in both directions. Interpolating a pole from zero barely got there at 20 ms.
+    for rate in (8000, 44100, 48000, 192000, 384000):
+        n = rate // 50
+        left = [.25, 0.] * n
+        wet = bs2b(2, rate, left)[1::2]
+        d = reset(rate)
+        up = run(d, left, 2)[1::2]
+        down = run(d, left, 0)[1::2]
+        for i in range(n):
+            t = (i + 1) / n
+            w = t * t * (3 - 2 * t)
+            assert abs(up[i] - wet[i] * w) < 1e-6, (rate, i)
+            assert abs(down[i] - wet[-1] * (1 - w)) < 1e-6, (rate, i)
+        # Reverse halfway from the current mix and settle on untouched stereo.
+        half = run(d, left[:n], 2)[-1]
+        back = run(d, left, 0)
+        assert abs(back[1] - half) < .0001 and back[-2:] == left[-2:]
     # a settled level is bs2b's impulse response from rest (the slide ends in 20 ms: silence first)
     for level in (1, 2, 3):
         d = reset(48000)

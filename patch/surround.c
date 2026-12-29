@@ -1145,13 +1145,10 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
             }
             /* A warm-up can be cancelled on any frame. Until the room is
              * audible, follow Crossfeed's own slide all the way to Off. */
-            if (!d->feed.on)
-                active = mix;
-            else if (active != !!d->feed.to)
-                active += (!!d->feed.to - active) / (1 + d->feed.ramp);
+            active = d->feed.on ? d->feed.mix : mix;
             /* Bring in the lower room ceiling with the room itself. Only
              * the remaining dry signal may carry an existing overload. */
-            float bypass = 1 - (active > mix ? active : mix);
+            float bypass = (1 - mix) * (d->feed.on ? 1 - active : 1);
             float ceiling = 1 + (x_ceiling - 1) * mix;
             int left = s->wet > d->feed.ramp ? s->wet : d->feed.ramp;
             if (d->feed.to || (on && s->wet > 0)) left = 0;

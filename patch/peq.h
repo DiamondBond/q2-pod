@@ -402,10 +402,9 @@ static inline float peak_gain(float *held, float top, float release, unsigned le
 typedef struct {
     int rate, to, ramp, on; /* the rate (0: never run); the level asked; frames left in a slide;
                                running */
-    double c[5], to_c[5], dc[5];  /* a0lo, b1lo, a0hi, a1hi, b1hi (the gain in a0lo, a0hi, a1hi),
-                                     now, the level's, and a step a frame */
+    double c[5], to_c[5], from_c[5]; /* a0lo, b1lo, a0hi, a1hi, b1hi, including gain */
     double lo[2], hi[2], prev[2]; /* the low-pass and high boost per channel, and the last input */
-    float peak, release, mix;     /* output envelope, release and headphone mix (0 Off to 1) */
+    float peak, release, mix, from; /* linked peak, release and current and initial wet mix */
     peak_window peaks;
 } xfeed_dsp;
 void xfeed_reset(xfeed_dsp *d, int rate);
