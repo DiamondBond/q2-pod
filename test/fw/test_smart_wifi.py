@@ -250,6 +250,17 @@ def test_the_radio_goes_off_after_five_idle_minutes_associated_or_not_and_unsave
     assert q2.switched == ['off']  # once, not a toggle each poll
 
 
+@pytest.mark.parametrize('station', [False, True])
+def test_an_offline_apps_now_playing_needs_the_radio_only_for_a_station(q2, station):
+    q2.idle()
+    offline_app(q2, page=True)
+    q2.fw.var('addon__ap', Ap).a[0].source = 1
+    q2.fw.var('station__stn', Stn).active = station
+    q2.ui.window('sourcenp_page')
+    q2.pass_(POLL)
+    assert q2.off() == (not station)
+
+
 def test_a_station_played_again_waits_for_the_link_of_the_radio_it_wakes(q2, fw):
     """Stopped, a station lets the radio go. Play wakes it, and q2video starts once the link is up; Play again before
     then ends the wait, and the link brings nothing."""

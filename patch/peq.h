@@ -1198,7 +1198,8 @@ void station_set_playing(int playing);
  * media_yield hands the output over from it */
 void source_poll(int slot, const char *id, const char *raw);
 void source_open(int slot, const char *name), source_yield(void), media_yield(void);
-int source_status(void), source_media(unsigned key);
+int source_status(void), source_media(unsigned key, int focused);
+const char *addon_source(int slot);          /* running source app in this slot, else 0 */
 int source_key(widget_t *top, unsigned key); /* its page's Centre scrub (q2app seek=1) */
 int addon_seek(int slot);                    /* addon.c: app slot's q2app says seek=1 */
 unsigned source_session(void);

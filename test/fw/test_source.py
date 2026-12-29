@@ -93,7 +93,7 @@ GOOD = jpeg(600, 600)  # a cover stock's thumbnailer reads
 
 
 class Src(C.Structure):
-    _fields_ = [*((n, C.c_int) for n in 'slot sock playing paused local gave'.split()),
+    _fields_ = [*((n, C.c_int) for n in 'slot sock playing paused local'.split()),
                 *((n, C.c_uint) for n in 'alive_at duration position cover'.split()), ('at', C.c_ulonglong),
                 ('id', C.c_char * 16), ('track', C.c_char * 64),
                 ('title', C.c_char * 256), ('artist', C.c_char * 256), ('album', C.c_char * 256), ('codec', C.c_char * 128),
@@ -235,6 +235,21 @@ def test_a_local_track_starting_tells_the_source_to_stop_and_waits_till_it_says_
     assert owner(fw) == 1 and len(fw.calls('player_play_pause')) == 1 and src.to(b'fm') == [b's']
 
 
+@pytest.mark.parametrize('partial', [b'', b'hold=1\n', b'state=pa'])
+def test_an_incomplete_status_does_not_end_the_wait_for_a_pause(fw, partial):
+    src = playing(fw, pause_after=100)
+    before = src.world.ms
+
+    def sleep(ms, *_):
+        if src.world.ms < before + 100:
+            src.state(b'fm', partial if src.world.ms == before else TRACK)
+        src.sleep(ms)
+
+    fw.mock('sleep_ms', sleep)
+    fw.fn('ringnav_start_player', C.c_int)()
+    assert src.world.ms - before == 100 and owner(fw) == 1
+
+
 def test_a_local_track_waits_for_the_source_s_sink_to_let_the_device_go(fw):
     """An app that says paused before its sink has closed the device (its sink's socket still answers): hciplayer's
     open would find it busy and play nothing, so the start waits for the sink too."""
@@ -361,6 +376,42 @@ def test_the_source_and_a_station_take_the_output_from_each_other(fw):
     assert src.to(b'fm') == [b's'] and stn.pid == 4242 and owner(fw) == 3
 
 
+@pytest.mark.parametrize('prior', ['no owner', 'paused', 'second source'])
+def test_a_source_started_between_polls_yields_to_the_station_started_after_it(fw, prior):
+    src = Source(fw, other=b'name=Other\nsource=1\n', pause_after=100)
+    if prior == 'second source':
+        src.heard(b'other', TRACK)
+    elif prior == 'paused':
+        src.heard(b'fm', TRACK)
+        src.heard(b'fm', PAUSED_TRACK)
+    else:
+        src.poll()
+    src.state(b'fm', TRACK)
+    src.world.files[b'/tmp/q2-fm.stations'] = b'#Q2STATIONS/1\nhttp://one/a\tOne\n'
+    fw.mock('fw_fork', lambda *_: 4242)
+    before = src.world.ms
+    assert fw.fn('stations_play', C.c_int, C.c_char_p, C.c_char_p, C.c_char_p)(b'/tmp/q2-fm.stations', b'fm', b'FM')
+    assert src.world.ms - before == 100 and src.to(b'fm') == [b's']
+    assert src.to(b'other') == ([b's'] if prior == 'second source' else [])
+    src.poll()
+    assert owner(fw) == 3
+
+
+def test_two_unresponsive_sources_share_one_wait_and_cannot_retake_the_output(fw):
+    src = playing(fw, other=b'name=Other\nsource=1\n', pause_after=None)
+    src.state(b'other', TRACK)
+    before = src.world.ms
+    for _ in range(2):
+        fw.fn('ringnav_start_player', C.c_int)()
+    assert src.world.ms - before == 1500 and src.to(b'fm') == src.to(b'other') == [b's']
+    src.heard(b'other', b'')
+    src.heard(b'other', TRACK)
+    assert owner(fw) == 1
+    src.heard(b'other', b'state=none\n')
+    src.heard(b'other', TRACK)
+    assert owner(fw) == 4
+
+
 def test_a_second_source_playing_takes_over_and_the_first_s_page_says_nothing_playing(fw):
     src = playing(fw, other=b'name=Other\nsource=1\n', pause_after=None)  # fm keeps saying playing
     np = Np(fw, src)
@@ -431,6 +482,24 @@ def test_a_headset_s_buttons_reach_the_source(fw, code, sent):
     src = playing(fw)
     fw.fn('headset_command', None, C.c_int)(code)
     assert src.to(b'fm') == [sent]
+
+
+@pytest.mark.parametrize('other', [False, True], ids=['paused before first play', 'another app owns playback'])
+def test_focused_keys_reach_the_pages_app_even_when_it_is_not_the_source(fw, other):
+    src = Source(fw, other=b'name=Other\nsource=1\n')
+    src.heard(b'fm', TRACK if other else PAUSED_TRACK)
+    np = Np(fw, src)
+    if other:
+        src.heard(b'other', TRACK)
+    np.tick()
+    on_top(fw, b'sourcenp_page')
+    for k in (KEY_PLAY, KEY_FWD_BTN, KEY_BACK_BTN):
+        key(fw, k)
+    assert src.to(b'fm')[-3:] == [b'p', b'n', b'b'] and not src.to(b'other')
+    assert not fw.calls('player_play_pause')
+    on_top(fw, b'home_page')
+    key(fw, KEY_PLAY)
+    assert src.to(b'other') == ([b'p'] if other else []) and bool(fw.calls('player_play_pause')) != other
 
 
 def test_a_headset_s_play_plays_a_paused_source(fw):
@@ -555,12 +624,13 @@ def test_only_a_change_of_play_state_is_sent_to_the_owner(fw):
 
 def test_only_its_own_page_sends_keys_to_a_stopped_source(fw):
     src = playing(fw)
-    send = fw.fn('source_media', C.c_int, C.c_uint)
+    send = fw.fn('source_media', C.c_int, C.c_uint, C.c_int)
     src.heard(b'fm', b'state=stopped\n')
-    assert send(KEY_PLAY) == 0 and not src.to(b'fm')
+    assert send(KEY_PLAY, 0) == 0 and not src.to(b'fm')
     np = Np(fw, src)
     assert np.w.shown[np.ui.msg] == 1
-    assert send(O['KEY_CENTER']) == 0 and send(KEY_PLAY) == 1 and src.to(b'fm') == [b'p']
+    assert send(KEY_PLAY, 0) == 0 and not src.to(b'fm')
+    assert send(O['KEY_CENTER'], 1) == 0 and send(KEY_PLAY, 1) == 1 and src.to(b'fm') == [b'p']
 
 
 def test_a_stale_playing_file_whose_socket_refuses_takes_nothing(fw):
@@ -585,6 +655,47 @@ def test_another_app_s_leftover_file_leaves_the_source_that_plays_alone(fw, end)
     assert owner(fw) == 4 and src_(fw).id == b'fm' and len(fw.calls('mclSetPcmMode')) == takes and src.to(b'fm') == []
     key(fw, KEY_PLAY)
     assert src.to(b'fm') == [b'p'] and src.to(b'other') == [] and not fw.calls('player_play_pause')
+
+
+def test_a_dead_peer_does_not_postpone_the_playing_apps_socket_check(fw):
+    src = playing(fw, other=b'name=Other\nsource=1\n')
+    src.alive[FM_SOCK] = src.alive[b'/tmp/q2-other.sock'] = False
+    src.state(b'other', TRACK)
+    for _ in range(19):
+        src.poll()
+    assert owner(fw) == 4
+    holds = len(src.holds())
+    src.poll()
+    key(fw, KEY_PLAY)
+    assert owner(fw) == 1 and not src.to(b'fm') and len(src.holds()) == holds
+
+
+def test_a_source_update_that_removes_the_key_releases_playback(fw):
+    src = playing(fw)
+    app = ap(fw).a[src.slot[b'fm']]
+    del src.world.files[app.pid]
+    src.world.files[b'/mnt/mmc/.fm/q2app'] = b'name=FM Box\n'
+    fw.fn('addon_forget', None, C.c_char_p)(b'.fm')
+    fw.fn('addon_where', C.c_char_p, C.c_char_p)(b'fm')
+    src.poll()
+    key(fw, KEY_PLAY)
+    assert not app.source and not app.launched and owner(fw) == 1 and not src.to(b'fm')
+
+
+def test_two_displaced_apps_cannot_take_turns_reclaiming_the_output(fw):
+    src = playing(fw, other=b'name=Other\nsource=1\n', third=b'name=Third\nsource=1\n', pause_after=None)
+    third = ap(fw).a[src.slot[b'third']]
+    src.world.files[third.pid] = b'1'
+    third.launched = 1
+    src.heard(b'other', TRACK)
+    src.heard(b'third', TRACK)
+    for _ in range(3):
+        src.poll()
+    assert src_(fw).id == b'third' and not src.to(b'third')
+    assert src.to(b'other') == src.to(b'fm') == [b's']
+    src.heard(b'fm', PAUSED_TRACK)
+    src.heard(b'fm', TRACK)
+    assert src_(fw).id == b'fm' and src.to(b'third') == [b's']
 
 
 def test_an_app_told_to_stop_takes_nothing_back_while_a_third_is_off(fw):
@@ -619,8 +730,8 @@ def test_a_nowplaying_row_opens_the_page_only_for_a_source(fw, manifest, opens):
 
 
 def test_only_the_source_s_own_files_are_opened_and_its_state_once_a_poll(fw):
-    """poll_one reads each running app's file once a poll and hands fm's to source.c (no second read); every path
-    source.c opens is fm's own, from its id."""
+    """poll_one reads each running app's file once. The page opens only fm's art. A local start checks
+    the other source too in case it started after the poll."""
     src = Source(fw, other=b'name=Other\nsource=1\n', pause_after=0)
     opened = []
     fopen = src.world.fopen
@@ -636,8 +747,10 @@ def test_only_the_source_s_own_files_are_opened_and_its_state_once_a_poll(fw):
     Thumbs(fw)
     np = Np(fw, src)
     np.tick()
+    assert {p for p in opened if p.startswith(b'/tmp/q2-')} == {b'/tmp/q2-fm.state.jpg'}
+    del opened[:]
     fw.fn('ringnav_start_player', C.c_int)()
-    assert {p for p in opened if p.startswith(b'/tmp/q2-')} == {b'/tmp/q2-fm.state.jpg', b'/tmp/q2-fm.state'}
+    assert sorted(p for p in opened if p.startswith(b'/tmp/q2-')) == [b'/tmp/q2-fm.state', b'/tmp/q2-other.state']
 
 
 # A malformed file.

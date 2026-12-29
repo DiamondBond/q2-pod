@@ -285,7 +285,9 @@ static void slots_read(void) {
         a->typing = a->root && number(raw, "typing") == 1;
         a->takeover = number(raw, "takeover") == 1;
         a->player = number(raw, "player") == 1;
-        a->source = number(raw, "source") == 1;
+        int source = number(raw, "source") == 1;
+        if (a->source && !source) source_poll((int)(a - ap.a), a->id, 0);
+        a->source = source;
         a->seek = number(raw, "seek") == 1;
         a->lang = number(raw, "lang") == 1;
         a->nneeds = needs_ids(raw, a->needs);
@@ -1896,6 +1898,7 @@ void addon_forget(const char *dir) {
     app_t *a = dir && dir[0] == '.' ? found(dir + 1) : 0;
     /* wifi_off too: the App Store's stop isn't the user's, nor the app ending itself */
     if (a) {
+        if (a->source) source_poll((int)(a - ap.a), a->id, 0);
         char path[APP_DIR_SIZE];
         card_app_dir(path, a->id);
         app_paths(a, path);
@@ -3531,6 +3534,12 @@ int addon_more(void) {
     if (!k || k >= sizeof op) return 0; /* no op, or one too long for a level */
     tk_snprintf(op, k + 1, "%s", a->more);
     return page_at((int)(a - ap.a), op, "", title && title[1] ? title + 1 : a->name, 0, 1);
+}
+
+const char *addon_source(int slot) {
+    if ((unsigned)slot >= (unsigned)ap.n) return 0;
+    const app_t *a = &ap.a[slot];
+    return a->source && a->launched && !access(a->pid, 0) ? a->id : 0;
 }
 
 /* source.c's: app slot's q2app says seek=1, so its Now Playing scrubs. */
