@@ -119,13 +119,13 @@ dsp width=115 smart=on dynamics=low crossfeed=medium surround=off
 | --- | --- |
 | `width` | `50` to `150` in steps of 5. Normal stereo is `100`. |
 | `smart` | `off`, `on`, `auto`. On uses `width` above 100%. Auto chooses its own limit from 100% to 130%, reaching up to 150% in Spatial’s midrange. In Auto, `width` reads and sets the manual percentage for later. |
-| `dynamics` | `off`, `low`, `high` |
+| `dynamics` | `off`, `auto`, `low`, `high` |
 | `crossfeed` | `off`, `low`, `medium`, `high`. The level is remembered while Surround plays. |
 | `surround` | `off`, `on`, `paused`. Paused requires a nonzero Crossfeed level. |
 
 Crossfeed and Realistic Surround take turns. Setting a Crossfeed level pauses Surround if it was on. An explicit `surround=on` wins even if the request also sets a level. Use `surround=paused` to restore a pair with Crossfeed in front. Turning off the selected effect resumes the other if remembered.
 
-All modes share `width` and `smart`. On first activation, Surround supplies `smart=on` if unset. Until a percentage is saved, `width` follows the active room at `130` in Spatial and `115` elsewhere. Studio and Spatial start with `dynamics=low`. Off and paused share their own Dynamics setting. Explicit values in a request override these defaults.
+All modes share `width` and `smart`. On first activation, Surround defaults to Spatial, `smart=auto` and `dynamics=auto`. An existing room or Smart Width selection takes precedence. Until a percentage is saved, `width` follows the active room at `130` in Spatial and `115` elsewhere. Switching between Studio and Spatial keeps `dynamics=auto` or selects `low`. Off and paused share their own Dynamics setting. Explicit values in a request override these defaults.
 
 Send changes when the listener confirms them in your app. Saving a change rewrites the Q2’s settings file. Changes persist across restarts and apply across outputs, even with EQ per Output enabled. The reply describes the controls. Playback still follows the [output and bypass rules](internals.md#crossfeed), and an app playing its own preview handles its own processing.
 

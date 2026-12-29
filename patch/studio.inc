@@ -9,7 +9,7 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Modified for DSE Studio and Spatial with shared Smart Width analysis. */
+/* Modified for DSE Studio and Spatial with shared Smart Width and Dynamics analysis. */
 
 /* The bass drum needn't make the voice louder to count as an attack.
  * A decaying peak rejects repeated cycles. A note sliding between bands
@@ -68,6 +68,13 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
     delayed_copy(x, in, edges, COUNT);
     if (!s->frames) s->room = 1;
     float total = x->power[FREQ][0] + x->power[FREQ][1];
+    float lift_limit = .2f * x->dynamics;
+    if (x->dynamics == DYNAMICS_AUTO) {
+        /* Only the last hop is new. Measure before either send changes. */
+        dynamics_measure(&v->crest, in + 2 * PRE, HOP, x->crest_step);
+        lift_limit = dynamics_auto(&v->crest);
+    } else
+        v->crest = (dynamics_meter){ 0 };
     float new_side = studio_side_rise(x);
     float strength = width_scale(&v->meter, x->automatic);
     float spread = x->width * strength;
@@ -121,7 +128,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         float follow = width > b->width ? .11f + .25f * onset
                                         : (!width || lag ? .52f : .39f) + .20f * onset;
         b->width = track_power(b->width, width, follow);
-        float lift = 1 + x->dynamics * rise * (j < 4 ? 1.09f : j < 13 ? .94f : .66f);
+        float lift = 1 + lift_limit * rise * (j < 4 ? 1.09f : j < 13 ? .94f : .66f);
         /* Restore bass lost to crossfeed. For a pan, compensate both
          * components equally. A wide backing under a centred source
          * needs the correction on the difference component alone. */

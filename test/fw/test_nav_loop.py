@@ -2189,14 +2189,14 @@ def test_centre_return_width_and_dynamics_keep_the_percentage_and_each_other(fw,
     width = 256 | (17 << 3)
     assert shared['/tmp/q2crossfeed'] == width
     config.values[b'CENTRERETURN'] = b'21'
-    for level, name in [(1, 'Low'), (2, 'High'), (0, 'Off'), (1, 'Low')]:
+    for level, name in [(3, 'Auto'), (1, 'Low'), (2, 'High'), (0, 'Off'), (3, 'Auto')]:
         assert press() == 'Dynamics: ' + name
         assert shared['/tmp/q2crossfeed'] == width | (level << 9)
     config.values[b'CENTRERETURN'] = b'20'
     assert press() == 'Smart Width: Off'
     fw.mock('write_int_config', lambda *_: -1)
     assert press() == 'Could not save setting'
-    assert shared['/tmp/q2crossfeed'] == (17 << 3) | 512
+    assert shared['/tmp/q2crossfeed'] == (17 << 3) | (3 << 9)
     assert len(ui.top.children) == 1
 
 

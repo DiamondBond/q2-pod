@@ -1313,8 +1313,8 @@ def test_a_sound_backup_with_a_value_no_row_offers_is_refused_whole(saved, key, 
 
 @pytest.mark.parametrize('line', [b'MONO=4', b'MONO=3\nMONO=3', b'MONO=', b'MONO=3x', b'MONO=-1', b'MONO=3 3', b'MONO=99999999993',
                                   b'BLUR_0_=16', b'BLUR_4_slate=-1', b'BLUR_4_slate=3\nblur_4_SLATE = 0',
-                                  b'XFADESMOOTH=2', b'DSEXROOM=8', b'DSEDIRECT=126', b'DSECONTRAST=3',
-                                  b'CFCARDS=2', b'DSE1DSP=126', b'DSEXDSP=126', b'DSESPDSP=126', b'DSEFDSP=126', b'DSESTDSP=126'])
+                                  b'DYNAMICS=4', b'XFADESMOOTH=2', b'DSEXROOM=8', b'DSEDIRECT=168', b'DSECONTRAST=3',
+                                  b'CFCARDS=2', b'DSE1DSP=126', b'DSEXDSP=126', b'DSESPDSP=126', b'DSEFDSP=168', b'DSESTDSP=168'])
 def test_a_setting_repeated_or_out_of_range_exports_nothing(saved, line):
     q, said = saved
     files = q.flash.files
@@ -1454,9 +1454,9 @@ def test_damaged_or_invalid_theme_choices_never_prompt_or_change_settings(saved,
     if slots >= 116:
         damaged.extend([altered(q, b'DSESPDSP', 126), altered(q, b'DSEXROOM', slots - 113)])
     if slots >= 117:
-        damaged.append(altered(q, b'DSEFDSP', 126))
+        damaged.append(altered(q, b'DSEFDSP', 168))
     if slots == 118:
-        damaged.append(altered(q, b'DSESTDSP', 126))
+        damaged.append(altered(q, b'DSESTDSP', 168))
     for count in (0, 1, 3, 65535):
         body = data[8:count_at] + struct.pack('<H', count) + data[count_at + 2:]
         damaged.append(data[:4] + struct.pack('<I', fnv1a(body, seed)) + body)

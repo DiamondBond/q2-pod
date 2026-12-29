@@ -9,7 +9,7 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Modified for adaptive width outside DSE. The stereo stage in hciplayer,
+/* Modified for adaptive width and Dynamics outside DSE. The stereo stage in hciplayer,
  * after EQ, Mono Audio and Swap L/R. */
 #include "peq.h"
 #include "width.h"
@@ -124,6 +124,10 @@ static inline float dynamics_lift(stereo_dsp *d, float top, float amount) {
         h->hit = h->wide = 0;
         return 0;
     }
+    /* Outside a slide, compute Auto's ceiling only when there is
+     * an attack to lift. The next slide starts at the actual gain. */
+    if (h->dynamics.choice == DYNAMICS_AUTO && !h->dynamics.left)
+        amount = h->dynamics.mix = dynamics_auto(&h->crest);
     if (h->peak > h->hit) h->hit = h->peak;
     if (h->peak < 2 * edge) amount *= 2 * (h->peak - edge) / h->peak;
     return amount > 1 - h->hit ? 1 - h->hit : amount;
@@ -235,10 +239,20 @@ static void shape_run(stereo_dsp *d, float *a, unsigned frames, float *dry) {
     for (; frames && (ramp_on(&h->dynamics) || ramp_on(&h->smart)); --frames, a += 2) {
         float lift = 0;
         if (ramp_on(&h->dynamics)) {
-            float amount = advance(&h->dynamics);
-            if (amount) {
+            stereo_ramp *r = &h->dynamics;
+            int automatic = r->choice == DYNAMICS_AUTO;
+            float amount = automatic ? 0 : advance(r);
+            if (automatic || amount) {
                 a[0] = sample(a[0]);
                 a[1] = sample(a[1]);
+                if (automatic) {
+                    dynamics_measure(&h->crest, a, 1, .125f * d->follow);
+                    if (r->left) {
+                        amount = dynamics_auto(&h->crest);
+                        r->mix += (amount - r->mix) / r->left--;
+                        amount = r->mix;
+                    }
+                }
                 lift = dynamics_lift(d, peak(a[0], a[1]), amount);
             } else
                 h->peak = h->body = h->hit = h->wide = h->wait = 0;
@@ -334,7 +348,7 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
     /* Both rooms measure coherence and attacks before routing each band.
      * Let any previous controls slide out instead of applying them twice. */
     int controls = frames && (d->room || (room && !d->unavailable))
-                       ? room_controls(d, room, extra, smart == WIDTH_AUTO, .2f * dynamics)
+                       ? room_controls(d, room, extra, smart == WIDTH_AUTO, dynamics)
                        : 0;
     if (room && d->request && d->started) {
         /* A new room's defaults must not lift the old signal during a slow read. */
@@ -349,7 +363,12 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
         /* Turned on mid-song. From rest, what already plays would count as a hit and be lifted, so
          * let the envelopes fall to it from full scale. */
         if (fade && !ramp_on(&h->dynamics)) h->peak = h->body = 1;
-        slide(&h->dynamics, dynamics, 0.2f * dynamics, fade);
+        if (dynamics == DYNAMICS_AUTO) {
+            h->crest = (dynamics_meter){ 0 };
+            h->dynamics.choice = dynamics;
+            h->dynamics.left = fade;
+        } else
+            slide(&h->dynamics, dynamics, 0.2f * dynamics, fade);
     }
 
     /* A seek can interrupt a slide even when its target stays the same. */

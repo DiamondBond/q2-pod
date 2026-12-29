@@ -71,6 +71,25 @@ def test_room_choices_follow_the_restored_player_through_all_rooms_and_off(saved
         q.close()
 
 
+def test_auto_dynamics_and_width_survive_backup_together(saved):
+    q, _ = saved
+    files = q.flash.files
+    settings = (b'SURROUND=1\nDSEXROOM=3\nSTEREOWIDTH=21\nWIDTHMODE=2\nDYNAMICS=3\n'
+                b'DSEFDSP=155\nDSEDIRECT=164\nDSESTDSP=167\n')
+    files[CONFIG] = PREFS.replace(b'[IPOD]', settings + b'[IPOD]')
+    q.tap('Export Settings')
+    files[CONFIG] = PREFS
+    q.tap('Import Settings')
+    assert set(settings.splitlines()) <= set(files[CONFIG].splitlines())
+    try:
+        boot_imported(q)
+        assert mix(q.fw) == (8, 2, 3)
+        assert q.fw.fn('channel_step', C.c_int, C.c_int)(POD['POD_SURROUND'])
+        assert mix(q.fw) == (17, 2, 3)
+    finally:
+        q.close()
+
+
 def test_room_off_and_spectral_contrast_survive_backup_without_reactivating_speakers(saved):
     q, _ = saved
     files = q.flash.files

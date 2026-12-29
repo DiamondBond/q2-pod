@@ -9,7 +9,7 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Modified for the DSE Spatial and Studio front and reflection paths.
+/* Modified for DSE Spatial and Studio front and reflection paths and adaptive Dynamics.
  * Split the long response into blocks so we can use the whole recording
  * without waiting for future samples. No allocation or file access in steady playback. */
 #include "peq.h"
@@ -1070,7 +1070,7 @@ unsigned room_delay(const stereo_dsp *d) {
 
 /* Poll once before choosing the input controls. Only hand them to the spatial renderer
  * when its filters are ready. A pending or failed load keeps the old path. */
-int room_controls(stereo_dsp *d, int on, float width, int automatic, float dynamics) {
+int room_controls(stereo_dsp *d, int on, float width, int automatic, int dynamics) {
     select_room(d, on, d->feed.rate / 50);
     if (d->room && !d->started) {
         if (on)

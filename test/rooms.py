@@ -386,6 +386,32 @@ def balance(process, rate, room):
         assert np.max(abs(off[steady]-high[steady])) < .0001
 
 
+def auto_dynamics(process, rate, room):
+    # A strong hit after a 30 dB level drop needs less help than the
+    # softer taps that follow. Change level without a gap or reset.
+    t = np.arange(4*rate)/rate
+    u = np.maximum(t-1.3, 0)
+    kick = .58*np.sin(2*np.pi*110*u)*np.exp(-115*u)
+    v = np.maximum(t-3, 0) % .09
+    taps = .025*np.sin(2*np.pi*150*v)*np.exp(-120*v)
+    bed = .1*np.sin(2*np.pi*997*t)
+    mono = np.where(t < 1, bed, 10**(-30/20)*(bed+kick))
+    mono[t >= 2] = .24*bed[t >= 2]+taps[t >= 2]
+    x = np.column_stack((mono, mono))
+    flags = AUTO | ((1 << 14) if room else 0)
+    off, low, auto = (process(x, rate, room, flags | (d << 9)) for d in (0, 1, 3))
+    assert np.array_equal(auto, process(x, rate, room, flags | (3 << 9), block=1024))
+
+    def fraction(a, b):
+        use = slice(round(a*rate), round(b*rate))
+        reference = np.linalg.norm(low[use]-off[use])
+        assert reference > .001
+        return np.linalg.norm(auto[use]-off[use])/reference
+
+    hit, soft = fraction(1.28, 1.5), fraction(3.5, 3.98)
+    assert .24 < hit < .31 and .85 < soft < 1.001, (rate, room, hit, soft)
+
+
 def width_onset(process, rate, room):
     # Repeat three entrances at different offsets within an analysis hop.
     # Start from silence, a held centre, or a centre with a panned kick
@@ -425,7 +451,7 @@ def width_dynamics(process, rate, room, noise):
     side = .5*side
     side[:rate//6] = 0
     x = np.column_stack((mid+side, mid-side))
-    for dynamics in range(3):
+    for dynamics in range(4):
         flags = (dynamics << 9) | (1 << 14)
         normal, wide, widest = (process(x, rate, room, flags | w)
                                 for w in (0, (18 << 3) | 256, (11 << 3) | 256))
@@ -576,6 +602,8 @@ def check(process, old=None):
     for rate in RATES:
         if rate in RATES[:2]:
             auto_width(process, rate)
+        for room in (0, 3, 4, 5):
+            auto_dynamics(process, rate, room)
         n = rate//2 + 37
         impulse = np.zeros((n, 2), dtype='f')
         impulse[0] = .5
@@ -610,7 +638,8 @@ def check(process, old=None):
             assert np.array_equal(process(noise, rate, room, effects),
                                   process(noise, rate, room, effects | neutral))
             default = ((9 if room == 3 else 18) << 3) | 256 | effects  # Spatial 130%, otherwise 115%
-            for setting in (0, default, AUTO | effects, flags, flags | (1 << 14), flags | (2 << 14)):
+            both_auto = AUTO | (3 << 9) | (1 << 14)
+            for setting in (0, default, AUTO | effects, both_auto, flags, flags | (1 << 14), flags | (2 << 14)):
                 limited = process(hot, rate, room, setting)
                 assert np.array_equal(limited, process(hot, rate, room, setting, block=1024))
                 peak = true_peak_db(limited)
@@ -625,8 +654,8 @@ def check(process, old=None):
             # independent channels above deliberately veto widening.
             mid, side = hot.T
             narrow = np.column_stack((mid+.35*side, mid-.35*side))
-            plain = process(narrow, rate, room, effects)
-            for setting in (default, AUTO | effects):
+            for setting in (default, AUTO | effects, both_auto):
+                plain = process(narrow, rate, room, setting & ~AUTO)
                 limited = process(narrow, rate, room, setting)
                 assert np.max(abs(limited-plain)) > 1e-4, (rate, room, setting)
                 assert true_peak_db(limited) <= -.99, (rate, room, setting)

@@ -2479,17 +2479,19 @@ def test_playback_group_opens_stocks_page_again_and_keeps_stock_button_ids(fw, g
     if group == 'DSE':
         power, room, width, smart, dynamics, contrast = rows
         assert all(r.visible for r in rows)
-        assert value(ui, power) == 'Off' and value(ui, room) == 'Studio'
+        assert value(ui, power) == 'Off' and value(ui, room) == 'Spatial'
         assert value(ui, contrast) == 'Full range' and value(ui, width) == '100%'
-        for choice, on, selected in [(power, True, 'Studio'), (room, True, 'Spatial'), (power, False, 'Spatial')]:
+        assert value(ui, smart) == value(ui, dynamics) == 'Off'
+        for choice, on, selected in [(power, True, 'Spatial'), (room, True, 'Off'), (room, True, 'Studio'),
+                                     (power, False, 'Studio')]:
             click(ui, choice)
             assert value(ui, power) == ('On' if on else 'Off') and value(ui, room) == selected
-            assert value(ui, width) == ('130%' if on and selected == 'Spatial' else '115%')
-            assert value(ui, smart) == 'On'
-            assert value(ui, dynamics) == ('Low' if on else 'Off')
+            assert value(ui, width) == value(ui, smart) == 'Auto'
+            assert value(ui, dynamics) == ('Auto' if on else 'Off')
             assert contrast.visible
-        assert settings.written == [('SURROUND', 1), ('STEREOWIDTH', 21), ('DSESTDSP', 80), ('WIDTHMODE', 1),
-                                    ('DSEFDSP', 71), ('DSEXROOM', 3), ('SURROUND', 0)]
+        assert settings.written == [('DSEXROOM', 3), ('SURROUND', 1), ('STEREOWIDTH', 21), ('DSEFDSP', 155),
+                                    ('WIDTHMODE', 2), ('DSEDIRECT', 164), ('DSEXROOM', 7), ('DSESTDSP', 164),
+                                    ('DSEXROOM', 4), ('SURROUND', 0)]
     if group == 'Library & Folders':
         art = rows[-1]
         assert icon(art) == 'playset_foldercover' and C.string_at(fw.calls('widget_set_tr_text')[-1][1][1]) == b'playset_foldercover'
@@ -2642,11 +2644,11 @@ def test_smart_width_and_dynamics_only_change_the_live_sound_if_saved(fw):
     assert value(ui, mode) == 'On'
     width = 256 | (7 << 3)
     assert shared['/tmp/q2crossfeed'] == width
-    for level, name in [(1, 'Low'), (2, 'High'), (0, 'Off')]:
+    for level, name in [(3, 'Auto'), (1, 'Low'), (2, 'High'), (0, 'Off')]:
         click(ui, dynamics)
         assert value(ui, dynamics) == name
         assert shared['/tmp/q2crossfeed'] == width | (level << 9)
-    assert settings.written == [('WIDTHMODE', 1), ('DYNAMICS', 1), ('DYNAMICS', 2), ('DYNAMICS', 0)]
+    assert settings.written == [('WIDTHMODE', 1), ('DYNAMICS', 3), ('DYNAMICS', 1), ('DYNAMICS', 2), ('DYNAMICS', 0)]
     fw.mock('write_int_config', lambda *_: -1)
     click(ui, mode)
     click(ui, dynamics)
