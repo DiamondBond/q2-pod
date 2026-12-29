@@ -527,6 +527,42 @@ def test_local_music_resumed_beside_a_paused_app_has_the_keys_from_the_next_poll
     assert owner(fw) == 1 and src.to(b'fm') == [] and len(fw.calls('player_play_pause')) == 1
 
 
+def test_failing_to_open_a_probe_socket_is_no_sign_the_source_crashed(fw):
+    src = playing(fw)
+    src.alive[FM_SOCK] = False
+    probes = len(fw.calls('fw_connect'))
+    fw.mock('fw_socket', lambda *_: -1)
+    src.poll(10000)
+    assert owner(fw) == 4 and len(fw.calls('fw_connect')) == probes
+    fw.mock('fw_socket', lambda *_: 7)
+    src.poll(10000)
+    assert owner(fw) != 4 and len(fw.calls('fw_connect')) == probes + 1
+
+
+def test_only_a_change_of_play_state_is_sent_to_the_owner(fw):
+    src = Source(fw)
+    play = fw.fn('source_set_playing', None, C.c_int)
+    play(1)
+    src.heard(b'fm', TRACK)
+    play(1)
+    assert src.sent == []
+    play(0)
+    src.poll()
+    play(0)
+    play(1)
+    assert src.to(b'fm') == [b's', b'P']
+
+
+def test_only_its_own_page_sends_keys_to_a_stopped_source(fw):
+    src = playing(fw)
+    send = fw.fn('source_media', C.c_int, C.c_uint)
+    src.heard(b'fm', b'state=stopped\n')
+    assert send(KEY_PLAY) == 0 and not src.to(b'fm')
+    np = Np(fw, src)
+    assert np.w.shown[np.ui.msg] == 1
+    assert send(O['KEY_CENTER']) == 0 and send(KEY_PLAY) == 1 and src.to(b'fm') == [b'p']
+
+
 def test_a_stale_playing_file_whose_socket_refuses_takes_nothing(fw):
     src = Source(fw, status=PLAYING)
     src.alive[FM_SOCK] = False
@@ -689,6 +725,21 @@ def test_the_cover_or_the_placeholder(fw, cover, shown, stock):
     assert len(covers.asked) == stock and len(fw.calls('fw_fork')) == (cover is not None and not shown)
 
 
+def test_a_thumbnail_the_page_cannot_load_is_retried_on_a_cover_change(fw):
+    src = Source(fw)
+    src.world.files[b'/tmp/q2-fm.state.jpg'] = GOOD
+    src.heard(b'fm', TRACK + b'cover=1\n')
+    covers = Covers(fw, src.world)
+    fw.mock('widget_load_image', lambda *_: -1)
+    np = Np(fw, src, art=166)
+    fw.mock('widget_load_image', lambda *_: 0)
+    np.tick()
+    assert len(covers.asked) == 1 and np.images()[-1] == 'default_album_flow'
+    src.heard(b'fm', TRACK + b'cover=2\n')
+    np.tick()
+    assert len(covers.asked) == 2 and np.images()[-1] == 'file:///tmp/q2src.jpg'
+
+
 def test_a_new_cover_is_read_once_a_change(fw):
     src = Source(fw)
     src.world.files[b'/tmp/q2-fm.state.jpg'] = GOOD
@@ -822,6 +873,67 @@ def test_the_flat_page_names_the_app_and_shows_its_track(fw):
     assert np.w.text[np.ui.remain] == '' and np.labels()[4] == ''
 
 
+def test_the_source_status_glyph_tracks_playback_and_keeps_the_canvas_fill(fw):
+    from test_nav_paint import Canvas
+    src = playing(fw)
+    np = Np(fw, src)
+    paint = fw.fn('source_paint', None, C.c_void_p, C.c_void_p)
+    bare = Canvas(fw, lcd=False)
+    paint(np.ui.glyph, bare.p)
+    assert not bare.fills
+    canvas = Canvas(fw)
+    paint(np.ui.info, canvas.p)
+    assert not canvas.fills
+    paint(np.ui.glyph, canvas.p)
+    assert canvas.fills == [(2 * i, i, 2, 14 - 2 * i, 0xffffffff) for i in range(7)]
+    assert canvas.fill == 0xff123456
+    src.heard(b'fm', PAUSED_TRACK + b'bitrate=96\n')
+    np.tick()
+    assert np.labels()[-1] == '96 kbps'
+    canvas.fills.clear()
+    glyph = np.ui.glyph
+    paint(glyph, canvas.p)
+    assert canvas.fills == [(x, 0, 4, 14, 0xffffffff) for x in (0, 8)]
+    assert canvas.fill == 0xff123456
+    fw.fn('source__closed', C.c_int, C.c_void_p, C.c_void_p)(None, None)
+    canvas.fills.clear()
+    paint(glyph, canvas.p)
+    assert not canvas.fills
+
+
+def test_a_live_source_has_no_elapsed_fill_and_a_short_fill_stays_round(fw):
+    from test_nav_paint import Canvas
+    src = Source(fw)
+    src.heard(b'fm', TRACK.replace(b'duration=200000\n', b''))
+    np = Np(fw, src)
+    paint = fw.fn('source_paint', None, C.c_void_p, C.c_void_p)
+    canvas = Canvas(fw)
+    paint(np.ui.bar, canvas.p)
+    ((x, y, w, h), track, radius), = canvas.rounded
+    assert (x, y, w, radius) == (0, 0, O['SPOT_BAR_W'], h // 2)
+    src.heard(b'fm', PAUSED_TRACK.replace(b'position=5000', b'position=1000'))
+    np.tick()
+    canvas.rounded.clear()
+    paint(np.ui.bar, canvas.p)
+    assert canvas.rounded[1][0] == (0, 0, h, h) and canvas.rounded[1][1] != track
+    assert canvas.fill == 0xff123456
+
+
+def test_a_classic_source_bar_fits_between_the_times(fw):
+    from test_nav_paint import Canvas
+    Config(fw, THEME='1')
+    src = playing(fw)
+    src.heard(b'fm', PAUSED_TRACK.replace(b'position=5000', b'position=100000'))
+    np = Np(fw, src)
+    width(np.ui.bar, 160)
+    canvas = Canvas(fw)
+    fw.fn('source_paint', None, C.c_void_p, C.c_void_p)(np.ui.bar, canvas.p)
+    assert {x for x, _, w, _, _ in canvas.fills if w == 1} == {0, 159}
+    assert max(x + w for x, _, w, _, _ in canvas.fills) == 160
+    assert canvas.rows(x=0, w=79) and canvas.rows(x=79, w=81)
+    assert not canvas.rounded and canvas.fill == 0xff123456
+
+
 def test_the_classic_page_takes_the_local_page_s_places_and_its_title_bar_names_the_app(fw):
     Config(fw, THEME='1')
     src = Source(fw)
@@ -836,15 +948,19 @@ def test_the_classic_page_takes_the_local_page_s_places_and_its_title_bar_names_
     assert fw.fn('bar_title_of', C.c_char_p, C.c_void_p, C.c_void_p)(np.ui.page, None) == b'FM Box'
 
 
-def test_return_leaves_the_page_and_closing_it_forgets_it(fw):
-    src = playing(fw)
-    np = Np(fw, src)
-    fw.mock('navigator_back', lambda *_: None)
-    event = C.create_string_buffer(0x40)
-    C.c_int.from_address(C.addressof(event) + O['EVENT_KEY']).value = O['KEY_RETURN']
-    assert fw.fn('source__keyup', C.c_int, C.c_void_p, C.c_void_p)(None, C.addressof(event)) == 11
+@pytest.mark.parametrize('close_first', [False, True])
+def test_return_leaves_the_page_and_closing_it_forgets_it(fw, close_first):
+    np = Np(fw, playing(fw))
+    fw.mock('timer_add', lambda *_: 42)
+    assert released(fw, 'KEY_RETURN') == 11 and np.ui.leave == 42
+    fn, ctx, ms = fw.calls('timer_add')[-1][1][:3]
+    assert ms == 0 and not fw.calls('navigator_back')
+    if not close_first:
+        assert C.CFUNCTYPE(C.c_int, C.c_void_p)(fn)(ctx) == 0 and np.ui.leave == 0
+        assert len(fw.calls('navigator_back')) == 1
     fw.fn('source__closed', C.c_int, C.c_void_p, C.c_void_p)(None, None)
     assert (np.ui.page, np.ui.slot) == (None, 0)
+    assert [a[0] for _, a in fw.calls('timer_remove') if a[0] == 42] == ([42] if close_first else [])
 
 
 # Scrub (q2app seek=1, docs/librespot.md): Centre twice starts it, the wheel moves it 5 s a tick, and a press, Return
@@ -857,6 +973,23 @@ def scrubbing(fw, manifest=b'name=FM Box\nsource=1\nseek=1\n'):
     fw.mock('timer_add', lambda *_: 1)
     press = fw.fn('source_key', C.c_int, C.c_void_p, C.c_uint)
     return src, np, lambda k: press(np.ui.page, k)
+
+
+@pytest.mark.parametrize('close_first', [False, True])
+def test_one_centre_press_on_a_seek_page_turns_off_the_screen_once(fw, close_first):
+    src, np, press = scrubbing(fw)
+    releases = []
+    fw.mock('on_wm_keyup_fun', lambda w, e, *_: releases.append(C.c_uint.from_address(e + O['EVENT_KEY']).value))
+    assert press(O['KEY_CENTER']) == 1 and np.ui.press and not releases
+    fn, ctx, ms = fw.calls('timer_add')[-1][1][:3]
+    assert ms == O['DOUBLE_CLICK_MS']
+    if close_first:
+        timer = np.ui.press
+        fw.fn('source__closed', C.c_int, C.c_void_p, C.c_void_p)(None, None)
+        assert timer in [a[0] for _, a in fw.calls('timer_remove')] and not releases
+    else:
+        assert C.CFUNCTYPE(C.c_int, C.c_void_p)(fn)(ctx) == 0 and releases == [O['KEY_CENTER']]
+    assert not np.ui.press and not src.to(b'fm')
 
 
 def test_a_seek_app_s_page_scrubs_and_sends_s_and_the_ms(fw):
@@ -1017,8 +1150,11 @@ def test_a_scrub_needs_a_track_still_open_for_seeking(fw, next_state):
 
 
 @pytest.mark.parametrize('timeout', [False, True])
-def test_a_station_s_start_drops_the_scrub(fw, timeout):
+@pytest.mark.parametrize('classic', [False, True])
+def test_a_station_s_start_drops_the_scrub(fw, timeout, classic):
     from test_station import Stn  # it imports this file
+    if classic:
+        Config(fw, THEME='1')
     src, np, press = scrubbing(fw)
     press(O['KEY_CENTER']), press(O['KEY_CENTER']), press(O['KEY_NEXT'])
     src.world.files[b'/tmp/q2-fm.stations'] = b'#Q2STATIONS/1\nhttp://one/a\tOne\n'
@@ -1029,6 +1165,9 @@ def test_a_station_s_start_drops_the_scrub(fw, timeout):
     np.tick()
     assert fw.var('station__stn', Stn).pid == 4242 and np.ui.station and not np.ui.scrub
     assert np.w.text[np.ui.elapsed] != '0:10' and src.to(b'fm') == [b's']
+    assert press(O['KEY_CENTER']) == 0
+    if classic:
+        assert np.images()[-1] == 'default_album_flow'
 
 
 def test_without_seek_1_the_page_s_keys_stay_stock_s(fw):
