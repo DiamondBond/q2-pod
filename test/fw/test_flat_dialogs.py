@@ -76,14 +76,22 @@ def test_raised_confirm_moves_the_fill_but_keeps_both_button_edges(fw, st):
         assert canvas.restored()
 
 
-def test_glass_confirm_keeps_the_question_and_actions_on_one_sheet(fw, st):
-    confirm = Confirm(fw, modern(fw, st), ['Delete this song?', 'This cannot be undone.'])
+@pytest.mark.parametrize('check', [None, 1])
+def test_glass_confirm_keeps_the_question_and_actions_on_one_sheet(fw, st, check):
+    from test_glass import inside_bezel
+    fw.mock('stock_paint_bg_trampoline', lambda *_: 0)
+    confirm = Confirm(fw, modern(fw, st), ['Delete this song?', 'This cannot be undone.'], check=check)
     assert parse(fw, theme_file(b'material glass'))
     canvas = confirm.paint()
-    assert [line.box[1] for line in confirm.lines] == [166, 196]
+    assert [line.box[1] for line in confirm.lines] == [61, 91]
+    if check:
+        assert confirm.check.box == (40, 124, 295, 40)
     assert confirm.cancel.box[1] == confirm.enter.box[1] == 250
-    assert canvas.px[187, 145] == canvas.px[187, 306] == 0xa0000000
-    assert canvas.px[187, 166] == canvas.px[187, 295] == rgba(0x191f29)
+    assert canvas.px[187, 40] == canvas.px[187, 294] == 0xa0000000
+    assert canvas.px[187, 61] == canvas.px[187, 292] == rgba(0x191f29)
+    panel = [r for r, ink in canvas.rects if ink != 0xa0000000]
+    assert (56, 41, 263, 1) in panel and (56, 293, 263, 1) in panel
+    inside_bezel(panel)
     assert canvas.restored()
 
 

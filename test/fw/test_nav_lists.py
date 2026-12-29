@@ -2735,6 +2735,46 @@ def test_centred_now_playing_forces_the_centred_layout(fw, keys, layout):
     assert fw.fn('np_layout', C.c_int)() == layout  # NP_IPOD, NP_CENTRED
 
 
+@pytest.mark.parametrize('rounded', [0, 1])
+def test_glass_settings_scroll_by_whole_rows_and_keep_the_pill_inside_the_bezel(fw, ui, st, rounded):
+    from test_card_theme import parse, start, theme_file
+    from test_glass import GLASS, bounds, inside_bezel
+    from test_nav_paint import Canvas as Paint
+    from test_nav_painters import SETS
+    start(fw, THEME=4, ROUNDED=rounded, REDUCEMOTION=1)
+    assert parse(fw, theme_file(*GLASS))
+    st('geom').value = next(i for i, s in enumerate(SETS) if s.name == 'compact')
+    ui.top = ui.widget('window', ui.wm, (0, 26, 375, 294), name='sysset_page')
+    menu = ui.widget('list_view', ui.top, (0, 10, 375, 256))
+    menu.int(O['LIST_DEFAULT_ITEM_HEIGHT'], 32)
+    view = ui.widget('scroll_view', menu, (0, 0, 375, 256))
+    view.byte(O['VIEW_VERTICAL'], 1)
+    view.int(O['VIEW_CONTENT_H'], 11 * 32)
+    for i in range(11):
+        row = ui.widget('list_item', view, (0, 32 * i, 375, 32))
+        ui.widget('button', row, (0, 0, 375, 32), click=True)
+    canvas = Paint(fw)
+    struct.pack_into('<ii', canvas.raw, O['CANVAS_X'], *view.origin())
+    draw = fw.fn('navigation__paint_selection', None, C.c_void_p, C.c_void_p)
+    left, pad = (24, 1) if rounded else (26, 0)
+    for step, i in enumerate([*range(11), *range(9, -1, -1)]):
+        if step:
+            key(fw, ui, KEY_NEXT if step <= 10 else KEY_PREV, ui.now + SLOW)
+        canvas.fills.clear()
+        draw(view.at, canvas.p)
+        assert view.props[SEL] == i
+        first = max(0, i - 7) if step <= 10 else min(i, 3)
+        assert view.int(SCROLL_Y) == 32 * first
+        y = (i - first) * 32
+        assert bounds(canvas) == (left, y + pad, 375 - left, y + 32 - pad)
+        inside_bezel((r[:4] for r in canvas.fills), top=36)
+    button = view.children[0].children[0]
+    button.props.update({b'style': b's_btn_listitem', b'state_for_style': b'pressed'})
+    canvas.fills.clear()
+    fw.fn('navigation__pressed_pill', C.c_int, C.c_void_p, C.c_void_p)(button.parent.at, canvas.p)
+    assert bounds(canvas) == (left, pad, 375 - left, 32 - pad)
+
+
 def test_a_set_with_a_list_end_keeps_the_selected_row_above_it(fw, ui, st):
     names = host.tools_theme.GEOM_VALS
     size = fw.sizes['theme_engine__geom_vals'] // 2

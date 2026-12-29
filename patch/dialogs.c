@@ -118,17 +118,6 @@ static void confirm_dress(widget_t *w, canvas_t *canvas, int form) {
             face_label(rest, 28);
         }
     }
-    /* Keep the buttons and any deletion checkbox exactly where stock tests
-     * them. A short question fits in the same sheet as its two actions. */
-    if (flat && card_theme_glass() && !check && line > 0 && line <= 5) {
-        int first = 226 - line * 30;
-        widget_set_prop_int(w, "_question", first);
-        for (unsigned i = 0, n = widget_count_children(w); i < n; ++i) {
-            widget_t *c = widget_get_child(w, i);
-            if (tk_strcmp(widget_get_type(c), "button"))
-                widget_move_resize(c, 24, first + I(c, W_Y) - 61, 327, 30);
-        }
-    }
     for (int k = 0; k < 2; ++k) {
         const unsigned *s = widget_get_text(cell[k]);
         int px = flat ? CONFIRM_FLAT_PX : CONFIRM_CELL_PX, n = (int)wide_len(s);

@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.1.5**:
+  - Glass themes keep **Quick Settings**, confirmations, the **DSP Panel** and the volume bar clear of the Q2’s rounded corners. On Compact, Home and Settings fit eight whole rows and keep the highlight inside the bezel.
   - The first time you turn on **DSE**, it starts in **Spatial** with **Smart Width** and **Dynamics** on **Auto**. Saved room and width choices take precedence.
   - Turning on or resuming **DSE** switches **Mono Audio** and **Night Listening** off. You can turn either one back on in Playback.
   - **Dynamics Auto** adds up to the lift of **Low** and eases back on sharp peaks. Cycle through **Off → Auto → Low → High** in the menu or on the DSP Panel.

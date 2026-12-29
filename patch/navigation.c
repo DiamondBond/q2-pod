@@ -54,7 +54,7 @@ extern void coverflow_lost_touch(void), coverflow_wheel_land(void);
 extern int coverflow_wheel_on(widget_t *w);
 extern unsigned coverflow_scope(widget_t *page);
 extern void coverflow_home_clip(widget_t *w, canvas_t *canvas, int begin);
-extern int coverflow_home_back(widget_t *top), coverflow_home_owns(widget_t *w);
+extern int coverflow_home_back(widget_t *top);
 extern void coverflow_home_top(void);
 extern void coverflow_home_row(widget_t *surface, widget_t *row, int id, int painting);
 extern void lockscreen_paint(widget_t *w, canvas_t *canvas);
@@ -827,7 +827,7 @@ static int view_top(menu_t *m) {
  * a selected one's text would not show. */
 int sel_height(menu_t *m) {
     int y = 0, end = geom_val(V_LIST_END);
-    if (!end || m->kind == 3 || m->kind == 4) return m->height;
+    if (!end || m->kind == 3 || m->kind == 4 || glass_menu(m->w)) return m->height;
     widget_t *wm = window_manager();
     for (widget_t *p = m->w; p && P(p, W_PARENT) != wm; p = P(p, W_PARENT)) y += I(p, W_Y);
     return end - y < m->height ? end - y : m->height;
@@ -932,14 +932,16 @@ void reveal(menu_t *m, int id, int immediate) {
         }
     }
     /* A tall row cannot fit: show its title consistently instead of alternating edges. */
-    int height = sel_height(m), margin = clamp_step((height - h) / 2, SCROLL_MARGIN, 0);
+    int height = sel_height(m);
+    /* The inset viewport already supplies the margin. Scroll by whole rows there. */
+    int margin = glass_menu(m->w) ? 0 : clamp_step((height - h) / 2, SCROLL_MARGIN, 0);
     int want = h > height || y - top < margin  ? y - margin
                : y - top > height - h - margin ? y - (height - h - margin)
                                                : top;
     /* The first row brings in whatever heads the list above it (the EQ page's graph) when both
      * fit, rather than stopping a margin into it. Kind 1's ids are its row order. */
     if (m->kind == 1 && id == 0 && y + h + margin <= height) want = 0;
-    want = clamp_step(want, scroll_end(m, sel_height(m)), 0);
+    want = clamp_step(want, scroll_end(m, height), 0);
     const theme_t *T = motion_theme();
     if (immediate || !T->recall_ms || pod_value(POD_REDUCE_MOTION)) {
         wheel_offset(m, want);

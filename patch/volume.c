@@ -94,7 +94,7 @@ static void vol_flat(widget_t *top, canvas_t *canvas, rect_t *area, int level, i
     on.w = vol_part(track.w, level, max);
     if (on.w && on.w < 4) on.w = 4; /* the least it shows is its own round ends */
     if (card_theme_glass()) {
-        glass_panel(top, canvas, area, 13);
+        glass_panel(top, canvas, area, area->h / 2);
         --track.y;
         track.h = 6;
         glass_track(canvas, &track, on.w, flat_on());
@@ -212,7 +212,7 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
         area = qs_bar_card;
         area.y += qs_dy;
     } else {
-        int ax = gloss || flat ? VOL_CL_X : VOL_PANEL_X;
+        int ax = gloss || flat || card_theme_glass() ? VOL_CL_X : VOL_PANEL_X;
         area = (rect_t){ ax, VOL_PANEL_Y, I(top, W_W) - 2 * ax, VOL_PANEL_H };
         int x = area.x + VOL_PANEL_PAD, bw = area.w - 2 * VOL_PANEL_PAD - VOL_PANEL_TEXT;
         bar = (rect_t){ x, area.y + (area.h - VOL_PANEL_BAR) / 2, bw, VOL_PANEL_BAR };
@@ -263,7 +263,7 @@ void vol_paint(widget_t *top, canvas_t *canvas) {
     } else {
         /* unsigned, as draw_letter's: 0xd9 << 24 is past INT_MAX */
         if (card_theme_glass())
-            glass_panel(top, canvas, &area, 13);
+            glass_panel(top, canvas, &area, area.h / 2);
         else
             fill_box(canvas, &area, ((unsigned)LETTER_ALPHA << 24) | FILL_RGB, LETTER_RADIUS);
     }

@@ -1424,6 +1424,17 @@ enum { HOME_MARK_DEFAULT, HOME_MARK_DOT, HOME_MARK_CHEVRON, HOME_MARK_NONE, HOME
 int card_theme_home_mark(void);
 int card_theme_raised(void);
 int card_theme_glass(void);
+/* Compact's glass menus start 10 px below the 26 px bar. Eight whole rows end at y 292. */
+enum {
+    GLASS_MENU_TOP = 10,
+    GLASS_MENU_ROW = 32,
+    GLASS_MENU_H = 8 * GLASS_MENU_ROW,
+    GLASS_MENU_INSET = 24,
+    GLASS_MENU_TEXT = 36
+};
+static inline int compact_glass(void) {
+    return card_theme_glass() && theme()->page_row == GLASS_MENU_ROW;
+}
 /* glass.c, shared with Split Home */
 void glass_art(canvas_t *canvas, void *image, const rect_t *r, int home);
 int card_theme_menu_backdrop(void);

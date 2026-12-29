@@ -32,7 +32,7 @@ static int front(void) {
     return panel.dialog && panel.dialog == window_manager_get_top_window(window_manager());
 }
 static rect_t panel_box(void) {
-    int h = 268;
+    int h = card_theme_glass() ? 260 : 268;
     return (rect_t){ 16, BAR_ROWS + (client_h() - h) / 2, 343, h };
 }
 
@@ -138,7 +138,7 @@ void sound_panel_paint(widget_t *w, canvas_t *canvas) {
     unsigned text = panel_color(QS_COL_TEXT, flat_ink[light]);
     rect_t card = panel_box();
     if (card_theme_glass())
-        glass_panel(w, canvas, &card, 27);
+        glass_panel(w, canvas, &card, 44);
     else {
         if (!flat_dialogs() || !popup_blur(w, canvas, &card, 27))
             round_fill(canvas, &card, paper, 27);

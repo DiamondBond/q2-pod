@@ -668,6 +668,7 @@ int coverflow_home_main(void);
 void coverflow_home_art(widget_t *top);
 int coverflow_home_apps(int target);
 int coverflow_home_settings(widget_t *win);
+int coverflow_home_owns(widget_t *w);
 const char *coverflow_home_title(void); /* Home's title (coverflow_home.c) */
 void slider_fill(widget_t *slider, unsigned color);
 void slider_clear(widget_t *slider);
@@ -1251,6 +1252,7 @@ void resume_when_playing(unsigned key, int end, int sec);
 void row_meta(widget_t *w);
 int two_lines(widget_t *row);
 void settings_layout(widget_t *w);
+int glass_menu(widget_t *view);
 
 /* setting_edit.c */
 const char *number_face(widget_t *label, int *px);

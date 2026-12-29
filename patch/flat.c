@@ -139,7 +139,6 @@ void confirm_track_flat(widget_t *w, canvas_t *canvas, int form) {
     if (!lcd || !cell[0] || !cell[1]) return;
     unsigned fill = (unsigned)I(lcd, LCD_FILL_COLOR);
     int light = ipod_light();
-    int question = card_theme_glass() ? widget_get_prop_int(w, "_question", 0) : 0;
     unsigned grey = form == FORM_TRAY && !card_theme_glass() ? CONFIRM_TRAY_REST : flat_rest[light];
     if (form == FORM_TRAY) {
         rect_t tray = { 38, 248, 299, 56 };
@@ -147,10 +146,11 @@ void confirm_track_flat(widget_t *w, canvas_t *canvas, int form) {
             glass_panel(w, canvas, &tray, 12);
         else if (!popup_blur(w, canvas, &tray, 12))
             flat_box(canvas, &tray, TOAST_RGBA, 12);
-    } else if (question) {
-        rect_t sheet = { 10, question - 20, 355, 326 - question };
+    } else if (card_theme_glass()) {
+        /* From 20 px above the first line to 8 below the buttons, including Delete's checkbox. */
+        rect_t sheet = { 16, 41, 343, 253 };
         bar_rect(canvas, 0xa0000000, 0, 0, 375, 320);
-        glass_panel(w, canvas, &sheet, 18);
+        glass_panel(w, canvas, &sheet, 40);
     } else {
         bar_rect(canvas, RGBA(flat_page()), 0, BAR_ROWS, 375, 320 - BAR_ROWS);
         paint_bar(w, canvas); /* over Quick Settings nothing else draws it */

@@ -291,10 +291,17 @@ void glass_chevron(canvas_t *canvas, int x, int y, int selected, unsigned custom
     stock_canvas_set_fill_color(canvas, fill);
 }
 
-/* Album rows share the right edge with the transient scroll indicator.
- * Keep the space even as the indicator fades. */
-static void row_box(rect_t *r, int radius) {
-    if (radius && r->w > 300 && r->h >= 48) r->w -= 6;
+/* The wheel and a press use the same inset. Split Home only meets the left edge of the
+ * screen. A square corner needs another two pixels at the foot of the eighth row. */
+static void row_box(widget_t *view, rect_t *r, int radius) {
+    if (glass_menu(view)) {
+        int inset = GLASS_MENU_INSET + (radius < 4 ? 2 : 0);
+        if (r->x < inset) {
+            r->w -= (inset - r->x) * (I(view, W_W) == HOME_SPLIT_W ? 1 : 2);
+            r->x = inset;
+        }
+    } else if (radius && r->w > 300 && r->h >= 48)
+        r->w -= 6; /* Album rows keep room for the fading scroll indicator. */
 }
 
 /* The damage of a glide: every place between its ends. One that sets off between two rows has the
@@ -309,7 +316,7 @@ static rect_t glide_path(rect_t a, rect_t b, int moving) {
 void glass_selection(widget_t *list, canvas_t *canvas, rect_t *box, int radius, int pressed) {
     widget_t *win = window_of(list);
     rect_t r = *box;
-    row_box(&r, radius);
+    row_box(list, &r, radius);
     if (win && motion_theme() == theme() && !still() && !st.touch_mode &&
         win == window_manager_get_top_window(window_manager())) {
         unsigned now = time_now_ms();
@@ -326,7 +333,7 @@ void glass_selection(widget_t *list, canvas_t *canvas, rect_t *box, int radius, 
         motion.list = list, motion.win = win, motion.to = to;
         rect_t p = position(now);
         box->x += p.x - to.x, box->y += p.y - to.y;
-        r.x = box->x, r.y = box->y;
+        r.x += p.x - to.x, r.y = box->y;
     } else {
         motion.list = 0;
         motion.sliding = 0;
@@ -381,7 +388,7 @@ int glass_touch(widget_t *w, canvas_t *canvas, const rect_t *r, int radius, int 
     if ((!down && w != motion.pressed) || !P(canvas, CANVAS_LCD)) return 0;
     if (down) motion.list = 0, motion.sliding = 0;
     rect_t box = *r;
-    row_box(&box, radius);
+    row_box(P(w, W_PARENT), &box, radius);
     int pressure = glass_pressure(w, canvas, &box, down);
     if (!down && !pressure) return 0;
     unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);

@@ -4098,6 +4098,25 @@ def test_a_settings_list_takes_the_themes_top(fw, st, geometry, stand_in):
     assert lst.list.box[1] == next(t for t in THEMES if t['index'] == MINIMAL)['set_top']
 
 
+@pytest.mark.parametrize('glass', [False, True])
+def test_compact_glass_fits_eight_settings_rows_under_the_bar(fw, st, geometry, stand_in, glass):
+    from test_card_theme import parse, theme_file
+    lst = SettingsList(fw, Ui(fw), st, geometry, stand_in, geom='GEOM_COMPACT', theme=b'4')
+    fw.fn('accent', C.c_int)()
+    assert parse(fw, theme_file(b'material glass' if glass else b'controls raised'))
+    lst.list.box = lst.view.box = (0, 0, 375, 294)
+    item = lst.row(STOCK_ICON, ('hscroll_label', (72, 0, 220, STOCK_BODY), 'label'), STOCK_INTO)
+    for _ in range(2):
+        lst()
+        assert lst.list.box == (0, 10 if glass else 0, 375, 256 if glass else 294)
+        assert lst.view.box == (0, 0, 375, lst.list.box[3])
+        button, = item.children
+        _, label, into = button.children
+        assert button.box == (0, 0, 375, 32)
+        assert label.box[0] == (36 if glass else SET_TEXT_X)
+        assert label.box[0] + label.box[2] <= into.box[0] + 20
+
+
 # Hold Return's Now Playing, and the boot resume.
 LATCH = O['RETURN_RELEASE_LATCH']
 

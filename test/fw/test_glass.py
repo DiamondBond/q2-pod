@@ -337,6 +337,65 @@ def bounds(canvas):
     return tuple(f(col) for f, col in zip((min, min, max, max), zip(*rects)))
 
 
+def inside_bezel(rects, top=0):
+    """Even the furthest corner of each painted span clears the Q2's 92 px bezel."""
+    for x, y, w, h in rects:
+        dx = max(0, 92 - x, x + w - (375 - 92))
+        dy = max(0, 92 - (top + y), top + y + h - (320 - 92))
+        assert dx * dx + dy * dy <= 92 * 92, (x, top + y, w, h)
+
+
+@pytest.mark.parametrize('full', [0, 1])
+def test_compact_glass_home_insets_the_menu_and_keeps_the_art_in_place(fw, card, st, full):
+    from test_nav_painters import SETS
+    picked(fw, card, {}, lines=GLASS + (b'home mark chevron',), HOME=full, ROUNDED=1)
+    st('geom').value = next(i for i, s in enumerate(SETS) if s.name == 'compact')
+    ui = cover.Ui(fw)
+    h = cover.Homes(ui)
+    ui[h.view].name = 'scroll_view_home'
+    ui.box(h.main, 0, 0, 375, 256)
+    ui.box(h.view, 0, 0, 375, 256)
+    for i, row in enumerate(h.rows.values()):
+        ui.box(row, 0, 32 * i, 375, 32)
+    label = ui.make(h.rows['img_library'], 'hscroll_label', 20, 0, 120, 32)
+    h.open(fw)
+    width = 375 if full else O['HOME_SPLIT_W']
+    assert ui.at(h.main) == (0, 10, width, 256)
+    assert ui.at(h.sets)[1] == 10 and ui.at(label)[0] == 36
+    assert ui.at(h.art) == (187, 0, 188, 294)
+    canvas = Canvas(fw)
+    box = (C.c_int * 4)(6, 1, width - 12, 30)
+    fw.fn('glass_selection', None, C.c_void_p, C.c_void_p, C.c_void_p, C.c_int, C.c_int)(
+        h.view, canvas.p, box, 13, 0)
+    assert bounds(canvas) == (24, 1, 351 if full else 181, 31)
+    inside_bezel((r[:4] for r in canvas.fills), top=36)
+
+
+def test_quick_settings_paints_the_page_behind_all_four_glass_corners(fw, card, world):
+    from test_nav_paint import quick_page
+    card.files[DST] = theme_file(*GLASS, b'panel modern')
+    _, _, canvas = quick_page(fw, world, {}, number='4')
+    assert [r[:4] for r in canvas.fills[:4]] == [
+        (0, 0, 375, 82), (0, 82, 9, 156), (366, 82, 9, 156), (0, 238, 375, 82)]
+    panel = [r[:4] for r in canvas.fills[4:]]
+    assert (75, 16, 225, 1) in panel and (75, 303, 225, 1) in panel
+    inside_bezel(panel)
+
+
+@pytest.mark.parametrize('under', ['home_page', 'saverscreen_page'])
+def test_both_glass_volume_panels_clear_the_lower_corners(fw, card, world, st, under):
+    from test_nav_paint import vol_paint, volume
+    picked(fw, card, {}, lines=GLASS)
+    dialog, slider, _ = volume(fw, world, st, level=68, under=under)
+    canvas = vol_paint(fw, dialog)
+    assert world.at(slider) == (28, 256, 319, 48)
+    assert bounds(canvas) == (28, 256, 347, 304)
+    assert bool(canvas.texts) == (under == 'saverscreen_page')
+    panel = [r[:4] for r in canvas.fills]
+    assert (52, 303, 271, 1) in panel
+    inside_bezel(panel)
+
+
 @pytest.mark.parametrize('glass', [False, True])
 @pytest.mark.parametrize('light', [0, 1])
 @pytest.mark.parametrize('marks, pad, origins', [(0, 13, []), (1, 40, [(16, 26), (277, 23)]),
@@ -839,11 +898,14 @@ def test_glass_panel_caches_only_its_own_area_or_uses_opaque_paper(fw, card, cas
     panel = fw.fn('glass_panel', None, C.c_void_p, C.c_void_p, C.c_void_p, C.c_int)
     box = (C.c_int * 4)(9, 16, 357, 288)
     for _ in range(2):
-        panel(1, canvas.p, box, 21)
+        panel(1, canvas.p, box, 66)
     assert not any(fb)
-    paper = (9, 37, 357, 246, rgba(0x141923))
+    paper = (9, 82, 357, 156, rgba(0x141923))
+    inside_bezel(r[:4] for r in canvas.fills)
     if case == 'cached':
         assert paper not in canvas.fills and canvas.arts
+        assert (None, paper[:4]) in canvas.arts
+        inside_bezel(dst for _, dst in canvas.arts)
         assert len(bitmaps.made) == 1 and tuple(bitmaps.made[0][0][:3]) == (357, 288, 357 * 4)
         fw.fn('cover_blur__panel_gone', C.c_int, C.c_void_p, C.c_void_p)(1, None)
         assert len(fw.calls('bitmap_destroy')) == 1

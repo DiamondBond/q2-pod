@@ -359,16 +359,17 @@ static void quick_page_flat(widget_t *win, canvas_t *canvas) {
     unsigned on = panel_color(QS_COL_TILE_ON, flat_on());
     rect_t buttons = { 18, 20, 339, 196 }, bar = qs_bar_card;
     if (glass) {
+        enum { RADIUS = 66 };
         rect_t panel = { 9, 16, 357, 288 };
         popup_capture(win, canvas, &panel);
         /* the page shows only round the panel, as far in as its corners */
-        int w = I(win, W_W), top = panel.y + 21, foot = panel.y + panel.h - 21;
+        int w = I(win, W_W), top = panel.y + RADIUS, foot = panel.y + panel.h - RADIUS;
         unsigned page = RGBA(flat_page());
         bar_rect(canvas, page, 0, 0, w, top);
         bar_rect(canvas, page, 0, top, panel.x, foot - top);
         bar_rect(canvas, page, panel.x + panel.w, top, w - panel.x - panel.w, foot - top);
         bar_rect(canvas, page, 0, foot, w, I(win, W_H) - foot);
-        glass_panel(win, canvas, &panel, 21);
+        glass_panel(win, canvas, &panel, RADIUS);
     } else
         bar_rect(canvas, RGBA(raised ? card : ground), 0, 0, I(win, W_W), I(win, W_H));
     if (!raised) {

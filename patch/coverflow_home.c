@@ -1299,8 +1299,10 @@ int coverflow_home_owns(widget_t *w) {
 /* Both menus' lists span outer, their rows and tap targets inner; labels start at x and end end
  * before the row's edge (Classic: before the chevron). */
 static void home_width(widget_t *w, int outer, int inner, int x, int end, int depth) {
+    int y = I(w, W_Y);
     if (!depth) {
         int mark = card_theme_home_mark();
+        y = theme()->home_top;
         if (mark == HOME_MARK_CHEVRON || mark == HOME_MARK_NONE) {
             if (x > 18) x = 18;
             if (mark == HOME_MARK_CHEVRON && end < 22) end = 22;
@@ -1309,8 +1311,12 @@ static void home_width(widget_t *w, int outer, int inner, int x, int end, int de
         } else if (mark == HOME_MARK_DOT && x < 39) {
             x = 39;
         }
+        /* home_list already caps the list and its scroll view at eight rows. */
+        if (compact_glass()) {
+            y = GLASS_MENU_TOP;
+            if (x < GLASS_MENU_TEXT) x = GLASS_MENU_TEXT;
+        }
     }
-    int y = depth ? I(w, W_Y) : theme()->home_top;
     if (depth == 2 && P(w, W_PARENT) == home.view) {
         y = home.content;
         if (widget_get_visible(w)) home.content += I(w, W_H);
