@@ -361,6 +361,19 @@ def test_auto_finds_the_peak_between_overlapping_bands(fw, rate, low, high):
     assert g.peq_auto(r(p), rate) == pytest.approx(-db(peak), abs=1e-5)
 
 
+@pytest.mark.parametrize('rate', (8000, 32000))
+def test_auto_finds_both_shoulders_of_a_narrow_cut_inside_a_boost(fw, rate):
+    g = api(fw)
+    f = rate // 2 - 10
+    p = preset(g, (PK, f, -24, 8), (PK, f, 24, 1), automatic=1)
+    e = compiled(g, p, rate)
+    # Both band centres read 0 dB. The maximum sits just outside the cut.
+    freqs = (f - 5 + i / 1000 for i in range(10001))
+    peak = max(biquad(e.c[0], hz, rate) * biquad(e.c[1], hz, rate) for hz in freqs)
+    assert db(peak) > 14.5
+    assert g.peq_auto(r(p), rate) == pytest.approx(-db(peak), abs=1e-5)
+
+
 def test_peak_never_boosts_and_ignores_a_trace(fw):
     g = api(fw)
     p = preset(g, (PK, 1000, -6, 1))

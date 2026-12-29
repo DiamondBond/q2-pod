@@ -468,15 +468,27 @@ static void check_peak(const peq_engine *e, peq_peak top[2], double c, double s)
  * than the grid. shortcut: sampled steady-state peaks, not a transient or intersample bound. */
 static double peak(const peq_engine *e, const peq_preset *p, int rate) {
     double nyquist = rate * 0.5;
+    if (!e->used) return 1;
     peq_peak top[2] = { { 1, 1 }, { 1, 1 } };
-    for (int k = -2; k < 1024 + p->count; ++k) {
-        double f = k == -2    ? 0
-                   : k == -1  ? nyquist
-                   : k < 1024 ? pow(nyquist, k / 1023.0)
-                              : p->bands[k - 1024].frequency;
-        if (f >= nyquist && k != -1) continue;
-        double w = 6.283185307179586 * f / rate;
-        check_peak(e, top, cos(w), sin(w));
+    check_peak(e, top, 1, 0);
+    check_peak(e, top, -1, 0);
+    double low = 1, high = 1;
+    for (int k = 0; k < e->used; ++k) {
+        const peq_band *b = &p->bands[k];
+        if (!b->enabled || !b->gain || b->frequency >= nyquist) continue;
+        double w = 6.283185307179586 * b->frequency / rate, c = cos(w), s = sin(w);
+        check_peak(e, top, c, s);
+        if (!(s > 0)) continue;
+        double t = c > 0 ? s / (1 + c) : (1 - c) / s;
+        if (t < low) low = t;
+        if (t > high) high = t;
+    }
+    /* Sweep in tan(w/2), the frequency axis of the biquad design. Equal
+     * ratios here resolve bands just below Nyquist as well as near DC.
+     * Include six octaves beyond the corners for broad low-Q shelves. */
+    for (double t = low / 64; t < high * 64; t *= 1.01) {
+        double scale = 1 / (1 + t * t);
+        check_peak(e, top, (1 - t * t) * scale, 2 * t * scale);
     }
     /* A resonant shelf peaks away from its centre. In x = (tan(w/2) / tan(w0/2))^2
      * its two extrema solve x + 1/x = 2h. Check the whole chain at the maximum. */
