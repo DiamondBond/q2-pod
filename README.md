@@ -91,7 +91,6 @@ Made by others, not part of Q2 Pod: use them at your own risk.
 - **[Q2 Emulator](https://github.com/lampsonlnguyen/q2-emulation)**, by bryanmario and lampsonlnguyen: runs a Q2 Pod build on a computer. Use [Q2 Web Emulator](https://lampsonlnguyen.github.io/q2-emulation) to run the emulator on a Chromium web browser.
 - **[Q2 Studio](https://github.com/js-surya/q2-eq-studio-ios)**, by js-surya: control playback with [Deck](https://github.com/DiamondBond/q2-deck) and shape [EQ Studio](https://github.com/DiamondBond/q2-eq-studio)'s curve on your iPhone or iPad.
 - **[Q2 Theme Studio](https://tyleree.github.io/q2-themes/)**, by tyleree: make themes and EQ presets in the browser.
-- **[Q2 Sync](https://github.com/PaleoLabs/Q2-Sync)**, by PaleoLabs: sync the music files in your Mac's Music app to the Q2.
 
 <details>
 <summary><h2>License</h2></summary>
