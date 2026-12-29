@@ -425,7 +425,8 @@ typedef struct {
     float bass, band; /* Smart Width's shelf */
     float ll, rr, lr; /* running stereo power outside the rooms */
     float spread, want_spread;
-    unsigned measured;
+    /* 5 ms each, at most 1920 frames at 384 kHz. */
+    unsigned short measured, silent;
     float reserve;    /* peak protection for added width */
     float peak, body; /* Dynamics' linked envelopes */
     float hit, wide;  /* highest peaks of this attack before and after Smart Width */

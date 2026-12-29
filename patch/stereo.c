@@ -68,16 +68,16 @@ static inline void widen(stereo_dsp *d, float *a, float own, float mix) {
     float l = a[0], r = a[1];
     if (!__builtin_isfinite(l)) l = 0;
     if (!__builtin_isfinite(r)) r = 0;
-    /* Restore most of the power lost to widening. The original absolute
-     * weights sum to one, so the input peak bounds both outputs. */
-    if (mix < 0) {
-        float top = peak(l, r);
-        float gain = 1 - mix * headroom(d, top, -mix * top);
-        own *= gain;
-        mix *= gain;
-    }
     a[0] = own * l + mix * r;
     a[1] = own * r + mix * l;
+    /* Measure after the matrix. A loud centre or hard pan can still fit
+     * the full makeup gain. Only a peak that needs it should hold it back. */
+    if (mix < 0) {
+        float top = peak(a[0], a[1]);
+        float extra = -mix * headroom(d, top, -mix * top);
+        a[0] += a[0] * extra;
+        a[1] += a[1] * extra;
+    }
 }
 
 static void width_run(stereo_dsp *d, float *a, unsigned frames) {
@@ -141,16 +141,33 @@ static inline float extra_side(stereo_dsp *d, float side) {
     return high + 0.63567449f * band; /* 2 * (sqrt(3) - sqrt(2)) */
 }
 
+static inline void clear_image(stereo_history *h) {
+    h->ll = h->rr = h->lr = 0;
+    h->spread = h->want_spread = 0;
+    h->measured = 0;
+}
+
 /* Use the room detector on one broadband signal every 5 ms without FFT delay.
  * Apply only its side weight here. A pan in one band must not pull the
  * whole centre to one side. Ease changes over 25 ms. */
 static inline float ambience(stereo_dsp *d, float l, float r) {
     stereo_history *h = &d->history;
     float x = analysis_sample(l), y = analysis_sample(r);
+    unsigned window = d->feed.rate / 200;
+    /* Decaying all three sums together preserves their ratios. After a full
+     * window of silence start the next sound from rest. Let the shelf ring out. */
+    if (x || y)
+        h->silent = 0;
+    else if (h->silent == window)
+        return 0;
+    else if (++h->silent == window) {
+        clear_image(h);
+        return 0;
+    }
     h->ll += x * x;
     h->rr += y * y;
     h->lr += x * y;
-    if (++h->measured >= (unsigned)d->feed.rate / 200) {
+    if (++h->measured >= window) {
         width_image image = width_analyse(h->ll, h->rr, h->lr, 0);
         h->want_spread = image.detail * (1 - image.side);
         h->ll = analysis_sample(.75f * h->ll);
@@ -167,9 +184,9 @@ static inline void smart_frame(stereo_dsp *d, float *a, float *dry) {
     float amount = advance(&h->smart);
     if (!amount) {
         if (dry) *dry = peak(a[0], a[1]);
-        h->bass = h->band = h->ll = h->rr = h->lr = 0;
-        h->spread = h->want_spread = 0;
-        h->measured = 0;
+        h->bass = h->band = 0;
+        h->silent = 0;
+        clear_image(h);
         return;
     }
     float l = sample(a[0]), r = sample(a[1]);

@@ -9,6 +9,7 @@
     - **Channels** and **DSE** share one **Stereo Width** slider. Turn the wheel or drag to preview changes from 50% to 150% in 5% steps. If you seek during a width change, playback resumes at the selected width.
     - In **Studio** and **Spatial**, **Smart Width** keeps the centre steady and limits extra widening in the treble.
     - **Stereo Width** keeps vocals closer to their original level when there’s headroom. With DSE off, **Smart Width** adapts to the recording’s stereo separation and backs off extra widening on peaks.
+    - With **Smart Width** off, widening preserves loud peaks in the centre. With DSE off, **Smart Width** keeps the first sound after silence in its original position.
     - **Spectral Contrast** adds small peaks and dips from 2.5 to 20 kHz with **Full range** or up to 7.075 kHz with **Presence only**. DSE remembers your choice, including **Off**.
     - On the **DSP Panel**, tap **DSE** to resume your selection or switch between Studio and Spatial. With Room off, the tile reads **On**. Tap it for Studio. Switch DSE off in **Playback → DSE** or with **Toggle Surround**.
     - Room changes fade through silence to prevent a burst of unprocessed audio. Switching to **Crossfeed** pauses DSE. The two effects blend directly during the switch.

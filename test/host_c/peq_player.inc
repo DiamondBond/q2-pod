@@ -520,11 +520,27 @@ static void smart_check(int rate) {
             stereo_run(&d, a, 1024, normal);
         }
         assert(fabsf(a[2046] - a[2047]) > .27f);
+        stereo_dsp gap = d;
         a[ear] = 1, a[!ear] = 0;
         for (int i = 2; i < 2048; ++i) a[i] = .125f;
         stereo_run(&d, a, 1024, normal);
         assert(a[ear] == 1 && a[!ear] == 0 && !d.feed.peak);
         for (int i = 2; i < 2048; i += 2) assert(fabsf(a[i] + a[i + 1] - .25f) < 1e-6f);
+        /* Only a full 5 ms of silence forgets the backing, even across reads.
+         * A hard pan then adds nothing to the other ear's existing shelf tail. */
+        for (int i = 0; i < rate / 200; ++i) {
+            assert(gap.history.spread > .9f);
+            a[0] = a[1] = 0;
+            stereo_run(&gap, a, 1, normal);
+        }
+        stereo_dsp tail = gap;
+        for (int n = 0; n < rate / 50; n += 1024) {
+            memset(b, 0, sizeof b);
+            for (int i = 0; i < 2048; i += 2) a[i + ear] = in[i], a[i + !ear] = 0;
+            stereo_run(&gap, a, 1024, normal);
+            stereo_run(&tail, b, 1024, normal);
+            for (int i = 0; i < 2048; i += 2) assert(fabsf(a[i + !ear] - b[i + !ear]) < 1e-7f);
+        }
     }
     /* A single source stays put, including hard pans and reversed polarity. */
     for (int pan = -2; pan <= 2; ++pan) {
@@ -544,16 +560,20 @@ static void smart_check(int rate) {
         stereo_reset(&d, rate);
         a[0] = 1, a[1] = 0;
         stereo_run(&d, a, 1, (width_id(from) + 1) << WIDTH_SHIFT);
+        float own = 1 - start, cross = start;
         /* Go there and back, then repeat with a change of direction halfway out. */
         for (int leg = 0; leg < 4; ++leg) {
             int target = leg % 2 ? from : to, frames = leg == 2 ? n / 2 : n;
-            float left = a[0], right = a[1], mix = leg % 2 ? start : -end;
+            float left = own, right = cross, mix = leg % 2 ? start : -end;
             for (int i = 1; i <= frames; ++i) {
                 float t = (float)i / n;
                 a[0] = 1, a[1] = 0;
                 stereo_run(&d, a, 1, (width_id(target) + 1) << WIDTH_SHIFT);
-                assert(fabsf(a[0] - (left * (1 - t) + (1 - fabsf(mix)) * t)) < 1e-6f);
-                assert(fabsf(a[1] - (right * (1 - t) + mix * t)) < 1e-6f);
+                own = left * (1 - t) + (1 - fabsf(mix)) * t;
+                cross = right * (1 - t) + mix * t;
+                float gain = 1 - fminf(0, cross);
+                assert(fabsf(a[0] - own * gain) < 1e-6f && a[0] <= 1);
+                assert(fabsf(a[1] - cross * gain) < 1e-6f);
             }
         }
     }
@@ -738,6 +758,22 @@ static void width_gain_check(int rate) {
     for (int step = 11; step <= 20; ++step) {
         int width = (width_id(step) + 1) << WIDTH_SHIFT;
         float w = .5f + .05f * step, extra = (w - 1) / (2 * w);
+        /* The matrix leaves room for the full gain on a centre or a hard pan.
+         * Neither should flatten the attack or duck the following voice. */
+        float hot[] = {.99f, .99f, 1, 1, 1, 0, .25f, .25f, 1, -.75f};
+        stereo_reset(&d, rate);
+        stereo_run(&d, hot, 5, width);
+        float centre = (1 + extra) / w;
+        assert(fabsf(hot[0] - .99f * centre) < 1e-6f && hot[0] < hot[2]);
+        assert(fabsf(hot[2] - centre) < 1e-6f && hot[2] == hot[3]);
+        assert(fabsf(hot[4] - (1 - extra * extra)) < 1e-6f && fabsf(hot[5] + extra * (1 + extra)) < 1e-6f);
+        assert(fabsf(hot[6] - .25f * centre) < 1e-6f && hot[6] == hot[7]);
+        /* Only part of the gain fits on the last pair. Both ears must share it. */
+        assert(hot[8] <= 1 && hot[8] > .999999f && fabsf(hot[9] + (.75f + .25f * extra) / (1 - .25f * extra)) < 1e-6f);
+        float attack[] = {.9f, .9f};
+        stereo_reset(&d, rate);
+        stereo_run(&d, attack, 1, width | DYNAMICS_HIGH);
+        assert(fabsf(attack[0] - .99f * centre) < 1e-6f && attack[0] == attack[1]);
         float a[] = {.99f, -.99f, .25f, .25f};
         stereo_reset(&d, rate);
         d.cut = .5f;
@@ -1238,8 +1274,11 @@ static void stereo_check(void) {
         *feed_file = (width_id(step) + 1) << WIDTH_SHIFT;
         track(&af, 48000);
         for (int i = 0; i < 1024; ++i) a[2 * i] = 1, a[2 * i + 1] = i % 2 ? -1 : 1;
+        /* Measure the ratio before the first full-scale side peak limits the gain. */
+        for (int i = 0; i < 4; ++i) a[i] *= .5f;
         assert(feed_play(&af, a, 1024, 48000) == 1024);
-        assert(a[0] == a[1] && a[2] == -a[3] && a[0] <= 1 && a[2] <= 1);
+        assert(a[0] == a[1] && a[2] == -a[3] && a[4] == a[5] && a[6] == -a[7]);
+        for (int i = 0; i < 2048; ++i) assert(fabsf(a[i]) <= 1);
         assert(fabsf(a[2] / a[0] - (0.5f + step * 0.05f)) < 1e-6f);
         *feed_file = 0;
         feed_signal(in, &(unsigned){0});
