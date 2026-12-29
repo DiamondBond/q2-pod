@@ -1,6 +1,7 @@
 """patch/onlinematch.c: URLs built from a song's tags, LRCLIB's lyrics and their credits, accent folding,
 Download Album Lyrics' job, and the cover searches' replies."""
 import ctypes as C
+import gc
 import json
 import random
 import struct
@@ -9,7 +10,7 @@ import urllib.parse
 
 import pytest
 
-from conftest import O, CJson, Deques, Files, block, high_halves, libc
+from conftest import O, CJson, Deques, Files, block, heap, high_halves, libc
 
 LRC_CANCELLED, LRC_CARD, LRC_OFFLINE, LRC_BUSY, LRC_NONE, LRC_SAVED, LRC_PLAIN = -4, -3, -2, -1, 0, 1, 2
 LJ_DONE, LJ_OFFLINE, LJ_CARD, LJ_CANCELLED = range(4)
@@ -466,6 +467,12 @@ def test_tracks_still_busy_count_as_unanswered(fw):
     assert (state, job.failed, len(asked)) == (LJ_OFFLINE, 2, 6)  # three requests each
 
 
+def test_a_busy_reply_is_an_answer_so_a_request_lost_after_it_is_retried(fw):
+    card = Card(fw, b'/a/1.flac')
+    state, job, asked = album(fw, card, [b'/a/1.flac'], [LRC_BUSY, LRC_OFFLINE, LRC_SAVED])
+    assert (state, job.saved, job.failed, len(asked)) == (LJ_DONE, 1, 0, 3)
+
+
 def test_a_saved_track_between_unanswered_ones_starts_the_run_again(fw):
     paths = [b'/a/1.flac', b'/a/2.flac', b'/a/3.flac']
     card = Card(fw, *paths)
@@ -569,19 +576,23 @@ class Net:
     def __init__(self, fw, replies=()):
         self.replies, self.urls, self.keep = dict(replies), [], []
         self.opts, self.info = {}, {}
-        def setopt(c, opt, value, *_):
-            self.opts[opt] = value
+        def setopt(c, opt, value, *_):  # URL and USERAGENT: libcurl copies a string
+            self.opts[opt] = C.string_at(value) if value and opt in (10002, 10018) else value
         def perform(c, *_):
-            url = C.string_at(self.opts[10002]).decode()
+            url = self.opts[10002].decode()
             self.urls.append(url)
             reply = self.reply(url)
             if reply is None:
                 return 7  # couldn't connect
             write = C.CFUNCTYPE(C.c_uint, C.c_char_p, C.c_uint, C.c_uint, C.c_void_p)(self.opts[20011]) if 20011 in self.opts else None
+            on = self.opts.get(43, 1) == 0 and 20219 in self.opts  # NOPROGRESS off, XFERINFOFUNCTION
+            progress = C.CFUNCTYPE(C.c_int, C.c_void_p, *[C.c_longlong] * 4)(self.opts[20219]) if on else None
             for k in range(0, len(reply), 16384):
                 piece = reply[k:k + 16384]
                 if write and write(piece, 1, len(piece), self.opts[10001]) != len(piece):
                     return 23  # write error
+                if progress and progress(self.opts[10057], len(reply), k + len(piece), 0, 0):
+                    return 42  # aborted by callback
             return 0
         fw.mock('fw_curl_easy_init', lambda *_: self.opts.clear() or 1)
         fw.mock('fw_curl_easy_setopt', setopt)
@@ -633,6 +644,7 @@ def test_the_url_names_the_song(fw):
     assert net.urls == [LRCLIB + 'A%20B&artist_name=C']
     # CONNECTTIMEOUT, TIMEOUT, SSL_VERIFYPEER, SSL_VERIFYHOST
     assert (net.opts[78], net.opts[13], net.opts[64], net.opts[81]) == (10, 20, 1, 2)
+    assert net.opts[10018].startswith(b'Q2Pod/')  # USERAGENT, as LRCLIB and MusicBrainz ask
 
 
 def test_no_title_asks_nothing(fw):
@@ -669,9 +681,10 @@ def nested(depth, inside=b''):
 @pytest.mark.parametrize('body, read', [
     (nested(32), 1), (nested(33), 0), (nested(100_000), 0), (b'[' * 100_000, 0), (b'[{"a":' * 17, 0),
     (b'[' + b','.join([nested(31)] * 40) + b']', 1),       # many side by side are no depth
+    (b'[' + b','.join([b'{}'] * 40) + b']', 1),
     (b'["' + b'[{' * 40 + b'"]', 1),                       # nor are a string's own
     (b'["\\"' + b'[' * 40 + b'"]', 1), (b'["\\\\",' + b'[' * 40, 0)],  # an escaped quote, and an escaped backslash
-    ids=['32', '33', 'closed', 'open', 'objects', 'siblings', 'string', 'quote', 'backslash'])
+    ids=['32', '33', 'closed', 'open', 'objects', 'siblings', 'sibling objects', 'string', 'quote', 'backslash'])
 def test_a_reply_nested_past_any_real_one_never_reaches_stock_s_parser(fw, body, read):
     """Stock's cJSON calls itself once a level, on a match thread's stack: 32 levels are read, a deeper reply is a
     song without lyrics there."""
@@ -783,8 +796,8 @@ def redirects(net, fw, code=307, to='https://archive.org/x.jpg'):
     def getinfo(c, what, out, *_):
         if what == 0x200002:
             C.cast(out, C.POINTER(C.c_long))[0] = code
-        elif what == 0x10001f and target:
-            C.cast(out, C.POINTER(C.c_void_p))[0] = C.addressof(target)
+        elif what == 0x10001f:
+            C.cast(out, C.POINTER(C.c_void_p))[0] = C.addressof(target) if target else 0
     net.keep.append(target)
     fw.mock('fw_curl_easy_getinfo', getinfo)
 
@@ -840,6 +853,15 @@ def test_itunes_art_rewritten_and_unusable_passed_over(fw):
     assert covers.added == ['https://i/600x600bb.jpg']
 
 
+def test_an_itunes_url_fills_stocks_0x200_list_entry_or_is_passed_over(fw):
+    fits, over = ('https://i/100x100'.ljust(n, 'a') for n in (0x1ff, 0x200))
+    art = json.dumps({'results': [{'artworkUrl100': over}, {'artworkUrl100': fits}]}).encode()
+    Net(fw, {'https://musicbrainz': b'{}', ITUNES: art})
+    covers = Covers(fw, album=b'A')
+    covers.fn()
+    assert covers.added == [fits.replace('100x100', '600x600')]
+
+
 @pytest.mark.parametrize('musicbrainz, itunes, found', [
     (b'[' * 100_000, b'{"a":' * 50_000, []), (b'[' * 100_000, None, ['https://i/600x600bb.jpg']), (None, b'[' * 100_000, ['https://archive.org/x.jpg'])],
     ids=['both', 'musicbrainz', 'itunes'])
@@ -882,6 +904,38 @@ def test_a_redirect_fills_its_0x200_buffer_exactly(fw):
 def test_a_redirect_too_long_for_stocks_list_is_refused(fw):
     net = Net(fw, {'https://coverartarchive': b''})
     assert caa(fw, net, to='h' * 0x200)[0] == 0
+
+
+def test_a_redirect_that_names_no_url_is_refused(fw):
+    net = Net(fw, {'https://coverartarchive': b''})
+    assert caa(fw, net, to=None)[0] == 0
+
+
+def test_a_release_groups_request_is_headers_only_and_ends_in_5_s(fw):
+    net = Net(fw, {'https://coverartarchive': b''})
+    assert caa(fw, net)[0] == 1 and (net.opts[44], net.opts[13]) == (1, 5)  # NOBODY, TIMEOUT
+
+
+def growth(call):
+    """What call leaves on the heap: the least of three after a first, each from a collected Python heap. Under ASan
+    conftest's heap stays put, so only the plain run tells."""
+    call()
+    grew = []
+    for _ in range(3):
+        gc.collect()
+        used = heap()
+        call()
+        grew.append(heap() - used)
+    return min(grew)
+
+
+def test_every_reply_is_freed_and_every_tree_deleted(fw):
+    """A search's buffer is 512 KB and each of the cover searches' two 256 KB, whatever the reply."""
+    Net(fw, {LRCLIB: (lambda url: b'{}' if 'Busy' in url else b'[]',), 'https://musicbrainz': b'{}', ITUNES: b'{}'})
+    for call in (lambda: search(fw, b'Busy'), lambda: search(fw), Covers(fw, album=b'A').fn):
+        assert growth(call) < 32 << 10
+    trees = [a[0] for _, a in fw.calls('cJSON_Delete')]
+    assert len(set(trees)) == len(trees) == len(fw.calls('cJSON_Parse')) == 12  # 4 searches' one, 4 cover searches' two
 
 
 class Copy:
@@ -1107,7 +1161,7 @@ def test_an_accepted_match_goes_beside_the_playing_song_and_its_hiding_copy_goes
     Queue(fw, mcl, [records.song(b'/m/X/song.flac'), records.song(b'/m/Y/song.mp3')], pos=1)  # both make song.lrc
     disk = Disk(fw, {'/tmp/oslyric_1': b'lyrics', '/mnt/mmc/.downpic/song.lrc': b'stock'})
     assert save(fw, b'song.lrc') == (1, ':')  # system() runs nothing
-    assert disk.files == {'/tmp/oslyric_1': b'lyrics', '/m/Y/song.lrc': b'lyrics'}
+    assert disk.files == {'/tmp/oslyric_1': b'lyrics', '/m/Y/song.lrc': b'lyrics'} and not disk.open  # each closed
 
 
 def test_an_accepted_match_keeps_the_old_shadow_when_the_final_sync_fails(fw, mcl, records):
@@ -1380,6 +1434,53 @@ def test_a_cancel_between_searches_still_cleans_up_the_jobs_handle(fw, mcl, reco
     assert names[-1] == 'fw_curl_easy_cleanup' and names.count('fw_curl_easy_cleanup') == 1 and not job.al.curl
     assert job.tick() == 0  # the page's timer says how it ended
     summed(fw, job, LJ_CANCELLED, none=1)  # One's; Two's search ended in the cancel
+
+
+def test_a_cancel_while_a_reply_comes_ends_the_transfer_and_saves_none_of_it(fw, mcl, records, more_rows):
+    """A press and USB storage set the same flag: curl's next progress call ends the transfer, not the reply's end or
+    the 20 s timeout."""
+    disk = greatest_hits(fw, mcl, records)
+    job, more, card = Run(fw), More(fw), dict(disk.files)
+
+    def answer(url):
+        job.al.job.cancel = 1
+        return results('[00:01.00] one\n')
+    net = Net(fw, {LRCLIB: (answer,)})
+    more.open()
+    more.click()
+    job.run()
+    assert titles(net) == ['One'] and disk.files == card
+    assert job.tick() == 0
+    summed(fw, job, LJ_CANCELLED)
+
+
+def test_a_job_that_cant_reach_lrclib_says_so(fw, mcl, records, more_rows):
+    greatest_hits(fw, mcl, records)
+    net, job, more = Net(fw), Run(fw), More(fw)
+    more.open()
+    more.click()
+    job.run()
+    assert job.tick() == 0 and titles(net) == ['One', 'Two']  # two unanswered in a row end it
+    summed(fw, job, LJ_OFFLINE, failed=2)
+    assert job.toasts == ["Can't reach LRCLIB"]
+
+
+def test_a_jobs_copy_of_the_album_is_freed(fw, mcl, records, more_rows):
+    """1.8 KB a song, freed as the job ends, or at once when none is a file of its own (a CUE album)."""
+    one, cue = records.song(b'/m/a.flac', album=b'One'), records.song(b'/m/b.flac', album=b'Cue', cue=(0, 9))
+    Queue(fw, mcl, [one, cue]).albums.update({b'One': [one] * 100, b'Cue': [cue] * 100})
+    Disk(fw)  # no such files, so the job asks nothing
+    job, more = Run(fw), More(fw)
+    more.open()
+
+    def press():
+        more.click()
+        job.run()
+        job.tick()
+    for pos in (0, 1):
+        mcl.pos = pos
+        assert growth(press) < 32 << 10
+    assert job.al.job.total == 100 and job.toasts[-1] == 'No album songs on the card'
 
 
 def test_with_airplay_on_the_card_its_row_is_first_and_album_lyrics_one_lower(fw, mcl, records, more_rows):
