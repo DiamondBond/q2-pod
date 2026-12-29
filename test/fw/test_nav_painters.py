@@ -2484,12 +2484,12 @@ def test_playback_group_opens_stocks_page_again_and_keeps_stock_button_ids(fw, g
         for choice, on, selected in [(power, True, 'Studio'), (room, True, 'Spatial'), (power, False, 'Spatial')]:
             click(ui, choice)
             assert value(ui, power) == ('On' if on else 'Off') and value(ui, room) == selected
-            assert value(ui, width) == '115%'
+            assert value(ui, width) == ('130%' if on and selected == 'Spatial' else '115%')
             assert value(ui, smart) == 'On'
             assert value(ui, dynamics) == ('Low' if on else 'Off')
             assert contrast.visible
-        assert settings.written == [('DSESTDSP', 80), ('SURROUND', 1), ('STEREOWIDTH', 17), ('WIDTHMODE', 1),
-                                    ('DSEFDSP', 80), ('DSEXROOM', 3), ('SURROUND', 0)]
+        assert settings.written == [('SURROUND', 1), ('STEREOWIDTH', 21), ('DSESTDSP', 80), ('WIDTHMODE', 1),
+                                    ('DSEFDSP', 71), ('DSEXROOM', 3), ('SURROUND', 0)]
     if group == 'Library & Folders':
         art = rows[-1]
         assert icon(art) == 'playset_foldercover' and C.string_at(fw.calls('widget_set_tr_text')[-1][1][1]) == b'playset_foldercover'

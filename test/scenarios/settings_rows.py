@@ -27,7 +27,7 @@ class RoomMachine(MonoMachine):
 width=(18<<3)|(1<<8)  # 115%, Smart
 effects=width|(1<<9)  # Low
 studio=effects|4|(4<<11)
-spatial=effects|4|(3<<11)
+spatial=(9<<3)|(1<<8)|(1<<9)|4|(3<<11)  # 130%, Smart, Low
 direct_only=4|(5<<11)  # config.ini uses 7 to avoid old trial rooms 5 and 6
 direct=effects|direct_only
 full=1<<14
@@ -41,15 +41,15 @@ for room,name in [(3,'Spatial'),(7,'Off'),(4,'Studio')]:
     assert row_text(m,rows[0])=='DSE: Off' and not m.updates
 for level,name in [(2,'Presence only'),(0,'Off'),(1,'Full range')]:
     assert click(5)==[(level,'Q2POD','DSECONTRAST')] and row_text(m,rows[5])=='Spectral Contrast: '+name and not m.updates
-assert click(0)==[(80,'Q2POD','DSESTDSP'),(1,'Q2POD','SURROUND'),(17,'Q2POD','STEREOWIDTH'),(1,'Q2POD','WIDTHMODE')]
+assert click(0)==[(1,'Q2POD','SURROUND'),(21,'Q2POD','STEREOWIDTH'),(80,'Q2POD','DSESTDSP'),(1,'Q2POD','WIDTHMODE')]
 assert row_text(m,rows[0])=='DSE: On'
 assert m.get(m.flag)==studio|full
 assert row_text(m,rows[2])=='Stereo Width: 115%' and row_text(m,rows[3])=='Smart Width: On' and row_text(m,rows[4])=='Dynamics: gain_low'
 assert click(5)==[(2,'Q2POD','DSECONTRAST')] and row_text(m,rows[5])=='Spectral Contrast: Presence only'
 assert m.get(m.flag)==studio|presence
 assert click(5)==[(0,'Q2POD','DSECONTRAST')] and row_text(m,rows[5])=='Spectral Contrast: Off' and m.get(m.flag)==studio
-assert click(1)==[(80,'Q2POD','DSEFDSP'),(3,'Q2POD','DSEXROOM')] and row_text(m,rows[1])=='Room: Spatial'
-assert row_text(m,rows[2])=='Stereo Width: 115%' and row_text(m,rows[3])=='Smart Width: On' and row_text(m,rows[4])=='Dynamics: gain_low'
+assert click(1)==[(71,'Q2POD','DSEFDSP'),(3,'Q2POD','DSEXROOM')] and row_text(m,rows[1])=='Room: Spatial'
+assert row_text(m,rows[2])=='Stereo Width: 130%' and row_text(m,rows[3])=='Smart Width: On' and row_text(m,rows[4])=='Dynamics: gain_low'
 m.updates.clear()
 assert click(1)==[(80,'Q2POD','DSEDIRECT'),(7,'Q2POD','DSEXROOM')] and m.updates==[direct]
 assert row_text(m,rows[0])=='DSE: On' and row_text(m,rows[1])=='Room: Off'
@@ -79,7 +79,7 @@ for config,initial,first,contrast in [({},'Off',studio,full),
     pair=[spatial,studio] if first==studio else [studio,spatial]
     for word in [first]+pair*2:
         name={studio:'Studio',spatial:'Spatial',direct_only:'Off'}[word]
-        expected=word & ~width if first==direct_only else word  # saved 100%, Smart off
+        expected=word & ~(0x3f<<3) if first==direct_only else word  # saved 100%, Smart off
         assert tile('KEY_CENTER')==['DSE','On' if word==direct_only else name] and m.updates==[expected|contrast]
         assert row_text(m,rows[0])=='DSE: On' and row_text(m,rows[1])=='Room: '+name
     m.refuse=True

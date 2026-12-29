@@ -2947,6 +2947,15 @@ def test_a_failed_pause_exit_cannot_resume_the_room_or_overwrite_shared_width(fw
     assert shared['/tmp/q2crossfeed'] == 11 << 3
 
 
+def test_partial_dsp_save_uses_the_width_of_the_room_actually_playing(fw):
+    p, shared = dsp_page(fw, SURROUND=1, DSEXROOM=3, STEREOWIDTH=21, WIDTHMODE=1)
+    assert ask(fw, p.card, b'a\ndsp get').startswith(b'a ok\ndsp width=130 ')
+    fw.mock('write_int_config', lambda v, s, k, *_: -int(C.string_at(k) == b'CROSSFEED'))
+    assert ask(fw, p.card, b'b\ndsp set surround=off crossfeed=medium').startswith(b'b error ')
+    assert ask(fw, p.card, b'c\ndsp get') == b'c ok\ndsp width=115 smart=on dynamics=off crossfeed=off surround=off\n'
+    assert shared['/tmp/q2crossfeed'] == 256 | (18 << 3)
+
+
 def test_app_dsp_does_not_overwrite_the_open_width_slider(fw):
     from test_misc import xf
     p, shared = dsp_page(fw)

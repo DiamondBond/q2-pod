@@ -323,6 +323,7 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
         width = level = dynamics = 0;
     int fade = d->started ? d->feed.rate / 50 : 0;
     stereo_history *h = &d->history;
+    /* Spatial can add another 20 points in the midrange inside studio_split. */
     int percent = width == WIDTH_AUTO ? 130 : width ? width_percent(width - 1) : 100;
     int smart = (setting & WIDTH_SMART) && percent > 100 ? width : 0;
     if (smart) width = 0;

@@ -1029,7 +1029,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   <ol class="steps">
     <li>Connect headphones or IEMs. Open <a href="#dse">Playback → DSE</a>, just below <b>Volume</b>.</li>
     <li>Turn on <b>DSE</b>. Under <b>Room</b>, choose <b>Studio</b> or <b>Spatial</b>.</li>
-    <li>Set <b>Stereo Width</b> to <b>115%</b>, <b>Smart Width</b> to <b>On</b>, <b>Dynamics</b> to <b>Low</b> and <b>Spectral Contrast</b> to <b>Full range</b>.</li>
+    <li>Start with <b>Smart Width On</b> at <b>115%</b> in Studio or <b>130%</b> in Spatial. Choose <b>Auto</b> to let the music set the width. Set <b>Dynamics</b> to <b>Low</b> and <b>Spectral Contrast</b> to <b>Full range</b>.</li>
   </ol>
   <div class="note"><p>Turn off <b>Night Listening</b> and <b>Crossfade</b>.</p></div>
   <p>For quick comparisons, assign <a href="#sound-shortcuts">DSP Panel</a> to <b>System settings → Controls → Shortcut Gesture</b>. Push <b>Centre + Return</b>. Tap <b>DSE</b> to change rooms or hold <b>Smart Width</b> to adjust the manual width.</p>
@@ -1046,12 +1046,13 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
       <tr><td>DSE</td><td>DSE starts <b>Off</b>. <b>Paused</b> means <a href="#channels">Crossfeed</a> is playing instead. Lower the volume before switching DSE off, as the level can rise.</td></tr>
       <tr><td>Room</td><td>Cycle through <b>Studio</b> (default) for a focused nearfield sound, <b>Spatial</b> for more depth and ambience, and <b>Off</b> to skip the speakers and reflections. You can change this setting while DSE is off or paused.</td></tr>
       <tr><td>Stereo Width</td><td>Turn the wheel or drag from 50% to 150% in 5% steps. Try 80% for a narrower stage or 100% for the original width. Centre or Return saves the change. In Auto, the slider is locked in both DSE and <a href="#channels">Channels</a>.</td></tr>
-      <tr><td>Smart Width</td><td>Try <b>Auto</b> on shuffle. It chooses a limit from 100% to 130% as the music changes. It leaves mono alone and backs off when the recording is already wide. To return to your saved percentage, choose <b>On</b> for a focused centre above 100% or <b>Off</b> for plain stereo width.</td></tr>
+      <tr><td>Smart Width</td><td><b>Auto</b> adjusts width throughout playback, in any play order. Its limit ranges from 100% to 130%, or up to 150% in the midrange in Spatial. <b>On</b> uses your percentage as the limit above 100%. Both modes protect the centre and ease off on nearly mono and very wide recordings. <b>Off</b> applies your percentage directly.</td></tr>
       <tr><td>Dynamics</td><td>Choose <b>Off</b>, <b>Low</b> or <b>High</b>. Try Low to bring out the start of a drum hit under a sustained note.</td></tr>
       <tr><td>Spectral Contrast</td><td><b>Full range</b> (default) adds small peaks and dips from 2.5 to 20 kHz. <b>Presence only</b> stops at 7.075 kHz. Choose <b>Off</b> for neither. DSE remembers your choice. You can set it with DSE off and hear it with DSE on, even with Room off.</td></tr>
     </tbody>
   </table>
-  <p>When you first turn on DSE, each width setting you haven’t saved takes its <a href="#dsp">recommended value</a> of <b>115% Stereo Width</b> or <b>Smart Width On</b>. Both settings stay with you across rooms, Crossfeed and DSE Off. Studio and Spatial start with <b>Dynamics Low</b>. <b>Room Off</b> keeps your DSE Dynamics setting and 6 dB of headroom. Turning DSE off restores your regular Dynamics setting.</p>
+  <p>When you first turn on DSE, <b>Smart Width</b> starts <b>On</b> unless you’ve already chosen a mode. Until you save a percentage, Stereo Width follows the room at <b>130% in Spatial</b> and <b>115% elsewhere</b>. A percentage saved by you, a preset or an earlier version stays with you across rooms, Crossfeed and DSE Off. Auto ignores it until you choose On or Off.</p>
+  <p>Studio and Spatial start with <b>Dynamics Low</b>. <b>Room Off</b> keeps your DSE Dynamics setting and 6 dB of headroom. Turning DSE off restores your regular Dynamics setting.</p>
   <p>Rooms work with stereo music at 44.1, 48, 88.2, 96, 176.4, 192, 352.8 and 384 kHz. Playback stays at the original rate. Other rates play without the room effect.</p>
   </div>
 
@@ -1592,7 +1593,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
     <li><b>EQ Presets</b> opens <a href="#eq3">Simple → Presets</a>. Pick a preset to hear it immediately, including any saved output settings. You return to your screen with the preset name. Press Return to cancel.</li>
     <li><b>Cycle Crossfeed</b> steps through Off → Low → Medium → High → Off. If Crossfeed is paused, the first press restores the last level.</li>
     <li><b>Toggle Surround</b> turns <a href="#dse">DSE</a> on or off without changing the Room setting. When one effect pauses or resumes the other, both settings appear briefly on your screen.</li>
-    <li><b>Toggle Smart Width</b> switches between Off and the Smart Width mode you used last. Choose <b>Auto</b> in <a href="#dse">Playback → DSE</a> or set <a href="#channels">Stereo Width</a> above 100% for <b>On</b>.</li>
+    <li><b>Toggle Smart Width</b> compares On or Auto with Off. If you switch Auto off, the shortcut brings it back until you change the manual width or restart the player. To select Auto again, go to <a href="#dse">Playback → DSE</a>.</li>
     <li><b>Cycle Dynamics</b> steps through Off → Low → High → Off.</li>
   </ul>
   </div>

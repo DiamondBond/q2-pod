@@ -28,7 +28,7 @@ static inline float smooth_level(float y) {
 /* Measure the whole mix above the bass. (L-R)^2 / (L^2+R^2) is zero
  * for mono, .40 for a side half as loud as the centre, one for equal
  * mid and side power. Normalise each hop first so a loud passage can't
- * set the width of a quiet one that follows. Start Auto at 115%. */
+ * set the width of a quiet one that follows. Start Auto at half scale. */
 static inline void width_measure(width_meter *m, float difference, float total) {
     if (!(total > 1e-15f)) {
         *m = (width_meter){ 0 };
@@ -42,7 +42,7 @@ static inline void width_measure(width_meter *m, float difference, float total) 
 }
 
 /* Ease off near mono and before the sides reach the centre's level.
- * Auto uses the slower average to choose how much of 30% to offer.
+ * Auto uses the slower average to choose a fraction of the room's limit.
  * The faster check applies to both choices, before per-band protection. */
 static inline float width_scale(const width_meter *m, int automatic) {
     float scale = smooth_level((m->share - .04f) / .06f) * smooth_level((.80f - m->share) / .20f);

@@ -203,45 +203,70 @@ static inline float track_power(float old, float x, float a) {
     return y > 1e-18f ? y : 0;
 }
 
-/* A single source with interchannel delay may look like diffuse sound.
- * Check normalised correlation at either sign of delay up to 5 ms.
- * Difference the samples for this test only. Never shift the music. */
-static float delayed_copy(spatial *x, const float *input) {
+/* In the mid/side check, compare two 1:2:1 averages four frames apart.
+ * This rejects steady bass and softens the treble where half a sample
+ * of delay after downsampling can hide a copy. Only the detector sees it. */
+static inline float lag_sample(const float *p, int sides) {
+    if (!sides) return p[0] - .90f * p[-2];
+    return (p[0] - p[-8]) + 2 * (p[-2] - p[-10]) + (p[-4] - p[-12]);
+}
+
+/* Search either sign of delay up to 5 ms. Split the original sample
+ * budget between L/R and mid/side, still testing every whole-frame lag. */
+static float delay_score(spatial *x, const float *input, int sides, int step) {
     int lag = x->lag_frames;
-    /* Only the right channel slides. Keep just the left samples used by every lag. */
+    int first = sides ? 6 : 1;
     float left = 0, maximum = 0;
     int count = 0;
-    for (int i = lag + 1; i < WINDOW - lag; i += 4) {
-        float a = analysis_sample(input[2 * i] - .90f * input[2 * i - 2]);
+    for (int i = lag + first; i < WINDOW - lag; i += step) {
+        const float *p = input + 2 * i;
+        float a = lag_sample(p, sides);
+        if (sides) a += lag_sample(p + 1, sides);
+        a = analysis_sample(a);
         x->left[count++] = a;
         left += a * a;
     }
     if (left < 1e-15f) return 1;
-    for (int i = 1; i < WINDOW; ++i)
-        x->right[i] = analysis_sample(input[2 * i + 1] - .90f * input[2 * i - 1]);
+    for (int i = first; i < WINDOW; ++i) {
+        const float *p = input + 2 * i;
+        float b = lag_sample(p + 1, sides);
+        if (sides) b -= lag_sample(p, sides);
+        x->right[i] = analysis_sample(b);
+    }
     /* Test four delays in parallel without changing the order of any
      * dot product. Start with zero for mono. At 44.1 and 48 kHz a side
      * of the search is exactly 55 or 60 full vectors. */
     for (int k = 0; k <= 2 * lag; k += 4) {
         int d = !k ? 0 : k <= lag ? -k : k - lag - 3;
         four right = { 0 }, product = { 0 };
-        const float *start = x->right + (lag + 1 + d);
+        const float *start = x->right + (lag + first + d);
         for (int i = 0; i < count; ++i) {
-            four b = LOAD(start + 4 * i);
+            four b = LOAD(start + step * i);
             right += b * b;
             product += b * x->left[i];
         }
         for (int j = 0; j < 4; ++j) {
             /* Even the smallest denominator caps these scores at .64,
-             * below the .76 threshold. Avoid both tiny products. */
+             * below either threshold. Avoid both tiny products. */
             float p = product[j];
             if (__builtin_fabsf(p) < 8e-16f) continue;
             float score = p * p / (left * right[j] + 1e-30f);
             if (score > maximum) maximum = score;
         }
-        if (maximum >= .98f) break;
+        if (maximum >= (sides ? .84f : .98f)) return 1;
     }
-    return raised((maximum - .76f) / .22f);
+    /* A double between lags can peak below a whole-frame copy. */
+    return sides ? raised((maximum - .72f) / .12f) : raised((maximum - .76f) / .22f);
+}
+
+static float delayed_copy(spatial *x, const float *input) {
+    /* At startup only the last hop has audio. Keep the denser L/R
+     * check until there is enough history to compare mid and side. */
+    if (!x->stream.meter.share) return delay_score(x, input, 0, 4);
+    float lr = delay_score(x, input, 0, 8);
+    if (lr == 1) return lr;
+    float ms = delay_score(x, input, 1, 8);
+    return lr > ms ? lr : ms;
 }
 
 static inline vector spatial_scale(vector v, four g) { return (vector){ v.re * g, v.im * g }; }
