@@ -416,6 +416,50 @@ def delayed_side(process, rate, room):
                 assert abs(20*np.log10(ratio)) < .05, (room, rate, mode, ratio)
 
 
+def mixed_delay(process, rate, room):
+    # A clear mid/side delay can suppress unrelated lower detail.
+    # Treble can instead hide the very same delay from a full-band check.
+    rng = np.random.default_rng(3433)
+
+    def noise(lo, hi):
+        sos = signal.butter(6, (lo, hi), fs=rate, btype='bandpass', output='sos')
+        y = signal.sosfilt(sos, rng.normal(size=(2, 2*rate)))
+        return .025*y/y.std(axis=1, keepdims=True)
+
+    lead, other = noise(1300, 3750)
+    copy = np.roll(lead, round(.003*rate))
+    for lo, hi in ((475, 920), (6800, 8700)):
+        mid, side = noise(lo, hi)
+
+        def bands(y):
+            power = abs(np.fft.rfft((y[:, 0]-y[:, 1])*np.hanning(rate)))**2
+            return np.array([power[1500:3500].sum(), power[lo:hi].sum()])
+
+        for delayed in (False, True):
+            m = lead+.5*mid
+            # Switch between the copy and unrelated detail in both directions.
+            voice = np.r_[other[:rate], copy[rate:]] if delayed else np.r_[copy[:rate], other[rate:]]
+            s = .35*(voice+.5*side)
+            x = np.column_stack((m+s, m-s))
+            plain = process(x, rate, room)[rate:]
+            for mode in (AUTO, (11 << 3) | 256):
+                wide = process(x, rate, room, mode)[rate:]
+                assert np.max(abs((wide-plain).sum(axis=1))) < 1e-6
+                voice, backing = 10*np.log10(bands(wide)/bands(plain))
+                assert abs(voice) < .02 if delayed else voice > .1, (room, rate, mode, lo, voice)
+                assert backing > .1, (room, rate, mode, lo, backing)
+
+    # A moving double can lose local coherence even when the full mix
+    # has a strong delay match. Keep protecting it as the delay moves.
+    i = np.arange(len(lead))
+    delay = (3+np.sin(2*np.pi*i/rate))*rate/1000
+    side = .35*np.interp(i-delay, i, lead)
+    x = np.column_stack((lead+side, lead-side))
+    plain, wide = (process(x, rate, room, f)[rate:] for f in (0, AUTO))
+    ratio = np.linalg.norm(wide[:, 0]-wide[:, 1])/np.linalg.norm(plain[:, 0]-plain[:, 1])
+    assert abs(20*np.log10(ratio)) < .05, (room, rate, ratio)
+
+
 def auto_width(process, rate):
     # One continuous stream. A separate treble band can make the mix very
     # wide or nearly mono while the backing alone still invites widening.
@@ -516,6 +560,7 @@ def check(process, old=None):
             width_dynamics(process, rate, room, noise)
             delayed_side(process, rate, room)
             if rate in RATES[:2]:
+                mixed_delay(process, rate, room)
                 width_onset(process, rate, room)
             # An explicit 100% with Smart on must match neutral width, even
             # while Dynamics Low and Full range are processing a stereo mix.

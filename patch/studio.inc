@@ -65,7 +65,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
     _Static_assert((int)COUNT <= ROOM_BANDS, "Studio band state");
     spatial_stream *v = &x->stream;
     scene_state *s = &v->scene;
-    if (x->width && !(s->tick++ % 4)) s->lag = delayed_copy(x, in);
+    delayed_copy(x, in, edges, COUNT);
     if (!s->frames) s->room = 1;
     float total = x->power[FREQ][0] + x->power[FREQ][1];
     float new_side = studio_side_rise(x);
@@ -113,12 +113,13 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         float limit = spread + bias * guard;
         if (bias && limit > x->width)
             limit = x->width + (limit - x->width) * smooth_level((common - .50f) / .20f);
-        float width = limit * image.detail * (1 - s->lag) * (1 - rise) * amount;
+        float lag = v->copies.lag[j];
+        float width = limit * image.detail * (1 - lag) * (1 - rise) * amount;
         /* Follow new sounds promptly, then let small changes settle.
          * Keep the fast retreat for a coherent source or a delayed copy. */
         float onset = smooth_level(3 * rise + new_side);
         float follow = width > b->width ? .11f + .25f * onset
-                                        : (!width || s->lag ? .52f : .39f) + .20f * onset;
+                                        : (!width || lag ? .52f : .39f) + .20f * onset;
         b->width = track_power(b->width, width, follow);
         float lift = 1 + x->dynamics * rise * (j < 4 ? 1.09f : j < 13 ? .94f : .66f);
         /* Restore bass lost to crossfeed. For a pan, compensate both
