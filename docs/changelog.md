@@ -1,38 +1,45 @@
 # Changelog
 
 - **2.1.4**:
-  - **Playback → DSE** brings the DSE switch, Room, Stereo Width, Smart Width, Dynamics and Spectral Contrast together below Volume. **Channels** and **DSE** share one **Stereo Width** slider. Turn the wheel or drag to preview changes from 50% to 150% in 5% steps.
-  - Choose **Studio** (default) for a focused nearfield sound or **Spatial** for more depth and ambience. Saved DSE 1.0, Pro and X selections open in Studio. DSE Field becomes Spatial. See the [Studio and Spatial measurements](https://diamondbond.github.io/q2-pod/dse/studio-and-spatial.html).
-  - In **Studio** and **Spatial**, **Smart Width** keeps the centre steady and limits extra widening in the treble.
-  - With **Room Off**, DSE skips the speakers and reflections. You still get 6 dB of headroom and can adjust width, dynamics and Spectral Contrast. You can choose a room while DSE is off or paused.
-  - DSE starts **Off** with **Studio** and **Full range** selected. Studio and Spatial start with **Dynamics Low**. The first time you turn on DSE, **Stereo Width** defaults to **115%** and **Smart Width** to **On**. Saved width choices carry across rooms, Crossfeed and DSE Off.
-  - **Stereo Width** keeps vocals closer to their original level when there’s headroom. With DSE off, **Smart Width** adapts to the recording’s stereo separation and backs off extra widening on peaks.
-  - **DSE** uses about 104 KiB less memory at 88.2 and 96 kHz, 53 KiB less at 176.4 and 192 kHz and 3 KiB less at the other supported rates.
-  - Room changes fade through silence to prevent a burst of unprocessed audio. Switching to **Crossfeed** pauses DSE. The two effects blend directly during the switch.
-  - **DSE** plays the last few milliseconds of a song when the queue ends, the next track changes sample rate or the next FLAC changes bit depth. Seeking, skipping or restarting playback clears the previous EQ cut and Night Listening boost.
-  - **Crossfade** plays short tracks in order, avoids sudden level changes with boosted EQ and filters out stray tones when sample rates change. Mono Left and Right still pick the correct side after you switch Swap L/R.
-  - Turning off **EQ** during **Crossfade** no longer clips peaks already boosted by EQ. Removing a band in **Advanced EQ** avoids a click.
-  - **Bluetooth** no longer replays a fragment of an earlier song after a short track at the headphones’ sample rate.
-  - On the **DSP Panel**, tap **DSE** to resume your selection or switch between Studio and Spatial. With Room off, the tile reads **On**. Tap it for Studio. Switch DSE off in **Playback → DSE** or with **Toggle Surround**.
-  - **Spectral Contrast** adds small peaks and dips from 2.5 to 20 kHz with **Full range** or up to 7.075 kHz with **Presence only**. DSE remembers your choice, including **Off**.
-  - **Bluetooth AAC** keeps packet numbers consecutive when you resume music, so a long pause no longer looks like lost audio to your headphones.
-  - **Update Library** now picks up edits to CUE tracks even when only the track or disc number changes.
-  - Previewing the first CUE chapter of an audiobook keeps your place in the whole file. **Resume** skips a jump if the chapter is missing from the list or the book is now too short.
-  - **Ratings** keeps the previous card copy if an export runs out of memory and retries failed writes. If the card copy changes during import, the Q2 checks it again before removing favourites or saving ratings.
-  - **Most Played** and the scrobble log now count repeats of 31- and 32-second songs separately. A podcast or audiobook between two short listens to a song keeps those listens separate.
-  - When the Q2 can’t check a song on the card, **Memory Playback** keeps the saved queue for the next startup and **My Fav** leaves favourites in place.
-  - If a track appears twice in the queue, removing one copy from a card app keeps **Play Next** on the copy you picked. Removing the one you picked cancels that choice.
-  - Changing **Mono Audio** during **Crossfade** also switches the end of the outgoing song to Both, Left or Right.
-  - **Export Settings** now saves **Smooth Crossfade**, the DSE room and its mix settings, **Spectral Contrast**, **Show Action Covers** and each theme’s **Blur**, **Popup Blur**, **Full Cover** and **Blurred Background** choices.
-  - If the audio format changes unexpectedly during a track, **EQ**, **Crossfeed**, **DSE** and **Crossfade** no longer replay a fragment of the earlier sound.
-  - **Import Playlists** keeps your existing playlist if the Q2 hits an error while reading or converting its replacement. Other files still import.
-  - **Advanced EQ** keeps loud peaks under control even when several bands boost the same frequency by the maximum amount.
-  - In **Prism**, **Now Playing** shows the cover without an outline. The More, play mode and heart buttons have smoother edges.
-  - In **Classic**, **Now Playing** no longer shows solid strips around the tilted cover and under the progress bar when **Blur** is on.
-  - In **Carbon**, **Luminous 3** and other card themes with a thin progress bar, you can tap or drag just above or below the line to seek. This works with themes already on the card.
-  - **Split Home** updates the song title and artist as playback advances, even when the next song uses the same cover.
-  - When a theme sets **Light Mode**, the startup logo now matches its light or dark background. This also works with older themes installed as separate downloads.
-  - In the **App Store**, **UPDATE** now uses the same colour as the app name so it stays readable with a dark accent.
+  - **Diamond Sound Engine (DSE)**
+    - **Realistic Surround** and **Listening Room** have moved from **Playback → Channels** to [**Playback → DSE**](https://diamondbond.github.io/q2-pod/guide/#dse), just below **Volume**. Turn on **DSE** and choose a **Room**. You can change rooms even when DSE is off or paused.
+    - Choose **Studio** (default) for a focused nearfield sound or **Spatial** for more depth and ambience. Upgrading from 2.1.3 maps both **DSE X** and **DSE 1.0** to Studio. Saved DSE Pro selections also open in Studio. DSE Field becomes Spatial. See the [Studio and Spatial measurement report](https://diamondbond.github.io/q2-pod/dse/studio-and-spatial.html).
+    - DSE starts **Off** with **Studio** and **Full range** selected. Studio and Spatial start with **Dynamics Low**. The first time you turn on DSE, it sets **Stereo Width** to **115%** and **Smart Width** to **On** unless you’ve already saved a choice for that setting. Both choices carry across rooms, Crossfeed and DSE Off. See the [recommended DSP pipeline](https://diamondbond.github.io/q2-pod/guide/#dsp).
+    - With DSE on and **Room** set to **Off**, you skip the speakers and reflections but keep 6 dB of headroom, width, dynamics and Spectral Contrast. Turning DSE off restores your usual Dynamics setting.
+    - **Channels** and **DSE** share one **Stereo Width** slider. Turn the wheel or drag to preview changes from 50% to 150% in 5% steps. If you seek during a width change, playback resumes at the selected width.
+    - In **Studio** and **Spatial**, **Smart Width** keeps the centre steady and limits extra widening in the treble.
+    - **Stereo Width** keeps vocals closer to their original level when there’s headroom. With DSE off, **Smart Width** adapts to the recording’s stereo separation and backs off extra widening on peaks.
+    - **Spectral Contrast** adds small peaks and dips from 2.5 to 20 kHz with **Full range** or up to 7.075 kHz with **Presence only**. DSE remembers your choice, including **Off**.
+    - On the **DSP Panel**, tap **DSE** to resume your selection or switch between Studio and Spatial. With Room off, the tile reads **On**. Tap it for Studio. Switch DSE off in **Playback → DSE** or with **Toggle Surround**.
+    - Room changes fade through silence to prevent a burst of unprocessed audio. Switching to **Crossfeed** pauses DSE. The two effects blend directly during the switch.
+    - **DSE** uses about 104 KiB less memory at 88.2 and 96 kHz, 53 KiB less at 176.4 and 192 kHz and 3 KiB less at the other supported rates.
+  - **Playback, EQ and Bluetooth**
+    - **DSE** plays the last few milliseconds of a song when the queue ends, the next track changes sample rate or the next FLAC changes bit depth. Seeking, skipping or restarting playback clears the previous EQ cut and Night Listening boost.
+    - **Crossfade** plays short tracks in order, avoids sudden level changes with boosted EQ and filters out stray tones when sample rates change. Mono Left and Right still pick the correct side after you switch Swap L/R.
+    - Changing **Mono Audio** during **Crossfade** also switches the end of the outgoing song to Both, Left or Right.
+    - Turning off **EQ** during **Crossfade** no longer clips peaks already boosted by EQ. Removing a band in **Advanced EQ** avoids a click.
+    - **Advanced EQ** keeps loud peaks under control even when several bands boost the same frequency by the maximum amount.
+    - **Bluetooth** no longer replays a fragment of an earlier song after a short track at the headphones’ sample rate.
+    - **Bluetooth AAC** keeps packet numbers consecutive when you resume music, so a long pause no longer looks like lost audio to your headphones.
+    - If the audio format changes unexpectedly during a track, **EQ**, **Crossfeed**, **DSE** and **Crossfade** no longer replay a fragment of the earlier sound.
+  - **Library and queue**
+    - **Update Library** now picks up edits to CUE tracks even when only the track or disc number changes.
+    - Previewing the first CUE chapter of an audiobook keeps your place in the whole file. **Resume** skips a jump if the chapter is missing from the list or the book is now too short.
+    - **Ratings** keeps the previous card copy if an export runs out of memory and retries failed writes. If the card copy changes during import, the Q2 checks it again before removing favourites or saving ratings.
+    - **Most Played** and the scrobble log now count repeats of 31- and 32-second songs separately. A podcast or audiobook between two short listens to a song keeps those listens separate.
+    - When the Q2 can’t check a song on the card, **Memory Playback** keeps the saved queue for the next startup and **My Fav** leaves favourites in place.
+    - If a track appears twice in the queue, removing one copy from a card app keeps **Play Next** on the copy you picked. Removing the one you picked cancels that choice.
+    - **Import Playlists** keeps your existing playlist if the Q2 hits an error while reading or converting its replacement. Other files still import.
+  - **Settings, themes and apps**
+    - **Export Settings** now saves **Smooth Crossfade**, the DSE room and its mix settings, **Spectral Contrast**, **Show Action Covers** and each theme’s **Blur**, **Popup Blur**, **Full Cover** and **Blurred Background** choices.
+    - **Import Settings** keeps the preferences of themes missing from a backup. If you plan to go back to older firmware, keep a copy of your old backup. Older versions may reject a file with newer settings.
+    - In **Prism**, **Now Playing** shows the cover without an outline. The More, play mode and heart buttons have smoother edges.
+    - In **Classic**, **Now Playing** no longer shows solid strips around the tilted cover and under the progress bar when **Blur** is on.
+    - In **Carbon**, **Luminous 3** and other card themes with a thin progress bar, you can tap or drag just above or below the line to seek. This works with themes already on the card.
+    - **Split Home** updates the song title and artist as playback advances, even when the next song uses the same cover.
+    - When a theme sets **Light Mode**, the startup logo now matches its light or dark background. This also works with older themes installed as separate downloads.
+    - In the **App Store**, **UPDATE** now uses the same colour as the app name so it stays readable with a dark accent.
+    - The **App Store** now lists [YouTube](https://github.com/lampsonlnguyen/q2-youtube). After installing the card app, open **Streaming → YouTube** to search, stream audio or save songs for offline listening. No account is needed.
 - **2.1.3**:
   - Turn on **Playback → Channels → Realistic Surround** to show **Listening Room**. **DSE X** is the default room, with a wider spread of reflections. Choose **DSE 1.0** for the original sound.
   - **Prism**, **Neo**, **Dial**, **CD Noir**, **Vinyl Strobe**, **Cupertino** and **Cupertino Compact** each include both looks in one download. **Appearance → Light Mode** switches the colours and pictures immediately. Cupertino Compact’s **Wine** variant works in both modes. If you use the other half of a pair, such as **CD Discman** or **Prism Light**, choose the combined theme once.
