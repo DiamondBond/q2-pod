@@ -2880,6 +2880,18 @@ def test_no_check_without_wi_fi_or_while_a_press_downloads(fw):
     assert len(p.workers) == 1
 
 
+def test_a_release_check_that_cannot_start_retries_after_an_hour(fw):
+    p = Poll(fw, slot(fw))
+    fw.mock('fw_pthread_create', lambda *_: 11)
+    p.poll()
+    assert not p.nc.busy and not fw.calls('fw_pthread_detach')
+    fw.mock('fw_pthread_create', lambda t, a, fn, arg, *_: p.workers.append(fn) or 0)
+    p.poll(HOUR - NU_POLL)
+    assert not p.workers
+    p.poll()
+    assert p.nc.busy and len(p.workers) == 1
+
+
 def test_polls_are_two_seconds_apart(fw):
     p = Poll(fw, slot(fw), wifi=-1)
     p.poll()

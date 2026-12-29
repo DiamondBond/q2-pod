@@ -1850,6 +1850,15 @@ def test_stall_identifies_only_a_dac_ioctl_and_keeps_the_stack(fw, power, nr, ar
     assert s.record == s.expect(STALL_MS).replace(STALL_MEMORY, note + STALL_MEMORY)
 
 
+def test_stall_record_skips_missing_counters_and_matches_only_at_a_line_start(fw, power):
+    s = Stall(fw, power)
+    del s.files[b'/proc/meminfo']
+    s.files[b'/proc/vmstat'] = b'thread_pgmajfault 91\npgmajfault 4\nworkingset_refault 22\n'
+    s.step()
+    s.wait(STALL_MS)
+    assert s.record == s.expect(STALL_MS).replace(STALL_MEMORY, b'pgmajfault 4\n')
+
+
 def test_stall_record_at_20_and_45_s(fw, power):
     s = Stall(fw, power)
     s.step()  # the thread's first wake after the pass: the time counts from here

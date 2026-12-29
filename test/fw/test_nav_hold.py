@@ -3799,6 +3799,7 @@ def hires_button(hold, page='localmusic_page', **config):
     """Stock's 11 Library buttons, restacked and hidden by the firmware."""
     fw, ui = hold.fw, hold.ui
     Config(fw, HIDEHIRES=0, **config)
+    fw.mock('stock_localmusic_trampoline', lambda *_: 0)
     hold.songs_page(page, range(11), showlist=False)
     ui.nodes[hold.list].name = 'scroll_view_localmusic'
     row = ui.kids(hold.list)[5]
@@ -3851,6 +3852,26 @@ def test_hi_res_hold_marks_the_view_and_only_a_pick_saves_it(hold, fw, ui, st, p
 def test_hi_res_defaults_to_artists_and_a_failed_open_leaves_no_filter(hold, fw, ui, config):
     ui.click(hires_button(hold, **config))
     assert ui.contexts == [('localmusic/localclass_page', 0xf004)] and not fw.var('hires_active', C.c_int).value
+
+
+def test_hi_res_keeps_the_previous_view_when_a_pick_cannot_be_saved(hold, fw, ui):
+    button = hires_button(hold, HIRESVIEW=1)
+    fw.mock('write_int_config', lambda *_: -1)
+    hold.choose('Albums')
+    assert not fw.calls('write_int_config') and not ui.toasts
+    hold.choose('All Songs')
+    assert ui.toasts == ['Save failed; settings unchanged']
+    ui.click(button)
+    assert ui.contexts[-1][0] == 'localmusic/album_page'
+
+
+def test_hi_res_closes_a_page_that_cannot_clear_its_filter_on_exit(hold, fw, ui):
+    button = hires_button(hold, HIRESVIEW=2)
+    ui.routes['localmusic/allmusic_page'] = lambda ctx: ui.window('allmusic_page')
+    fw.mock('widget_on', lambda *_: 0)
+    ui.click(button)
+    assert fw.calls('window_manager_close_window_force') and ui.top() == hold.page
+    assert not fw.var('hires_active', C.c_int).value
 
 
 def pressed_shortcut(fw, ui, target, page):

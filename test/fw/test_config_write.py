@@ -224,6 +224,16 @@ def test_a_save_drops_what_stocks_writer_does(fw, junk):
     assert flash.files == {INI: WHOLE.replace(b'BLUETOOTH=0', b'BLUETOOTH=1')}
 
 
+@pytest.mark.parametrize('section, value', [(b'S' * 254, b'1'), (b'S', b'1' * 254)])
+def test_a_section_or_entry_one_byte_too_long_cannot_replace_the_file(fw, section, value):
+    flash = Flash(fw, {INI: WHOLE})
+    assert flash.save(INI.encode(), section, b'K', value) == -1
+    assert flash.files == {INI: WHOLE} and not flash.fds and not flash.depth
+    section, value = section[:253], value[:253]
+    assert flash.save(INI.encode(), section, b'K', value) == 0
+    assert flash.files == {INI: WHOLE + b'[' + section + b']\nK=' + value + b'\n'}
+
+
 def test_a_last_line_without_its_newline_is_a_line(fw):
     """Stock's default config.ini ends "NAVHIDE=0": a copy without that line is a line short."""
     whole = b'[SYSSET]\nBLUETOOTH=0\nWHEELMODE=0\nNAVHIDE=0'
