@@ -2896,6 +2896,15 @@ def test_app_dsp_width_uses_percent_for_both_sets_of_saved_ids(fw):
     assert p.card.state().mode == EQ_OFF and fw.calls('stock_eq_trampoline')
 
 
+@pytest.mark.parametrize('level, expected', [('off', 0), ('low', 1)])
+def test_leaving_a_room_applies_dynamics_to_the_destination(fw, level, expected):
+    p, shared = dsp_page(fw, SURROUND=1, DYNAMICS=2)
+    reply = ask(fw, p.card, f'a\ndsp set crossfeed=high dynamics={level} smart=auto'.encode())
+    assert reply == f'a ok\ndsp width=115 smart=auto dynamics={level} crossfeed=high surround=paused\n'.encode()
+    assert shared['/tmp/q2crossfeed'] == (expected << 9) | 256 | (31 << 3) | 3
+    assert ('Q2POD', 'DYNAMICS', expected) in p.config
+
+
 def test_app_dsp_headphone_settings_keep_the_paused_effect_across_an_output_change(fw):
     from test_headset import USB
     p, shared = dsp_page(fw, SURROUND=1, DYNAMICS=2, DSEXROOM=0)

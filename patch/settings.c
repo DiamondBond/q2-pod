@@ -618,12 +618,12 @@ static int headphones(int level, int mode, int room, mix_edit edit) {
      * mustn't bring Surround back or apply a preset to the wrong mix. */
     int ok = (mode || save_channel(POD_SURROUND, 0)) && save_channel(POD_CROSSFEED, level) &&
              save_channel(POD_ROOM, room) && (!mode || save_channel(POD_SURROUND, mode));
+    int save_dynamics = ok && to == ROOM_LIMIT && edit.dyn;
     if (ok) {
         ok = save_channel(POD_WIDTH, width);
         if (ok && pending >= 0) ok = save_mix(to, pending);
         ok &= save_channel(POD_WIDTH_MODE, edit.smart - 1);
         if (edit.width && saved_width == width) resume_auto = 0;
-        if (to == ROOM_LIMIT) ok &= save_channel(POD_DYNAMICS, edit.dyn - 1);
     }
     /* A partial save can still change the active room. */
     int now = active_room();
@@ -641,6 +641,8 @@ static int headphones(int level, int mode, int room, mix_edit edit) {
         }
         pod_text(POD_DYNAMICS);
     }
+    /* Compare a preset's Dynamics with the restored level outside the room. */
+    if (save_dynamics) ok &= save_channel(POD_DYNAMICS, edit.dyn - 1);
     /* Publish all changes to the player together. */
     pod_text(POD_CROSSFEED);
     pod_text(POD_SURROUND);
