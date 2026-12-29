@@ -31,6 +31,7 @@ typedef struct {
 typedef struct {
     covariance band;
     float energy, mid, side, width, rise, detail;
+    float side_send, motion, last_phase;
 } spatial_bin;
 /* Whole bands from roughly 500 Hz to 8 kHz at either base rate. */
 enum { ROOM_BANDS = 23, COPY_FIRST = 11, COPY_END = 190 };
@@ -71,6 +72,7 @@ typedef struct spatial {
     double power[FREQ + 1][4];
     covariance dc;
     four gain[FREQ];
+    float reflected_side[FREQ];
     /* The delay search finishes before studio_split fills every angle. */
     union {
         four angle[FREQ];

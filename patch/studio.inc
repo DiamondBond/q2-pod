@@ -9,7 +9,7 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Modified for shared analysis, quiet gaps, treble attacks and stereo placement. */
+/* Modified for shared analysis, quiet gaps, treble attacks, stereo placement and reflections. */
 
 /* The bass drum needn't make the voice louder to count as an attack.
  * A decaying peak rejects repeated cycles. A note sliding between bands
@@ -90,7 +90,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
     float sum = 0, roots = 0, diffuse = 0, attacks = 0;
     four last = { 0 }, prior = { 0 };
     unsigned at = 0;
-    float left = 0, solo = 0, prior_pan = 0;
+    float left = 0, solo = 0, prior_pan = 0, prior_send = 0;
     for (unsigned j = 0; j < COUNT; ++j) {
         unsigned lo = edges[j], hi = edges[j + 1];
         const double *a = x->power[lo], *z = x->power[hi];
@@ -198,6 +198,36 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         /* A single pan keeps its balance. Let the previous hop's room
          * estimate attenuate the send where the field is diffuse. */
         float send = (1 - .50f * unit(-common)) * (rank + (1 - rank) * s->room);
+        /* When nearby pitches move the phase between ears, the changing
+         * projection can add tones. Blend at most half of the reflected
+         * difference toward a steadier gain with the same estimated power.
+         * Leave the direct sound and reflections already in flight alone. */
+        width_image instant = width_analyse(band.l, band.r, band.re, band.im);
+        float phase = __builtin_fabsf(instant.phase);
+        if (phase < 1e-8f) phase = 0;
+        float motion = phase * smooth_level((instant.rank - .80f) / .18f) *
+                       smooth_level((__builtin_fabsf(instant.phase - image.phase) - 1e-5f) * 14);
+        float present = smooth_level((__builtin_fabsf(instant.phase - b->last_phase) +
+                                      phase - .002f) / .012f);
+        b->last_phase = instant.phase;
+        float rate = .065f + (1 - present) * (.8f - .065f);
+        b->motion = power > 1e-14f ? track_power(b->motion, motion * present, rate) : 0;
+
+        /* For side S and projected source P, fraction is the real part
+         * of their cross power divided by the power of S. Match the
+         * estimated power of .38 S + .62 P before smoothing the gain. */
+        float fraction = common < .9999999f ? unit((rank - common) / (1 - common)) : 1;
+        float target = send * __builtin_sqrtf(.38f * .38f +
+            (.38f * 1.24f + .62f * .62f * 2 * rank / (1 + rank)) * fraction);
+        b->side_send = b->side_send > 0 && power > 1e-14f
+                     ? track_power(b->side_send, target, .045f) : target;
+        float blend = smooth_level(((lo + hi) - 14.f) / 12.f) *
+                      (1 - smooth_level((lo + hi) / x->top - 1.f)) *
+                      smooth_level((b->motion - .025f) / .05f) * .5f;
+        if (blend < 1e-6f) blend = 0;
+        send *= 1 - blend;
+        float stable_send = b->side_send * blend;
+        if (!j) prior_send = stable_send;
         four next = { send, mid, b->width, side };
         if (!j) last = next, prior = source;
         unsigned end = j + 1 < COUNT ? (lo + hi) / 2 : FREQ;
@@ -207,8 +237,10 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
             x->gain[k] = last + step * (float)(k - at);
             x->angle[k] = prior + change * (float)(k - at);
             x->gain[k][2] *= x->taper[k];
+            x->reflected_side[k] = prior_send + (stable_send - prior_send) * scale * (float)(k - at);
         }
         at = end;
+        prior_send = stable_send;
         prior = source;
         last = next;
     }
@@ -266,6 +298,9 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         if (id != ROOM_DIRECT) {
             four residual = { .38f, .38f, .38f, .38f };
             vector ws = spatial_scale(add(ps, spatial_scale(ambient, residual)), send);
+            four stable = { x->reflected_side[k], x->reflected_side[HOP + k],
+                            x->reflected_side[2 * HOP - k], x->reflected_side[HOP - k] };
+            ws = add(ws, spatial_scale(side, stable));
             pack(&room[k].l, spatial_scale(add(mid, ws), wet));
             pack(&room[k].r, spatial_scale(sub(mid, ws), wet));
         }

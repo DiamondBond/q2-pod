@@ -587,6 +587,29 @@ def width_onset(process, rate, room):
     assert np.all((.5*settled < early) & (early < .85*settled)), (rate, room, early, settled)
 
 
+def close_pitches(process, rate, room):
+    # The 4 Hz beat can generate two neighbours in the reflections.
+    # Use whole cycles after settling and measure both ears together.
+    t = np.arange(3*rate)/rate
+    a, b = np.cos(np.pi/8), np.sin(np.pi/8)
+    low = np.sin(2*np.pi*997*t)[:, None]*[a, b]
+    high = np.sin(2*np.pi*1001*t+.75)[:, None]
+
+    def neighbours(pan, flags):
+        x = low + high*pan
+        y = process(.25*x/abs(x).max(), rate, room, flags, check_fp=True)
+        z = np.fft.rfft(y[-2*rate:], axis=0)[2*np.array([993, 997, 1001, 1005])]
+        level = np.linalg.norm(z[1:3])
+        assert level > .05*rate
+        return max(np.linalg.norm(z[0]), np.linalg.norm(z[3])) / level
+
+    # Same position, then opposing pans with and without the optional effects.
+    assert neighbours([a, b], 0) < 1e-5
+    for flags in (0, AUTO | (3 << 9) | (1 << 14)):
+        ratio = neighbours([b, a], flags)
+        assert ratio < .015, (rate, room, flags, ratio)
+
+
 def panning(process, rate, room):
     # Two independent harmonic stacks on alternating 50 Hz lines.
     # Each 20 ms frame contains a whole cycle of every line.
@@ -862,6 +885,7 @@ def check(process, old=None):
             room_response(process, rate, room)
             if rate in RATES[:2]:
                 balance(process, rate, room)
+                close_pitches(process, rate, room)
                 reflections(process, rate, room)
                 for speaker in (0, 1):
                     intersample(process, rate, speaker, room)
