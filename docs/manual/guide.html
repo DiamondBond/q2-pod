@@ -942,7 +942,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li>Press Return and select <b>Rename a preset</b>. Name each copy after the headphones you use with it.</li>
   </ol>
   <h3>When you change headphones</h3>
-  <p>For example, save <b>Headphones</b> with High gain, <a href="#dse">Realistic Surround</a>, 115% Stereo Width, <b>Smart Width</b> on and <b>Dynamics</b> on <b>Low</b>. Save <b>IEMs</b> with Low gain, Low crossfeed, Surround off, 100% width and both Smart Width and Dynamics off. <b>Lower the volume before switching.</b> High gain can sound louder at the same volume. Line Out locks gain.</p>
+  <p>For example, save <b>Headphones</b> with High gain, <a href="#dse">Realistic Surround</a> on, Stereo Width at <b>Keep current</b> and both <b>Smart Width</b> and <b>Dynamics</b> on <b>Auto</b>. Save <b>IEMs</b> with Low gain, Low crossfeed, Surround off, 100% width and both Smart Width and Dynamics off. <b>Lower the volume before switching.</b> High gain can sound louder at the same volume. Line Out locks gain.</p>
   <ul>
     <li>In <b>Simple → Presets</b>, choose <b>IEMs.peq</b> to hear the preset and its settings immediately.</li>
     <li>In <b>Advanced → Presets</b>, load the file, then select <b>Apply changes</b>. If the preset uses High gain, the Q2 shows <b>Apply will select High gain</b> first. Turn on <b>Enabled</b> to hear the curve if Advanced EQ is off.</li>
@@ -1028,12 +1028,12 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   <h2 id="dsp">Recommended DSP pipeline</h2>
   <ol class="steps">
     <li>Connect headphones or IEMs. Open <a href="#dse">Playback → DSE</a>, just below <b>Volume</b>.</li>
-    <li>Turn on <b>DSE</b>. Under <b>Room</b>, choose <b>Studio</b> or <b>Spatial</b>.</li>
-    <li>Start with <b>Smart Width On</b> at <b>115%</b> in Studio or <b>130%</b> in Spatial. Choose <b>Auto</b> to let the music set the width. Set <b>Dynamics</b> to <b>Low</b> and <b>Spectral Contrast</b> to <b>Full range</b>.</li>
+    <li>Turn on <b>DSE</b> and set <b>Room</b> to <b>Spatial</b>. Spatial adjusts its reflections as the music plays.</li>
+    <li>Set <b>Smart Width</b> and <b>Dynamics</b> to <b>Auto</b>. Set <b>Spectral Contrast</b> to <b>Full range</b>. Smart Width Auto chooses the width for you and locks the Stereo Width slider.</li>
   </ol>
-  <div class="note"><p>Turn off <b>Night Listening</b> and <b>Crossfade</b>.</p></div>
-  <p>For quick comparisons, assign <a href="#sound-shortcuts">DSP Panel</a> to <b>System settings → Controls → Shortcut Gesture</b>. Push <b>Centre + Return</b>. Tap <b>DSE</b> to change rooms or hold <b>Smart Width</b> to adjust the manual width.</p>
-  <figure class="panel"><img src="../../assets/screenshots/dsp-panel.svg" alt="DSP Panel with DSE set to Studio on the left, EQ Off at the top, Smart Width On at 115% on the right and Dynamics Low at the bottom">DSP Panel at 115% Stereo Width</figure>
+  <div class="note"><p>Leave <b>Crossfade</b> off. Turning on or resuming DSE switches <b>Night Listening</b> and <b>Mono Audio</b> off.</p></div>
+  <p>For quick comparisons, assign <a href="#sound-shortcuts">DSP Panel</a> to <b>System settings → Controls → Shortcut Gesture</b>. Press and release <b>Centre + Return</b>. Tap <b>DSE</b> to compare Spatial with Studio. Both Auto settings work in either room. Hold <b>DSE</b> to open its settings.</p>
+  <figure class="panel"><img src="../../assets/screenshots/dsp-panel.svg" alt="DSP Panel with Spatial on the left, EQ Off at the top, Smart Width Auto on the right and Dynamics Auto at the bottom">Spatial with Smart Width Auto and Dynamics Auto</figure>
   <p>For wired headphones you can also try <b>NOS</b> in <a href="#digital-filters">Playback → Audio Output → Digital Filters</a>. Add an <a href="#eqgear">EQ preset</a> if you want to adjust the sound of a particular pair.</p>
   </div>
 
@@ -1051,7 +1051,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
       <tr><td>Spectral Contrast</td><td><b>Full range</b> (default) adds small peaks and dips from 2.5 to 20 kHz. <b>Presence only</b> stops at 7.075 kHz. Choose <b>Off</b> for neither. DSE remembers your choice. You can set it with DSE off and hear it with DSE on, even with Room off.</td></tr>
     </tbody>
   </table>
-  <p>On first use, DSE starts in <b>Spatial</b> with <b>Smart Width Auto</b> and <b>Dynamics Auto</b>. A room or width mode you’ve already chosen takes priority. If you used DSE before updating, you can select both Auto settings here.</p>
+  <p>On first use, DSE starts in <b>Spatial</b> with <b>Smart Width Auto</b>, <b>Dynamics Auto</b> and <b>Spectral Contrast Full range</b>. Saved choices take priority. If you used DSE before updating to 2.1.5, check these settings against the <a href="#dsp">recommended DSP pipeline</a>.</p>
   <p>Smart Width Auto ignores the manual percentage until you choose On or Off. Until you save a percentage, the slider follows the room at <b>130% in Spatial</b> and <b>115% elsewhere</b>. A percentage saved by you, a preset or an earlier version stays with you across rooms, Crossfeed and DSE Off.</p>
   <p>Switching between Studio and Spatial keeps Dynamics Auto or returns to Low. <b>Room Off</b> keeps your DSE Dynamics setting and 6 dB of headroom. Turning DSE off restores your regular Dynamics setting.</p>
   <p>Rooms work with stereo music at 44.1, 48, 88.2, 96, 176.4, 192, 352.8 and 384 kHz. Playback stays at the original rate. Other rates play without the room effect.</p>
