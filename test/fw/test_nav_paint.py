@@ -503,7 +503,7 @@ SLDP = b'file:///mnt/mmc/.sldp/1f3a.jpg'
 
 
 @pytest.mark.parametrize('config', [dict(number=MINIMAL), dict(number=MODERN, ROUNDED='1')])
-@pytest.mark.parametrize('name', [SLDP, b'file:///mnt/mmc/.downpic/fd0007.jpg'])
+@pytest.mark.parametrize('name', [SLDP, b'file:///mnt/mmc/.downpic/fd0007.jpg', b'file:///mnt/mmc/.coverflow/plc_017_s.jpg'])
 def test_rounded_art_rounds_stock_s_thumbnails(fw, bitmaps, config, name):
     theme(fw, **config)
     bm = bitmaps(fw, fill(166, 166, WHITE), flags=OPAQUE)
@@ -517,6 +517,13 @@ def test_rounded_art_rounds_stock_s_thumbnails(fw, bitmaps, config, name):
     assert any(0 < a < 255 for a in alpha[0][:r])  # an antialiased step on the arc
     assert all(alpha[y][:r] == sorted(alpha[y][:r]) for y in range(r))  # rising inwards along each row
     assert bm.flags & OPAQUE == 0 and {p[:3] for row in bm.rows() for p in row} == {(255, 255, 255)}
+
+
+def test_round_thumbnails_leave_cover_flows_full_playlist_art_to_the_renderer(fw, bitmaps):
+    theme(fw, MINIMAL)
+    bm = bitmaps(fw, fill(20, 20, WHITE), flags=OPAQUE)
+    image_add(fw, b'file:///mnt/mmc/.coverflow/plc_017.jpg', bm)
+    assert bm.rows() == fill(20, 20, WHITE) and bm.flags == OPAQUE
 
 
 def test_square_art_keeps_the_thumbnails_square(fw, bitmaps):

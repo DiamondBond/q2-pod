@@ -802,9 +802,10 @@ def test_a_flash_font_that_is_cut_short_never_reaches_the_loader_and_goes(fw, la
 
 
 @pytest.mark.parametrize('line', [(256, 0), (0, -256), (800, -200)])
-def test_a_flash_font_with_a_line_of_256_units_reaches_the_loader(fw, lang, line):
+@pytest.mark.parametrize('tables', [TABLES, TABLES[:-1]], ids=['with maxp', 'without maxp'])
+def test_a_flash_font_with_a_line_of_256_units_reaches_the_loader(fw, lang, line, tables):
     made = []
-    lang.files['/mnt/data/q2-font.ttf'] = sfnt(line=line)
+    lang.files['/mnt/data/q2-font.ttf'] = sfnt(line=line, tables=tables)
     fw.mock('font_stb_create', lambda name, b, *_: made.append(name) or 0)
     stock = font([], 'stock')
     g = C.create_string_buffer(32)

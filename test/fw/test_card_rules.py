@@ -468,6 +468,16 @@ def parents(fw, ui):
     return move
 
 
+@pytest.mark.parametrize('refused', ['remove', 'add'])
+def test_a_quality_label_that_cannot_leave_the_slide_stays_within_it(fw, page, ui, refused):
+    fw.mock('widget_remove_child', lambda *_: int(refused == 'remove'))
+    fw.mock('widget_add_child', lambda parent, *_: int(parent == ui.top))
+    p = page(b'move label_ipod_quality 5 320')
+    attempts = [a[0] for _, a in fw.calls('widget_add_child') if a[1] == p.w[QUALITY]]
+    assert attempts == ([] if refused == 'remove' else [p.win, p.w['view_album']])
+    assert p.box(QUALITY) == (5, 164, 165, 22)
+
+
 @pytest.mark.parametrize('layout, y, top', [(0, 150, 150), (0, 200, 240), (0, 320, 268), (32, 320, 298)])
 def test_left_quality_below_the_slide_keeps_its_origin_and_fits_the_window(page, parents, layout, y, top):
     p = page(f'move label_ipod_quality 5 {y}'.encode(), NPCENTRED=layout)
