@@ -1850,6 +1850,24 @@ def test_stall_identifies_only_a_dac_ioctl_and_keeps_the_stack(fw, power, nr, ar
     assert s.record == s.expect(STALL_MS).replace(STALL_MEMORY, note + STALL_MEMORY)
 
 
+@in_fork
+def test_the_stall_thread_sleeps_between_checks_and_counts_from_its_first_wake(fw, power):
+    s = Stall(fw, power)
+    first = s.now + STALL_POLL_MS
+    expected = s.expect(STALL_MS)
+
+    def wait(us, *_):
+        if us != STALL_POLL_MS * 1000:
+            fw.child_exit(1)
+        if s.record is not None or s.now >= first + STALL_MS:
+            fw.child_exit(0 if s.now == first + STALL_MS and s.record == expected else 2)
+        s.now += STALL_POLL_MS
+
+    fw.mock('fw_usleep', wait)
+    fw.fn('system__stall_watch', C.c_void_p, C.c_void_p)(None)
+    pytest.fail('the stall thread returned')
+
+
 def test_stall_record_skips_missing_counters_and_matches_only_at_a_line_start(fw, power):
     s = Stall(fw, power)
     del s.files[b'/proc/meminfo']
