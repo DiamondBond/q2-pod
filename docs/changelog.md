@@ -15,6 +15,7 @@
   - **Dynamics Auto** responds more consistently to notes after short pauses and keeps adapting as you switch settings.
   - The EQ’s **Auto preamp** catches narrow peaks where boosts and cuts overlap near the top of the playable range.
   - A short peak hold keeps loud bass from making the volume or stereo width pulse during limiting.
+  - **Mono Audio** and **Swap L/R** blend over 5 ms when you change them during playback, including during Crossfade.
   - **Crossfeed** now fades in and out at the same pace, including at high sample rates.
   - **Night Listening** no longer briefly boosts the quiet sound immediately after a sharp hit.
   - In the **App Store**, install [Calories](https://github.com/lampsonlnguyen/q2-calories) to log meals and activities offline, or [Audiobookshelf](https://github.com/mkitza/q2-audiobookshelf) to stream books from your server and download them to the card.

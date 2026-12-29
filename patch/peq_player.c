@@ -308,6 +308,50 @@ static void swap_pair(float *a, unsigned frames) {
     }
 }
 
+/* One coefficient per ear is the share of the original right channel.
+ * Read the same 5 ms slide for both tracks of a crossfade. Only frames
+ * actually put out advance it, even while the hold fills. */
+typedef struct {
+    float l, r;
+} shares;
+typedef struct {
+    shares from, to;
+    int mode, rate;
+    unsigned left;
+} channel_route;
+static channel_route route, hold_route;
+
+static shares route_at(const channel_route *r, unsigned i) {
+    if (i >= r->left) return r->to;
+    float t = 1 - (float)(r->left - i) / (r->rate / 200);
+    t *= t * (3 - 2 * t);
+    return (shares){ r->from.l + (r->to.l - r->from.l) * t, r->from.r + (r->to.r - r->from.r) * t };
+}
+
+static void route_to(channel_route *r, int rate, int mono, int flipped) {
+    int mode = mono ? mono : -flipped;
+    if (rate == r->rate && mode == r->mode) return;
+    r->from = route_at(r, 0);
+    r->left = rate == r->rate ? rate / 200 : 0;
+    r->rate = rate;
+    r->mode = mode;
+    float mix = mono == 2 ? 0 : mono == 3 ? 1 : .5f;
+    r->to = mono ? (shares){ mix, mix } : (shares){ flipped, 1 - flipped };
+}
+
+static void route_pair(const channel_route *r, float *a, unsigned i) {
+    shares mix = route_at(r, i);
+    float l = a[0], side = a[1] - l;
+    a[0] = l + side * mix.l;
+    a[1] = l + side * mix.r;
+}
+
+static void route_audio(const channel_route *r, float *a, unsigned frames, unsigned start) {
+    for (unsigned i = start + 1; i < r->left && frames; ++i, a += 2, --frames) route_pair(r, a, i);
+    if (r->mode > 0) mono_audio(a, frames, r->mode);
+    if (r->mode < 0) swap_pair(a, frames);
+}
+
 /* The AirPlay tap and a held tail both need a low-pass at the lower
  * rate's Nyquist. Table the positive half of a Blackman-windowed sinc. */
 #define RS_ZEROS 12
@@ -365,13 +409,12 @@ static void resample_tail(float *out, unsigned cap, unsigned pos) {
     for (int ch = 0; ch < hn; ++ch) out[ch] = (float)(v[ch] / sum);
 }
 
-/* Frames of a (interleaved, nch) put out in place: all of them, or fewer while the hold fills. */
-static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, int rate, int mono,
-                          int flipped, int eq, unsigned *mix_left) {
+/* Decide before routing whether this block goes into the hold. */
+static unsigned prepare_fade(player_state *s, unsigned frames, int nch, int rate) {
     static watched fade = { 0, ~0u }; /* demo's fade for the next change */
     int said = watch(&fade, XFADE_FILE, rate, frames), ms = said & XF_MS,
         stopped = said >> XF_STOPS != xf.stops;
-    if (!ms && !xf.len) return frames; /* no fade or held tail: skip clock and position queries */
+    if (!ms && !xf.len) return 0; /* no fade or held tail: skip clock and position queries */
     unsigned cap = XF_FLOATS / (unsigned)nch;
     long long now = now_ns();
     double pts = decoded();
@@ -417,6 +460,38 @@ static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, i
             }
         }
         if (xf.total) {
+            xf.last = now, xf.mixer = s->id, xf.pts = pts;
+            return 0;
+        }
+    }
+    int length = mine ? xf.length : LENGTH;
+    unsigned want = (unsigned)ms * (unsigned)(rate / 10) / 100; /* 32-bit: no __divdi3 here */
+    if (want > cap - XF_SLACK / (unsigned)nch) want = cap - XF_SLACK / (unsigned)nch;
+    int ending = want && length > 0 && pts >= 0 && pts > length - 2.0 * want / rate - XF_LEAD_S;
+    mine = xf.len && xf.owner == s->id;
+    if (mine && (moved || xf.len + frames > cap))
+        xf.len = mine = 0; /* a seek: the held audio was left behind */
+    /* A hold once begun is finished, whatever demo says now: no fade any more only stops it
+     * growing, and the next track mixes what is held. Chosen over playing it out: no block runs
+     * after the file's end to carry the rest. */
+    if (mine && !ms) want = xf.len;
+    if (!mine && (!ending || frames > cap - want ||
+                  (!xf.ring && !(xf.ring = calloc(XF_FLOATS, sizeof(float))))))
+        return 0;
+    if (!xf.len) {
+        xf.head = 0, xf.owner = s->id, xf.rate = rate, xf.nch = nch, xf.length = length;
+        xf.stops = said >> XF_STOPS, xf.ended = xf.over = 0;
+        xf.smooth = said & XF_SMOOTH;
+    }
+    xf.last = now, xf.pts = pts;
+    return want;
+}
+
+/* Frames of a put out in place: all of them, or fewer while the hold fills. */
+static unsigned crossfade(float *a, unsigned frames, int nch, int over, unsigned want,
+                          unsigned *mix_left) {
+    if (!want) {
+        if (xf.total) {
             int hn = xf.nch; /* the ring holds the holder's channels */
             unsigned hcap = XF_FLOATS / (unsigned)hn;
             unsigned n = frames < xf.left ? frames : xf.left;
@@ -442,14 +517,15 @@ static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, i
                     resample_tail(filtered, hcap, at);
                     tail = filtered;
                 }
+                float pair[2];
+                if (hn == 2 && (route.mode || route.left)) {
+                    pair[0] = tail[0], pair[1] = tail[1];
+                    route_audio(&route, pair, 1, i);
+                    tail = pair;
+                }
                 for (int c = 0; c < nch; ++c) {
                     /* stereo under mono is its mean, as Mono Audio's; mono is both sides */
                     int l = hn > nch ? 0 : c % hn, r = hn > nch ? 1 : l;
-                    /* Mono Audio can change after a stereo tail was stored. */
-                    if (mono && hn == 2)
-                        l = mono == 3, r = mono != 2;
-                    else if (flipped && hn == 2 && nch == 2)
-                        l = r = 1 - c;
                     float x = (tail[l] + tail[r]) * 0.5f;
                     a[i * nch + c] = a[i * nch + c] * fi + x * fo;
                 }
@@ -457,47 +533,23 @@ static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, i
                 out = out * cd - in * sd, in = t;
             }
             if (!(xf.left -= n)) xf.len = xf.total = 0;
-            xf.last = now, xf.mixer = s->id, xf.pts = pts;
-            return frames;
         }
-    }
-    int length = mine ? xf.length : LENGTH;
-    unsigned want = (unsigned)ms * (unsigned)(rate / 10) / 100; /* 32-bit: no __divdi3 here */
-    if (want > cap - XF_SLACK / (unsigned)nch) want = cap - XF_SLACK / (unsigned)nch;
-    int ending = want && length > 0 && pts >= 0 && pts > length - 2.0 * want / rate - XF_LEAD_S;
-    mine = xf.len && xf.owner == s->id;
-    if (mine && (moved || xf.len + frames > cap))
-        xf.len = mine = 0; /* a seek: the held audio was left behind */
-    /* A hold once begun is finished, whatever demo says now: no fade any more only stops it
-     * growing, and the next track mixes what is held. Chosen over playing it out: no block runs
-     * after the file's end to carry the rest. */
-    if (mine && !ms) want = xf.len;
-    if (!mine && (!ending || frames > cap - want ||
-                  (!xf.ring && !(xf.ring = calloc(XF_FLOATS, sizeof(float))))))
         return frames;
-    if (!xf.len) {
-        xf.head = 0, xf.owner = s->id, xf.rate = rate, xf.nch = nch, xf.length = length;
-        xf.stops = said >> XF_STOPS, xf.ended = xf.over = 0;
-        xf.smooth = said & XF_SMOOTH;
     }
-    if (eq || s->stereo.cut > 0) xf.over = 1;
+    if (over) xf.over = 1;
     clean_pcm(a, frames, nch);
+    unsigned cap = XF_FLOATS / (unsigned)nch;
     /* Keep one channel order in the ring across any number of Swap changes. */
-    if (flipped && nch == 2) swap_pair(a, frames);
+    if (hold_route.mode < 0 && nch == 2) swap_pair(a, frames);
     ring_copy(a, (xf.head + xf.len) % cap, frames, cap, nch, 1);
     xf.len += frames;
     unsigned k = (frames + 1) / 2;
     if (xf.len > want && xf.len - want > k) k = xf.len - want;
     if (k > frames) k = frames;
     ring_copy(a, xf.head, k, cap, nch, 0);
-    if (mono && nch == 2)
-        mono_audio(a, k, mono); /* delayed frames while the hold fills */
-    else if (flipped && nch == 2)
-        swap_pair(a, k);
+    if (nch == 2) route_audio(&route, a, k, 0);
     xf.head = (xf.head + k) % cap;
     xf.len -= k;
-    xf.last = now;
-    xf.pts = pts;
     return k;
 }
 
@@ -669,6 +721,7 @@ static float eq_over;
 static peak_window eq_peaks;
 static int peak_rate;
 static void reset_levels(void) {
+    route.rate = 0, route.left = 0;
     night.on = 0;
     eq_over = 0;
     eq_peaks = (peak_window){ 0 };
@@ -761,10 +814,32 @@ static af_data *play(af_instance *af, af_data *data) {
         /* A stereo tail can still be playing under a mono track. */
         int stereo = data->nch == 2, pair = stereo || (xf.len && xf.nch == 2);
         int mixed = pair ? watch(&mono, MONO_FILE, data->rate, frames) : 0;
-        if (mixed && stereo) mono_audio(data->audio, frames, mixed);
         static watched swap = { 0, ~0u };
-        int flipped = pair && watch(&swap, SWAP_FILE, data->rate, frames);
-        if (stereo && flipped) swap_pair(data->audio, frames);
+        int flipped = stereo && watch(&swap, SWAP_FILE, data->rate, frames);
+        if (!pair || (fresh && (last_id == s->id || (!xf.len && !route.left))))
+            route.rate = 0, route.left = 0;
+        if (pair) route_to(&route, data->rate, mixed, flipped);
+        static watched lift = { 0, ~0u };
+        int quiet = watch(&lift, NIGHT_LISTENING_FILE, data->rate, frames);
+        if (mute) quiet = night.on = 0;
+        /* Start storing in a stable channel order. An active hold continues
+         * through edits, but a new one can wait out a slide in its lead. */
+        int moving = stereo && ((mixed && stereo_on(&s->stereo)) ||
+                                (route.left && (quiet || night.on || stereo_on(&s->stereo))));
+        unsigned want = moving && !xf.len ? 0 : prepare_fade(s, frames, data->nch, data->rate);
+        if (stereo && want) {
+            /* Keep the room's input order fixed during the hold. Preserve
+             * Night's mono detector if already selected. A change reopens
+             * that pair once, then all edits act only at the delayed read. */
+            if (!xf.len) {
+                hold_route = (channel_route){ 0 };
+                route_to(&hold_route, data->rate, quiet || night.on ? mixed : 0, flipped);
+            } else if (hold_route.mode > 0 && mixed != hold_route.mode)
+                route_to(&hold_route, data->rate, 0, 0);
+            route_audio(&hold_route, data->audio, frames, 0);
+            hold_route.left = frames < hold_route.left ? hold_route.left - frames : 0;
+        } else if (stereo)
+            route_audio(&route, data->audio, frames, 0);
         /* Process each track once, before crossfade. Don't let the side filter
          * put a stereo tail back into Mono Audio. */
         if ((mixed || !s->stereo.started) && shaping(&s->stereo))
@@ -785,13 +860,11 @@ static af_data *play(af_instance *af, af_data *data) {
          * takes it out at once, as the EQ, so a speaker gets none of a lift on its way out.
          * ponytail: as Crossfeed, a station and a source app (q2video) get none, nor do DSD and
          * DoP; their loud parts play no louder than a filtered song's. */
-        static watched lift = { 0, ~0u };
-        int quiet = watch(&lift, NIGHT_LISTENING_FILE, data->rate, frames);
-        if (mute) quiet = night.on = 0;
         night_run(&night, data->audio, frames, data->nch, data->rate, quiet);
         unsigned mix_left = 0;
         frames =
-            crossfade(s, data->audio, frames, data->nch, data->rate, mixed, flipped, eq, &mix_left);
+            crossfade(data->audio, frames, data->nch, eq || s->stereo.cut > 0, want, &mix_left);
+        route.left = frames < route.left ? route.left - frames : 0;
         data->len = (int)(frames * 4 * data->nch);
         /* EQ may be off or volume higher by the time a held frame plays. */
         if (!mix_left && xf.len && xf.over) enabled = frames;

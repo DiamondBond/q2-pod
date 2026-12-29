@@ -144,12 +144,28 @@ static unsigned feed_play(af_instance *af, float *a, unsigned n, int rate) { /* 
     assert(af->play(af, &d) == &d && d.audio == a && d.len % 8 == 0);
     return (unsigned)d.len / 8;
 }
+/* Mono and Swap move over five milliseconds. */
+static float route_fraction(unsigned i, int rate) {
+    unsigned frames = rate / 200;
+    if (i + 1 >= frames) return 1;
+    float t = 1 - (float)(frames - 1 - i) / frames;
+    return t * (t * (3 - 2 * t));
+}
 static void feed_block(af_instance *af, unsigned *n, int rate, int level) {
     static float in[2048], want[2048], out[2048];
     feed_signal(in, n);
     memcpy(out, in, sizeof in);
-    if (*mono_file)
-        for (int i = 0; i < 1024; ++i) in[2 * i] = in[2 * i + 1] = (in[2 * i] + in[2 * i + 1]) * 0.5f;
+    static int mono;
+    for (int i = 0; i < 1024; ++i) {
+        float l = in[2*i], r = in[2*i+1];
+        if (mono != *mono_file && i + 1 < rate / 200) {
+            float t = route_fraction(i, rate);
+            float a = mono ? .5f - .5f*t : .5f*t, b = mono ? .5f + .5f*t : 1 - .5f*t;
+            float side = r-l;
+            in[2*i] = l + side*a, in[2*i+1] = l + side*b;
+        } else if (*mono_file) in[2*i] = in[2*i+1] = (l+r)*.5f;
+    }
+    mono = *mono_file;
     memcpy(want, in, sizeof in);
     xfeed_run(&feed_want, want, 1024, level, &(stereo_output){0});
     assert(feed_play(af, out, *n, rate) == 1024 && !memcmp(out, want, sizeof out));
@@ -1659,7 +1675,7 @@ static void mono_fade_check(float *buf, int from) {
 
 /* Change Mono Audio after Crossfade has stored stereo frames. Check both
  * the delayed part of the outgoing track and the overlap with the next. */
-static void mono_tail(float *buf, int channels, volatile int *swap) {
+static void mono_tail(float *buf, int channels, volatile int *swap, int change) {
     af_instance a;
     xfade_view(1000);
     track(&a, 48000);
@@ -1667,11 +1683,17 @@ static void mono_tail(float *buf, int channels, volatile int *swap) {
     while (n < 8 * 48000) out += block(&a, buf, 1024, &n, 1, 48000);
     *mono_file = 1;
     unsigned k = block(&a, buf, 1024, &n, 1, 48000);
-    assert(k && buf[0] == (out + 1) * .5f && buf[0] == buf[1]);
+    assert(k >= 240);
+    for (unsigned i = 0; i < k; ++i) {
+        float left = out + i, mid = (left + 1)*.5f, t = route_fraction(i, 48000);
+        assert(fabsf(buf[2*i + *swap] - (left + (mid-left)*t)) < .1f);
+        assert(fabsf(buf[2*i + !*swap] - (1 + (mid-1)*t)) < .1f);
+        if (i >= 239) assert(buf[2*i] == mid && buf[2*i+1] == mid);
+    }
     out += k;
     *mono_file = 0;
     while (n < 10 * 48000) {
-        if (swap && n == 440 * 1024) *swap ^= 1;
+        if (change && n == 440 * 1024) *swap ^= 1;
         out += block(&a, buf, 1024, &n, 1, 48000);
     }
     assert(n - out == 48000);
@@ -1681,7 +1703,8 @@ static void mono_tail(float *buf, int channels, volatile int *swap) {
     af_data in = {0, 0, 48000, channels, 0x1d, 4};
     assert(peq_open(&a) == 1 && negotiate(&a, &in) == 1);
     for (n = 0; n < 48000; n += 1024) {
-        if (swap) *swap ^= 1;
+        int before = *swap;
+        if (change) *swap ^= 1;
         int mode = *mono_file = 1 + n / 1024 % 3;
         for (int i = 0; i < 2048; ++i) buf[i] = i < channels * 1024 ? 0 : .75f;
         peq_pts = (n + 1024.0) / 48000;
@@ -1691,9 +1714,15 @@ static void mono_tail(float *buf, int channels, volatile int *swap) {
             unsigned at = n + i;
             float p = (at + .5f) / 48000 * 1.5707963f;
             float value = mode == 2 ? out + at : mode == 3 ? 1 : (out + at + 1) * .5f;
-            assert(fabsf(buf[channels * i] * scale - value * cosf(p)) < (mode == 3 ? 1e-5f : .5f));
-            if (channels == 2) assert(buf[2 * i] == buf[2 * i + 1]);
-            else assert(buf[i + 1024] == .75f);
+            float prev = mode == 1 ? 1 : mode == 2 ? (out + at + 1)*.5f : out + at;
+            for (int c = 0; c < channels; ++c) {
+                float from = n ? prev : channels == 1 ? value : c == before ? out + at : 1;
+                float want = from + (value - from)*route_fraction(i, 48000);
+                float tol = mode == 3 && i >= 239 ? 1e-5f : .5f;
+                assert(fabsf(buf[channels*i+c]*scale - want*cosf(p)) < tol);
+            }
+            if (channels == 2 && (n || i >= 239)) assert(buf[2*i] == buf[2*i+1]);
+            if (channels == 1) assert(buf[i + 1024] == .75f);
         }
     }
     *mono_file = 0;
@@ -1714,8 +1743,8 @@ static void crossfade_check(void) {
     volatile int *swap = mapped_file(SWAP_FILE, sizeof *swap);
     for (int i = 0; i < 3; ++i) {
         *swap = i == 1;
-        mono_tail(buf, 2, i == 2 ? swap : 0);
-        mono_tail(buf, 1, i == 2 ? swap : 0);
+        mono_tail(buf, 2, swap, i == 2);
+        mono_tail(buf, 1, swap, i == 2);
     }
     *swap = 0;
     unsigned n = 0, out = 0, held, m = 0, mixed = 0;
@@ -1764,6 +1793,17 @@ static void crossfade_check(void) {
         unsigned start = m, k = block(&b, buf, 1024, &m, 0, 44100);
         assert(k == 1024);
         for (unsigned i = 0; i < k; ++i, ++mixed) {
+            if (start && i + 1 < 44100 / 200) {
+                float x = start+i, y = 0, t = route_fraction(i, 44100);
+                if (mixed < 44100) {
+                    float p = (mixed + 0.5f) / 44100 * 1.5707963f;
+                    y = cosf(p);
+                    x = x*sinf(p) + (out + mixed*(48000.0f/44100))*y;
+                }
+                assert(fabsf(buf[2*i+l] - (y + (x-y)*t)) < .5f);
+                assert(fabsf(buf[2*i+r] - (x + (y-x)*t)) < .5f);
+                continue;
+            }
             if (mixed < 44100) {
                 float p = (mixed + 0.5f) / 44100 * 1.5707963f;
                 assert(fabsf(buf[2 * i + r] - cosf(p)) < 1e-5f);
@@ -1899,16 +1939,24 @@ static void mono_check(void) {
         k = block(&a, buf, 1024, &n, -1, 48000);
         assert(k == 1024);
         for (unsigned i = 0; i < k; ++i) {
-            float want = mode == 2 ? (float)(n - k + i) : -1;
-            assert(buf[2 * i] == want && buf[2 * i + 1] == want);
+            float l = n-k+i, want = mode == 2 ? l : -1;
+            float from = mode == 2 ? (l-1)*.5f : l;
+            assert(buf[2*i] == buf[2*i+1]);
+            assert(fabsf(buf[2*i] - (from + (want-from)*route_fraction(i, 48000))) < .02f);
+            if (i >= 239) assert(buf[2*i] == want);
         }
     }
     *f = 0;
-    k = block(&a, buf, 1024, &n, -1, 48000);
-    for (unsigned i = 0; i < k; ++i) assert(buf[2 * i] == -1 && buf[2 * i + 1] == (float)(n - k + i));
-    *swap = 0;
-    k = block(&a, buf, 1024, &n, -1, 48000);
-    for (unsigned i = 0; i < k; ++i) assert(buf[2 * i] == (float)(n - k + i) && buf[2 * i + 1] == -1);
+    for (int flip = 1; flip >= 0; --flip) {
+        *swap = flip;
+        k = block(&a, buf, 1024, &n, -1, 48000);
+        for (unsigned i = 0; i < k; ++i) {
+            float t = route_fraction(i, 48000), l = n-k+i;
+            assert(fabsf(buf[2*i+flip] - (-1 + (l+1)*t)) < .02f);
+            assert(fabsf(buf[2*i+1-flip] - (flip ? -1 : l - (l+1)*t)) < .02f);
+            if (i >= 239) assert(buf[2*i+flip] == l && buf[2*i+1-flip] == -1);
+        }
+    }
     a.uninit(&a);
     unlink(MONO_FILE);
     unlink(SWAP_FILE);
