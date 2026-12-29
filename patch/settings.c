@@ -320,6 +320,7 @@ static int width_mode __attribute__((section(".scratch")));
 /* A missing key takes the room default on first use. Keep a preview out of config.ini. */
 static int saved_width __attribute__((section(".scratch")));
 static int saved_smart __attribute__((section(".scratch")));
+static int resume_auto __attribute__((section(".scratch")));
 static int dynamics __attribute__((section(".scratch")));
 static int xfade_smooth __attribute__((section(".scratch")));
 static int listening_room __attribute__((section(".scratch")));
@@ -451,6 +452,7 @@ int pod_choices(unsigned i) {
     if (i == POD_STANDBY) return sizeof standby_next;
     if (i == POD_CROSSFEED) return 4;
     if (i == POD_WIDTH) return WIDTH_STEPS;
+    if (i == POD_WIDTH_MODE) return SMART_MODES;
     if (i == POD_SURROUND) return 3;
     if (i == POD_CONTRAST) return SPECTRAL_MODES;
     if (i == POD_DYNAMICS) return DYNAMICS_LEVELS;
@@ -466,7 +468,8 @@ static int active_room(void) {
 /* All three choices fit in one config.ini value (0..125), including an explicit 100% / Off / Off.
  */
 static int mix_value(int width, int smart, int dyn) {
-    return width + WIDTH_STEPS * (smart + 2 * dyn);
+    /* The old room keys have one Smart bit. WIDTHMODE remembers Auto. */
+    return width + WIDTH_STEPS * (!!smart + 2 * dyn);
 }
 
 static int default_mix(void) { return mix_value(width_id((115 - 50) / 5), 1, 1); }
@@ -540,8 +543,11 @@ static int save_channel(int i, int value) {
     if (value < 0 || value == *stored) return 1;
     int saved = i == POD_ROOM && value == ROOM_DIRECT ? SAVED_DIRECT : value;
     if (write_int_config(saved, "Q2POD", pod_key(i))) return 0;
+    if (i == POD_WIDTH_MODE) resume_auto = !value && width_mode == SMART_AUTO;
+    if (i == POD_WIDTH) resume_auto = 0;
     *stored = value;
     *pods[i].value = value;
+    if (i == POD_WIDTH_MODE) pod_text(POD_WIDTH);
     /* Publish the room name only after its on/off and pause state is known. */
     if (i != POD_CROSSFEED && i != POD_SURROUND && i != POD_ROOM) pod_text(i);
     return 1;
@@ -568,7 +574,7 @@ static int headphones(int level, int mode, int room, mix_edit edit) {
     if (room < 0) room = listening_room;
     if (room < ROOM_SPATIAL || room >= ROOM_LIMIT) return 0;
     int from = active_room(), to = surround_active(level, mode) ? room : ROOM_LIMIT;
-    if (width_editing() && (from != to || edit.width)) return 0;
+    if (width_editing() && (from != to || edit.width || edit.smart == SMART_AUTO + 1)) return 0;
     if (from != to) {
         /* An older backup may first resume its saved room from Off or Paused. */
         int seed = remembered_mix(from == ROOM_LIMIT ? to : from);
@@ -794,11 +800,11 @@ void pod_text(int i) {
         int percent = width_percent(stereo_width);
         char text[16];
         tk_snprintf(text, sizeof text, "%d%%", percent);
-        value_row(sg.pod_label[i], tr(name), text, 80);
+        value_row(sg.pod_label[i], tr(name), width_mode == SMART_AUTO ? tr("Auto") : text, 80);
         return;
     }
     if (i == POD_WIDTH_MODE) {
-        list_toggle(sg.pod_label[i], tr("Smart Width"), width_mode);
+        value_row(sg.pod_label[i], tr("Smart Width"), smart_width_name(width_mode), 80);
         return;
     }
     if (i == POD_DYNAMICS) {
@@ -865,8 +871,9 @@ int channel_step(int i) {
     pod_settings();
     int level = st.crossfeed, mode = surround;
     mix_edit edit = { 0 };
+    /* The panel and shortcut still compare the selected mode with Off in one tap. */
     if (i == POD_WIDTH_MODE)
-        edit.smart = !width_mode + 1;
+        edit.smart = (width_mode ? SMART_OFF : resume_auto ? SMART_AUTO : SMART_ON) + 1;
     else if (i == POD_DYNAMICS)
         edit.dyn = (dynamics + 1) % DYNAMICS_LEVELS + 1;
     else if (i == POD_ROOM)
@@ -880,12 +887,22 @@ int channel_step(int i) {
     return headphones(level, mode, listening_room, edit);
 }
 
+void width_auto_notice(widget_t *top) {
+    char text[128];
+    tk_snprintf(text, sizeof text, "%s → %s: %s", tr("DSE"), tr("Smart Width"), tr("Auto"));
+    shortcut_notice(top, text);
+}
+
 void channel_shortcut(widget_t *top, int i) {
     pod_settings();
     int other = i == POD_CROSSFEED ? POD_SURROUND : POD_CROSSFEED;
     int active = surround_active(st.crossfeed, surround);
     if (!channel_step(i)) {
         shortcut_notice(top, tr("Could not save setting"));
+        return;
+    }
+    if (i == POD_WIDTH_MODE && width_mode == SMART_AUTO) {
+        width_auto_notice(top);
         return;
     }
     const char *value = tr(pod_name(i, pod_value(i)));
@@ -942,8 +959,12 @@ int pod_click(void *ctx, event_t *event) {
             return 0;
         }
     }
-    if (i == POD_CROSSFEED || i == POD_SURROUND || i == POD_WIDTH_MODE || i == POD_DYNAMICS ||
-        i == POD_ROOM) {
+    if (i == POD_WIDTH_MODE) {
+        mix_edit edit = { .smart = (width_mode + 1) % SMART_MODES + 1 };
+        if (!headphones(st.crossfeed, surround, listening_room, edit)) goto refused;
+        return 0;
+    }
+    if (i == POD_CROSSFEED || i == POD_SURROUND || i == POD_DYNAMICS || i == POD_ROOM) {
         if (!channel_step(i)) goto refused;
         return 0;
     }

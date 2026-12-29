@@ -80,11 +80,12 @@ static void refresh(void) {
     show(EQ, panel.eq ? tr("On") : tr("Off"), panel.eq);
     const char *choice = pod_value(POD_ROOM) == ROOM_DIRECT ? tr("On") : room_name();
     show(SURROUND, active ? choice : room ? tr("Paused") : tr("Off"), active);
-    show(WIDTH, width ? tr("On") : tr("Off"), width && percent > 100);
+    int automatic = width == SMART_AUTO;
+    show(WIDTH, smart_width_name(width), automatic || (width && percent > 100));
     show(DYNAMICS, level ? tr_key(level == 1 ? "gain_low" : "gain_high") : tr("Off"), level);
     char foot[48];
     tk_snprintf(foot, sizeof foot, tr("Hold · %d%%"), percent);
-    widget_set_text_utf8(panel.percent, foot);
+    widget_set_text_utf8(panel.percent, automatic ? "" : foot);
     widget_invalidate_force(panel.dialog, 0);
 }
 
@@ -151,6 +152,10 @@ void sound_panel_paint(widget_t *w, canvas_t *canvas) {
 
 /* The slider page may already be in use behind the panel: then this says busy. */
 static void width_slider(const char *busy) {
+    if (pod_value(POD_WIDTH_MODE) == SMART_AUTO) {
+        width_auto_notice(panel.dialog);
+        return;
+    }
     xfade_open((void *)XFADE_WIDTH, 0);
     if (front()) shortcut_notice(panel.dialog, busy);
 }
@@ -240,7 +245,8 @@ static void activate(int i) {
         shortcut_notice(page, tr("Could not save setting"));
     else if (resume && feed)
         shortcut_notice(page, tr("Crossfeed: Paused"));
-    else if (i == WIDTH && pod_value(POD_WIDTH_MODE) && width_percent(pod_value(POD_WIDTH)) <= 100)
+    else if (i == WIDTH && pod_value(POD_WIDTH_MODE) == SMART_ON &&
+             width_percent(pod_value(POD_WIDTH)) <= 100)
         width_slider(tr("Set Stereo Width above 100%"));
     sound_panel_changed();
 }

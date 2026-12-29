@@ -213,6 +213,18 @@ def test_a_glass_tile_has_quick_settings_edges(fw, card):  # noqa: F811
     assert len(tile.px) > 134 * 75 and {at: drawn[at] for at in tile.px} == tile.px
 
 
+def test_auto_compares_with_off_and_keeps_the_manual_slider_closed(fw):
+    p = Panel(fw, STEREOWIDTH=4, WIDTHMODE=2)
+    assert p.labels(1) == ['Smart Width', 'Auto']
+    p.click(1)
+    assert p.labels(1) == ['Smart Width', 'Off', 'Hold · 90%']
+    p.click(1)
+    assert p.labels(1) == ['Smart Width', 'Auto']
+    p.touch(1)
+    p.poll(O['RATE_HOLD_MS'])
+    assert p.routes == [b'dialog/sortselect_dialog'] and pod_value(fw, 'POD_WIDTH') == 4
+
+
 def test_panel_taps_keep_width_and_offer_the_slider_only_when_needed(fw):
     p = Panel(fw, CROSSFEED=2)
     p.click(1)

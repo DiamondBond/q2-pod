@@ -1268,12 +1268,12 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
     (void)d, (void)a, (void)frames, (void)level, (void)out;
     return 0;
 }
-int room_controls(stereo_dsp *d, int on, float width, float dynamics) {
-    (void)d, (void)on, (void)width, (void)dynamics;
+int room_controls(stereo_dsp *d, int on, float width, int automatic, float dynamics) {
+    (void)d, (void)on, (void)width, (void)automatic, (void)dynamics;
     return 0;
 }
 void room_cancel(stereo_dsp *d) { d->request = 0; }
-int underflows(int rate, int read, float rest, int dynamics, int room) {
+int underflows(int rate, int read, float rest, int dynamics, int room, int width) {
     static float a[2 * 3840];
     int bad = 0;
     stereo_dsp d;
@@ -1286,20 +1286,22 @@ int underflows(int rate, int read, float rest, int dynamics, int room) {
         }
         feclearexcept(FE_UNDERFLOW);
         int flags = room ? FEED_SURROUND | (ROOM_SPATIAL << ROOM_SHIFT) : 0;
-        stereo_run(&d, a, read, flags | WIDTH_SMART | (11 << WIDTH_SHIFT) | (dynamics << DYNAMICS_SHIFT));
+        stereo_run(&d, a, read, flags | WIDTH_SMART | (width << WIDTH_SHIFT) | (dynamics << DYNAMICS_SHIFT));
         bad += !!fetestexcept(FE_UNDERFLOW);
     }
     return bad;
 }
 """)
     lib = compile_host(tmp, 'width_tail.so', harness, ROOT/'patch/stereo.c', ROOT/'patch/crossfeed.c', '-I', ROOT/'patch')
-    lib.underflows.argtypes = [C.c_int, C.c_int, C.c_float, C.c_int, C.c_int]
+    lib.underflows.argtypes = [C.c_int, C.c_int, C.c_float, C.c_int, C.c_int, C.c_int]
     for rate in (8000, 22050, 44100, 96000, 384000):
         for read in (1376, 3840):
             for rest in (0, 0.01):  # silence, and a constant offset
                 for dynamics in (0, 2):
                     for room in range(1 + (rate >= 44100)):
-                        assert lib.underflows(rate, read, rest, dynamics, room) == 0, (rate, read, rest, dynamics, room)
+                        for width in (11, 31):  # 150% and Auto
+                            args = rate, read, rest, dynamics, room, width
+                            assert lib.underflows(*args) == 0, args
     print('Smart Width: no denormals when a song stops, 8-384 kHz')
 
 def night_check(tmp):

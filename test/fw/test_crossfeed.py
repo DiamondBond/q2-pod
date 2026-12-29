@@ -43,6 +43,8 @@ def mix(fw):
     ({'DSESTDSP': 80, 'SURROUND': 2, 'CROSSFEED': 1}, (5, 0, 0)),
     ({'DSESTDSP': 80, 'SURROUND': 2, 'CROSSFEED': 0}, (17, 1, 1)),
     ({'STEREOWIDTH': 5, 'WIDTHMODE': 0, 'DYNAMICS': 0}, (5, 0, 1)),  # explicitly neutral
+    ({'STEREOWIDTH': 0, 'WIDTHMODE': 2}, (0, 2, 1)),  # Auto, with a saved 50%
+    ({'STEREOWIDTH': 10, 'WIDTHMODE': 3}, (10, 1, 1)),  # unknown mode takes the room default
 ])
 def test_boot_recalls_the_active_mix_without_writing(fw, settings, expected):
     Config(fw, **{'SURROUND': 1, **settings})
@@ -54,6 +56,7 @@ def test_boot_recalls_the_active_mix_without_writing(fw, settings, expected):
 @pytest.mark.parametrize('saved, width, smart', [
     ({}, 9, 0), ({'WIDTHMODE': 1}, 9, 1), ({'STEREOWIDTH': 5}, 5, 0),
     ({'STEREOWIDTH': 6, 'WIDTHMODE': 1}, 6, 1),
+    ({'STEREOWIDTH': 5, 'WIDTHMODE': 2}, 5, 2),
 ])
 def test_first_resume_fills_only_missing_width_keys_from_the_selected_room(fw, mode, room, key, dynamics, saved, width, smart):
     mixes = dict(DSESTDSP=80, DSEFDSP=80, DSEDIRECT=80)
@@ -152,9 +155,10 @@ def test_width_follows_all_outputs_and_only_the_active_headphone_effect_follows_
 
 
 @pytest.mark.parametrize('choice', [0, 1, 2, 3, 4])
-def test_smart_width_and_dynamics_stay_on_when_surround_leaves_the_jack(fw, choice):
+@pytest.mark.parametrize('mode, width', [(1, 17), (2, 31)])
+def test_smart_width_and_dynamics_stay_on_when_surround_leaves_the_jack(fw, choice, mode, width):
     player, shared, way = Player(fw), Shared(fw), [HEADPHONE]
-    Config(fw, STEREOWIDTH=b'16', WIDTHMODE=b'1', DYNAMICS=b'2', SURROUND=b'1', DSEXROOM=str(choice).encode(),
+    Config(fw, STEREOWIDTH=b'16', WIDTHMODE=mode, DYNAMICS=b'2', SURROUND=b'1', DSEXROOM=str(choice).encode(),
            DSESPDSP=b'121', DSEFDSP=b'121', DSESTDSP=b'121')
     fw.var('g_po_status', C.c_ubyte).value = 1
     fw.mock('mclGetOutputWay', lambda *_: way[0])
@@ -163,7 +167,22 @@ def test_smart_width_and_dynamics_stay_on_when_surround_leaves_the_jack(fw, choi
         fw.var('g_output_way', C.c_ubyte).value = line
         player.now += 500
         fw.fn('headset_eq_poll', None)()
-        assert shared['/tmp/q2crossfeed'] == (2 << 9) | 256 | (17 << 3) | room
+        assert shared['/tmp/q2crossfeed'] == (2 << 9) | 256 | (width << 3) | room
+
+
+def test_auto_does_not_spill_into_the_room_dynamics_or_change_on_a_failed_save(fw):
+    shared = Shared(fw)
+    Config(fw, STEREOWIDTH=10, WIDTHMODE=2, SURROUND=1)
+    fw.mock('mclGetOutputWay', lambda *_: BLUETOOTH)
+    step = fw.fn('channel_step', C.c_int, C.c_int)
+    assert step(POD['POD_ROOM']) and step(POD['POD_DYNAMICS'])
+    assert mix(fw) == (10, 2, 2)
+    assert (b'DSEFDSP', 115) in [(C.string_at(a[2]), a[0]) for _, a in fw.calls('write_int_config')]
+    word = FULL_RANGE | (3 << 11) | (2 << 9) | 256 | (31 << 3) | 4
+    assert shared['/tmp/q2crossfeed'] == word
+    fw.mock('write_int_config', lambda *_: -1)
+    assert not step(POD['POD_WIDTH_MODE'])
+    assert mix(fw) == (10, 2, 2) and shared['/tmp/q2crossfeed'] == word
 
 
 def test_a_refused_room_change_keeps_the_live_mix_and_a_retry_updates_the_same_word(fw):
@@ -209,6 +228,12 @@ def test_the_room_follows_surround_through_a_crossfeed_pause_without_losing_the_
     assert value(ui, room) == 'Spatial' and contrast.visible and mapped.value == SPATIAL_DEFAULT
     assert settings.written == [('DSEFDSP', 80), ('DSEXROOM', 3), ('SURROUND', 2), ('CROSSFEED', 0)]
     click(ui, row(ui, view, 'Smart Width'))
+    assert value(ui, row(ui, view, 'Smart Width')) == value(ui, row(ui, view, 'Stereo Width')) == 'Auto'
+    assert mapped.value == SPATIAL_DEFAULT | (31 << 3)
+    click(ui, row(ui, view, 'Stereo Width'))
+    assert not fw.calls('navigator_to') and mix(fw) == (17, 2, 1)
+    click(ui, row(ui, view, 'Smart Width'))
+    assert value(ui, row(ui, view, 'Stereo Width')) == '115%'
     click(ui, row(ui, view, 'Dynamics'))
     assert mapped.value == FULL_RANGE | (18 << 3) | (2 << 9) | 4 | (3 << 11)
     click(ui, power)

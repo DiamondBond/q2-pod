@@ -2485,7 +2485,7 @@ def test_playback_group_opens_stocks_page_again_and_keeps_stock_button_ids(fw, g
             click(ui, choice)
             assert value(ui, power) == ('On' if on else 'Off') and value(ui, room) == selected
             assert value(ui, width) == '115%'
-            assert switch(smart) == 'switch_on'
+            assert value(ui, smart) == 'On'
             assert value(ui, dynamics) == ('Low' if on else 'Off')
             assert contrast.visible
         assert settings.written == [('DSESTDSP', 80), ('SURROUND', 1), ('STEREOWIDTH', 17), ('WIDTHMODE', 1),
@@ -2607,7 +2607,7 @@ def test_smart_width_and_dynamics_only_change_the_live_sound_if_saved(fw):
     mode, dynamics = view.children
     fw.mock('stock_locale_tr_trampoline', lambda loc, key, *_: ui.c({b'gain_low': 'Low', b'gain_high': 'High'}[C.string_at(key)]))
     click(ui, mode)
-    assert switch(mode) == 'switch_on'
+    assert value(ui, mode) == 'On'
     width = 256 | (7 << 3)
     assert shared['/tmp/q2crossfeed'] == width
     for level, name in [(1, 'Low'), (2, 'High'), (0, 'Off')]:
@@ -2619,7 +2619,7 @@ def test_smart_width_and_dynamics_only_change_the_live_sound_if_saved(fw):
     click(ui, mode)
     click(ui, dynamics)
     assert shared['/tmp/q2crossfeed'] == width
-    assert switch(mode) == 'switch_on' and value(ui, dynamics) == 'Off'
+    assert value(ui, mode) == 'On' and value(ui, dynamics) == 'Off'
 
 
 def test_night_listening_is_off_until_chosen_and_steps_through_low_and_high(fw):

@@ -34,8 +34,8 @@ full=1<<14
 presence=2<<14
 m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',stock_rows=13,sub=PLAY_DSE,cls=RoomMachine)
 assert texts()==['DSE','Room','Stereo Width','Smart Width','Dynamics','Spectral Contrast']
-assert [row_text(m,r) for r in rows]==['DSE: Off','Room: Studio','Stereo Width: 100%','Smart Width','Dynamics: Off','Spectral Contrast: Full range']
-assert all(m.nodes[r]['visible'] for r in rows) and switch_image(m,rows[3])=='switch_off'
+assert [row_text(m,r) for r in rows]==['DSE: Off','Room: Studio','Stereo Width: 100%','Smart Width: Off','Dynamics: Off','Spectral Contrast: Full range']
+assert all(m.nodes[r]['visible'] for r in rows)
 for room,name in [(3,'Spatial'),(7,'Off'),(4,'Studio')]:
     assert click(1)==[(room,'Q2POD','DSEXROOM')] and row_text(m,rows[1])=='Room: '+name
     assert row_text(m,rows[0])=='DSE: Off' and not m.updates
@@ -44,12 +44,12 @@ for level,name in [(2,'Presence only'),(0,'Off'),(1,'Full range')]:
 assert click(0)==[(80,'Q2POD','DSESTDSP'),(1,'Q2POD','SURROUND'),(17,'Q2POD','STEREOWIDTH'),(1,'Q2POD','WIDTHMODE')]
 assert row_text(m,rows[0])=='DSE: On'
 assert m.get(m.flag)==studio|full
-assert row_text(m,rows[2])=='Stereo Width: 115%' and switch_image(m,rows[3])=='switch_on' and row_text(m,rows[4])=='Dynamics: gain_low'
+assert row_text(m,rows[2])=='Stereo Width: 115%' and row_text(m,rows[3])=='Smart Width: On' and row_text(m,rows[4])=='Dynamics: gain_low'
 assert click(5)==[(2,'Q2POD','DSECONTRAST')] and row_text(m,rows[5])=='Spectral Contrast: Presence only'
 assert m.get(m.flag)==studio|presence
 assert click(5)==[(0,'Q2POD','DSECONTRAST')] and row_text(m,rows[5])=='Spectral Contrast: Off' and m.get(m.flag)==studio
 assert click(1)==[(80,'Q2POD','DSEFDSP'),(3,'Q2POD','DSEXROOM')] and row_text(m,rows[1])=='Room: Spatial'
-assert row_text(m,rows[2])=='Stereo Width: 115%' and switch_image(m,rows[3])=='switch_on' and row_text(m,rows[4])=='Dynamics: gain_low'
+assert row_text(m,rows[2])=='Stereo Width: 115%' and row_text(m,rows[3])=='Smart Width: On' and row_text(m,rows[4])=='Dynamics: gain_low'
 m.updates.clear()
 assert click(1)==[(80,'Q2POD','DSEDIRECT'),(7,'Q2POD','DSEXROOM')] and m.updates==[direct]
 assert row_text(m,rows[0])=='DSE: On' and row_text(m,rows[1])=='Room: Off'
@@ -93,7 +93,7 @@ for saved in ['0','1','2','3','4','5','6','7','8','-1']:
     name={'3':'Spatial','7':'Off'}.get(saved,'Studio')
     m,rows,texts,*_=settings_page('audioset','scroll_view_playset',dict(cfg,DSEXROOM=saved),stock_rows=13,sub=PLAY_DSE)
     assert row_text(m,rows[0])=='DSE: On' and row_text(m,rows[1])=='Room: '+name
-    assert row_text(m,rows[2])=='Stereo Width: 140%' and switch_image(m,rows[3])=='switch_on' and row_text(m,rows[4])=='Dynamics: gain_high'
+    assert row_text(m,rows[2])=='Stereo Width: 140%' and row_text(m,rows[3])=='Smart Width: On' and row_text(m,rows[4])=='Dynamics: gain_high'
 
 # Migrate Spatial's 140% and Smart off once. DSE Off restores only ordinary Dynamics.
 config={'SURROUND':'1','DSEXROOM':'3','DSEFDSP':'93','DSEDIRECT':'80'}
@@ -106,10 +106,10 @@ assert not click(1) and not m.updates and row_text(m,rows[1])=='Room: Spatial'
 m.refuse=False
 assert click(1)==[(93,'Q2POD','DSEDIRECT'),(7,'Q2POD','DSEXROOM'),(9,'Q2POD','STEREOWIDTH'),(0,'Q2POD','WIDTHMODE')]
 assert m.updates==[custom|(5<<11)]
-assert row_text(m,rows[2])=='Stereo Width: 140%' and switch_image(m,rows[3])=='switch_off' and row_text(m,rows[4])=='Dynamics: gain_high'
+assert row_text(m,rows[2])=='Stereo Width: 140%' and row_text(m,rows[3])=='Smart Width: Off' and row_text(m,rows[4])=='Dynamics: gain_high'
 assert click(0)==[(0,'Q2POD','SURROUND')] and m.get(m.flag)==10<<3
 assert click(0)==[(1,'Q2POD','SURROUND')] and m.get(m.flag)==custom|(5<<11)
-assert click(3)==[(1,'Q2POD','WIDTHMODE')] and switch_image(m,rows[3])=='switch_on'
+assert click(3)==[(1,'Q2POD','WIDTHMODE')] and row_text(m,rows[3])=='Smart Width: On'
 assert click(4)==[(30,'Q2POD','DSEDIRECT')] and row_text(m,rows[4])=='Dynamics: Off'
 assert click(5)==[(2,'Q2POD','DSECONTRAST')] and m.get(m.flag)==(10<<3)|(1<<8)|direct_only|presence
 assert row_text(m,rows[0])=='DSE: On' and row_text(m,rows[1])=='Room: Off'
@@ -160,7 +160,10 @@ for level in (0,1):
 assert row_text(m,rows[0])=='DSE: Paused' and m.get(m.flag)==ordinary|2 and not m.updates
 assert click(0)==[(1,'Q2POD','SURROUND')] and m.updates==[direct|full]
 assert click(0)==[(0,'Q2POD','SURROUND')] and m.get(m.flag)==ordinary|2 and row_text(m,rows[0])=='DSE: Off'
-assert click(3)==[(0,'Q2POD','WIDTHMODE')] and switch_image(m,rows[3])=='switch_off'
+assert click(3)==[(2,'Q2POD','WIDTHMODE')] and row_text(m,rows[3])=='Smart Width: Auto'
+assert row_text(m,rows[2])=='Stereo Width: Auto' and m.get(m.flag)==(31<<3)|(1<<8)|(2<<9)|2
+assert click(3)==[(0,'Q2POD','WIDTHMODE')] and row_text(m,rows[3])=='Smart Width: Off'
+assert row_text(m,rows[2])=='Stereo Width: 140%'
 assert click(4)==[(0,'Q2POD','DYNAMICS')] and m.get(m.flag)==(10<<3)|2
 passed()
 

@@ -46,11 +46,13 @@ typedef struct {
     float floor[3], impact;
     float wet_early[2 * EARLY], wet_late[2 * BLOCK];
     float side_body;
+    width_meter meter;
 } spatial_stream;
 typedef struct spatial {
     bank room, early;
     float left[WINDOW / 4], right[WINDOW];
     unsigned direct, bass, body, top, lag_frames, width_end;
+    int automatic;
     float window[WINDOW], taper[FREQ];
     float width, dynamics;
     double power[FREQ + 1][4];

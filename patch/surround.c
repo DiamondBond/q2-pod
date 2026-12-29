@@ -1057,7 +1057,7 @@ unsigned room_delay(const stereo_dsp *d) {
 
 /* Poll once before choosing the input controls. Only hand them to the spatial renderer
  * when its filters are ready. A pending or failed load keeps the old path. */
-int room_controls(stereo_dsp *d, int on, float width, float dynamics) {
+int room_controls(stereo_dsp *d, int on, float width, int automatic, float dynamics) {
     select_room(d, on, d->feed.rate / 50);
     if (d->room && !d->started) {
         if (on)
@@ -1070,6 +1070,7 @@ int room_controls(stereo_dsp *d, int on, float width, float dynamics) {
     if (s->key != room_key(d->feed.rate, d->selection)) return 1;
     spatial *x = s->spatial;
     x->width = width;
+    x->automatic = automatic;
     x->dynamics = dynamics;
     x->response = d->contrast == SPECTRAL_FULL       ? x->contour
                   : d->contrast == SPECTRAL_PRESENCE ? x->presence
