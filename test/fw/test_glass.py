@@ -545,6 +545,40 @@ def test_quick_tiles_keep_their_bounds_and_use_the_selected_ink_only_while_on(fw
         assert 0 < disabled >> 24 < rest >> 24 < on >> 24
 
 
+def test_a_glass_quick_press_repaints_the_whole_tile_on_its_parent(fw, st):
+    from test_nav_painters import MODERN, Quick
+    fw.mock('stock_quicksettings_trampoline', lambda *_: 0)
+    fw.mock('stock_dispatch_trampoline', lambda *_: 0)
+    quick = Quick(fw, st, MODERN)
+    assert parse(fw, theme_file(b'material glass'))
+    invalid = []
+    fw.mock('widget_invalidate_force', lambda w, r, *_: invalid.append((w, struct.unpack('4i', C.string_at(r, 16)) if r else None)))
+    quick.press('img_gain')
+    quick.dispatch('img_gain', O['EVT_POINTER_UP_BEFORE'])
+    x, y = quick.icons['img_gain'].box[:2]
+    assert invalid == [(quick.menu.addr, (x - 4, y - 1, 62, 56))] * 2
+
+
+def test_a_raised_quick_tile_extends_past_its_icon(fw, card, world):
+    from test_nav_paint import quick_page
+    card.files[DST] = theme_file(b'controls raised', b'panel modern')
+    _, icons, canvas = quick_page(fw, world, {'img_gain': 'drop_highgain'}, number='4', size=54)
+    x, y, w, h = world.at(icons['img_gain'])
+    assert (w, h) == (54, 54)
+    spans = [(l, l + width) for l, t, width, height, c in canvas.fills if t <= y + 27 < t + height and width == 62]
+    assert (x - 4, x + 58) in spans
+
+
+def test_glass_search_keeps_the_short_hint_in_the_field(fw, card, world, st):
+    from test_nav_paint import named, search_window, ui_load
+    picked(fw, card, {}, lines=GLASS)
+    win = search_window(world)
+    ui_load(fw, st, b'search_dialog', win)
+    fw.mock('stock_search_init_trampoline', lambda *_: 9)
+    assert fw.fn('ringnav_search_init', C.c_int, C.c_void_p, C.c_void_p)(win, 77) == 9
+    assert world[named(world, win, 'search_edit')].props['tips'] == 'Search'
+
+
 def cell_ink(canvas, x, y):
     return next(c for l, t, w, h, c in reversed(canvas.fills) if c >> 24 and l <= x < l + w and t <= y < t + h)
 
