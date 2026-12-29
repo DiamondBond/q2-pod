@@ -364,9 +364,11 @@ def test_volume_repaints_only_its_band_of_the_picture(fw, card, st, world, clip,
 
 
 @pytest.mark.parametrize('page', [0, 1])
-def test_centred_volume_restores_the_page_under_the_speakers_and_track(fw, card, st, world, page):
+@pytest.mark.parametrize('glass', [False, True])
+def test_centred_volume_restores_the_page_under_the_speakers_and_track(fw, card, st, world, page, glass):
     from test_nav_paint import volume, vol_paint
-    picked(fw, card, {'playing.png': png(30, 20), 'backdrop.png': png(40, 30)}, lines=(b'playing lock centred',))
+    lines = (b'playing lock centred',) + ((b'material glass',) if glass else ())
+    picked(fw, card, {'playing.png': png(30, 20), 'backdrop.png': png(40, 30)}, lines=lines)
     dialog, *_ = volume(fw, world, st, under='playing_page', np=True, beside=True)
     win = st('np_win', C.c_void_p).value
     st('np_open_layout').value = 1
@@ -380,7 +382,7 @@ def test_centred_volume_restores_the_page_under_the_speakers_and_track(fw, card,
     clips = []
     fw.mock('canvas_set_clip_rect', lambda c, r, *_: clips.append(rect(r)))
     vol_paint(fw, dialog, canvas)
-    assert clips[::2] == [(16, 247, 46, 16), (313, 247, 46, 16), (66, 253, 243, 4)]
+    assert clips[::2] == [(16, 247, 46, 16), (313, 247, 46, 16), (66, 245, 243, 20) if glass else (66, 253, 243, 4)]
     assert pics.draws == before * 4
 
 

@@ -954,3 +954,75 @@ def test_home_draws_its_ground_once_with_the_menus_side(fw, card, mcl):
     clip(s.h.win, canvas.p, 1)
     clip(s.h.art, canvas.p, 0)
     assert canvas.images == [(s.home.blur, (0, 320 - h, 375, h), (0, 0, 375, h))]
+
+
+@pytest.mark.parametrize('visible', [True, False])
+def test_centred_return_follows_its_glyph_and_disabled_more_is_muted(fw, card, st, world, visible):
+    np = Np(fw, card, st, world, GLASS + (b'playing lock centred',), files={}, first=False)
+    view = world.add(np.win, 'view_buttons')
+    back = world.add(view, 'img_return', 'image', (0, 0, 60, 60))
+    world[back].visible = visible
+    more = world.add(view, 'img_more', 'image', (315, 0, 60, 50), enable=0)
+    fw.fn('np_centred_open', None, C.c_void_p)(np.win)
+    fw.fn('np_marks_page', None, C.c_void_p)(np.win)
+    for state in ('normal', 'pressed'):
+        assert world[back].props[f'style:{state}:x_offset'] == 6
+    canvas = Canvas(fw)
+    paint_bg(fw, view, canvas)
+    assert bounds(canvas) == (9 if visible else 324, 10, 366, 40)
+    assert cell_ink(canvas, 345, 25) == rgba(0x2c2c2e, 0x58)
+    assert canvas.fill == 0xff123456 and world.at(more) == (315, 0, 60, 50)
+
+
+@pytest.mark.parametrize('change', ['x', 'y', 'page', 'dark', 'lock', 'slide', 'reduce'])
+def test_a_press_that_moved_or_lost_its_page_does_not_animate_on_release(fw, card, st, change):
+    rows = Rows(fw, card, st, GLASS)
+    surface = rows.rows[1].addr
+    box = (C.c_int * 4)(0, 48, 375, 48)
+    pressure = fw.fn('glass_pressure', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_int)
+    contact = fw.fn('glass_contact', C.c_int, C.c_void_p)
+    assert pressure(surface, rows.canvas.p, box, 1) == 256 and contact(surface)
+    if change in ('x', 'y'):
+        box[change == 'y'] += 1
+    elif change == 'page':
+        rows.page('another')
+    elif change == 'slide':
+        fw.mock('window_manager_is_animating', lambda *_: 1)
+    elif change == 'reduce':
+        switch(fw, 1)
+    else:
+        g(fw, 'g_backlight_status' if change == 'dark' else 'g_lockscreen_pageflag', change == 'lock')
+    assert pressure(surface, rows.canvas.p, box, 0) == 0
+    assert not contact(surface) and not rows.ours()
+
+
+def test_glass_volume_replaces_only_quick_settings_brightness_card(fw, card, st, world):
+    from test_nav_paint import volume, vol_paint
+    picked(fw, card, {}, lines=GLASS + (b'panel modern',))
+    dialog, vol, label = volume(fw, world, st, 50, under='statusbar_dialog')
+    canvas = vol_paint(fw, dialog)
+    assert world.at(vol) == (18, 226, 339, 62) and not world[vol].visible and not world[label].visible
+    assert bounds(canvas) == (18, 226, 357, 288)
+    assert [name for name, _ in canvas.arts][0] == 'flat_spk_quiet'
+    assert not canvas.texts and canvas.fill == 0xff123456
+
+
+@pytest.mark.parametrize('home', [True, False])
+def test_glass_chevrons_follow_the_lit_row_and_return_the_canvas(fw, card, st, home):
+    import test_nav_lists as lists
+    picked(fw, card, {}, lines=GLASS + (b'color select #151719', b'color select-text #f3efe6'), HOME=1)
+    page = lists.Page(lists.Ui(fw), lists.titles(3), name='home_page' if home else 'playlist_page')
+    st('sel_w', C.c_void_p).value = page.view.at
+    st('sel_row').value, st('sel_y').value = 1, 77
+    canvas = lists.Canvas(fw)
+    assert not lists.chevrons(fw, page, canvas)  # no stock icons
+    strokes = [(y, c) for c, _, y, w, _ in canvas.fills if w == 2]
+    centres = [77] if home else [lists.ROW_H * i + lists.ROW_H // 2 for i in range(3)]
+    assert [y for y, _ in strokes] == [y for mid in centres for y in range(mid - 6, mid + 7)]
+    ink = dict(strokes)
+    selected = 77 if home else centres[1]
+    for mid in centres:
+        alpha = 255 if mid == selected else 177
+        assert ink[mid] >> 24 == alpha and ink[mid - 6] >> 24 == alpha // 2
+    assert ink[selected] == rgba(0xf3efe6)
+    assert canvas.fill == lists.LCD_FILL and canvas.clips[-1] == canvas.clip
