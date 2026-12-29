@@ -2219,6 +2219,22 @@ def test_the_album_marquee_stops_under_another_page(fw, ui, st):
 
 
 # The selected row's title marquee.
+@pytest.mark.parametrize('missing', [None, 'emitter', 'row', 'parent'])
+def test_a_history_row_detaches_its_scrollers_from_the_list_before_stock(fw, ui, missing):
+    view = ui.widget('scroll_view', click=missing != 'emitter')
+    row = ui.widget('list_item', view)
+    labels = [ui.widget(kind, row) for kind in ('hscroll_label', 'image', 'hscroll_label')]
+    order = []
+    fw.mock('hscroll_label_cast', lambda w, *_: w if ui.by[w].kind == b'hscroll_label' else 0)
+    fw.mock('widget_off_by_tag', lambda w, tag, *_: order.append((w, C.c_uint(tag).value)))
+    fw.mock('stock_detach_parent_trampoline', lambda w, parent, *_: order.append((w, parent)) or 19)
+    detach = fw.fn('ringnav_detach_parent', C.c_int, C.c_void_p, C.c_void_p)
+    args = (0 if missing == 'row' else row.at, 0 if missing == 'parent' else view.at)
+    assert detach(*args) == 19
+    removed = [] if missing else [(view.at, C.c_uint(label.at).value) for label in labels[::2]]
+    assert order == [*removed, args]
+
+
 class Marquee:
     """Row row of page selected and painted, its title an hscroll_label of text_w px in a 300 px label."""
     def __init__(self, fw, ui, st, text_w, row=3, only_focus=1):
@@ -2267,12 +2283,23 @@ def draw_title(fw, label, text, width, ellipses=1, *, style_align=None):
     ('Symphony recorded in Paris Live', 130, 'Symphony…Live'),
     ('  夜曲 played in Paris Live    ', 70, '夜曲…Live'),
     ('abcdefghij.flac', 90, 'abcd…flac'),
+    ('abc✈\ufe0fdefghijklmnop', 90, 'abc…lmnop'),
+    ('abc👩\u200d🎤defghijklmnop', 90, 'abc…lmnop'),
+    ('ab👩\u200d🎤defghijklmnop', 90, 'ab…klmnop'),
+    ('a' * 100 + 'b' * 100, 1400, 'a' * 64 + '…' + 'b' * 64),
     ('abcde\u0301fghijklmnop', 110, 'abcd…klmnop'),
 ])
 def test_a_long_row_shows_both_ends_in_the_space_stock_allows(fw, ui, st, text, width, preview):
     AllKeysConfig(fw, TITLEENDS=1)
     m = Marquee(fw, ui, st, len(text) * 10)
     assert draw_title(fw, m.label, text, width) == (preview, 0, O['ALIGN_H_LEFT'])
+
+
+@pytest.mark.parametrize('text', ['A', '    ', '  abc  ', '    abcd    '])
+def test_a_short_title_after_trimming_keeps_its_spaces_and_alignment(fw, ui, st, text):
+    AllKeysConfig(fw, TITLEENDS=1)
+    m = Marquee(fw, ui, st, len(text) * 10)
+    assert draw_title(fw, m.label, text, 60) == (text, 1, 1)
 
 
 def test_a_preview_with_space_to_spare_uses_the_rows_alignment(fw, ui, st):
@@ -2304,6 +2331,27 @@ def test_fitting_tiny_or_unrelated_labels_keep_stocks_text_and_ellipsis(fw, ui, 
     AllKeysConfig(fw, TITLEENDS=1)
     m = Marquee(fw, ui, st, 90, only_focus=focus)
     assert draw_title(fw, m.label, 'A B C End', width) == ('A B C End', 1, 1)
+
+
+@pytest.mark.parametrize('row', [-1, 10, 4])
+def test_a_marquee_due_after_its_selection_changed_never_scrolls_the_old_row(fw, ui, st, row):
+    m = Marquee(fw, ui, st, 400)
+    st('sel_row').value = row
+    m.moved(None)
+    assert not fw.calls('hscroll_label_start') and st('marq_row', C.c_void_p).value is None
+
+
+def test_a_hidden_title_is_passed_over_for_the_visible_one(fw, ui, st):
+    m = Marquee(fw, ui, st, 400)
+    m.label.visible = False
+    button = m.label.parent
+    deep = ui.widget('view', ui.widget('view', button))
+    ui.widget('hscroll_label', deep)
+    shown = ui.widget('hscroll_label', button, (0, 0, 300, 20))
+    shown.int(O['HSCROLL_TEXT_W'], 400)
+    shown.byte(O['HSCROLL_ONLY_FOCUS'], 1)
+    m.moved(None)
+    assert [a[0] for _, a in fw.calls('hscroll_label_start')] == [shown.at]
 
 
 def test_the_selected_rows_long_title_scrolls(fw, ui, st):

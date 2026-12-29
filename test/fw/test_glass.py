@@ -859,6 +859,33 @@ def test_a_thin_glass_track_does_not_grow_into_its_touch_area(fw, card, st, worl
     assert bounds(np.canvas) == (0, 20, 309, 24) and not np.timers()
 
 
+@pytest.mark.parametrize('ends', [0, 1])
+def test_glass_previews_only_now_playings_own_stationary_metadata(fw, card, st, ends):
+    from test_nav_lists import Ui as ListUi, draw_title
+    picked(fw, card, {}, lines=GLASS, TITLEENDS=ends)
+    ui = ListUi(fw)
+    page = ui.widget('window', ui.wm)
+    other = ui.widget('window', ui.wm)
+    title = ui.widget('hscroll_label', page)
+    album = ui.widget('hscroll_label', page)
+    artist = ui.widget('hscroll_label', page, name='scrlabel_artist')
+    foreign = ui.widget('hscroll_label', other, name='scrlabel_artist')
+    detail = ui.widget('hscroll_label', page, name='scrlabel_detail')
+    for key, w in [('np_win', page), ('np_title', title), ('np_album', album)]:
+        st(key, C.c_void_p).value = w.at
+    text = 'Song from the concert in London Live'
+    preview = ('Song…Live', 0, O['ALIGN_H_LEFT']) if ends else (text, 1, 1)
+    for label in (title, album, artist, foreign, detail):
+        label.int(O['HSCROLL_TEXT_W'], len(text) * 10)
+        expected = preview if label in (title, album, artist) else (text, 0, 1)
+        assert draw_title(fw, label, text, 90, 0) == expected
+        label.int(O['HSCROLL_XOFFSET'], 1)
+        assert draw_title(fw, label, text, 90, 0) == (text, 0, 1)
+    st('np_win', C.c_void_p).value = None
+    artist.int(O['HSCROLL_XOFFSET'], 0)
+    assert draw_title(fw, artist, text, 90, 0) == (text, 0, 1)
+
+
 @pytest.mark.parametrize('centred', [0, 1])
 @pytest.mark.parametrize('status', [2, PAUSED])
 def test_glass_keeps_the_wheel_seek_and_the_native_slider(fw, card, mcl, scratch, centred, status):
