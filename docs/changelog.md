@@ -1,11 +1,12 @@
 # Changelog
 
 - **2.1.4**:
-  - **Playback → DSE** brings the DSE switch, Room, Stereo Width, Smart Width, Dynamics and Spectral Contrast together below Volume. **Channels** has the same Stereo Width slider.
-  - Choose **Studio** (default) for a focused nearfield sound or **Spatial** for more depth and ambience. Choose **Room Off** to skip the speakers and reflections while keeping DSE headroom, width, dynamics and Spectral Contrast. Saved DSE 1.0, Pro and X selections open in Studio. DSE Field becomes Spatial.
+  - **Playback → DSE** brings the DSE switch, Room, Stereo Width, Smart Width, Dynamics and Spectral Contrast together below Volume. **Channels** and **DSE** share one **Stereo Width** slider. Turn the wheel or drag to preview changes from 50% to 150% in 5% steps.
+  - Choose **Studio** (default) for a focused nearfield sound or **Spatial** for more depth and ambience. Saved DSE 1.0, Pro and X selections open in Studio. DSE Field becomes Spatial. See the [Studio and Spatial measurements](https://diamondbond.github.io/q2-pod/dse/studio-and-spatial.html).
+  - With **Room Off**, DSE skips the speakers and reflections. You still get 6 dB of headroom and can adjust width, dynamics and Spectral Contrast. You can choose a room while DSE is off or paused.
   - DSE starts **Off** with **Studio** and **Full range** selected. Starting or switching to Studio or Spatial sets **Stereo Width to 115%**, **Smart Width to On** and **Dynamics to Low**. Room Off remembers your mix when you turn DSE off and back on. Restarting the player keeps your adjustments.
-  - Room changes fade through silence to prevent a burst of unprocessed audio. Crossfeed and DSE now blend directly.
-  - **DSE** keeps the end of a song when the next FLAC changes bit depth. Seeking, skipping or restarting playback clears the previous EQ cut and Night Listening boost.
+  - Room changes fade through silence to prevent a burst of unprocessed audio. Switching to **Crossfeed** pauses DSE. The two effects blend directly during the switch.
+  - **DSE** plays the last few milliseconds of a song when the queue ends, the next track changes sample rate or the next FLAC changes bit depth. Seeking, skipping or restarting playback clears the previous EQ cut and Night Listening boost.
   - **Crossfade** plays short tracks in order, avoids sudden level changes with boosted EQ and filters out stray tones when sample rates change. Mono Left and Right still pick the correct side after you switch Swap L/R.
   - On the **DSP Panel**, tap **DSE** to resume your selection or switch between Studio and Spatial. With Room off, the tile reads **On**. Tap it for Studio. Switch DSE off in **Playback → DSE** or with **Toggle Surround**.
   - **Spectral Contrast** adds small peaks and dips from 2.5 to 20 kHz with **Full range** or up to 7.075 kHz with **Presence only**. DSE remembers your choice, including **Off**.
@@ -17,13 +18,13 @@
   - When the Q2 can’t check a song on the card, **Memory Playback** keeps the saved queue for the next startup and **My Fav** leaves favourites in place.
   - If a track appears twice in the queue, removing one copy from a card app keeps **Play Next** on the copy you picked. Removing the one you picked cancels that choice.
   - Changing **Mono Audio** during **Crossfade** also switches the end of the outgoing song to Both, Left or Right.
-  - **Export Settings** now saves **Smooth Crossfade**, **Room**, **Spectral Contrast** settings, **Show Action Covers** and each theme’s **Blur**, **Popup Blur**, **Full Cover** and **Blurred Background** choices.
+  - **Export Settings** now saves **Smooth Crossfade**, the DSE room and its mix settings, **Spectral Contrast**, **Show Action Covers** and each theme’s **Blur**, **Popup Blur**, **Full Cover** and **Blurred Background** choices.
   - If the audio format changes unexpectedly during a track, **EQ**, **Crossfeed**, **DSE** and **Crossfade** no longer replay a fragment of the earlier sound.
   - **Import Playlists** keeps your existing playlist if the Q2 hits an error while reading or converting its replacement. Other files still import.
   - **Advanced EQ** keeps loud peaks under control even when several bands boost the same frequency by the maximum amount.
   - In **Prism**, **Now Playing** shows the cover without an outline. The More, play mode and heart buttons have smoother edges.
   - In **Classic**, **Now Playing** no longer shows solid strips around the tilted cover and under the progress bar when **Blur** is on.
-  - In **Luminous**, **Carbon** and other card themes with a thin progress bar, you can tap or drag just above or below the line to seek. This works with themes already on the card.
+  - In **Carbon**, **Luminous 3** and other card themes with a thin progress bar, you can tap or drag just above or below the line to seek. This works with themes already on the card.
   - **Split Home** updates the song title and artist as playback advances, even when the next song uses the same cover.
   - When a theme sets **Light Mode**, the startup logo now matches its light or dark background. This also works with older themes installed as separate downloads.
   - In the **App Store**, **UPDATE** now uses the same colour as the app name so it stays readable with a dark accent.
