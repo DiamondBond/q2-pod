@@ -189,6 +189,20 @@ def test_apply_needs_a_press_and_release_on_the_button(fw):
     assert len(fw.calls('navigator_back')) == 1 and picks(picker)[0] == ('Custom', 'select') and disk.files[INI] != original
 
 
+@pytest.mark.parametrize('look, name, rgb', [(0, 'Ivory', 0xeeeeec), (1, 'Crimson', 0xe81232), (2, 'Crimson', 0xe8123f)])
+@pytest.mark.parametrize('light', [0, 1])
+def test_back_from_custom_keeps_the_preset_swatch_and_adds_a_rim_in_light_mode(fw, look, name, rgb, light):
+    """Minimal's card fill, Classic's middle stop and Modern's top tone."""
+    ui, page, picker = editor(fw, THEME=look, LIGHT=light)
+    back(ui, page)
+    row = button_of(picker, name).parent
+    row.box = (0, 0, 375, 48)
+    canvas = Canvas(fw)
+    fw.fn('accent_paint', None, C.c_void_p, C.c_void_p)(row.addr, canvas.p)
+    rim = [(rgba(0xbcbcbc), 12)] if light else []
+    assert [box[1:] for box in canvas.rounded] == rim + [(rgba(0xffffff), 11), (rgba(rgb), 9)]
+
+
 @pytest.mark.parametrize('look', range(4))
 def test_each_key_restores_its_own_input_including_zero(fw, look):
     values = saved('ACCENT', 0) | saved('MINIMAL_ACCENT', 0xffffff) | saved('CLASSIC_LIGHT_ACCENT', 0xffbbdd)

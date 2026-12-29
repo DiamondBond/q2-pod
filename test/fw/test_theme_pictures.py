@@ -336,7 +336,8 @@ def test_now_playing_has_its_picture_centred_under_its_widgets(fw, card, st, wor
 
 @pytest.mark.parametrize('clip, band', [((0, 0, 375, 320), (0, 271, 375, 41)),
                                         ((50, 280, 80, 40), (50, 280, 80, 32)), ((0, 0, 30, 30), None)])
-def test_volume_repaints_only_its_band_of_the_picture(fw, card, st, world, clip, band):
+@pytest.mark.parametrize('blur', [False, True])
+def test_volume_repaints_only_its_band_of_the_picture(fw, card, st, world, clip, band, blur):
     from test_nav_paint import volume, vol_paint
     picked(fw, card, {'playing.png': png(30, 20), 'backdrop.png': png(40, 30)}, lines=(b'color bg #112233',))
     dialog, *_ = volume(fw, world, st, under='playing_page', np=True)
@@ -344,9 +345,13 @@ def test_volume_repaints_only_its_band_of_the_picture(fw, card, st, world, clip,
     world.box(win, 0, 26, 375, 294)
     canvas = Canvas(fw)
     pics = Pictures(fw, card)
+    if blur:
+        fw.var('np_centred__blur', C.c_void_p).value = pics.create(375, 320, 375 * 4, BGRA8888)
     paint_bg(fw, win, canvas)
     before = list(pics.draws)
-    assert len(before) == 2
+    assert len(before) == 2 + blur
+    if blur:
+        assert before[0] == (0, (0, 26, 375, 294), (0, 0, 375, 294))
     canvas.clip = clip
     clips = []
     fw.mock('canvas_set_clip_rect', lambda c, r, *_: clips.append(rect(r)))
