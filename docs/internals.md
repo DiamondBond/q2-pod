@@ -1942,7 +1942,7 @@ Both rooms target −1 dBTP after the two ears have been rendered. Three half-ba
 
 The target applies to the settled room returns. The dry portion of a switch, later Night Listening and Crossfade can change the peak. Reconstruction filters can also disagree near Nyquist. [The room checks](../test/rooms.py) use a separate 16× windowed sinc and phase a tone so its highest samples fit below the ceiling while its reconstructed peak exceeds full scale.
 
-For a live switch a worker prepares the latest request while the active room or Crossfeed keeps playing with its own settings. The worker also releases retired rooms. The player runs one room at a time. Crossfeed and DSE blend directly over 20 ms.
+For a live switch a worker prepares the latest request while the active room or Crossfeed keeps playing with its own settings. The worker also releases retired rooms. The player runs one room at a time. Once the room has warmed up, the middle 10 ms of the 20 ms switch blends the current dry or Crossfeed frame with the room output after lookahead. One smooth blend shortens cancellations between the two timings. The room ceiling comes in with the room.
 
 When changing rooms, the outgoing room fades to silence in 10 ms. The player keeps the dry input out of the mix. It waits for the new direct sound and limiter lookahead, then fades up over 80 ms. Turning DSE off during the switch restores normal playback within 20 ms.
 

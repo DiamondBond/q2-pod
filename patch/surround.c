@@ -9,7 +9,7 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Modified for DSE Spatial and Studio front and reflection paths and adaptive Dynamics.
+/* Modified for DSE Spatial and Studio, adaptive Dynamics and live delay changes.
  * Split the long response into blocks so we can use the whole recording
  * without waiting for future samples. No allocation or file access in steady playback. */
 #include "peq.h"
@@ -883,31 +883,18 @@ static inline float preview_at(const true_peak *p, unsigned i) {
     return p->from + (p->goal - p->from) * ((float)(i + 1) / BATCH);
 }
 
-/* Queue the mixed ears together. The detector lags by 48 + 9/2 + 5/4 frames.
+/* Queue both ears of the room together. The detector lags by 48 + 9/2 + 5/4 frames.
  * 128 frames leave a full batch to lower the gain before its earliest peak,
  * even on single-frame reads. */
-static float anticipate(true_peak *p, float *a, int wet, int fade) {
+static float anticipate(true_peak *p, float *a, int fade) {
     unsigned i = p->at;
     if (!i) next_peak(p, fade);
     p->audio[2 * (PEAK_DELAY + i)] = a[0];
     p->audio[2 * (PEAK_DELAY + i) + 1] = a[1];
-    /* Ease between the two timings while a room fades in or out. The first
-     * delayed frame must already have arrived when the slide starts. */
-    float *old = p->audio + 2 * i;
-    float preview = preview_at(p, i);
-    int quarter = fade / 4;
-    if (wet >= PEAK_DELAY + quarter) {
-        a[0] = old[0];
-        a[1] = old[1];
-    } else if (wet > PEAK_DELAY) {
-        float w = (float)(wet - PEAK_DELAY) / quarter;
-        a[0] += (old[0] - a[0]) * w;
-        a[1] += (old[1] - a[1]) * w;
-        preview *= w;
-    } else
-        preview = 0; /* release the held gain before the last dry frame */
+    a[0] = p->audio[2 * i];
+    a[1] = p->audio[2 * i + 1];
     p->at = (i + 1) % BATCH;
-    return preview;
+    return preview_at(p, i);
 }
 
 static inline int above_limit(four l, four r, float ceiling) {
@@ -1130,11 +1117,12 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
                 a += 2 * BATCH;
                 continue;
             }
-            float l = s->samples[2 * i], r = s->samples[2 * i + 1];
+            float *wet = s->samples + 2 * i;
             if (h) {
-                l += h->dry[2 * i];
-                r += h->dry[2 * i + 1];
+                wet[0] += h->dry[2 * i];
+                wet[1] += h->dry[2 * i + 1];
             }
+            float preview = anticipate(&s->detector, wet, fade);
             float x = __builtin_fabsf(a[0]), y = __builtin_fabsf(a[1]);
             float dry = x > y ? x : y;
             /* Crossfade the two processed signals. Fading Crossfeed itself
@@ -1145,21 +1133,37 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
                 d->feed.peak = peak;
             } else if (d->feed.on || (!on && level))
                 xfeed_run(&d->feed, a, 1, on ? d->feed.to : level, 0);
-            if (d->incoming || (toward && s->wet == fade)) {
-                if (d->incoming) --s->wet;
-                a[0] = l, a[1] = r;
-            } else {
+            float mix = 1;
+            if (d->incoming)
+                --s->wet;
+            else if (!toward || s->wet < fade) {
                 s->wet += toward ? 1 : -1;
-                float mix = s->wet > 0 ? (float)s->wet / fade : 0;
+                /* Keep bypass on the current frame. Blend once, after lookahead,
+                 * over the middle 10 ms to shorten any phase cancellation. */
+                mix = smooth_level(2.f * s->wet / fade - .5f);
+            }
+            if (mix == 1) {
+                a[0] = wet[0], a[1] = wet[1];
+            } else {
                 if (!__builtin_isfinite(a[0])) a[0] = 0;
                 if (!__builtin_isfinite(a[1])) a[1] = 0;
-                a[0] += (l - a[0]) * mix;
-                a[1] += (r - a[1]) * mix;
+                a[0] += (wet[0] - a[0]) * mix;
+                a[1] += (wet[1] - a[1]) * mix;
+                preview *= mix;
             }
+            /* A warm-up can be cancelled on any frame. Until the room is
+             * audible, follow Crossfeed's own slide all the way to Off. */
+            if (!d->feed.on)
+                active = mix;
+            else if (active != !!d->feed.to)
+                active += (!!d->feed.to - active) / (1 + d->feed.ramp);
+            /* Bring in the lower room ceiling with the room itself. Only
+             * the remaining dry signal may carry an existing overload. */
+            float bypass = 1 - (active > mix ? active : mix);
+            float ceiling = 1 + (x_ceiling - 1) * mix;
             int left = s->wet > d->feed.ramp ? s->wet : d->feed.ramp;
-            if (active != !!level) active += (!!level - active) / (1 + (on ? fade - s->wet : left));
-            float preview = anticipate(&s->detector, a, d->incoming ? fade : s->wet, fade);
-            stereo_limit(&d->feed, out, a, dry, 1 - active, level ? 0 : left, x_ceiling, preview);
+            if (d->feed.to || (on && s->wet > 0)) left = 0;
+            stereo_limit(&d->feed, out, a, dry, bypass, left, ceiling, preview);
             ++i;
             a += 2;
         }

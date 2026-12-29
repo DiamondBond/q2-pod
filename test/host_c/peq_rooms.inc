@@ -1016,7 +1016,7 @@ static void limiter_batches(int hz) {
             }
         }
         for (int i = 0; i < 2*BATCH; i += 2) {
-            float preview = anticipate(&one, single+i, hz/50, hz/50);
+            float preview = anticipate(&one, single+i, hz/50);
             stereo_limit(&slow_feed, &out, single+i, 0, 0, 0, x_ceiling, preview);
         }
         limit_batch(s, &fast_feed, &out, batch, 0, hz/50);
@@ -1025,6 +1025,51 @@ static void limiter_batches(int hz) {
         assert(!memcmp(single, batch, sizeof single));
     }
     checked_free(s);
+}
+
+/* Room Off delays both channels equally. Sine and cosine reveal the
+ * handover gain even at zero crossings. At 187.5 Hz the extra 128-frame
+ * delay used to cancel the input, at 1125 Hz the room nearly does. */
+static void live_delay(void) {
+    int direct = mode(ROOM_DIRECT);
+    for (int step = 1; step <= 6; step += 5) {
+        track(48000, 0);
+        quiet();
+        d->room = room_prepare(room_key(rate, ROOM_DIRECT));
+        assert(d->room);
+        reset_room(d->room, rate, 1);
+        for (int off = 0; off <= 1; ++off) {
+            for (int i = 0; i < 4096; ++i) {
+                double a = 2 * M_PI * step * i / 256;
+                pcm[2*i] = .25 * sin(a);
+                pcm[2*i+1] = .25 * cos(a);
+            }
+            stereo_run(d, pcm, 4096, off ? 0 : direct);
+            int low = 0;
+            for (int i = 0; i < 4096; ++i) {
+                float level = hypotf(pcm[2*i], pcm[2*i+1]);
+                if (step == 1) assert(level > .0375f);
+                if (level < .05f) ++low;
+            }
+            assert(low < rate / 500); /* under 2 ms below one fifth */
+        }
+        stop();
+    }
+    /* Change back before the first room frame. No early cut on Crossfeed
+     * or on a signal already over full scale with everything off. */
+    for (int from = 0; from <= 2; from += 2) {
+        track(48000, from);
+        float level = from ? .99f : 1.25f;
+        for (int i = 0; i < 8192; ++i) pcm[i] = level;
+        stereo_run(d, pcm, 2048, from);
+        d->room = room_prepare(room_key(rate, ROOM_DIRECT));
+        assert(d->room);
+        reset_room(d->room, rate, 1);
+        stereo_run(d, pcm + 4096, 1024, direct);
+        stereo_run(d, pcm + 6144, 1, from);
+        for (int i = 4096; i < 6146; ++i) assert(fabsf(pcm[i] - level) < .0001f);
+        stop();
+    }
 }
 
 /* Reverse a slide twice. The very first dry sample must come from the
@@ -1162,6 +1207,7 @@ int main(void) {
         for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) room_reset(rates[i], id);
         intersample(id);
     }
+    live_delay();
     limiter_batches(44100);
     limiter_batches(384000);
     for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) {
