@@ -805,13 +805,13 @@ static void joins(void) {
     }
 
     /* Packed 24-bit PCM stays packed, while 24-bit ALAC becomes S32. */
-    static const struct { int codec, bits, same, other; } formats[] = {
+    static const struct { int codec; unsigned short bits; int same, other; } formats[] = {
         {1, 24, 0x11, 0x19}, {0x63616c61, 24, 0x19, 0x11}, {0x63616c61, 16, 9, 0x19},
         {0x55, 0, 9, 0x1d}, {0x566f, 0, 0x1d, 9}, /* MP3 and Vorbis */
     };
     for (unsigned i = 0; i < sizeof formats / sizeof *formats; ++i) {
-        unsigned short wf[8] = {formats[i].codec, 2, 48000, [7] = formats[i].bits};
-        int stream[52] = {[2] = formats[i].codec, [0xc4/4] = (int)wf};
+        unsigned short wave[8] = {0, 2, 48000, [7] = formats[i].bits};
+        int stream[52] = {[2] = formats[i].codec, [0xc4/4] = (int)wave};
         preload_format(stream, formats[i].same, formats[i].other);
     }
 
@@ -833,7 +833,7 @@ static void joins(void) {
     int packet[11] = {sizeof h, [0x28/4] = (int)h};
     int ds[19] = {[0x48/4] = (int)packet};
     int raw[52] = {(int)ds, 0, 0x4134504d};
-    static const struct { int at, value; } bad[] = {
+    static const struct { unsigned char at, value; } bad[] = {
         {2, 0x5c}, {3, 0x40}, /* 22.05 kHz or mono */
         {0, 0xfe}, {1, 0xf3}, {4, 2}, /* bad sync, layer or packet length */
     };

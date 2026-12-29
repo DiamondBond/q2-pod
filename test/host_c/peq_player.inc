@@ -1740,8 +1740,8 @@ static void crossfade_check(void) {
     a.uninit(&a);
     track(&b, 44100);
     for (m = mixed = 0; m < 2 * 44100;) {
-        int l = (m / 1024) & 1, r = 1 - l;
-        *swap = l;
+        unsigned l = (m / 1024) & 1, r = 1 - l;
+        *swap = (int)l;
         unsigned start = m, k = block(&b, buf, 1024, &m, 0, 44100);
         assert(k == 1024);
         for (unsigned i = 0; i < k; ++i, ++mixed) {
@@ -2121,7 +2121,7 @@ static void cast_check(void) {
     n = 0;
     left = 0;
     assert(block(&a, buf, 1024, &n, .25f, 96000) == 1024 && left == -1 && t->seq == seq);
-    for (int i = 0; i < 1024; ++i) assert(buf[2*i] == i && buf[2*i+1] == .25f);
+    for (int i = 0; i < 1024; ++i) assert(buf[2*i] == (float)i && buf[2*i+1] == .25f);
     a.uninit(&a);
     track(&a, 48000);
     n = 0;
@@ -2705,7 +2705,7 @@ static void midmix_check(void) {
     k = block(&a, buf, 1024, &m, 0, 48000);
     assert(k == 1024 && !xf_ring && left == -1);
     alone(buf, k, m);
-    assert(block(&a, buf, 2, &m, 1, 48000) == 1 && xf_ring && buf[0] == m - 2);
+    assert(block(&a, buf, 2, &m, 1, 48000) == 1 && xf_ring && buf[0] == (float)(m - 2));
     a.uninit(&a);
     track(&b, 44100);
     m = 0;
