@@ -9,6 +9,8 @@
   - Room changes fade through silence to prevent a burst of unprocessed audio. Switching to **Crossfeed** pauses DSE. The two effects blend directly during the switch.
   - **DSE** plays the last few milliseconds of a song when the queue ends, the next track changes sample rate or the next FLAC changes bit depth. Seeking, skipping or restarting playback clears the previous EQ cut and Night Listening boost.
   - **Crossfade** plays short tracks in order, avoids sudden level changes with boosted EQ and filters out stray tones when sample rates change. Mono Left and Right still pick the correct side after you switch Swap L/R.
+  - Turning off **EQ** during **Crossfade** no longer clips peaks already boosted by EQ. Removing a band in **Advanced EQ** avoids a click.
+  - **Bluetooth** no longer replays a fragment of an earlier song after a short track at the headphones’ sample rate.
   - On the **DSP Panel**, tap **DSE** to resume your selection or switch between Studio and Spatial. With Room off, the tile reads **On**. Tap it for Studio. Switch DSE off in **Playback → DSE** or with **Toggle Surround**.
   - **Spectral Contrast** adds small peaks and dips from 2.5 to 20 kHz with **Full range** or up to 7.075 kHz with **Presence only**. DSE remembers your choice, including **Off**.
   - **Bluetooth AAC** keeps packet numbers consecutive when you resume music, so a long pause no longer looks like lost audio to your headphones.

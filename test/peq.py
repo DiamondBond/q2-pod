@@ -265,13 +265,13 @@ def dsp_check(lib):
         tail, old = process(lib, a, silence), process(lib, b, silence)
         assert max(abs(y - x*max(0, 1 - (i+1)/a.ramp_length))
                    for i, (y, x) in enumerate(zip(tail, old))) < 1e-6
-    # A band switched off mid-play drains its carried memory before it is skipped, then passes x through.
+    # A band switched off mid-play fades out on the old path and leaves no memory.
     p = parse(lib, 'Filter: ON PK Fc 100 Hz Gain 6 dB Q 1'); p.automatic = 2  # 0 dB picked, as below
     lib.peq_reset(C.byref(a), 48000, 1, C.byref(p))
     process(lib, a, tone[:10000])
     p.bands[0].gain = 0; assert lib.peq_update(C.byref(a), C.byref(p))
     process(lib, a, tone[:2000])
-    assert all(a.current.z[0][i][j] == 0 for i in range(30) for j in range(2)) and a.current.used == 1
+    assert all(a.current.z[0][i][j] == 0 for i in range(30) for j in range(2)) and a.current.used == 0
     assert process(lib, a, tone) == list((C.c_float * len(tone))(*tone))
     # One-channel bands and balance: left gets the band and 2 dB less, right neither.
     p = parse(lib, 'Channel: L\nFilter: ON PK Fc 1000 Hz Gain 6 dB Q 1'); p.balance, p.automatic = 2, 2

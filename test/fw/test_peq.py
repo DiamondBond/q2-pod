@@ -794,7 +794,7 @@ def test_from_bypass_the_new_filter_starts_with_no_memory(fw):
     assert d.ramp == d.ramp_length - 1 and d.next.z[0][0][0] == 0
 
 
-def test_a_band_dropped_from_the_end_drains_instead_of_clicking(fw):
+def test_a_dropped_band_fades_only_on_the_old_path(fw):
     g = api(fw)
     d = dsp(g, preset(g, (PK, 1000, 6, 1), (PK, 3000, 6, 1)), channels=1)
     play(g, d, [.5] * 100)
@@ -802,8 +802,8 @@ def test_a_band_dropped_from_the_end_drains_instead_of_clicking(fw):
     g.peq_update(r(d), r(preset(g, (PK, 1000, 6, 1))))
     assert d.pending.used == 1
     play(g, d, [.5])
-    assert d.next.used == 2  # kept till its memory is gone
-    assert d.next.c[1].b0 == 1 and (d.next.z[0][1][0] or d.next.z[0][1][1])
+    assert d.current.used == 2 and d.current.z[0][1][0]
+    assert d.next.used == 1 and list(d.next.z[0][1]) == [0, 0]
 
 
 def test_a_band_with_no_memory_past_the_new_end_is_dropped(fw):

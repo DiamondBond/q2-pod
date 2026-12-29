@@ -725,19 +725,16 @@ void peq_process(peq_dsp *d, float *audio, unsigned frames) {
             d->next = d->pending;
             d->waiting = 0;
             d->ramp = d->ramp_length;
-            /* A transposed biquad's memory belongs to its coefficients. A new bass
-             * filter can ring loudly on a treble filter's state. Keep unchanged
-             * bands warm and let removed bands drain through the identity. */
-            for (int b = 0; !d->current.bypass && b < d->current.used; ++b) {
+            /* A transposed biquad's memory belongs to its coefficients. Keep
+             * matching filters warm. The old path already fades removed bands
+             * out. Passing their delays through an identity makes a two-sample spike. */
+            for (int b = 0; !d->current.bypass && b < d->current.used && b < d->next.used; ++b) {
                 const peq_coeff *c = &d->next.c[b], *old = &d->current.c[b];
-                if (!identity(c) && (c->b0 != old->b0 || c->b1 != old->b1 || c->b2 != old->b2 ||
-                                     c->a1 != old->a1 || c->a2 != old->a2))
+                if (c->b0 != old->b0 || c->b1 != old->b1 || c->b2 != old->b2 || c->a1 != old->a1 ||
+                    c->a2 != old->a2)
                     continue;
-                for (int ch = 0; ch < d->channels; ++ch) {
-                    double *z = d->current.z[ch][b];
-                    memcpy(d->next.z[ch][b], z, sizeof d->next.z[ch][b]);
-                    if (b >= d->next.used && (z[0] || z[1])) d->next.used = b + 1;
-                }
+                for (int ch = 0; ch < d->channels; ++ch)
+                    memcpy(d->next.z[ch][b], d->current.z[ch][b], sizeof d->next.z[ch][b]);
             }
             nn = live(&d->next, nxt);
         }

@@ -249,7 +249,7 @@ static struct {
     int stops;      /* demo's stop count then: a stop since drops the tail (XF_STOPS) */
     int ended;      /* the holder's file ended by itself: no press up at its uninit */
     int smooth;     /* keep the curve chosen when the hold began through the whole mix */
-    int over;       /* a software volume let held frames go over full scale */
+    int over;       /* EQ or software volume could leave held frames above full scale */
     long long last; /* now_ns of the last block held or mixed */
     double pts;     /* the last block's position, holding or mixing */
     float *kernel;  /* a cross-rate mix only */
@@ -367,7 +367,7 @@ static void resample_tail(float *out, unsigned cap, unsigned pos) {
 
 /* Frames of a (interleaved, nch) put out in place: all of them, or fewer while the hold fills. */
 static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, int rate, int mono,
-                          int flipped, unsigned *mix_left) {
+                          int flipped, int eq, unsigned *mix_left) {
     static watched fade = { 0, ~0u }; /* demo's fade for the next change */
     int said = watch(&fade, XFADE_FILE, rate, frames), ms = said & XF_MS,
         stopped = said >> XF_STOPS != xf.stops;
@@ -480,7 +480,7 @@ static unsigned crossfade(player_state *s, float *a, unsigned frames, int nch, i
         xf.stops = said >> XF_STOPS, xf.ended = xf.over = 0;
         xf.smooth = said & XF_SMOOTH;
     }
-    if (s->stereo.cut > 0) xf.over = 1;
+    if (eq || s->stereo.cut > 0) xf.over = 1;
     clean_pcm(a, frames, nch);
     /* Keep one channel order in the ring across any number of Swap changes. */
     if (flipped && nch == 2) swap_pair(a, frames);
@@ -771,9 +771,9 @@ static af_data *play(af_instance *af, af_data *data) {
         night_run(&night, data->audio, frames, data->nch, data->rate, quiet);
         unsigned mix_left = 0;
         frames =
-            crossfade(s, data->audio, frames, data->nch, data->rate, mixed, flipped, &mix_left);
+            crossfade(s, data->audio, frames, data->nch, data->rate, mixed, flipped, eq, &mix_left);
         data->len = (int)(frames * 4 * data->nch);
-        /* The volume may have risen since Crossfade held these frames back. */
+        /* EQ may be off or volume higher by the time a held frame plays. */
         eq_limit(data->audio, frames, data->nch, data->rate, room,
                  eq || (!mix_left && xf.len && xf.over), mix_left);
         if (cast) cast_tap_block(cast, s, data->audio, frames, data->nch, data->rate);
@@ -1432,6 +1432,9 @@ long ao_write(void *pcm, const char *data, unsigned long frames) {
     }
     long r = PCM_WRITEI(pcm, data, frames);
     if (r <= 0) return r;
+    /* A track has played without using the previous resampler. Its old
+     * tail must never cross that track, however short the track is. */
+    if (rs.swr) SWR_FREE(&rs.swr);
     if (OUTPUT_WAY) {
         ps.fill = ps.lead = 0;
         return r;
