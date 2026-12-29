@@ -199,7 +199,9 @@ def room_response(process, rate, room):
         # frequency bins used to fit the room. Use a linear centre impulse.
         mono = process(x+x[:, ::-1], rate, room)
         l, r = np.fft.rfft(mono, n=rate, axis=0)[250:10001].T
-        assert np.max(abs((l-r)/(l+r))) < .23
+        assert np.max(abs((l-r)/(l+r))) < .17
+        imbalance = np.max(abs(20*np.log10(abs(l/r))))
+        assert imbalance < 3, (rate, room, imbalance)
 
         # Test all four delay lanes in both directions and both limits.
         # Compare the settled side energy with Smart Width off.
@@ -296,20 +298,18 @@ def reflections(process, rate, room):
 
 def contrast(process, rate, room, impulse):
     # Divide out the room at each ear. The gap between contours stays flat.
-    hz = [1000, 3063, 4581, 5470, 6236, 7398, 7730, 8076, 13028]
+    hz = [1000, 2675, 3063, 3547, 4004, 4581, 5470, 6236, 7398, 7730, 8076, 13028]
 
     def response(word):
         y = process(impulse, rate, room, word << 14)
         return np.fft.rfft(y, n=rate, axis=0)[hz]
 
     off = response(0)
-    # The peak follows the neighbouring crests in dB over log frequency.
-    t = np.log(5469.824 / 4004.223) / np.log(6696.937 / 4004.223)
-    peak = .403342 + t * (.303810 - .403342)
+    # Soften the first two crests without changing the dips or the 5.5 kHz peak.
     for mode in (1, 2):
         ratio = response(mode)/off
         db = 20*np.log10(abs(ratio))
-        target = [0, .389, -.752, peak, -.807, 0, 0, 0, .298 if mode == 1 else 0]
+        target = [0, -.208, .195, -.523, .202, -.752, .343, -.807, 0, 0, 0, .298 if mode == 1 else 0]
         assert np.max(abs(db.T-target)) < .05, (rate, room, mode, db)
         assert np.max(abs(np.angle(ratio))) < .001
 
@@ -345,7 +345,7 @@ def treble(process):
     ref = levels(x)
     flags = (18 << 3) | 256 | (1 << 9)  # 115%, Smart Width, Dynamics Low
     for room in ROOMS:
-        for mode, target in enumerate((.640, .657, .665)):  # Off, Full range, Presence only
+        for mode, target in enumerate((.625, .656, .665)):  # Off, Full range, Presence only
             y = process(x, rate, room, flags | (mode << 14))[1428:]
             gain = levels(y)-ref
             assert gain.max() <= .665, (room, mode, gain)
@@ -519,6 +519,37 @@ def treble_attacks(process, rate):
     assert np.max(abs(off[rate//2:]-auto[rate//2:])) < 1e-5
 
 
+def treble_tail(process, rate):
+    # A broadband splash dies away over a held note. Compare Auto to
+    # Dynamics Off at the same width and contrast, in each ear.
+    t = np.arange(rate)/rate
+    u = np.maximum(t-.2, 0)
+    filt = signal.butter(5, (6500, 14000), fs=rate, btype='bandpass', output='sos')
+    noise = signal.sosfilt(filt, np.random.default_rng(53).normal(size=(rate, 2)), axis=0)
+    env = (1-np.exp(-2500*u))*(.4*np.exp(-150*u)+.6*np.exp(-5*u))
+    z = .09*noise*env[:, None] + .024*np.sin(2*np.pi*1100*t[:, None])
+    flags = AUTO | (1 << 14)
+    start = rate//5 + (1428 if rate == 48000 else 1427)
+    for room in (3, 4, 5):
+        y = np.stack([process(z, rate, room, flags | (d << 9), check_fp=True) for d in (0, 3)])
+        top = signal.sosfiltfilt(filt, y, axis=1)
+        low = signal.sosfiltfilt(signal.butter(4, 2200, fs=rate, output='sos'), y, axis=1)
+
+        def gain(band, a, b):
+            part = band[:, start+round(a*rate):start+round(b*rate)]
+            off, auto = np.sum(part**2, axis=1)
+            return 10*np.log10(auto/off)
+
+        attack = gain(top, 0, .01)
+        tail = gain(top, .24, .43)
+        assert np.min(attack) > .10, (room, rate, attack)
+        assert np.max(abs(gain(low, .24, .43))) < .001
+        if room == 3:
+            assert np.all((-.51 < tail) & (tail < -.43)), (rate, tail)
+        else:
+            assert np.max(abs(tail)) < .001, (room, rate, tail)
+
+
 def width_onset(process, rate, room):
     # Repeat three entrances at different offsets within an analysis hop.
     # Start from silence, a held centre, or a centre with a panned kick
@@ -548,6 +579,48 @@ def width_onset(process, rate, room):
     hit, early, settled = 10*np.log10(np.divide(energy((18 << 3) | 256), energy(0)))
     assert np.all(hit < .2*settled), (rate, room, hit, settled)
     assert np.all((.5*settled < early) & (early < .85*settled)), (rate, room, early, settled)
+
+
+def panning(process, rate, room):
+    # Two independent harmonic stacks on alternating 50 Hz lines.
+    # Each 20 ms frame contains a whole cycle of every line.
+    rng = np.random.default_rng(993)
+    n = rate//50
+    lines = np.zeros((2, n//2+1), complex)
+    for j in (0, 1):
+        lines[j, 6+j:166:2] = np.exp(2j*np.pi*rng.random(80))
+    a, b = np.fft.irfft(lines)
+    x, y = np.tile([a, b], 250)*(.05/a.std())
+    t = np.arange(len(x))/rate
+    delay = 1428 if rate == 48000 else 1427
+
+    def pan(tone, p):
+        angle = np.pi/4*(1+p)
+        return np.column_stack((tone*np.cos(angle), tone*np.sin(angle)))
+
+    def render(pair, width):
+        flags = width | (3 << 9) | (1 << 14)
+        return process(pair, rate, room, flags, check_fp=True)[delay:delay+245*n].reshape(-1, n, 2)
+
+    # Keep one source fixed. Flip the moving part to isolate the centre.
+    centre = pan(x, 0)
+    moving = pan(.75*y, np.sin(.9*np.pi*(t-1)))
+
+    def balance(width):
+        both = render(centre+moving, width) + render(centre-moving, width)
+        l, r = np.sum(both[50:]**2, axis=1).T
+        return 10*np.log10(l/r)
+
+    shift = np.max(abs(balance(AUTO)-balance(0)))
+    assert shift < (.10 if room == 4 else .20), (rate, room, shift)
+
+    # Now pan the two sources apart, then back, at Smart 150%.
+    p = np.clip(1-abs(t-2.9)/2, 0, 1)
+    z = render(pan(x, -p)+pan(y, p), (11 << 3) | 256)
+    side = 10*np.log10(np.sum((z[:, :, 0]-z[:, :, 1])**2, axis=1))
+    for outward in (side[50:145], side[239:144:-1]):
+        dip = np.max(np.maximum.accumulate(outward)-outward)
+        assert dip < .20, (rate, room, dip)
 
 
 def width_dynamics(process, rate, room, noise):
@@ -632,6 +705,18 @@ def mixed_delay(process, rate, room):
     ratio = np.linalg.norm(wide[:, 0]-wide[:, 1])/np.linalg.norm(plain[:, 0]-plain[:, 1])
     assert abs(20*np.log10(ratio)) < .05, (room, rate, ratio)
 
+    # A hard-panned lead can mask the moving double between checks.
+    if room == 3:
+        x[:, 0] += .05*np.sin(2*np.pi*4687.5*i/rate)
+
+        def voice_level(flags):
+            y = process(x, rate, room, flags)[rate:]
+            spectrum = np.fft.rfft((y[:, 0]-y[:, 1])*np.hanning(rate))
+            return np.linalg.norm(spectrum[1500:3500])
+
+        ratio = voice_level(AUTO)/voice_level(0)
+        assert abs(20*np.log10(ratio)) < .05, (rate, ratio)
+
     # Changing the phase of a centred tone must not steer unrelated width.
     mid, side = noise(1300, 2350)
     for period in (8, 16):
@@ -693,6 +778,20 @@ def auto_width(process, rate):
     limit = 100 + 50*np.linalg.norm(auto-dry)/np.linalg.norm(wide-dry)
     assert 125 < limit < 140, (rate, limit)
 
+    # A separate lead pans to one ear and back. Track just the backing
+    # in the last half-second of each held position.
+    lead = .032*np.sin(2*np.pi*4687.5*t)
+    angle = np.pi/4*np.interp(t, [1, 1.25, 2.5, 2.75], [1, 0, 0, 1])
+    moving = pair(mid, .5*side) + lead[:, None]*np.column_stack((np.cos(angle), np.sin(angle)))
+
+    def backing(flags):
+        y = process(moving, rate, 3, flags)
+        s = (y[:, 0]-y[:, 1]).reshape(8, rate//2)[[1, 4, 7]]
+        return np.linalg.norm(np.fft.rfft(s*np.hanning(rate//2))[:, 700:1800], axis=1)
+
+    gain = 20*np.log10(backing(AUTO)/backing(0))
+    assert np.ptp(gain) < .3 and np.min(gain) > .5, (rate, gain)
+
 
 def direct(process, rate, noise, impulse):
     # Room Off keeps the DSE preamp and delay but has no cross-ear filter,
@@ -721,6 +820,7 @@ def check(process, old=None):
         if rate in RATES[:2]:
             auto_width(process, rate)
             treble_attacks(process, rate)
+            treble_tail(process, rate)
             quiet_gap(process, rate)
             linked_peak(process, rate)
         for room in (0, 3, 4, 5):
@@ -752,6 +852,7 @@ def check(process, old=None):
             if rate in RATES[:2]:
                 mixed_delay(process, rate, room)
                 width_onset(process, rate, room)
+                panning(process, rate, room)
             # An explicit 100% with Smart on must match neutral width, even
             # while Dynamics Low and Full range are processing a stereo mix.
             effects = (1 << 9) | (1 << 14)

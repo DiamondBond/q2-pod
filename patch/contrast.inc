@@ -9,16 +9,17 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Spectral Contrast. Both ears and both room sends get the same real gain.
+/* Spectral Contrast, modified for softer peaks in the vocal range.
+ * Both ears and both room sends get the same real gain.
  * Build the two shapes on the loader thread. The points are extrema, so each
  * interval has zero slope at both ends in log frequency. */
 static const struct {
     float hz, db;
 } contour[] = { { 2500, 0 },
                 { 2674.985f, -.207628f },
-                { 3062.892f, .389002f },
+                { 3062.892f, .194501f },
                 { 3547.329f, -.523423f },
-                { 4004.223f, .403342f },
+                { 4004.223f, .201671f },
                 { 4580.878f, -.751750f },
                 { 5469.824f, .343f },
                 { 6236.276f, -.806649f },

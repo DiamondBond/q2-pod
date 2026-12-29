@@ -469,6 +469,7 @@ typedef struct {
     float ll, rr, lr; /* running stereo power outside the rooms */
     float spread, want_spread, gap;
     float auto_width, auto_spread, auto_want;
+    float edge, want_edge, edge_mix;
     /* 5 ms each, at most 1920 frames at 384 kHz. */
     unsigned short measured, silent;
     peak_window peaks;

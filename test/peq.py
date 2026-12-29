@@ -1401,6 +1401,21 @@ int underflows(int rate, int read, float rest, int dynamics, int room, int width
         y = preview(image(.12*.58, 816), 800*240, start, end)
         assert max(abs(l-r) for l, r in zip(y[::2], y[1::2])) < 2*.12*.58*1.06
 
+    # Sweep the side/mid ratio out and back. A wider input must not
+    # make the output collapse near the edge, even at maximum width.
+    x = image(.12*.45, 100)
+    for i in range(401):
+        x.extend(image(.12*(.90 - .45*abs(i-200)/200), 1))
+    for width in (9, 11, 31):  # 130%, 150%, Auto
+        y = preview(x[:], 100*240, width, width)
+        side = [math.sqrt(sum((l-r)**2 for l, r in zip(y[i:i+480:2], y[i+1:i+480:2]))/120)/.24
+                for i in range(0, len(y), 480)]
+        for leg in (side[:200], side[:200:-1]):
+            high = 0
+            for ratio in leg:
+                high = max(high, ratio)
+                assert high - ratio < .003, (width, high, ratio)
+
     # A click every 5 ms can keep interrupting the next measurement.
     preview(image(.06, 1) + array.array('f', [.05, 0.] + [0.]*478)*24, 240, 31, 31)
 

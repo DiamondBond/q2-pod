@@ -10,6 +10,7 @@
 # https://github.com/DiamondBond/q2-pod"
 """Prepare the measured loudspeaker pair shared by Studio and Spatial.
 
+Modified to support a separate centre limit at the final reflection level.
 studio.py fits the two rooms. See spatial-notice.txt for the measurement.
 """
 from functools import cache
@@ -193,12 +194,12 @@ def minimum_phase(log_gain):
     return np.exp(fft(cepstrum))
 
 
-def steady_centre(front, room):
+def steady_centre(front, room, ratio=.20, send=SEND):
     # At a narrow cancellation in one ear, a centred note can appear far
     # to one side. Bound the ear difference relative to the combined mean.
     # The direct paths are identical for this input. Apply equal and opposite
     # corrections to early reflections, leaving the mean and late decay intact.
-    limit = .20*abs(fft((front/SEND + room).mean(axis=1)))
+    limit = ratio*abs(fft((front/send + room).mean(axis=1)))
     early = window(T, 2.6, 3.6, 38, 74)
     for _ in range(12):
         d = .5*fft(room[:, 0] - room[:, 1])
@@ -206,6 +207,7 @@ def steady_centre(front, room):
         change = 1.5*inverse(excess)*early
         room[:, 0] -= change
         room[:, 1] += change
+    return early
 
 
 def balance(front, room, target):

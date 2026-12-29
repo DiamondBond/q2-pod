@@ -491,7 +491,7 @@ static void smart_check(int rate) {
     double a0 = 1 + sqrt(2) * g + g * g, a1 = 2 * (g * g - 1), a2 = 1 - sqrt(2) * g + g * g;
     double x1 = 0, x2 = 0, y1 = 0, y2 = 0;
     /* Orthogonal centre and side with correlation 33/65. Every 5 ms
-     * measurement asks for the full shelf with no pan correction. */
+     * measurement has the same edge limit and no pan correction. */
     for (int i = 0; i < 1024; ++i) {
         float m = i & 1 ? .21875f : -.21875f, side = i & 2 ? .125f : -.125f;
         in[2*i] = m + side, in[2*i+1] = m - side;
@@ -499,9 +499,9 @@ static void smart_check(int rate) {
     memcpy(a, in, sizeof a);
     stereo_reset(&d, rate);
     stereo_run(&d, a, 1024, SMART);
-    double spread = 0;
+    double spread = 0, room = 33.0 / 65 - .25, limit = 2 * room * (1 + 1.25 * room);
     for (int i = 0; i < 2048; i += 2) {
-        if (i / 2 + 1 >= rate / 200) spread += (1 - spread) * 40 / rate;
+        if (i / 2 + 1 >= rate / 200) spread += (limit - spread) * 40 / rate;
         double side = spread * (in[i] - (double)in[i + 1]) / 2;
         double extra = ((0.5 + k) * side - x1 + (0.5 - k) * x2 - a1 * y1 - a2 * y2) / a0;
         x2 = x1, x1 = side, y2 = y1, y1 = extra;
@@ -526,21 +526,26 @@ static void smart_check(int rate) {
         stereo_run(&d, b, 1024, SMART);
         for (int j = 0; j < 2048; ++j) assert(fabsf(a[j] - b[j]) < 1e-7f);
     }
-    /* Measure the side over complete cycles after settling. */
-    for (int bass = 0; bass <= 1; ++bass) {
-        int hz = bass ? 60 : 1000;
+    /* Measure the side over complete cycles after settling.
+     * The wider 4/7 image still accepts 115% and 130% in full.
+     * At 150% the side gain eases down before the edge. */
+    int steps[] = {20, 20, 13, 16, 20};
+    double gains[] = {1.496, 1, 1.15, 1.30, 1.340};
+    for (int k = 0; k < 5; ++k) {
+        int hz = k == 1 ? 60 : 1000;
+        int mode = WIDTH_SMART | ((width_id(steps[k]) + 1) << WIDTH_SHIFT);
         double sum = 0;
         stereo_reset(&d, rate);
         for (int i = 0; i < rate / 2; ++i) {
             double t = 2 * M_PI * i / rate;
-            float mid = .21875 * cos(400 * t), side = .125 * sin(hz * t);
+            float mid = (k < 2 ? .25 : .21875) * cos(400 * t), side = .125 * sin(hz * t);
             a[0] = mid + side, a[1] = mid - side;
-            stereo_run(&d, a, 1, SMART);
+            stereo_run(&d, a, 1, mode);
             assert(fabsf(a[0] + a[1] - 2 * mid) < 1e-6f);
             if (i >= 4 * rate / 10) sum += (a[0]-a[1]) * (a[0]-a[1]);
         }
         double gain = sqrt(2 * sum / (rate / 10)) / .25;
-        assert(bass ? fabs(gain - 1) < 0.012 : fabs(gain - 1.5) < 0.001);
+        assert(fabs(gain - gains[k]) < (k == 1 ? 0.012 : 0.001));
     }
     /* At the room default of 115%, a full-scale hit in either ear must leave
      * the following centre intact even when the backing is already widening. */

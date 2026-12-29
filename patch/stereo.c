@@ -155,6 +155,7 @@ static inline void clear_image(stereo_history *h) {
     h->ll = h->rr = h->lr = 0;
     h->spread = h->want_spread = h->gap = 0;
     h->auto_spread = h->auto_want = 0;
+    h->edge = h->want_edge = 0;
     h->measured = 0;
 }
 
@@ -177,6 +178,8 @@ static inline float ambience(stereo_dsp *d, float l, float r) {
             h->want_spread = sample(h->want_spread * keep);
             h->auto_spread *= keep;
             h->auto_want = sample(h->auto_want * keep);
+            h->edge *= keep;
+            h->want_edge = sample(h->want_edge * keep);
             h->ll = analysis_sample(h->ll * keep);
             h->rr = analysis_sample(h->rr * keep);
             h->lr = analysis_sample(h->lr * keep);
@@ -218,8 +221,13 @@ static inline float ambience(stereo_dsp *d, float l, float r) {
          * could briefly restore the full amount before the fade ends. */
         if (h->smart.choice) {
             float detail = image.detail * (1 - image.side);
-            h->want_spread = detail * width_scale(&h->meter, 0);
-            h->auto_want = detail * width_scale(&h->meter, 1);
+            h->want_spread = detail * width_scale(&h->meter, 0, .20f);
+            h->auto_want = detail * width_scale(&h->meter, 1, .20f);
+            /* Leave side/mid = 1/2 (common = .60) unchanged.
+             * Ease off before the wide-image guard would pull an
+             * outward pan back towards the centre. */
+            float room = unit(image.common - .25f);
+            h->want_edge = room * (1 + 1.25f * room);
         }
         h->ll = analysis_sample(.75f * h->ll);
         h->rr = analysis_sample(.75f * h->rr);
@@ -231,6 +239,11 @@ static inline float ambience(stereo_dsp *d, float l, float r) {
     /* Both modes follow the music. During a slide, blend the actual
      * widths so the new ceiling never multiplies the old setting. */
     float width = h->spread * (1 - h->auto_width) + h->auto_spread * h->auto_width;
+    /* Follow the ceiling independently of the slider so moving it
+     * cannot briefly apply a larger gain to the old setting. */
+    h->edge = sample(h->edge + d->follow * (h->want_edge - h->edge));
+    float ceiling = h->edge * h->edge_mix;
+    if (width * h->smart.mix > ceiling) width = ceiling / h->smart.mix;
     /* The side and the closing width can both be near zero. */
     return .5f * analysis_sample(l - r) * width;
 }
@@ -240,6 +253,9 @@ static inline void smart_frame(stereo_dsp *d, float *a, float *dry) {
     unsigned left = h->smart.left;
     float before = h->smart.mix, amount = advance(&h->smart);
     int automatic = h->smart.choice == WIDTH_AUTO;
+    /* Fade the edge limit with the effect, even if the slide reverses. */
+    float on = h->smart.choice != 0;
+    h->edge_mix = left > 1 ? h->edge_mix + (on - h->edge_mix) / left : on;
     /* Weight Auto by its share of the actual width. Fading to Off
      * keeps that share fixed, even when the old gain is exactly zero. */
     if (left <= 1 || !before)

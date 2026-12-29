@@ -11,6 +11,7 @@
 """Fit DSE Studio and Spatial from the Surrey measurements. See spatial-notice.txt.
 
 OPENBLAS_NUM_THREADS=1 python3 -B assets/surround/studio.py path/to/angle_0.0.mat
+Modified to balance early reflections for a held centre in both rooms.
 Only the finished WAVs go on the player.
 """
 from pathlib import Path
@@ -158,6 +159,26 @@ def front(pair, room, target):
     return np.column_stack((y, y[:, ::-1]))
 
 
+def balance_centre(dry, wet):
+    # Work from the fitted pair at WAV precision. A held centre gets the
+    # full return in both rooms, including the direct sound at both ears.
+    dry, wet = (h.astype('f').astype(float) for h in (dry, wet))
+    centre = np.pad(components(dry)[0], ((0, N-FRONT), (0, 0)))
+    mid = np.pad(components(wet)[0], ((0, N-ROOM), (0, 0)))
+    before = .5*(mid[:, 0] - mid[:, 1])
+    early = steady_centre(centre, mid, ratio=.16, send=1)
+    after = .5*(mid[:, 0] - mid[:, 1])
+    # Restore the original difference energy in the same early window.
+    # Solve ||after + gain*part||² = ||before||², keeping the late tail.
+    part = after*early
+    missing = before @ before - after @ after
+    overlap = after @ part
+    if missing > 0 and overlap > 0:
+        after += part * (missing/(overlap + np.sqrt(overlap**2 + missing*(part @ part))))
+    # Apply one correction to both speakers so their difference is unchanged.
+    return wet + (after-before)[:ROOM, None] * [.5, -.5, .5, -.5]
+
+
 def fit(pair, room, spatial):
     target = voicing()
     wet = reflections(room, target, spatial)
@@ -169,7 +190,7 @@ def fit(pair, room, spatial):
         centre = np.pad(components(dry)[0], ((0, N-FRONT), (0, 0)))
         steady_centre(centre, mid)
         wet = speakers(mid, side)[:ROOM]
-    return dry, wet
+    return dry, balance_centre(dry, wet)
 
 
 if __name__ == '__main__':

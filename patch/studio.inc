@@ -9,7 +9,7 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Modified for DSE Studio and Spatial with shared analysis, quiet gaps and treble attacks. */
+/* Modified for shared analysis, quiet gaps, treble attacks and stereo placement. */
 
 /* The bass drum needn't make the voice louder to count as an attack.
  * A decaying peak rejects repeated cycles. A note sliding between bands
@@ -78,7 +78,9 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
     } else
         v->crest = (dynamics_meter){ 0 };
     float new_side = studio_side_rise(x);
-    float strength = width_scale(&v->meter, x->automatic);
+    /* Ease off before the band and whole-mix guards close together.
+     * Auto already rolls off with the slower average above .20. */
+    float strength = width_scale(&v->meter, x->automatic, x->automatic ? .28f : .44f);
     float spread = x->width * strength;
     /* In Spatial, add up to 20 points where the speakers overlap.
      * At half scale this takes 115% to 130%, at full scale 130% to
@@ -88,7 +90,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
     float sum = 0, roots = 0, diffuse = 0, attacks = 0;
     four last = { 0 }, prior = { 0 };
     unsigned at = 0;
-    float left = 0;
+    float left = 0, solo = 0;
     for (unsigned j = 0; j < COUNT; ++j) {
         unsigned lo = edges[j], hi = edges[j + 1];
         const double *a = x->power[lo], *z = x->power[hi];
@@ -104,13 +106,30 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         float rise = studio_attack(b, p, total, !j, v->impact, j > 1 ? adjacent : 0);
         width_image image = width_analyse(b->band.l, b->band.r, b->band.re, b->band.im);
         float common = image.common, rank = image.rank;
+        /* A single pan can move without widening the backing. Count
+         * at most its own difference power, never a phase-only lead. */
+        if (id == ROOM_SPATIAL && x->automatic && lo > x->bass && hi <= x->width_end &&
+            rank > .90f && power > 1e-12f) {
+            float pan = 2 * (band.l - band.r) * image.pan;
+            float difference = power - 2 * band.re;
+            if (pan > difference) pan = difference;
+            pan *= smooth_level((rank - .90f) / .08f);
+            if (pan > solo) solo = pan;
+        }
         /* Spatial's longer reflections can reinforce a cymbal attack. Ease
-         * both ears' new reflections and the direct lift together from 4 to
-         * 8 kHz. Follow the band's release without touching a ringing tail. */
+         * both ears' new reflections and the direct lift from 4 to 8 kHz. */
         float high = smooth_level((lo + hi) * treble - 1);
         /* Stop before squaring a vanishing release at the foot of the ramp. */
         float wet = 1 - .18f * high * smooth_level(rise > 1e-6f ? 8 * rise : 0);
-        four source = { wet, image.side, image.pan, image.phase };
+        /* When the short power falls behind the longer average, soften
+         * the fading treble by at most 0.49 dB. Match the direct and room
+         * feeds. A fresh attack and reflections already playing keep ringing. */
+        float trim = 1;
+        if (high && b->energy < .92f * b->mid) {
+            float fall = (.92f * b->mid - b->energy) / (.47f * b->mid + .0007f * total + 1e-12f);
+            if (fall > 1e-5f) trim -= .055f * high * (1 - rise) * smooth_level(fall);
+        }
+        four source = { wet * trim, image.side, image.pan, image.phase };
         if (j && j + 2 < COUNT) {
             float level = b->band.l + b->band.r;
             sum += level;
@@ -131,11 +150,17 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         if (bias && limit > x->width)
             limit = x->width + (limit - x->width) * smooth_level((common - .50f) / .20f);
         float lag = v->copies.lag[j];
+        /* A moving double can disappear between checks. Withhold the
+         * pan discount for about a quarter second after a strong band matches. */
+        if (lag && power > .03f * total) v->pan_hold = 48;
         float width = limit * image.detail * (1 - lag) * (1 - rise) * amount;
+        /* In an unbalanced band the source estimate can put some of a
+         * centred voice into the residual. Ease only the extra width. */
+        width *= 1 - .70f * smooth_level((__builtin_fabsf(image.pan) - .10f) / .15f);
         /* Follow new sounds promptly, then let small changes settle.
          * Keep the fast retreat for a coherent source or a delayed copy. */
         float onset = smooth_level(3 * rise + new_side);
-        float follow = width > b->width ? .11f + .25f * onset
+        float follow = width > b->width ? .11f + .29f * onset
                                         : (!width || lag ? .52f : .39f) + .20f * onset;
         b->width = track_power(b->width, width, follow);
         float lift = 1 + lift_limit * rise * (j < 4 ? 1.09f : j < 13 ? .94f : .66f - .26f * high);
@@ -143,7 +168,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
          * components equally. A wide backing under a centred source
          * needs the correction on the difference component alone. */
         static const float bass[] = { .19f, .16f, .139f, .115f, .086f, .042f, .007f };
-        float mid = lift, side = lift;
+        float mid = lift * trim, side = mid;
         if (id != ROOM_DIRECT && j < sizeof bass / sizeof *bass) {
             float pan = unit(rank - __builtin_fabsf(common)) * rank;
             mid *= 1 + bass[j] * pan;
@@ -165,6 +190,17 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         at = end;
         prior = source;
         last = next;
+    }
+    /* Ease the strongest pan out of this hop's contribution to Auto's
+     * 128-hop average only when the mix leans to one ear. Keep the
+     * fast whole-mix veto, including for two opposing pans. */
+    if (v->pan_hold)
+        --v->pan_hold;
+    else if (solo > 0 && v->meter.share) {
+        const double *a = x->power[x->bass + 1], *z = x->power[x->width_end];
+        float l = z[0] - a[0], r = z[1] - a[1];
+        float balance = __builtin_fabsf(l - r) / (l + r);
+        v->meter.average -= (.70f / 128) * (solo / (l + r)) * smooth_level((balance - .08f) / .12f);
     }
     /* Repeated diffuse decays suggest the recording already has a room.
      * Keep the two ears linked and allow the last reflection to die away. */

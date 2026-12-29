@@ -9,7 +9,7 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Modified for DSE Spatial, Studio, adaptive Dynamics and quiet gaps.
+/* Modified for Spatial, Studio, adaptive Dynamics, quiet gaps and stereo placement.
  * Included by surround.c for its packed stereo FFT.
  * Separate the front and surrounding speakers before either room response.
  * Four overlapping sine windows have unit summed square. One pair of hops
@@ -56,6 +56,7 @@ typedef struct {
     float floor[3], impact;
     float wet_early[2 * EARLY], wet_late[2 * BLOCK];
     float side_body;
+    unsigned pan_hold;
     width_meter meter;
     dynamics_meter crest;
     copy_meter copies;
@@ -146,8 +147,8 @@ static void spatial_prepare(spatial *x, unsigned rate, int id) {
         if (id != ROOM_DIRECT) {
             int studio = id == ROOM_STUDIO;
             x->taper[k] *= 1 - (studio ? .655f : .348f) * smooth_level((f - 4500) / 1000)
-                             - (studio ? .149f : .213f) * smooth_level((f - 8500) / 1500)
-                             + (studio ? .534f : .439f) * smooth_level((f - 10500) / 6000);
+                             - (studio ? .153f : .224f) * smooth_level((f - 8500) / 1500)
+                             + (studio ? .538f : .450f) * smooth_level((f - 10500) / 6000);
         }
     }
     contrast_prepare(x, rate);

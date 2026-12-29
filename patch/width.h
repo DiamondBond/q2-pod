@@ -9,7 +9,7 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Modified for shared Smart Width and Dynamics analysis and dithered pauses. */
+/* Modified for shared analysis, dithered pauses and the Smart Width taper. */
 #ifndef Q2_WIDTH_H
 #define Q2_WIDTH_H
 
@@ -96,8 +96,8 @@ static inline void width_measure(width_meter *m, float difference, float total, 
 /* Ease off near mono and before the sides reach the centre's level.
  * Auto uses the slower average to choose a fraction of the room's limit.
  * The faster check applies to both choices, before per-band protection. */
-static inline float width_scale(const width_meter *m, int automatic) {
-    float scale = smooth_level((m->share - .04f) / .06f) * smooth_level((.80f - m->share) / .20f);
+static inline float width_scale(const width_meter *m, int automatic, float taper) {
+    float scale = smooth_level((m->share - .04f) / .06f) * smooth_level((.80f - m->share) / taper);
     if (automatic)
         scale *=
             smooth_level((m->average - .04f) / .16f) * smooth_level((.60f - m->average) / .40f);

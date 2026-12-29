@@ -9,7 +9,7 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Modified for DSE Spatial and Studio, adaptive Dynamics and live delay changes.
+/* Modified for Spatial and Studio room responses, adaptive Dynamics and live delay changes.
  * Split the long response into blocks so we can use the whole recording
  * without waiting for future samples. No allocation or file access in steady playback. */
 #include "peq.h"
@@ -126,9 +126,9 @@ typedef struct {
 } room_file;
 static const room_file files[ROOM_LIMIT][2] = {
     [ROOM_SPATIAL] = { { PEQ_ROOT "/etc/spatial-48000.wav", 0x9d428656 },
-                       { PEQ_ROOT "/etc/spatial-room-48000.wav", 0xf12b79c5 } },
+                       { PEQ_ROOT "/etc/spatial-room-48000.wav", 0x2a064d25 } },
     [ROOM_STUDIO] = { { PEQ_ROOT "/etc/studio-48000.wav", 0xab176a08 },
-                      { PEQ_ROOT "/etc/studio-room-48000.wav", 0x3759ffd6 } },
+                      { PEQ_ROOT "/etc/studio-room-48000.wav", 0xc8b7b863 } },
 };
 
 struct surround {
