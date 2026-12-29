@@ -13,7 +13,7 @@ from test_nav_display_library import (COMPACT, PICK, Prompts, ThemeCard, Ui, app
                                       remember_looks, theme_of, theme_picker, theme_txt, writes)
 from test_nav_display_library import tap as tap_row
 from test_nav_paint import Canvas, bitmaps, image_add, px, strings  # noqa: F401
-from test_nav_painters import Page, text_ink
+from test_nav_painters import Page, Scheme, layout, text_ink  # noqa: F401 (fixture)
 
 INI = '/mnt/data/config.ini'
 CUSTOM = O['CUSTOM_ACCENT']
@@ -201,6 +201,45 @@ def test_back_from_custom_keeps_the_preset_swatch_and_adds_a_rim_in_light_mode(f
     fw.fn('accent_paint', None, C.c_void_p, C.c_void_p)(row.addr, canvas.p)
     rim = [(rgba(0xbcbcbc), 12)] if light else []
     assert [box[1:] for box in canvas.rounded] == rim + [(rgba(0xffffff), 11), (rgba(rgb), 9)]
+
+
+@pytest.mark.parametrize('look', range(4))
+@pytest.mark.parametrize('bad', [None, -1, 256])
+def test_an_incomplete_custom_colour_uses_the_themes_default_accent(fw, look, bad):
+    key = SLOTS[look]
+    values = saved(key, 0x123456)
+    if bad is None:
+        del values[key + '_G']
+    else:
+        values[key + '_G'] = bad
+    Config(fw, THEME=look, **values)
+    default = next(o['def'] for o in theme_of(look)['opts'] if o['setting'] == 'SETTING_ACCENT')
+    assert fw.fn('accent', C.c_int)() == default
+    assert not writes(fw)
+
+
+@pytest.mark.parametrize('light', [0, 1])
+@pytest.mark.parametrize('rgb', [None, 0x777777, 0x3a7bd5])
+def test_progress_uses_the_selection_or_the_custom_mark_for_this_half(fw, layout, light, rgb):
+    Config(fw, THEME=2, LIGHT=light, **({} if rgb is None else saved('ACCENT', rgb)))
+    current = Scheme(fw, layout)
+    band = fw.fn('progress_band', C.c_void_p)()
+    _, stops = layout
+    n = C.c_ubyte.from_address(band + stops['n']).value
+    colours = list((C.c_uint * n).from_address(band + stops['rgb']))
+    if rgb is None:
+        assert colours == current.sel
+        return
+    assert colours == [current.tones[2]] * 2
+    tone = fw.fn('accent_tone', C.c_uint, C.c_int)
+    assert tone(0) == current.tones[0]
+    for k in (2, 3):
+        if light and rgb == 0x777777:
+            # A grey mark goes through Light Mode's ink, arriving at the chosen brightness.
+            drawn = fw.fn('ui_ink', C.c_uint, C.c_uint)(rgba(tone(k)))
+            assert abs((drawn & 255) - (current.tones[k] & 255)) <= 1
+        else:
+            assert tone(k) == current.tones[k]
 
 
 @pytest.mark.parametrize('look', range(4))
