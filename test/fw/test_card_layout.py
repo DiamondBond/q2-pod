@@ -386,8 +386,31 @@ def test_update_that_drops_support_needs_a_free_root_directory(fw, collision):
     assert card.files[(APP if collision else OLD) + b'userdata/save'] == b'keep'
 
 
+@pytest.mark.parametrize('missing', ['manifest', 'binary in file list'])
+def test_an_incomplete_update_cannot_move_a_nested_app_back_to_the_root(fw, missing):
+    before = {**NESTED, SOURCES: b'me/q2-foo Foo\n', POD + b'store/apps/foo.tag': b'1.0'}
+    card = Volume(fw, before)
+    files = dict(FOO)
+    if missing == 'manifest':
+        del files['.foo/q2app']
+    else:
+        def truncated_list(cmd):
+            result = card.shell(cmd)
+            if b'&& find ' in cmd:
+                card.files[cmd.split()[-1]] = b'.foo/lib/x.so\n'
+            return result
+        card.system = truncated_list
+    store_net(fw, files)
+    s = Store(fw, card)
+    s.run_click()
+    assert s.run() == 0 and s.toasts[-1] == 'The download is not a usable app' and s.labels() == ['Update']
+    assert {k: v for k, v in card.files.items() if k.startswith(ROOT)} == before
+    assert not card.moves(OLD[:-1])
+
+
+@pytest.mark.parametrize('failure', ['folder move', 'tag write'])
 @pytest.mark.parametrize('installed', [False, True])
-def test_failed_tag_write_restores_the_prior_layout_and_saves(fw, installed):
+def test_a_failed_install_preserves_the_prior_layout_and_saves(fw, installed, failure):
     before = {SOURCES: b'me/q2-foo Foo\n'}
     if installed:
         before.update({APP + b'q2app': PORTABLE, APP + b'q2-foo': b'old', APP + b'userdata/save': b'mine',
@@ -397,7 +420,10 @@ def test_failed_tag_write_restores_the_prior_layout_and_saves(fw, installed):
     s = Store(fw, card)
     s.run()
     saved = {k: v for k, v in card.files.items() if k.startswith(ROOT)}
-    card.blocked.add(POD + b'store/apps/foo.tag.tmp')
+    if failure == 'folder move':
+        card.blocked.add(APP[:-1] if installed else POD + b'store/staging/foo/.foo')
+    else:
+        card.blocked.add(POD + b'store/apps/foo.tag.tmp')
     s.click()
     s.run()
     assert s.toasts[-1] == "Can't write to the card"

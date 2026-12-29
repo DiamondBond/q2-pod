@@ -3268,6 +3268,19 @@ def test_an_install_asks_for_the_list_then_the_release_and_its_zip(fw):
     assert card.files[SOURCES] == b'me/q2-foo Foo\n' and s.labels() == ['Installed']  # the page's list is the check's to change
 
 
+def test_an_update_records_the_installed_release_when_the_check_found_an_older_one(fw):
+    card = Disk(fw, {FOO_APP: b'old', **installed_tags(b'foo')})
+    data = app_zip(FOO)
+    now = github('3.0', ('notes.txt', 8), ('new.zip', len(data), digest(data)), ('other.zip', 5, digest(b'other')))
+    net = store_net(fw, latest=redirect(b'2.0'), api=(0, 200, None, now), zip=(0, 200, None, data))
+    s = Store(fw, card)
+    assert s.run() == 0 and s.labels() == ['Update']
+    s.click()
+    assert s.run() == 0 and s.labels() == ['Installed']
+    assert net.urls[-1] == b'https://h/new.zip' and card.files[FOO_APP] == FOO['.foo/q2-foo']
+    assert card.files[b'/mnt/mmc/.q2/store/apps/foo.tag'] == b'3.0'
+
+
 def test_an_app_zip_that_runs_past_its_release_s_size_stops_a_megabyte_over(fw):
     """The megabyte is for GitHub's error pages, which say more than a zip of a few KB: a 404 and a 503 of one still do."""
     card = Disk(fw, {SOURCES: b'me/q2-foo Foo\n'})
@@ -3388,24 +3401,41 @@ def test_an_update_rolls_back_every_replacement_and_new_file(fw, fail):
     assert not any(b'app-old' in k or b'staging' in k for k in card.files)
 
 
-def test_a_full_card_during_backup_keeps_the_old_app(fw):
+@pytest.mark.parametrize('failure', ['open app', 'open backup', 'read', 'write', 'flush', 'sync', 'close app', 'close backup'])
+def test_an_update_keeps_the_old_app_if_its_backup_fails(fw, failure):
     card = Disk(fw, {FOO_APP: b'old executable' * 1024, b'/mnt/mmc/.foo/lib/x.so': b'old library' * 1024,
                      b'/mnt/mmc/.q2/store/apps/foo.tag': b'1.0'})
     store_net(fw)
     s = Store(fw, card)
     s.run()
     before = on_card(card)
+    backup = b'/mnt/mmc/.q2/store/foo.app-old/.foo/q2-foo'
+
     def write(buf, size, n, f, *_):
         path = card.names[f]
-        if path.endswith(b'foo.app-old/.foo/q2-foo') and card.written[path]:
+        if path == backup and card.written[path]:
             return 0
         card.written[path] += C.string_at(buf, size * n)
         return n
-    fw.mock('fw_fwrite', write)
+
+    if failure in ('open app', 'open backup'):
+        refused = FOO_APP if failure == 'open app' else backup
+        fw.mock('fw_fopen', lambda p, mode, *_: 0 if C.string_at(p) == refused else card.fopen(p, mode))
+    elif failure == 'read':
+        fw.mock('fw_ferror', lambda f, *_: int(card.names[f] == FOO_APP))
+    elif failure == 'write':
+        fw.mock('fw_fwrite', write)
+    elif failure == 'flush':
+        fw.mock('fw_fflush', lambda f, *_: -1 if card.names[f] == backup else 0)
+    elif failure == 'sync':
+        fw.mock('fw_fsync', lambda fd, *_: -1 if card.names[fd - 100] == backup else 0)
+    else:
+        refused = FOO_APP if failure == 'close app' else backup
+        fw.mock('fw_fclose', lambda f, *_: card.fclose(f) or (-1 if card.names[f] == refused else 0))
     s.click()
     s.run()
     assert s.toasts[-1] == "Can't write to the card" and s.labels() == ['Update']
-    assert on_card(card) == before
+    assert not card.moves(FOO_APP) and on_card(card) == before
 
 
 def test_a_failed_restore_keeps_the_old_library_out_of_staging(fw):
@@ -3815,6 +3845,7 @@ ROOM = 64 << 20  # left free beyond what a download or an unpack needs
     (dict(zip=(28, 200, None, b'PK partial')), "Can't reach GitHub"),
     (dict(zip=(0, 503, None, b'')), 'GitHub is busy, try later'),
     (dict(zip=(0, 429, None, b'')), 'GitHub is busy, try later'),
+    (dict(size=1), 'The download is not a usable app'),  # a valid zip with the right digest but the wrong size
     (dict(files={'INSTALL.txt': b'x', 'other/q2-foo': b'y'}), 'The download is not a usable app'),
     (dict(files={**FOO, '.foo/../x': b'up'}), 'The download is not a usable app'),
     (dict(unpack=1), "Can't write to the card"),
@@ -3844,14 +3875,25 @@ def test_a_zip_that_isnt_the_one_the_release_s_digest_names_is_never_unpacked(fw
     assert sorted(card.files) == [SOURCES, MOUNTS] and not [c for c, in card.of('system') if b'unzip' in c]
 
 
-def test_a_zip_the_card_cant_give_back_is_a_card_error(fw):
+@pytest.mark.parametrize('failure', ['write', 'close', 'read'])
+def test_an_app_zip_io_error_stops_before_unpacking(fw, failure):
     card = Disk(fw, {SOURCES: b'me/q2-foo Foo\n'})
     part = f'{STAGING}/foo.part'.encode()
-    fw.mock('fw_fopen', lambda path, mode, *_: 0 if C.string_at(path) == part and b'r' in C.string_at(mode) else card.fopen(path, mode))
+    if failure == 'write':
+        fw.mock('fw_ferror', lambda f, *_: int(card.names[f] == part and f in card.writing))
+    elif failure == 'close':
+        def close(f, *_):
+            failed = card.names[f] == part and f in card.writing
+            card.fclose(f)
+            return -1 if failed else 0
+        fw.mock('fw_fclose', close)
+    else:
+        fw.mock('fw_fopen', lambda path, mode, *_: 0 if C.string_at(path) == part and b'r' in C.string_at(mode) else card.fopen(path, mode))
     store_net(fw)
     s = Store(fw, card, wifi=0)
     s.online_click()
     assert s.run() == 0 and s.toasts == ["Can't write to the card"] and sorted(card.files) == [SOURCES, MOUNTS]
+    assert not any(b'unzip' in cmd for cmd in card.commands())
 
 
 def test_a_release_whose_zip_has_no_digest_installs_as_before(fw):
