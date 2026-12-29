@@ -180,9 +180,9 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         vector mid = spatial_scale(add(l, r), (four){ .5f, .5f, .5f, .5f });
         vector side = spatial_scale(sub(l, r), (four){ .5f, .5f, .5f, .5f });
         vector ps = add(spatial_scale(side, d), product(mid, (vector){ re, im }));
-        /* Keep the common reflection path fixed. A change in the backing
-         * must not change the response to a held centre. Only the side
-         * send uses the estimate, before widening or transient lift. */
+        /* Only the side send uses the diffuse estimate, before widening
+         * or transient lift. A change in the backing must not change
+         * the response to a held centre. */
         vector ambient = sub(side, ps);
         if (id != ROOM_DIRECT) {
             four residual = { .38f, .38f, .38f, .38f };

@@ -596,7 +596,20 @@ static void spatial_block(struct surround *s, unsigned at) {
         return;
     }
     convolve(s, &s->front, s->input + 2 * at, r->ready, EARLY);
-    convolve(s, &x->early, r->side + 2 * at, r->wet_early, EARLY);
+    float *send = r->side + 2 * at;
+    pair *history = x->early.history + x->early.next * SHORT_BINS;
+    convolve(s, &x->early, send, r->wet_early, EARLY);
+    /* Keep the first 512 taps intact. For the remaining reflections,
+     * scale this input in both histories before it is used again.
+     * A change in level cannot cut off an echo already on its way. */
+    if (r->scene.trim > 1e-6f) {
+        four gain = (four){ 0 } + (1 - r->scene.trim);
+        for (unsigned i = 0; i < SHORT_BINS; ++i) {
+            pack(&history[i].l, spatial_scale(unpack(&history[i].l), gain));
+            pack(&history[i].r, spatial_scale(unpack(&history[i].r), gain));
+        }
+        for (unsigned i = 0; i < 2 * EARLY; i += 4) STORE(send + i, LOAD(send + i) * gain);
+    }
     for (unsigned i = 0; i < 2 * EARLY; i += 4) {
         four v = LOAD(r->ready + i);
         v += LOAD(r->wet_early + i) + LOAD(r->wet_late + 2 * at + i);
