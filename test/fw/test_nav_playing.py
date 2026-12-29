@@ -3232,7 +3232,7 @@ def clears_glass(x, y, w, h):
     return h <= 320 and not (dx > 0 and dy > 0 and dx * dx + dy * dy > r * r)
 
 
-@pytest.mark.parametrize('size', [(400, 200), (200, 400), (500, 500), (300, 299)])
+@pytest.mark.parametrize('size', [(400, 200), (200, 400), (500, 500), (300, 299), (400, 100), (100, 400)])
 def test_the_art_is_the_largest_box_of_its_covers_shape_that_clears_the_glass(fw, ui, mcl, st, size):
     theme(fw, st, CLASSIC)
     big = Big(fw, ui, mcl, st, image=b'cover.jpg', sizes={b'cover.jpg': size})
@@ -3253,13 +3253,25 @@ def test_the_art_is_the_largest_box_of_its_covers_shape_that_clears_the_glass(fw
     assert ui.invalidated(big.win) == [big.win] and st.bc_repaint == 0
 
 
-@pytest.mark.parametrize('image, sizes', [(b'default_bigcover', {}), (b'cover.jpg', {b'cover.jpg': (500, 100)}),
-                                          (b'cover.jpg', {b'cover.jpg': None})])
+@pytest.mark.parametrize('image, sizes', [(b'default_bigcover', {}), (b'', {})] + [
+    (b'cover.jpg', {b'cover.jpg': size}) for size in
+    (None, (401, 100), (100, 401), (0, 300), (300, 0), (65536, 32768), (32768, 65536))])
 def test_a_placeholder_a_cover_past_4_to_1_or_one_that_wont_load_is_square(fw, ui, mcl, st, image, sizes):
     theme(fw, st, CLASSIC)
     big = Big(fw, ui, mcl, st, image=image, sizes=sizes)
     x, y, w, h = big.fit()
     assert w == h and clears_glass(x, y, w, h)
+
+
+@pytest.mark.parametrize('missing', ['img', 'title', 'shade'])
+def test_full_screen_art_waits_for_all_three_widgets_before_resizing(fw, ui, mcl, st, missing):
+    theme(fw, st, CLASSIC)
+    big = Big(fw, ui, mcl, st, image=b'cover.jpg', sizes={b'cover.jpg': (400, 200)})
+    if missing == 'img':
+        ui.kids[big.win].remove(big.img)
+    else:
+        st.ref('bc', int(missing == 'shade')).value = None
+    assert big.fit() == (27, 0, 320, 320) and not big.canvas.loaded and not ui.due('bc_repaint')
 
 
 def test_the_box_is_fitted_once_until_the_track_or_image_changes(fw, ui, mcl, st):
@@ -3271,6 +3283,10 @@ def test_the_box_is_fitted_once_until_the_track_or_image_changes(fw, ui, mcl, st
     big.fit()
     assert len(fw.calls('fw_deque_at')) == before + 1
     assert len(big.canvas.loaded) == loads and len(fw.calls('widget_move_resize')) == moves
+    box = ui.box(big.img)
+    for width, height in [(box[2] - 1, box[3]), (box[2], box[3] - 1)]:
+        ui.resize(big.img, width, height)
+        assert big.fit() == box and len(big.canvas.loaded) == loads  # a relayout reuses the shape
     big.ui.set_str(big.img, b'image', b'other.jpg')
     big.fit()
     assert big.canvas.loaded[-1] == b'other.jpg' and ui.box(big.img)[2] == ui.box(big.img)[3]
@@ -3286,15 +3302,17 @@ def test_a_missing_image_name_restores_the_square_without_loading(fw, ui, mcl, s
     assert w == h and big.canvas.loaded == [b'cover.jpg']
 
 
-def test_the_players_file_waits_until_it_is_this_tracks_cover(fw, ui, mcl, st):
+@pytest.mark.parametrize('kind, name', [(1, b'coverpic'), (2, b'externpic'), (4, b'externpic')])
+def test_the_players_file_waits_until_it_is_this_tracks_cover(fw, ui, mcl, st, kind, name):
     theme(fw, st, CLASSIC)
-    big = Big(fw, ui, mcl, st, image=b'file:///tmp/coverpic.jpg', sizes={b'file:///tmp/coverpic.jpg': (400, 200)})
+    image = b'file:///tmp/' + name + b'.jpg'
+    big = Big(fw, ui, mcl, st, image=image, sizes={image: (400, 200)})
     x, y, w, h = big.fit()
     assert big.canvas.loaded == [] and w == h  # the last track's file: not decoded, the square
     fw.var('fw_ctx_g_lastcover_url', C.c_char * 1024).value = big.now.paths[2].value
-    fw.var('g_playcover_type', C.c_ubyte).value = 1
+    fw.var('g_playcover_type', C.c_ubyte).value = kind
     x, y, w, h = big.fit()
-    assert big.canvas.loaded == [b'file:///tmp/coverpic.jpg'] and w > h
+    assert big.canvas.loaded == [image] and w > h
 
 
 # A card app's URL queue (np_art's test): a paint between the song change and its cover's request decodes the last
