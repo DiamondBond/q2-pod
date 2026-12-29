@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
+import faults
 import host
 import test_playlist_art
 from conftest import O, POD, Card as BaseCard, Config, Deques, Dirent, Externpic, Files, Rows, ask_cover, block, claim, fnv1a, high_halves, in_fork, libc, ogg as ogg_file
@@ -2712,6 +2713,42 @@ class Listing:
     def read(self, *_):
         self.at += 1
         return C.addressof(self.entries[self.at - 1]) if self.at <= len(self.entries) else 0
+
+
+class TestArtMemory(faults.NoRoom):
+    @pytest.mark.parametrize('failure', ['first block', 'growth', 'none'])
+    def test_a_large_cover_index_is_sorted_or_discarded_whole(self, fw, failure):
+        keys = [0xffffffff, *range(2048, -1, -1)]
+        listing = Listing(fw, [b'00000000.half', b'cover.jpg', b'00000001.jpg.tmp', *(b'%08x.jpg' % k for k in keys)])
+        read = fw.fn('art_keys', C.POINTER(C.c_uint), C.POINTER(C.c_uint))
+        release = fw.fn('__wrap_free', None, C.c_void_p)
+        held = faults.held(fw)
+        n = C.c_uint()
+        if failure != 'none':
+            faults.arm(fw, calloc_from=1 if failure == 'first block' else 0, realloc=2 if failure == 'growth' else 0)
+            assert not read(C.byref(n)) and faults.failed(fw) == 1
+            assert faults.held(fw) == held and len(fw.calls('fw_closedir')) == 1
+            assert listing.at == (0 if failure == 'first block' else 3 + 1025)
+            faults.arm(fw)
+        found = read(C.byref(n))
+        try:
+            assert n.value == len(keys) and found[:n.value] == sorted(keys)
+        finally:
+            release(found)
+        assert faults.held(fw) == held and len(fw.calls('fw_closedir')) == len(listing.opens)
+
+    def test_a_failed_greyscale_png_read_releases_the_rows_and_their_table(self, fw):
+        alloc = fw.fn('__wrap_calloc', C.c_void_p, C.c_size_t, C.c_size_t)
+        release = fw.fn('png_rows_free', None, C.c_void_p, C.c_int)
+        held = faults.held(fw)
+        release(None, 8)  # failed before the table was allocated
+        assert faults.held(fw) == held
+        rows = (C.c_void_p * 8).from_address(alloc(8, C.sizeof(C.c_void_p)))
+        for i in range(len(rows)):
+            rows[i] = alloc(64, 1)
+        assert faults.held(fw) == held + 9
+        release(rows, len(rows))
+        assert faults.held(fw) == held
 
 
 def folder_rig(fw, names, art_for=()):
