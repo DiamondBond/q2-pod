@@ -360,7 +360,9 @@ static void prepare(struct surround *s) {
             double a = cos(step), b = sin(step), r = 1, i = 0;
             for (unsigned j = 0; j < 4 * n; ++j) {
                 group *w = &s->phase[n + 3 * (j / 4) + k - 1];
-                w->re[j % 4] = (float)r;
+                /* Give a quarter turn an exact zero. Multiplying the
+                 * accumulated roundoff by a fading bin can underflow. */
+                w->re[j % 4] = k * j == 4 * n ? 0 : (float)r;
                 w->im[j % 4] = (float)i;
                 double next = a * r - b * i;
                 i = b * r + a * i;
@@ -530,13 +532,17 @@ struct surround *room_prepare(int key) {
 }
 
 static void clean(float *in, const float *a, unsigned n) {
-    /* Clear NaNs and infinities before they can poison the whole response. */
+    /* A finite EQ tail can still underflow when multiplied by an FFT
+     * or sample-rate filter coefficient. Flush below -217 dBFS. */
+    const float floor = 0x1p-36f;
     unsigned i = 0;
     for (; i + 4 <= 2 * n; i += 4) {
         words v = (words)LOAD(a + i);
-        STORE(in + i, (four)(v & ((v & 0x7f800000) != 0x7f800000)));
+        four finite = (four)(v & ((v & 0x7f800000) != 0x7f800000));
+        STORE(in + i, spatial_flush(finite, floor));
     }
-    for (; i < 2 * n; ++i) in[i] = __builtin_isfinite(a[i]) ? a[i] : 0;
+    for (; i < 2 * n; ++i)
+        in[i] = __builtin_isfinite(a[i]) && __builtin_fabsf(a[i]) >= floor ? a[i] : 0;
 }
 
 static void clear(bank *b) {
@@ -669,6 +675,9 @@ static float *reduce_rate(halfband *restrict f, const float *restrict x, unsigne
         STORE(f->odd + 4 * k + 2 * i, __builtin_shufflevector(u, v, 0, 1, 4, 5));
         STORE(f->even + 2 * k + 2 * i, __builtin_shufflevector(u, v, 2, 3, 6, 7));
     }
+    /* Discarded lanes still multiply the previous expansion's scratch
+     * samples. A short final group must not carry them to underflow. */
+    if (n % BATCH) memset(f->odd + 4 * k + 2 * n, 0, 8 * (BATCH - n % BATCH));
     interpolate(f->coeff, k, f->odd + 2, lo, n);
     for (unsigned i = 0; i < n; i += 2)
         STORE(lo + 2 * i, (LOAD(f->even + 2 * i) + LOAD(lo + 2 * i)) * 0.5f);
@@ -689,6 +698,7 @@ static void expand(const float *coeff, unsigned k, const float *low, float *v, f
 }
 
 static void expand_rate(halfband *restrict f, float *restrict x, unsigned n) {
+    if (n % BATCH) memset(f->low + 4 * f->k + 2 * n, 0, 8 * (BATCH - n % BATCH));
     expand(f->coeff, f->k, f->low, f->odd + 4 * f->k, x, n);
     memmove(f->low, f->low + 2 * n, 16 * f->k);
 }
@@ -725,6 +735,7 @@ static void high_run(struct surround *s, const float *a, unsigned n) {
         float *p = in + 2 * (h->pending + 1) - 2 * s->factor;
         for (unsigned i = h->levels; i--;) p = reduce_rate(&stages[i], p, count << i);
         room(s, p, p, count);
+        clean(p, p, count); /* The last reflection can be tiny before interpolation. */
         for (unsigned i = 0; i < h->levels; ++i) {
             float *out = s->samples + 2 * h->pending;
             if (i + 1 < h->levels) {
@@ -974,7 +985,8 @@ static void render(struct surround *s, const float *in, unsigned n, int fade) {
         float *b = memcpy(s->factor == 1 ? (void *)s->samples : (void *)s->work, in, 8 * n);
         for (unsigned i = 0; i < n && s->soft; ++i) {
             float gain = 1 - (float)s->soft-- / quarter;
-            b[2 * i] *= gain, b[2 * i + 1] *= gain;
+            b[2 * i] = analysis_sample(b[2 * i]) * gain;
+            b[2 * i + 1] = analysis_sample(b[2 * i + 1]) * gain;
         }
         in = b;
     }
@@ -1148,8 +1160,8 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
             } else {
                 if (!__builtin_isfinite(a[0])) a[0] = 0;
                 if (!__builtin_isfinite(a[1])) a[1] = 0;
-                a[0] += (wet[0] - a[0]) * mix;
-                a[1] += (wet[1] - a[1]) * mix;
+                a[0] += analysis_sample(wet[0] - a[0]) * mix;
+                a[1] += analysis_sample(wet[1] - a[1]) * mix;
                 preview *= mix;
             }
             /* A warm-up can be cancelled on any frame. Until the room is

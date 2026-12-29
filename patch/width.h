@@ -15,9 +15,8 @@
 
 static inline float unit(float x) { return x > 0 ? (x < 1 ? x : 1) : 0; }
 
-/* A fade can reach the MIPS FPU's subnormal range when squared or
- * multiplied by a nearly zero FFT coefficient. Flush below -300 dBFS
- * before windowing and again on the inputs to the power detectors. */
+/* Keep the power detectors clear of subnormals on the MIPS FPU.
+ * The room filters its input separately before windowing. */
 static const float spatial_floor = 1e-15f;
 static inline float analysis_sample(float v) { return __builtin_fabsf(v) < spatial_floor ? 0 : v; }
 static inline float smooth_level(float y) {

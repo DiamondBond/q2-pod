@@ -116,7 +116,8 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
             sum += level;
             roots += __builtin_sqrtf(level);
             diffuse += level * (1 - rank);
-            attacks += power * rise;
+            /* Keep the product normal as the last rise dies away. */
+            if (power > 1e-18f) attacks += power * rise;
         }
         /* Only widen the residual. Leave space for the lead where the
          * two speakers overlap most, and back off on attacks and delays. */

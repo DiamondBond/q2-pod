@@ -939,6 +939,20 @@ static void room_reset(int hz, int id) {
         assert(!memcmp(first[i], pcm, sizeof pcm));
     }
     assert(d->room == s);
+    /* The inverse FFT multiplies even a fading bin by these rotations. */
+    for (unsigned n = 1; n < N/4; n *= 4) {
+        unsigned j = 2*n;
+        assert(s->phase[n + 3*(j/4) + 1].re[j%4] == 0);
+    }
+    /* An EQ tail can keep feeding tiny samples after a track stops.
+     * Odd reads leave partial vectors at both rates of a resampler. */
+    feclearexcept(errors);
+    for (int block = 0; block < 32; ++block) {
+        float level = block < 8 ? .1f : block < 20 ? 3e-15f : 1.6e-32f;
+        for (int i = 0; i < 2 * 257; ++i) pcm[i] = i & 2 ? -level : level;
+        stereo_run(d, pcm, 257, base);
+    }
+    assert(!fetestexcept(errors));
     stop();
 }
 

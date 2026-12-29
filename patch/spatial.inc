@@ -403,8 +403,6 @@ static void spatial_hop(struct surround *s, unsigned at, unsigned start) {
     const float *in = v->signal + 2 * (DIRECT + start - delay);
     for (unsigned i = 0; i < WINDOW; i += 4) {
         vector a = stereo_pair(in + 2 * i);
-        a.re = spatial_flush(a.re, spatial_floor);
-        a.im = spatial_flush(a.im, spatial_floor);
         pack(s->work + i / 4, spatial_scale(a, LOAD(x->window + i)));
     }
     /* Unlike a convolution partition, the full analysis window is populated. */
