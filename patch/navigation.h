@@ -1053,8 +1053,9 @@ int save_accent(const theme_t *T, int value, unsigned rgb);
 /* setup.c: the first-run Setup over Home (docs/internals.md#setup), polled from power_poll */
 void setup_poll(void);
 int setup_again(void *ctx, event_t *event);
-int setup_restart(int language); /* save Setup's next screen before a language or theme restart */
-void setup_tips(void);    /* settings.c's System settings row: the Tips screen alone */
+/* Save Setup's next screen before a language or theme restart. */
+int setup_restart(int language);
+void setup_tips(void); /* settings.c's System settings row: the Tips screen alone */
 
 /* side_seek.c: a dark hold of Previous or Next (ple_key's phases) */
 int side_seek(unsigned key, int phase);

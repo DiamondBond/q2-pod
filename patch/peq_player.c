@@ -882,7 +882,8 @@ static af_data *play(af_instance *af, af_data *data) {
         int moving = stereo && ((mixed && stereo_on(&s->stereo)) ||
                                 (route.left && (quiet || night.on || stereo_on(&s->stereo))));
         int fade = watch(&s->fade, XFADE_FILE, data->rate, frames);
-        unsigned want = moving && !xf.len ? 0 : prepare_fade(s, frames, data->nch, data->rate, fade);
+        unsigned want =
+            moving && !xf.len ? 0 : prepare_fade(s, frames, data->nch, data->rate, fade);
         /* A held frame may reach the headphones after casting ends. Keep
          * rendering it locally while the sender reads the original ring. */
         if (cs.skipped && (!mute || want)) peq_reset(&s->dsp, data->rate, data->nch, &s->preset);

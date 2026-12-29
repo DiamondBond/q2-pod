@@ -1449,7 +1449,8 @@ void kb_cursor(widget_t *kb); /* kb_cursor.c: a held space bar slides the cursor
 #define CARD_RESERVED                                                                              \
     "coverflow", "downpic", "q2", "sldp", "tidal", "art-file", "bt", "log", "player", "playing",   \
         "scan-file"
-int app_id_spelling(const char *s); /* addon.c: includes formerly allowed ids, for saved data */
+/* addon.c: includes formerly allowed ids, for saved data. */
+int app_id_spelling(const char *s);
 int valid_id(const char *s); /* addon.c: a card app's id */
 #define NEEDS_MAX 4          /* the most apps a card app's q2app needs= may name */
 #define QR_RAW 1536          /* an app's status file as far as it is read (addon.c, source.c) */
@@ -1527,7 +1528,8 @@ void store_paint(widget_t *w, canvas_t *canvas);
 const char *shelf_busy(void);   /* netupdate.c: the app folder a job replaces */
 const char *shelf_moving(void); /* netupdate.c: the app folder deleted or moved into */
 void album_lyrics_stop(void);   /* onlinematch.c: Download Album Lyrics before USB storage */
-void setup_languages(int failed); /* setup.c: the Language screen follows the pack's install */
+/* setup.c: the Language screen follows the pack's install. */
+void setup_languages(int failed);
 /* netupdate.c: Setup's language pack, started, and its stage while it runs */
 const char *shelf_languages(int start, char *s);
 /* netupdate.c: path's type bits (st_mode & 0170000), 0 when it is missing */
