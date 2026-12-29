@@ -493,6 +493,7 @@ static void thumb_wheel(void) {
    the next, the same frame; leaning left is leaning right in a mirror. ---- */
 void cf_thumb_lean(int lean);
 float cf_thumb_hold(int lean, float lead, int frac);
+void cf_thumb_held(float lead, float run, float xrun, float xs, int k);
 int cf_frame_window(int frac);
 int cf_enter_quads(int frac, float lead, float enter, int lean, int *centre, int (*out)[6]);
 void cf_thumb_enter(int lean, float lead, float enter), cf_thumb_speed(float vel, float lead_v);
@@ -518,6 +519,11 @@ static void held_row(void) {
             int lean = -dir, frac = dir * 13107, q[15][6], lq[15][6], centre;
             float lead = dir * 3.2f; /* formed: the row at speed's covers away from it all alike */
             cf_thumb_speed(dir * .0139f, dir * .0094f);
+            /* Replaying a captured row with its album offset restores the frame at speed. */
+            int replay[15][6], shift = dir * ONE / 8;
+            cf_thumb_held(lead, 0, 0, 0, shift);
+            cf_thumb_enter(lean, 0, 0);
+            int nr = cf_frame_quads(frac + shift, replay);
             float x0 = cf_thumb_hold(lean, lead, frac);
             int r0 = (int)floorf(x0 + .5f), f0 = (int)((x0 - (float)r0) * ONE);
             /* the entry's last frame (its albums from frac's centre) is the held row's first */
@@ -538,6 +544,7 @@ static void held_row(void) {
             int rq[15][6], rn, ref = -1, next = -1;
             cf_thumb_enter(0, lead, 0);
             rn = cf_frame_quads(frac, rq);
+            assert(nr == rn && !memcmp(replay, rq, rn * sizeof *rq));
             for (int i = 0; i < rn; ++i) {
                 float t = ((float)rq[i][0] - ((float)frac / ONE + lead)) * dir;
                 if (t <= -turned - 1 && quad_cols(rq[i])) {
@@ -733,8 +740,9 @@ static void fold_frames(void) {
         for (int k = 0; k < 160 * 160; ++k) art[i][k % 160 * 160 + k / 160] = 0xff000000u | ((unsigned)(i * 160 * 160 + k) * 2654435761u >> 8 & 0xffffff);
     }
     square_art = 1, classic = 1;
-    for (int ti = 0; ti < 3; ++ti) {
-        shim_themes[1].cf = shipped3[ti];
+    for (int ti = 0; ti < 4; ++ti) {
+        shim_themes[1].cf = shipped3[ti % 3];
+        if (ti == 3) shim_themes[1].cf.row_key = 95; /* almost parallel edges at the start of the fold */
         open_page();
         const cf_style_t *cs = &shim_themes[1].cf;
         int H = cs->view_h, hz = cs->top + 160 * cs->horizon / 100;
