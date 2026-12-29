@@ -2110,9 +2110,12 @@ static void cast_tail(cast_tap *t, int rate, int during_mix) {
         if (!t->mute) continue;
         assert(t->seq > seq);
         for (unsigned i = 0; i < 2*k; ++i) assert(!buf[i]);
+        unsigned run_in = rate != CAST_RATE && blocks == 10 ? 64 : 0;
         for (; seq != t->seq; ++seq) {
             short *p = t->ring[seq & (CAST_RING-1)];
-            assert(!p[1] && abs(p[0]-8192) <= 2);
+            assert(!p[1]);
+            if (run_in) --run_in;
+            else assert(abs(p[0]-8192) <= 2);
         }
     }
     assert(held == (unsigned)rate);
@@ -2122,11 +2125,12 @@ static void cast_tail(cast_tap *t, int rate, int during_mix) {
     for (unsigned n = 0; n < CAST_RATE; n += 1024) {
         memset(buf, 0, sizeof buf);
         if (n == 10*1024) t->mute = 1;
+        if (!during_mix && n == 30*1024) t->mute = 0; /* hear the part held while muted */
         t->want = CAST_CLOCK(now_ns());
         unsigned seq = t->seq;
         assert(feed_play(&a, buf, n + 1024, CAST_RATE) == 1024 && t->seq == seq + 1024);
         if (!t->mute) {
-            assert(fabsf(buf[1]) > .001f);
+            if (n < 40*1024) assert(fabsf(buf[1]) > .001f);
             continue;
         }
         for (unsigned i = 0; i < 1024; ++i) {
@@ -2139,6 +2143,48 @@ static void cast_tail(cast_tap *t, int rate, int during_mix) {
     a.uninit(&a);
     assert(!xf_ring && !xf_extra);
     *feed_file = 0;
+}
+
+/* Compare the returning headphones with uninterrupted playback. Both
+ * a short mute and a mute longer than the hold end at the same sample. */
+static void cast_return(cast_tap *t) {
+    static float reference[48][2048];
+    float buf[2048];
+    af_instance a;
+    active(-6, 3);
+    *feed_file = FEED_SURROUND | (ROOM_DIRECT << ROOM_SHIFT);
+    peq_length = 10;
+    for (int pass = 0; pass < 3; ++pass) {
+        *lift_file = 2;
+        xfade_view(1000);
+        track(&a, CAST_RATE);
+        int start = pass == 1 ? 140 : pass == 2 ? 96 : 152;
+        for (int i = 0; i < 200; ++i) {
+            for (int j = 0; j < 1024; ++j) buf[2*j] = .03125f, buf[2*j+1] = 0;
+            t->mute = i >= start && i < 152;
+            t->want = CAST_CLOCK(now_ns());
+            unsigned seq = t->seq;
+            sought = !i;
+            unsigned k = feed_play(&a, buf, 5*CAST_RATE + (i+1)*1024, CAST_RATE);
+            if (t->mute) {
+                assert(k && t->seq == seq+k && !buf[0] && !buf[1]);
+                short *p = t->ring[seq & (CAST_RING-1)];
+                assert(p[0] == 1024 && !p[1]);
+            } else if (i >= 152) {
+                assert(k == 1024 && buf[0] > 0 && buf[0] < .03125f);
+                if (!pass) memcpy(reference[i-152], buf, sizeof buf);
+                else assert(!memcmp(reference[i-152], buf, sizeof buf));
+            }
+        }
+        xfade_view(0);
+        *lift_file = 0;
+        sought = 1;
+        feed_play(&a, buf, 1024, CAST_RATE);
+        sought = 0;
+        a.uninit(&a);
+    }
+    *feed_file = 0;
+    unlink(PEQ_ACTIVE);
 }
 
 /* Both versions of a short fade fit in one allocation. Lengthen it
@@ -2358,7 +2404,9 @@ static void cast_check(void) {
         a.uninit(&a);
     }
     cast_tail(t, CAST_RATE, 0);
+    cast_tail(t, 48000, 0);
     cast_tail(t, 48000, 1);
+    cast_return(t);
     cast_storage(t);
     cast_song_check(t);
     t->want = CAST_CLOCK(now_ns()) - CAST_STALE_PLAYER; /* the filter keeps its map: the app gone */

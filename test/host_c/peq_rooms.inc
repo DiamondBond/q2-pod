@@ -164,6 +164,46 @@ static void loader_start(void) {
     stop();
 }
 
+/* Each word was missing on the preceding track. There is no audio clock
+ * while stopped, so the new track must look again on its first read. */
+static void new_controls(void) {
+    mono = flag(MONO_FILE);
+    *mono = 2;
+    track(44100, mode(ROOM_DIRECT));
+    assert(play(1024, .25f) == 1024 && !d->room);
+    assert(pcm[0] == -.25f && pcm[1] == pcm[0]);
+    stop();
+    *mono = 0;
+
+    /* Replace the mapped DSE word as demo does at startup. Negotiation
+     * and playback must now agree that the room is off. */
+    assert(!munmap((void *)feed, sizeof *feed));
+    feed = flag(CROSSFEED_FILE ".tmp");
+    assert(!rename(CROSSFEED_FILE ".tmp", CROSSFEED_FILE));
+    volatile int *swap = flag(SWAP_FILE), *night = flag(NIGHT_LISTENING_FILE);
+    *swap = 1;
+    *night = 2;
+    track(48000, 0);
+    assert(play(1024, .01f) == 1024 && !d->room && !d->request);
+    /* The full negative left sample is now on the right. By the third
+     * repetition of the 257-frame pattern, its level has risen. */
+    assert(pcm[0] > pcm[1] && pcm[2*771+1] < -.01f);
+    stop();
+    *swap = *night = 0;
+
+    fade = flag(XFADE_FILE);
+    *fade = 1000;
+    track(48000, 0);
+    peq_pts = 8;
+    assert(play(1024, .25f) == 512);
+    *fade = 0;
+    sought = 1;
+    peq_pts = 0;
+    quiet();
+    sought = 0;
+    stop();
+}
+
 /* The control file can appear after format negotiation. A single byte
  * looks like Surround, but cannot select a room on its own. */
 static void late_setting(void) {
@@ -1248,11 +1288,10 @@ static void effects(void) {
 
 int main(void) {
     feed = flag(CROSSFEED_FILE);
-    mono = flag(MONO_FILE);
-    fade = flag(XFADE_FILE);
     bad_headers(ROOM_SPATIAL); /* fail after loading the front */
     bad_headers(ROOM_STUDIO);
     loader_start();
+    new_controls();
     late_setting();
     direct_to_studio();
     crossfeed_level(2, mode(ROOM_STUDIO));

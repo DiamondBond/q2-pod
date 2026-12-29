@@ -212,7 +212,13 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         static const float bass[] = { .19f, .16f, .139f, .115f, .086f, .042f, .007f };
         float mid = lift * trim, side = mid;
         if (id != ROOM_DIRECT && j < sizeof bass / sizeof *bass) {
-            float pan = unit(rank - __builtin_fabsf(common)) * rank;
+            /* Two close notes can rotate in phase at equal ear power.
+             * In a coherent band take the phase term out of rank - |common|.
+             * What remains is the squared level imbalance / (rank + |common|). */
+            float real = __builtin_fabsf(common);
+            float phase = image.phase * (1 + rank);
+            float coherent = smooth_level((rank - .86f) / .08f);
+            float pan = unit(rank - real - coherent * phase * phase / (rank + real + 1e-15f)) * rank;
             mid *= 1 + bass[j] * pan;
             side *= 1 + bass[j] * (1.4f - .4f * pan);
         }

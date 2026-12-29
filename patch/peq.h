@@ -526,12 +526,18 @@ typedef struct {
     int on;
 } night_dsp;
 void night_run(night_dsp *d, float *audio, unsigned frames, int nch, int rate, int level);
+/* A mapped setting belongs to one negotiated track. */
+typedef struct {
+    volatile int *f;
+    unsigned wait;
+} player_setting;
 /* id: one per filter instance, for crossfade and the carried filter memory; fresh: negotiated, not
  * yet played; ending: its last block was filtered near the track's end */
 typedef struct {
     peq_dsp dsp;
     peq_preset preset;
     stereo_dsp stereo;
+    player_setting feed, mono, swap, lift, fade;
     int id, fresh, ending;
     float *drain; /* end-of-track output when the decoder buffer is too small */
 } player_state;

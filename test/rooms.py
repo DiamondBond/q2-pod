@@ -592,13 +592,13 @@ def close_pitches(process, rate, room):
     # Two seconds after settling include a whole cycle even at 0.5 Hz.
     t = np.arange(3*rate)/rate
     a, b = np.cos(np.pi/8), np.sin(np.pi/8)
-    low = np.sin(2*np.pi*997*t)[:, None]
 
-    def neighbours(gap, left, right, flags):
-        high = np.sin(2*np.pi*(997+gap)*t+.75)[:, None]
+    def neighbours(hz, gap, left, right, flags):
+        low = np.sin(2*np.pi*hz*t)[:, None]
+        high = np.sin(2*np.pi*(hz+gap)*t+.75)[:, None]
         x = low*left + high*right
         y = process(.25*x/abs(x).max(), rate, room, flags, check_fp=True)
-        bins = 2*997 + int(2*gap)*np.arange(-1, 3)
+        bins = 2*hz + int(2*gap)*np.arange(-1, 3)
         z = np.fft.rfft(y[-2*rate:], axis=0)[bins]
         level = np.linalg.norm(z[1:3])
         assert level > .05*rate
@@ -606,11 +606,16 @@ def close_pitches(process, rate, room):
 
     # Fixed pans, including a fixed polarity reversal, don't move.
     for pan in ([a, b], [1, -1]):
-        assert neighbours(4, pan, pan, 0) < 1e-5
+        assert neighbours(997, 4, pan, pan, 0) < 1e-5
     for flags in (0, AUTO | (3 << 9) | (1 << 14)):
+        # The direct bass correction must not follow phase as if it were a pan.
+        for hz in (100, 250):
+            for gap in (1, 2, 4):
+                ratio = neighbours(hz, gap, [a, b], [b, a], flags)
+                assert ratio < (.015 if gap == 4 else .003), (rate, room, flags, hz, gap, ratio)
         for gap in (.5, 1, 2, 4):
             for pan in ([a, b], [1, 0]):
-                ratio = neighbours(gap, pan, pan[::-1], flags)
+                ratio = neighbours(997, gap, pan, pan[::-1], flags)
                 assert ratio < (.015 if gap == 4 else .008), (rate, room, flags, gap, pan, ratio)
 
 

@@ -1240,6 +1240,10 @@ def crossfeed_check(tmp):
     assert tail[1918:] == [0x80000000, 0x7fc00001] * 3 and rest(d)
     for level in (-1, 4): assert run(d, noise, level) == f32(noise)
     for rate in (7999, 384001): assert run(reset(rate), noise, 2) == f32(noise)
+    # Decay between state flushes must not produce subnormal float samples.
+    for level in (1, 2, 3):
+        tail = run(reset(48000), [.1, 0] + [0.0]*2046, level)
+        assert any(tail[2:]) and all(x == 0 or abs(x) >= 2**-126 for x in tail)
     # The audible contribution, including the bass, reaches half at 10 ms
     # in both directions. Interpolating a pole from zero barely got there at 20 ms.
     for rate in (8000, 44100, 48000, 192000, 384000):

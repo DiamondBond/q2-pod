@@ -37,9 +37,6 @@
 #define XF_FLUSH                                                                                   \
     1e-30 /* a state under this is zeroed: a decaying tail would reach denormals,                  \
              which MIPS FPUs trap on (peq.c's biquad, 1e-18 a sample there). */
-/* ponytail: the flush is once per XF_BLOCK frames, not per sample: a tail that passes XF_FLUSH
- * inside a block can give some denormal samples, once. A per-sample flush costs eight adds a frame.
- */
 
 /* bs2b's Fc_lo (Hz) and feed level (tenths of dB) per level: Low jmeier 650 / 9.5, Medium cmoy 700
  * / 6.0, High default 700 / 4.5. */
@@ -135,8 +132,10 @@ unsigned xfeed_run(xfeed_dsp *d, float *a, unsigned frames, int want, stereo_out
             left = l + (left - l) * d->mix;
             right = r + (right - r) * d->mix;
         }
-        a[0] = (float)left;
-        a[1] = (float)right;
+        /* A tail can fall below the smallest normal float between state flushes.
+         * Drop it while still in double precision, before the conversion traps. */
+        a[0] = (float)(__builtin_fabs(left) < 0x1p-126 ? 0 : left);
+        a[1] = (float)(__builtin_fabs(right) < 0x1p-126 ? 0 : right);
         if (!out) continue; /* the room limits its mix */
         float dry = 0;
         if (d->ramp)

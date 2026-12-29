@@ -74,7 +74,18 @@ static void feed_adopt(player_state *s) {
         stereo_discard(&feed_carry);
     feed_carry_id = 0;
 }
+static void unwatch(player_setting *w) {
+    if (w->f) munmap((void *)w->f, sizeof *w->f);
+    *w = (player_setting){ 0 };
+}
 static void leave(player_state *s) {
+    /* Demo may have replaced a file between tracks. Retire the mappings
+     * outside play(), including on reinit of the same instance. */
+    unwatch(&s->feed);
+    unwatch(&s->mono);
+    unwatch(&s->swap);
+    unwatch(&s->lift);
+    unwatch(&s->fade);
     feed_leave(s);
     if (s->id != last_id || s->fresh) return;
     carry.id = 0;
@@ -258,17 +269,13 @@ static struct {
 } xf;
 static int xf_ids;
 
-/* An int demo writes in /tmp (XFADE_FILE, MONO_FILE and the like), mapped read-only, looked for
- * once a second of audio until the file appears; 0 till then, or below. */
-typedef struct {
-    volatile int *f;
-    unsigned wait;
-} watched;
-static int watch(watched *w, const char *path, int rate, unsigned frames) {
-    if (!w->f && w->wait < (unsigned)rate) {
-        w->wait += frames;
+/* Look on the first eligible block, then once a second of audio until the
+ * setting appears. A later block may be the first to need a fade or pair. */
+static int watch(player_setting *w, const char *path, int rate, unsigned frames) {
+    if (!w->f && w->wait) {
+        w->wait = frames < w->wait ? w->wait - frames : 0;
     } else if (!w->f) {
-        w->wait = 0;
+        w->wait = rate;
         int fd = open(path, 0); /* O_RDONLY */
         if (fd >= 0) {
             w->f = map_whole(fd, sizeof *w->f, 1);
@@ -413,8 +420,7 @@ static void resample_tail(const float *ring, float *out, unsigned cap, unsigned 
 
 /* Decide before routing whether this block goes into the hold. */
 static unsigned prepare_fade(player_state *s, unsigned frames, int nch, int rate) {
-    static watched fade = { 0, ~0u }; /* demo's fade for the next change */
-    int said = watch(&fade, XFADE_FILE, rate, frames), ms = said & XF_MS,
+    int said = watch(&s->fade, XFADE_FILE, rate, frames), ms = said & XF_MS,
         stopped = said >> XF_STOPS != xf.stops;
     if (!ms && !xf.len) return 0; /* no fade or held tail: skip clock and position queries */
     unsigned cap = XF_FLOATS / (unsigned)nch;
@@ -617,6 +623,7 @@ static struct {
     unsigned noise, id; /* the dither's LCG; the last block's filter instance */
     double pts;         /* its end's place in its song, s */
     int len, muted, in; /* its song's length, s; the last block muted; its rate */
+    int skipped;    /* the preceding block skipped the local render */
 } cs;
 
 static cast_tap *cast_live(int rate, unsigned frames) {
@@ -826,11 +833,7 @@ static af_data *play(af_instance *af, af_data *data) {
         int fresh = s->fresh;
         if (sought || !last_id) reset_levels();
         if (fresh) adopt(s);
-        static watched feed = { 0, ~0u };
-        /* The setting can appear between tracks. Don't discard the room
-         * just prepared at negotiation because the last track missed it. */
-        if (fresh && !feed.f) feed.wait = ~0u;
-        int level = watch(&feed, CROSSFEED_FILE, data->rate, frames);
+        int level = watch(&s->feed, CROSSFEED_FILE, data->rate, frames);
         if (!s->dsp.current.bypass || s->dsp.ramp || s->dsp.waiting || level ||
             stereo_on(&s->stereo)) {
             double pts = decoded();
@@ -852,39 +855,37 @@ static af_data *play(af_instance *af, af_data *data) {
             eq_over = 0;
             eq_peaks = (peak_window){ 0 };
             if (cs.rate) rs_reset();
-            if (!mute) peq_reset(&s->dsp, data->rate, data->nch, &s->preset);
         }
-        /* before the block: an EQ switched off slides out inside one */
-        int eq = !mute && (!s->dsp.current.bypass || s->dsp.ramp || s->dsp.waiting);
-        unsigned enabled = eq ? frames : 0;
-        /* The bypass can land partway through a read. Only the actual
-         * slide can add new EQ peaks, even on a large decoder block. */
-        if (eq && (s->dsp.waiting ? s->dsp.pending.bypass : s->dsp.ramp && s->dsp.next.bypass))
-            enabled = s->dsp.ramp + (s->dsp.waiting ? s->dsp.ramp_length : 0);
-        static watched mono = {
-            0, ~0u
-        }; /* Mono Audio (crossfade.c mono_sync), after the EQ's sides */
         /* A stereo tail can still be playing under a mono track. */
         int stereo = data->nch == 2, pair = stereo || (xf.len && xf.nch == 2);
-        int mixed = pair ? watch(&mono, MONO_FILE, data->rate, frames) : 0;
-        static watched swap = { 0, ~0u };
-        int flipped = stereo && watch(&swap, SWAP_FILE, data->rate, frames);
+        int mixed = pair ? watch(&s->mono, MONO_FILE, data->rate, frames) : 0;
+        int flipped = stereo && watch(&s->swap, SWAP_FILE, data->rate, frames);
         if (!pair || (fresh && (last_id == s->id || (!xf.len && !route.left))))
             route.rate = 0, route.left = 0;
         if (pair) route_to(&route, data->rate, mixed, flipped);
-        static watched lift = { 0, ~0u };
-        int quiet = watch(&lift, NIGHT_LISTENING_FILE, data->rate, frames);
-        if (mute) quiet = night.on = 0;
+        int quiet = watch(&s->lift, NIGHT_LISTENING_FILE, data->rate, frames);
         /* Start storing in a stable channel order. An active hold continues
          * through edits, but a new one can wait out a slide in its lead. */
         int moving = stereo && ((mixed && stereo_on(&s->stereo)) ||
                                 (route.left && (quiet || night.on || stereo_on(&s->stereo))));
         unsigned want = moving && !xf.len ? 0 : prepare_fade(s, frames, data->nch, data->rate);
+        /* A held frame may reach the headphones after casting ends. Keep
+         * rendering it locally while the sender reads the original ring. */
+        if (cs.skipped && (!mute || want)) peq_reset(&s->dsp, data->rate, data->nch, &s->preset);
+        int eq = !s->dsp.current.bypass || s->dsp.ramp || s->dsp.waiting;
         if (want) {
             int effects = eq || quiet || night.on || (stereo && (level || stereo_on(&s->stereo)));
-            want = hold_source(data->audio, frames, data->nch, !mute && effects, want);
+            want = hold_source(data->audio, frames, data->nch, effects, want);
         }
-        if (!mute) peq_process(&s->dsp, data->audio, frames);
+        int skip = mute && !want;
+        cs.skipped = skip;
+        if (skip) quiet = night.on = 0;
+        unsigned enabled = !mute && eq ? frames : 0;
+        /* The bypass can land partway through a read. Only the actual
+         * slide can add new EQ peaks, even on a large decoder block. */
+        if (enabled && (s->dsp.waiting ? s->dsp.pending.bypass : s->dsp.ramp && s->dsp.next.bypass))
+            enabled = s->dsp.ramp + (s->dsp.waiting ? s->dsp.ramp_length : 0);
+        if (!skip) peq_process(&s->dsp, data->audio, frames);
         if (stereo && want) {
             /* Keep the room's input order fixed during the hold. Preserve
              * Night's mono detector if already selected. A change reopens
@@ -902,7 +903,7 @@ static af_data *play(af_instance *af, af_data *data) {
          * put a stereo tail back into Mono Audio. */
         if ((mixed || !s->stereo.started) && shaping(&s->stereo))
             s->stereo.history = (stereo_history){ 0 };
-        if (mute && stereo_on(&s->stereo)) {
+        if (skip && stereo_on(&s->stereo)) {
             stereo_discard(&s->stereo);
             int unavailable = s->stereo.unavailable;
             stereo_reset(&s->stereo, data->rate);
@@ -912,10 +913,9 @@ static af_data *play(af_instance *af, af_data *data) {
          * tap comes before that volume. */
         float room = cast ? 1 : volume_after(af);
         s->stereo.cut = 1 - room;
-        if (data->nch == 2 && !mute) stereo_run(&s->stereo, data->audio, frames, mixed ? 0 : level);
+        if (stereo && !skip) stereo_run(&s->stereo, data->audio, frames, mixed ? 0 : level);
         /* Night Listening (night_listening.c), last of what shapes a track's own sound, so a held
-         * tail isn't lifted twice. One lift for every instance: a gapless join carries on. Mute
-         * takes it out at once, as the EQ, so a speaker gets none of a lift on its way out.
+         * tail isn't lifted twice. One lift for every instance: a gapless join carries on.
          * ponytail: as Crossfeed, a station and a source app (q2video) get none, nor do DSD and
          * DoP; their loud parts play no louder than a filtered song's. */
         night_run(&night, data->audio, frames, data->nch, data->rate, quiet);
