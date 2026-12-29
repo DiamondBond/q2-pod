@@ -846,7 +846,36 @@ def test_a_sent_list_that_fails_midway_keeps_the_whole_log(fw, fail):
         return -1 if path.endswith('.sent') else 0
     fw.mock(*(('fw_fread', fread) if fail == 'eof' else ('fw_fclose', fclose)))
     assert fw.fn('scrobble__retire', C.c_int, C.c_uint)(len(log)) == 0
-    assert card.files[LOG] == log and LOG + '.tmp' not in card.files
+    assert card.files == {LOG: log}
+
+
+@pytest.mark.parametrize('fault', ['read', 'write', 'rename'])
+@pytest.mark.parametrize('previous', [None, b'', line('Already sent')])
+def test_a_failed_retirement_rolls_back_the_archive_before_retry(fw, fault, previous):
+    config(fw, LB_ONLY)
+    rows = b''.join(line(f'Artist{i}', 'T' * 80, time=str(1700000000 + i)) for i in range(45))
+    log, archive = HEADER + rows, LOG + '.sent'
+    before = {LOG: log}
+    if previous is not None:
+        before[archive] = previous
+    card = Card(fw, before)
+    Net(fw)
+    job = Upload(fw)
+
+    def read(out, size, count, f, *_):
+        if card.open[f][:2] == [LOG, 4096] and any(v[0] == archive for v in card.open.values()):
+            return 0  # the first piece has already ended partway through a listen
+        return card.fread(out, size, count, f)
+
+    if fault == 'read':
+        fw.mock('fw_fread', read)
+    else:
+        card.fail.add('rename' if fault == 'rename' else f'write+:{archive}')
+    assert job.run() == (1, -1, 45) and card.files == before and not card.open
+    fw.mock('fw_fread', card.fread)
+    card.fail.clear()
+    assert job.run() == (1, 1, 45)
+    assert card.files == {LOG: HEADER, archive: (previous or b'') + rows}
 
 
 def at_most(size):
@@ -977,7 +1006,7 @@ def test_the_log_is_replaced_only_once_both_its_files_are_on_the_card(fw, file, 
             card.fclose(f)
         return -failed
     fw.mock(call, step)
-    assert Upload(fw).run() == (1, -1, 1) and card.files[LOG] == log and LOG + '.tmp' not in card.files
+    assert Upload(fw).run() == (1, -1, 1) and card.files == {LOG: log}
 
 
 def test_the_rewrite_holds_the_lock_and_writes_the_new_log_before_sent(fw):

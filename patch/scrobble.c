@@ -147,8 +147,22 @@ int scrobble_auto_set(int on) {
     return !toolsWriteConfig(ini->file, "SCROBBLE", "AUTO", on ? "1" : "0");
 }
 
+/* Under up.lock, after close (which can still flush buffered bytes). Leave an existing empty
+ * root log in place: it selects the desktop uploader's queue. */
+static void undo_append(const char *path, long at, int discard_empty) {
+    if (at < 0) return; /* no length, so no write was attempted */
+    if (!at && discard_empty) {
+        unlink(path);
+        return;
+    }
+    void *f = fopen(path, "r+b");
+    if (!f) return;
+    if (!ftruncate(fileno(f), at)) fsync(fileno(f));
+    fclose(f);
+}
+
 /* The UI thread's listen and the upload's rewrite hold the same lock. Return 0 when the card
- * can't take the whole line. Roll back after close, which may still flush buffered bytes. */
+ * can't take the whole line. */
 int scrobble_append(const char *line, unsigned n) {
     pthread_mutex_lock(up.lock);
     const card_files *paths = card_log();
@@ -160,14 +174,7 @@ int scrobble_append(const char *line, unsigned n) {
     int ok = at >= 0 && (at > 0 || fwrite(header, sizeof header - 1, 1, f) == 1) &&
              fwrite(line, n, 1, f) == 1;
     if (f && fclose(f)) ok = 0;
-    /* A pre-existing root log, even empty, selects the desktop uploader's queue. */
-    if (!ok && at == 0 && (missing || card_in_data(paths)))
-        unlink(paths->file); /* discard a partial first entry or header */
-    else if (!ok && at >= 0 && (f = fopen(paths->file, "r+b"))) {
-        /* ponytail: a failed cut leaves the torn line, which the next listen joins */
-        if (ftruncate(fileno(f), at)) {}
-        fclose(f);
-    }
+    if (!ok) undo_append(paths->file, at, missing || card_in_data(paths));
     pthread_mutex_unlock(up.lock);
     return ok;
 }
@@ -455,8 +462,10 @@ static int retire(unsigned done) {
         if (left || ferror(in) || fflush(f) || fsync(fileno(f))) ok = 0;
         if (fclose(f)) ok = 0;
     }
+    int missing = ok && card_absent(paths->backup);
     void *sent = ok && !fseek(in, 0, 0) ? fopen(paths->backup, "ab") : 0;
-    ok = sent != 0;
+    long at = sent && !fseek(sent, 0, 2) ? ftell(sent) : -1;
+    ok = at >= 0;
     int start = 1, skip = 0; /* a line may end in a later piece: a comment's rest is dropped too */
     for (unsigned left = done, k; ok && left; left -= k) {
         k = (unsigned)fread(chunk, 1, left < sizeof chunk ? left : sizeof chunk, in);
@@ -476,7 +485,11 @@ static int retire(unsigned done) {
     if (ok) ok = !rename(paths->tmp, paths->file);
     if (ok)
         sync_file(paths->file); /* already submitted and committed, never resend on a late error */
-    if (!ok && f) unlink(paths->tmp); /* a full card gets its room back */
+    else {
+        /* Until the rename the same listens are pending. A later chunk can fail in mid-line. */
+        undo_append(paths->backup, at, missing);
+        if (f) unlink(paths->tmp); /* a full card gets its room back */
+    }
     pthread_mutex_unlock(up.lock);
     return ok;
 }
