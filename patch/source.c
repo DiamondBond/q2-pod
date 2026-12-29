@@ -191,12 +191,14 @@ void source_yield(void) {
     unsigned char pending[APPS_MAX] = { 0 };
     for (int i = 0; i < APPS_MAX; ++i) {
         if (gave[i]) continue;
-        const char *id = addon_source(i);
-        if (!id) continue;
+        const char *id;
         if (i + 1 == slot && src.playing) {
             if (!owner) continue;
-        } else if (playing_now(id) != 1 || !alive(id))
-            continue;
+            id = src.id; /* tell the known owner even if its pid file just went away */
+        } else {
+            id = addon_source(i);
+            if (!id || playing_now(id) != 1 || !alive(id)) continue;
+        }
         pending[i] = gave[i] = 1;
         ++waiting;
         tell(id, "s");

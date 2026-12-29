@@ -2025,24 +2025,24 @@ static int sh_held(void *ctx, event_t *unused) {
 static int sh_click(void *ctx, event_t *event) {
     int r = (int)(long)ctx, i = sh.map[r], armed = sh.armed == r + 1,
         app = i != ROW_CHECK && i != ROW_ALL, k = app ? sh_waits(i) : -1;
+    int can_queue = sh.job != JOB_LANG; /* the pack's new list can change every index */
     ++sh.clicks; /* a count: a held press (sh_held) can run inside another's toast */
     sh.armed = 0;
     if (!sh.job) sh.queued = 0; /* a press of its own: the apps still to install are not wanted */
     if (i == ROW_CHECK && sh.job == JOB_CHECK) {
         sh.manual = 1; /* checking already, the opening check maybe: its end answers the press */
-    } else if (sh.job == JOB_LANG) {
-        toast(tr("Wait for the one in progress")); /* its new list can change every index */
     } else if (sh.job == JOB_CHECK) { /* needs no answer: stopped, so the next press acts */
         sh.cancel = 1;
         toast(tr("Stopped checking for updates"));
     } else if (sh.job == JOB_INSTALL && sh.app == i) {
         if (sh.stage < 3) sh.cancel = 1, sh.queued = 0; /* not once moving */
-    } else if (k >= 0) {                                /* waiting no more */
+    } else if (can_queue && k >= 0) {                   /* waiting no more */
         memmove(sh.wait + k, sh.wait + k + 1, (--sh.waiting - k) * sizeof *sh.wait);
-    } else if (!app && i != ROW_CHECK) {
+    } else if (can_queue && i == ROW_ALL) {
         /* Update All: after the job running, else once Wi-Fi's link is up */
         if (sh.job || need_link(sh_held, (void *)(long)i)) sh_all();
-    } else if (sh.job && app && sh.app != i && sh_state(i) != ST_INSTALLED && sh.waiting < SH_MAX) {
+    } else if (can_queue && sh.job && app && sh.app != i && sh_state(i) != ST_INSTALLED &&
+               sh.waiting < SH_MAX) {
         sh.wait[sh.waiting++] = i; /* its turn when the jobs before it end */
     } else if (sh.job) {
         toast(tr("Wait for the one in progress"));
