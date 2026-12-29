@@ -1057,6 +1057,66 @@ def test_songs_added_during_browsing_keep_the_row_and_centre_on_the_same_cue_tra
     assert clicks.seen == [(table.holder(12 + above).at, EVT_CLICK)]
 
 
+def reopened_with_songs_above(fw, ui, song, row, above):
+    """Row `row` of 30 songs chosen, then the page reopened after a rescan put `above` new ones before it: the new
+    table, with the notice up."""
+    show_songs(fw, [song(b'/mnt/mmc/album.flac', cue=i * 60) for i in range(30)])
+    chosen(fw, ui, Table(fw, ui, 30), row)
+    fresh = [song(b'/mnt/mmc/album.flac', cue=i * 60) for i in range(-above, 30)]
+    show_songs(fw, fresh)
+    table = Table(fw, ui, len(fresh))
+    paint(fw, table)
+    return table
+
+
+@pytest.mark.parametrize('row, low, edge', [(12, True, 4), (2, False, VIEW_H - 36)])
+def test_the_new_above_notice_sits_on_the_edge_away_from_the_song(fw, ui, row, low, edge):
+    """A song low in the view has the notice at the top, one high in it at the bottom: the edge away from it."""
+    from test_nav_library_pages import Songs
+    song = Songs()
+    table = reopened_with_songs_above(fw, ui, song, row, 3)
+    at = ROW_H * table.selected - table.client.int(O['TABLE_TOP'])  # the song's top on screen
+    assert (at >= VIEW_H // 2) == low
+    canvas = Canvas(fw)
+    fw.fn('paint_new_above', None, C.c_void_p, C.c_void_p)(table.view.at, canvas.at)
+    (text, (x, y, w, h), _), = canvas.boxes
+    (kind, box, _, _), = canvas.rounds
+    assert text == '3 new above' and y == edge and kind == 'fill' and box == (x, y, w, h)
+
+
+def test_the_new_above_notice_is_painted_over_its_own_list_only(fw, ui):
+    from test_nav_library_pages import Songs
+    song = Songs()
+    table = reopened_with_songs_above(fw, ui, song, 12, 3)
+    other = Page(ui, titles(10))  # another list in front
+    assert above_text(fw, other.view) == [] and above_text(fw, table.view) == ['3 new above']
+
+
+@pytest.mark.parametrize('covered', [False, True])
+def test_the_new_above_notice_repaints_away_only_while_its_list_is_showing(fw, ui, covered):
+    from test_nav_library_pages import Songs
+    song = Songs()
+    table = reopened_with_songs_above(fw, ui, song, 12, 3)
+    if covered:
+        Page(ui, titles(10))  # another list comes to the front before the notice's time is up
+    ui.invalidated.clear()
+    ui.fire(ui.due('above_expire')[0])
+    assert ui.invalidated == ([] if covered else [table.view.at])
+
+
+def test_a_reopened_table_with_no_new_songs_is_recalled_by_its_row(fw, ui):
+    """Nothing was added: the page opens as any recreated one does, gliding to the row it was left on."""
+    from test_nav_library_pages import Songs
+    song = Songs()
+    show_songs(fw, [song(b'/mnt/mmc/album.flac', cue=i * 60) for i in range(30)])
+    chosen(fw, ui, Table(fw, ui, 30), 12)
+    again = Table(fw, ui, 30)
+    scrolled = []
+    fw.mock('table_client_scroll_to', lambda w, top, *_: scrolled.append(top) or again.bind(top))
+    paint(fw, again)
+    assert again.selected == 12 and scrolled and 0 <= ROW_H * 12 - scrolled[-1] <= VIEW_H - ROW_H
+
+
 @pytest.mark.parametrize('change', ['other query', 'gone', 'mismatched count', 'touch'])
 def test_a_reload_never_follows_an_unverified_song_or_moves_a_row_under_a_finger(fw, ui, change):
     from test_nav_library_pages import Songs
