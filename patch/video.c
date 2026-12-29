@@ -253,6 +253,7 @@ static int ffmpeg(const char **args, int a, int at_a, int b, int at_b) {
 /* A datagram socket bound at path, a stale one unlinked first. */
 static int dgram_listen(const char *path) {
     int sock = socket(AF_UNIX, SOCK_DGRAM | O_CLOEXEC, 0);
+    if (sock < 0) return sock;
     struct sockaddr_un addr = { AF_UNIX, { 0 } };
     memcpy(addr.path, path, strlen(path) + 1);
     unlink(path);
@@ -465,7 +466,9 @@ static int sink(char **argv) {
     /* closed before the socket goes, which source.c takes as the device free; a quit's writer may
      * still be in it, so that one's is left to the exit */
     if (au.pcm && au.done) snd_pcm_close(au.pcm);
-    unlink(SINK_SOCK);
+    /* A successor may already have bound SINK_SOCK while waiting for the PCM. Close only
+     * our own socket. source_yield checks connect(), and the next bind removes a stale node. */
+    if (sock >= 0) close(sock);
     return !au.pcm;
 }
 

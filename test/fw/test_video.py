@@ -398,6 +398,8 @@ class Q2:
             return -1
         self.cloexec.discard(fd)
         self.closed.append(fd)
+        if obj == 'sock':
+            self.listening = False
         if isinstance(obj, End) and obj.write:
             obj.pipe.held -= 1
         elif isinstance(obj, End):
@@ -1068,7 +1070,7 @@ def test_a_source_s_sound_reaches_alsa_at_the_soft_volume_then_drains(q2, volume
     q2.stdin(sound.tobytes())
     assert sink(q2, BT, volume) == 0
     assert q2.written == array('h', [(s * gain + 32768) >> 16 for s in sound])
-    assert [e[0] for e in q2.pcm_log[-2:]] == ['drain', 'close'] and SINK_SOCK not in q2.files  # the buffer's last 200 ms still play
+    assert [e[0] for e in q2.pcm_log[-2:]] == ['drain', 'close'] and not q2.listening  # the buffer's last 200 ms still play
 
 
 @pytest.mark.parametrize('mono, swap', [(1, 0), (0, 1), (1, 1), (2, 0), (3, 1)])
@@ -1127,25 +1129,44 @@ def test_a_lost_device_ends_a_source_s_sink_without_a_drain(q2):
 
 @pytest.mark.parametrize('end', [None, 600])  # the source's sound going on, or ending as the quit comes
 def test_a_quit_ends_a_source_s_sink_without_a_drain(q2, end):
+    q2.files[SINK_SOCK] = b'stale'
     q2.stdin(sound=plan(q2.t0, end=end and q2.t0 + end))
     q2.press(b'v' + bytes([40]), 200)
     q2.press(b'q', 600)
     assert sink(q2, BT, '80') == 0
-    assert q2.au.gain == curve(40) and 'drain' not in q2.events('drain') and SINK_SOCK not in q2.files
+    assert q2.au.gain == curve(40) and 'drain' not in q2.events('drain') and not q2.listening
 
 
 def test_a_source_s_sink_whose_sound_ended_closes_the_device_before_its_socket_goes(q2):
-    """source.c takes the socket going as the device being free (source_yield)."""
+    """source_yield tests whether the socket still answers, even when its node is still there."""
     q2.stdin(sound=plan(q2.t0, end=q2.t0 + 600))
     closed = []
-    q2.v.mock('fw_unlink', lambda path, *_: closed.append((C.string_at(path).decode(), q2.events('close'))) or q2.unlink(path))
+
+    def close(fd, *_):
+        if q2.fds.get(i32(fd)) == 'sock':
+            closed.append(q2.events('close'))
+        return q2.close(fd)
+
+    q2.v.mock('fw_close', close)
     assert sink(q2, BT, '80') == 0
-    assert closed == [(SINK_SOCK, []), (SINK_SOCK, ['close'])]  # a stale one at the start, then its own
+    assert closed == [['close']] and not q2.listening
+
+
+def test_a_draining_sink_leaves_the_next_sinks_control_socket_in_place(q2):
+    q2.stdin(sound=plan(q2.t0, end=q2.t0 + 600))
+
+    def drain(pcm, *_):
+        q2.files[SINK_SOCK] = b'successor'  # the next sink bound before retrying its busy PCM
+        return q2.pcm('drain')(pcm)
+
+    q2.v.mock('fw_snd_pcm_drain', drain)
+    assert sink(q2, BT, '80') == 0
+    assert q2.files[SINK_SOCK] == b'successor' and not q2.listening
 
 
 def test_a_source_s_sink_without_a_device_exits_1(q2):
     q2.busy[BT] = 60000
-    assert sink(q2, BT, '50') == 1 and not q2.threads and SINK_SOCK not in q2.files
+    assert sink(q2, BT, '50') == 1 and not q2.threads and not q2.listening
 
 
 # The sound thread on its own
