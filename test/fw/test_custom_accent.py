@@ -9,7 +9,7 @@ import host
 from conftest import Config, Files, O, rgba
 from test_card_theme import scheme
 from test_card_theme_colors import ratio
-from test_nav_display_library import (COMPACT, PICK, Prompts, ThemeCard, Ui, appearance, button_of, free, pick, picks, readings,
+from test_nav_display_library import (COMPACT, PICK, Prompts, ThemeCard, Ui, appearance, button_of, free, pick, picks, preset, readings,
                                       remember_looks, theme_of, theme_picker, theme_txt, writes)
 from test_nav_display_library import tap as tap_row
 from test_nav_paint import Canvas, bitmaps, image_add, px, strings  # noqa: F401
@@ -229,6 +229,42 @@ def test_a_custom_accent_comes_back_with_its_theme(fw):
     assert fw.fn('accent', C.c_int)() == CUSTOM and scheme(fw)[0][0] == shown
     kept = dict(line.split('=') for line in disk.files[INI].decode().splitlines() if '=' in line)
     assert {k: kept[k] for k in mine} == {k: str(v) for k, v in saved('MINIMAL_ACCENT', mixed).items()}
+
+
+def test_a_failed_custom_accent_restore_leaves_the_colour_on_disk_intact(fw):
+    fw.mock('stock_systemset_trampoline', lambda *_: 0)
+    mine = saved('MINIMAL_ACCENT', 0x3a7bd5)
+    other = saved('MINIMAL_ACCENT', 0x112233)
+    disk = Files(fw, {INI: config(other)})
+    ui, page, _ = theme_picker(fw, **mine)
+    values = remember_looks(fw, **mine)
+    pick(ui, page, theme_of(2))
+    values.update({k.encode(): b'%d' % v for k, v in other.items()})
+    disk.fail_rename = True
+    toasts = []
+    fw.mock('navigator_to_with_context', lambda path, info, *_: toasts.append(C.string_at(info + 8)))
+    pick(ui, page, theme_of(0))
+    assert toasts == [b'Could not save setting']
+    assert disk.files == {INI: config(other)}
+
+
+@pytest.mark.parametrize('refused', [True, False])
+def test_moderns_first_pick_keeps_a_retired_accent_as_its_custom_input(fw, refused):
+    fw.mock('stock_systemset_trampoline', lambda *_: 0)
+    old = 8
+    disk = Files(fw, {INI: config({'ACCENT': old})})
+    ui, page, _ = theme_picker(fw, ACCENT=old)
+    disk.fail_rename = refused
+    modern = theme_of(2)
+    pick(ui, page, modern)
+    if refused:
+        assert disk.files == {INI: config({'ACCENT': old})}
+        assert scheme(fw)[0] == host.tools_theme.ACCENT_TONES[old]
+    else:
+        chosen = preset(modern, 'SETTING_ACCENT')
+        assert fw.fn('accent', C.c_int)() == chosen
+        for k, v in (saved('ACCENT', OLD[old]) | {'ACCENT': chosen}).items():
+            assert f'{k}={v}\n'.encode() in disk.files[INI]
 
 
 def test_a_custom_accent_is_saved_again_before_the_restart_into_its_theme(fw, st):

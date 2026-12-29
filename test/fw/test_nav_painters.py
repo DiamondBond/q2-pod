@@ -2656,6 +2656,29 @@ def test_smart_width_and_dynamics_only_change_the_live_sound_if_saved(fw):
     assert value(ui, mode) == 'On' and value(ui, dynamics) == 'Off'
 
 
+def test_the_smart_width_shortcut_restores_auto_and_replaces_its_notice(fw):
+    ui, win, _, settings, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset', WIDTHMODE=b'2')
+    fw.mock('stock_eq_trampoline', lambda *_: 0)
+    fw.mock('timer_add', lambda *_: 1)
+    shortcut = fw.fn('channel_shortcut', None, C.c_void_p, C.c_int)
+    shortcut(win.addr, POD['POD_WIDTH_MODE'])
+    label = win.children[-1]
+    assert ui.text(label) == 'Smart Width: Off'
+    shortcut(win.addr, POD['POD_WIDTH_MODE'])
+    assert win.children[-1] is label and ui.text(label) == 'DSE → Smart Width: Auto'
+    assert [(k, n) for k, n in settings.written if k == 'WIDTHMODE'] == [('WIDTHMODE', 0), ('WIDTHMODE', 2)]
+
+
+def test_spectral_contrast_steps_through_each_saved_range(fw):
+    ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset', DSECONTRAST=b'0')
+    pod_rows(fw, win, 'scroll_view_playset', POD['POD_CONTRAST'], 1)
+    item, = view.children
+    assert value(ui, item) == 'Off'
+    for mode, text in enumerate(('Full range', 'Presence only', 'Off'), 1):
+        click(ui, item)
+        assert value(ui, item) == text and settings.written[-1] == ('DSECONTRAST', mode % 3)
+
+
 def test_night_listening_is_off_until_chosen_and_steps_through_low_and_high(fw):
     ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset')
     pod_rows(fw, win, 'scroll_view_playset', POD['POD_NIGHT_LISTENING'], 1)
@@ -3190,17 +3213,49 @@ def test_a_sleep_timer_starts_even_if_the_preference_cannot_be_saved(fw):
     assert seconds.value == 900 and g(fw, 'g_sleepflag') and fw.calls('navigator_to_with_context')
 
 
-def test_lock_screens_switch_row_heads_its_list(fw, st):
+@pytest.mark.parametrize('after', ['toggled', 'rebuilt', 'gone', 'covered', 'row removed'])
+def test_lock_screens_switch_row_heads_its_list(fw, st, after):
     theme(fw, MINIMAL)
     st('geom').value = CLASSIC_SET
     ui = Ui(fw)
     win = ui.window('lockscreen_page')
-    ui.add('image', win, (300, 270, 50, 50), 'img_switch', image='switch_on')
+    original = ui.add('image', win, (300, 270, 50, 50), 'img_switch', image='switch_on')
     view = ui.add('scroll_view', win, (0, 26, 375, 294), 'scroll_view_lock')
     ui.add('list_item', view, name='first')
-    fw.fn('switch_row', None, C.c_void_p, C.c_void_p)(win.addr, view.addr)
+    build = fw.fn('switch_row', None, C.c_void_p, C.c_void_p)
+    build(win.addr, view.addr)
     head = view.children[0]
     assert head.name != 'first' and ui.text(label_of(head)) == 'Lock Screen' and switch(head) == 'switch_on'
+
+    def toggle(w, event, *_):
+        if after in ('rebuilt', 'row removed'):
+            ui.destroy(head.addr)
+        if after == 'rebuilt':
+            build(win.addr, view.addr)
+        ui.nodes[w].props['image'] = 'switch_off'
+        return 0
+
+    fw.mock('stock_dispatch_trampoline', toggle)
+    fw.mock('pointer_event_init', lambda event, *_: event)
+    fw.mock('timer_add', lambda *_: 1)
+    assert click(ui, head) == [0] and not fw.calls('stock_dispatch_trampoline')
+    fn, ctx, ms = fw.calls('timer_add')[-1][1][:3]
+    if after == 'covered':
+        ui.window('volume_dialog')
+    if after == 'gone':
+        ui.top = None
+    assert ms == 0 and LULL(fn)(ctx) == 0
+    sent = [a[0] for _, a in fw.calls('stock_dispatch_trampoline')]
+    if after in ('gone', 'covered'):
+        assert not sent and switch(head) == 'switch_on'
+        return
+    assert sent == [original.addr] and fw.calls('pointer_event_init')[-1][1][1:3] == (EVT_CLICK, original.addr)
+    if after == 'row removed':
+        assert view.children[0].name == 'first'
+    else:
+        assert switch(view.children[0]) == 'switch_off'
+        if after == 'rebuilt':
+            assert head not in view.children and switch(head) == 'switch_on'
 
 
 # The library scan's refresh of a row it already holds.

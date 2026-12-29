@@ -2587,6 +2587,27 @@ def test_controls_opens_display_as_its_own_page(fw, keytone):
     assert opened == ['systemset/keylock_page']
 
 
+def test_a_failed_keyboard_pick_keeps_the_previous_layout_and_the_picker_open(fw):
+    ui = Ui(fw)
+    Config(fw, KBLAYOUT=1)
+    fw.mock('stock_systemset_trampoline', lambda *_: 0)
+    settings = Settings(fw, ui, 0)
+    page = Display(fw, ui)
+    ui.click(button_of(settings.view, 'Controls'))
+    ui.click(button_of(page.view(), 'Keyboard'))
+    parent = page.view()
+    ui.click(button_of(parent, 'Extra Layout'))
+    toasts = []
+    fw.mock('navigator_to_with_context', lambda path, info, *_: toasts.append(C.string_at(info + 8)))
+    fw.mock('write_int_config', lambda *_: -1)
+    ui.click(button_of(page.view(), 'Korean (2-set)'))
+    assert toasts == [b'Could not save setting'] and not fw.calls('navigator_back')
+    assert readings(parent)['Extra Layout'] == 'Russian' and pod_value(fw, 'POD_KB_LAYOUT') == 1
+    fw.mock('write_int_config', lambda *_: 0)
+    ui.click(button_of(page.view(), 'Korean (2-set)'))
+    assert readings(parent)['Extra Layout'] == 'Korean (2-set)' and len(fw.calls('navigator_back')) == 1
+
+
 @pytest.mark.parametrize('t', THEMES, ids=lambda t: t['id'])
 def test_controls_keeps_the_keyboard_options_together_and_off_by_default(fw, t):
     ui = Ui(fw)

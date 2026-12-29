@@ -3564,8 +3564,12 @@ def test_credits_before_tips_in_about_opens_one_page_of_thanks(fw, ui):
     button = ui.kids[ui.kids[view][-2]][0]
     assert ui.handler(button, EVT_CLICK)() == 0
     assert [t for t in ui.text.values() if 'Frankie' in t] == [CREDITS]
+    first = ui.top()
     ui.handler(button, EVT_CLICK)()  # again while it is open: no second page
-    assert [t for t in ui.text.values() if 'Frankie' in t] == [CREDITS]
+    assert ui.top() == first and [t for t in ui.text.values() if 'Frankie' in t] == [CREDITS]
+    ui.close(first)
+    assert ui.handler(button, EVT_CLICK)() == 0
+    assert ui.top() != first and ui.name[ui.top()] == 'credits_page' and CREDITS in ui.shown(ui.top())
 
 
 def test_tips_last_in_about_opens_setup_s_tips_alone(fw, ui):
