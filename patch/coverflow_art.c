@@ -87,8 +87,8 @@ long file_size(const char *path) {
     return size;
 }
 
-/* Runs that never reached ffmpeg's own exit, from any thread (counted atomically, so none is
- * lost); build_art compares before and after. */
+/* Runs that never reached ffmpeg's own exit, or whose picture the card refused to rename, from any
+ * thread (counted atomically, so none is lost); build_art compares before and after. */
 volatile unsigned ff_kills __attribute__((section(".scratch")));
 /* Child pid's wait status, -1 when there is none to reap, what it ran taken from *left: the ms its
  * request (one picture, every ffmpeg tried for it) has left. One still running when that is spent
@@ -129,13 +129,14 @@ int ff_reap(int pid, unsigned *left) {
 }
 
 /* The wait for ffmpeg's child pid, writing tmp, which is renamed onto dst on success; shared with
- * playlist_art.c's 2x2. */
+ * playlist_art.c's 2x2. A whole picture the card refuses to rename counts as a kill: the failure
+ * isn't the picture's. */
 int ff_wait(int pid, const char *tmp, const char *dst, int *exited, unsigned *left) {
-    int status = ff_reap(pid, left);
+    int status = ff_reap(pid, left), whole = !status && file_size(tmp) > 0;
+    if (whole && !rename(tmp, dst)) return *exited = 1;
     /* WIFEXITED, less execl's failure (127: out of memory, as ffmpeg is stock's); never for -1 */
-    *exited = !(status & 0x7f) && ((status >> 8) & 0xff) != 127;
+    *exited = !whole && !(status & 0x7f) && ((status >> 8) & 0xff) != 127;
     if (!*exited) __atomic_fetch_add(&ff_kills, 1, __ATOMIC_RELAXED);
-    if (!status && file_size(tmp) > 0 && !rename(tmp, dst)) return 1;
     unlink(tmp);
     return 0;
 }
@@ -146,7 +147,8 @@ int ff_wait(int pid, const char *tmp, const char *dst, int *exited, unsigned *le
  * so a picture it can't decode leaves an empty file, even on exit 0, and a killed run a partial
  * one; either is removed and dst is left alone, as stock's caches take any file for art.
  * -xerror stops at a picture's first decode error rather than demuxing the rest of the file.
- * *exited: ffmpeg ran to its own exit (no refused fork, no kill), so a failure is the picture's.
+ * *exited: ffmpeg ran to its own exit (no refused fork, no kill) and the card refused no rename, so
+ * a failure is the picture's.
  * With under a poll's 20 ms left no ffmpeg starts: a refused fork's failure, a kill's.
  * ponytail: a process per cover; a resident decoder if first builds drag. */
 static int ff_run(const char *src, const char *dst, int w, int h, int *exited, unsigned *left) {

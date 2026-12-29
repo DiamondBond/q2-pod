@@ -4,6 +4,7 @@
   - In the **App Store**, install [Calories](https://github.com/lampsonlnguyen/q2-calories) to log meals and activities offline, or [Audiobookshelf](https://github.com/mkitza/q2-audiobookshelf) to stream books from your server and download them to the card.
   - The **Games** tab adds [Charades](https://github.com/lampsonlnguyen/q2-charade). Guess the word on the screen while your friends act it out. Your music keeps playing.
   - [Dial 4](https://github.com/DiamondBond/q2-pod-themes/releases/tag/dial-4) adds six accents and a round album cover that turns during playback. Turn on **Reduce Motion** to keep it still.
+  - If the card fails to save a playlist cover, the Q2 tries that cover again later. Before, the playlist could stay without one.
 - **2.1.4**:
   - **Diamond Sound Engine (DSE)**
     - **Realistic Surround** and **Listening Room** have moved from **Playback → Channels** to [**Playback → DSE**](https://diamondbond.github.io/q2-pod/guide/#dse), just below **Volume**. Turn on **DSE** and choose a **Room**. You can change rooms even when DSE is off or paused.

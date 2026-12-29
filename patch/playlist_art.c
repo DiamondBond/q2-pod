@@ -347,9 +347,10 @@ static int four(pl_songs_t *s, const char *at, unsigned kills) {
     }
     /* stopped (the page closed, a join waits): nothing named, no marker; the 2x2 its own time */
     unsigned left = FF_WAIT_MS;
-    int made = k && !pl.cancel && tile(cover, k, at, &left) && publish(at, &left);
-    /* a card that filled up meanwhile is no answer either: the next open with room tries again */
-    if (!made && !pl.cancel && kills == ff_kills && !access(ART_DIR, 0) && card_space(ART_DIR))
+    int whole = k && !pl.cancel && tile(cover, k, at, &left), made = whole && publish(at, &left);
+    /* a card that filled up meanwhile, or refused a whole 2x2 its name, is no answer either: the
+     * next open with room tries again */
+    if (!whole && !pl.cancel && kills == ff_kills && !access(ART_DIR, 0) && card_space(ART_DIR))
         mark(at);
     for (unsigned i = 0; i < 4; ++i)
         if (temp & 1u << i) unlink(cover[i]);
@@ -374,13 +375,12 @@ static int pl_build(pl_job_t *j, pl_batch_t *b, int waiting) {
     } else if (n < 0) {
         /* by ffmpeg alone: any file the user drops there, which stock's decoder in demo could die
          * on at every open */
-        if (ff_thumb(src, named(path, at, ".tmp.jpg"), ART_SIZE, ART_SIZE, &left) && !pl.cancel &&
-            publish(at, &left))
-            return 1;
+        int whole = ff_thumb(src, named(path, at, ".tmp.jpg"), ART_SIZE, ART_SIZE, &left);
+        if (whole && !pl.cancel && publish(at, &left)) return 1;
         unlink(path);
-        if (pl.cancel || access(src, 4) || access(ART_DIR, 0) || !card_space(ART_DIR) ||
+        if (whole || pl.cancel || access(src, 4) || access(ART_DIR, 0) || !card_space(ART_DIR) ||
             kills != ff_kills)
-            return 0; /* stopped, gone, the card full, or ffmpeg killed */
+            return 0; /* decoded but not saved, stopped, gone, the card full, or ffmpeg killed */
         mark(at);
     }
     if (__atomic_exchange_n(&pl_changed, 0, __ATOMIC_ACQUIRE)) pl_drop(b);
