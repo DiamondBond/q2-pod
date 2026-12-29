@@ -787,14 +787,28 @@ def test_a_clip_within_the_limits_fits(fw, data):
     clip()[:-1], clip(last=True)[:-1], clip()[:-2008], clip(last=True)[:2040], clip(more=atom(b'mvex')), atom(b'moov') + atom(b'mdat', b'x'),
     clip(media=0), clip(times=((1, 0), (1, 2))), clip(times=((0, 1), (125, 1))),
     clip(edits=((5000, 0), (5000, 0))), clip(edits=((5001, 0),)), clip(edits=((1 << 32, 0),), v1=True),
-    clip(scale=1000, times=((100, 10), (1, 4000))), clip(edits=((201, -1), (4800, 0)), times=((120, 1),))],
+    clip(scale=1000, times=((100, 10), (1, 4000))), clip(edits=((201, -1), (4800, 0)), times=((120, 1),)),
+    clip(edits=((5000, 0),), v1=True).replace(b'elst\1', b'elst\2')],
     ids=['empty', 'a GIF', 'zeros', '375 wide', 'on its side', '640x360', 'HEVC', 'High 10', 'High 4:2:2', 'High 4:4:4', '126 frames',
          '126 in two runs', 'over 5 s', '30 fps', '50 fps', '6 s', 'no times', 'no frame', 'no time scale', 'frames of no time',
          'time past 32 bits', 'a count that wraps', 'sound', 'only sound', 'two videos', 'two descriptions', 'media cut short',
          'header cut short', 'no media', 'no header', 'more in fragments', 'an empty header', 'empty media', 'zero delay', 'empty run',
-         'repeated edit', 'long edit', '64-bit long edit', '100 fps burst', 'gap takes it past 5 s'])
+         'repeated edit', 'long edit', '64-bit long edit', '100 fps burst', 'gap takes it past 5 s', 'version 2 edit'])
 def test_a_clip_past_the_limits_or_broken_does_not_fit(fw, data):
     assert clip_fits(fw, data) == 0
+
+
+def clip_ending(data, path, n=None):
+    """The MP4 data with the box at path (b'moovtrak': moov's trak) last in the file, its payload cut to n bytes."""
+    kind, rest, boxes = path[:4], path[4:], {}
+    while data:
+        size = int.from_bytes(data[:4], 'big')
+        boxes[data[4:8]] = data[8:size]
+        data = data[size:]
+    body = boxes.pop(kind)
+    fields = {b'stsd': 8, b'avc1': 78}.get(kind, 0)  # these two hold fields before their boxes
+    body = body[:fields] + clip_ending(body[fields:], rest, n) if rest else body[:n]
+    return b''.join(atom(*box) for box in boxes.items()) + atom(kind, body)
 
 
 def test_no_damage_to_a_clips_header_reads_past_the_file(fw):
@@ -810,8 +824,17 @@ def test_no_damage_to_a_clips_header_reads_past_the_file(fw):
     ends = atom(b'mdat', b'x') + atom(b'moov', atom(b'trak', atom(b'mdia', atom(b'hdlr', bytes(8), b'vide'), atom(b'mdhd'))))
     def check(b):
         C.memmove(at + page - len(b), bytes(b), len(b))
-        error(at + page - len(b), len(b))
+        return error(at + page - len(b), len(b))
     check(ends)  # a media header with nothing in it, last in the file
+    broken, stbl = b'Choose a complete H.264 MP4', b'moovtrakmdiaminfstbl'
+    for path, v1, needs, reason in [  # a clip that fits, until its last box holds less than the check needs of it
+            (b'moovmvhd', 0, 16, broken), (b'moovtrakmdiamdhd', 0, 16, broken), (b'moovtrakmdiamdhd', 1, 24, broken),
+            (b'moovtrakedtselst', 0, 20, broken), (b'moovtrakmdiahdlr', 0, 12, broken), (stbl + b'stsd', 0, 8, broken),
+            (stbl + b'stsdavc1', 0, 78, b'Use H.264 video'), (stbl + b'stsdavc1avcC', 0, 2, b'Use 8-bit H.264 video'),
+            (stbl + b'stts', 0, 16, broken)]:
+        whole = clip(edits=((5000, 0),), v1=v1)
+        assert check(clip_ending(whole, path)) is None, path
+        assert {check(clip_ending(whole, path, n)) for n in range(needs)} == {reason}, path
     for n in range(len(data)):
         check(data[:n])
         for v in (0, 1, 0x7f, 0xff):
@@ -821,11 +844,11 @@ def test_no_damage_to_a_clips_header_reads_past_the_file(fw):
 
 class Startup:
     """Appearance's Startup Screen over a card of clips and pictures and /mnt/data, as Files: opendir lists names in CLIP_DIR, fork
-    answers pid (-1 by default), waitpid a pid once ended holds its status,
+    answers pid (-1 by default), waitpid a pid once ended holds its status (below 0, the errno it fails with),
     timer_add keeps the poll (poll() runs it), time_now_ms is now, and the toasts and Returns are kept."""
     def __init__(self, fw, names, files=None, free=64 << 20):
         disk = Files(fw, files)
-        self.fw, self.names, self.files = fw, names, disk.files
+        self.fw, self.names, self.disk, self.files = fw, names, disk, disk.files
         self.pid, self.ended, self.timer, self.now, self.toasts, self.back = -1, {}, None, 0, [], 0
         self.ents, self.listing = [], []
         fw.mock('stock_systemset_trampoline', lambda *_: 0)  # Settings supplies the stock rows
@@ -857,6 +880,9 @@ class Startup:
     def wait(self, pid, status, *_):
         if pid not in self.ended:
             return 0
+        if self.ended[pid] < 0:
+            self.disk.errno()[0] = -self.ended[pid]
+            return -1
         C.c_int.from_address(status).value = self.ended[pid]
         return pid
 
@@ -910,6 +936,8 @@ def test_a_pick_copies_the_clip_then_names_it(fw, before):
     assert start.back == 1 and not start.toasts
     start.files.update(copied('b'))
     assert start.poll() == 8 and start.files[BOOT_PICK] == b'a\nold.jpg'
+    start.ended[100] = -4  # EINTR: a signal cut the wait short, which says nothing about the child
+    assert start.poll() == 8 and start.files[BOOT_PICK] == b'a\nold.jpg' and not start.toasts
     assert before.keys() <= start.files.keys()
     assert len(fw.calls('fw_fork')) == 1
     start.ended[100] = 0
@@ -980,7 +1008,8 @@ def test_a_still_picture_replaces_a_clip_only_after_the_jpeg_is_ready(fw, name, 
     assert start.files == {f'{CLIP_DIR}/{name}': data, BOOT_PICK: b'b\n' + name.encode(), **picture('b')}
 
 
-@pytest.mark.parametrize('output', [None, b'', jpeg(320, 375)[:-2], jpeg(375, 320), jpeg(320, 375, marker=0xc2)])
+@pytest.mark.parametrize('output', [None, b'', jpeg(320, 375)[:-2], jpeg(375, 320), jpeg(320, 375, marker=0xc2),
+                                    jpeg(320, 375)[:-1] + b'\0'])
 def test_a_missing_or_bad_first_frame_keeps_the_old_selection(fw, output):
     before = {BOOT_PICK: b'a\nold.jpg', **picture('a')}
     start = Startup(fw, ['wave.mp4'], {f'{CLIP_DIR}/wave.mp4': clip(), **before})
@@ -991,6 +1020,25 @@ def test_a_missing_or_bad_first_frame_keeps_the_old_selection(fw, output):
     start.ended[100] = 0
     assert start.poll() == 0 and start.toasts == [FAILED]
     assert start.files == {f'{CLIP_DIR}/wave.mp4': clip(), **before}
+
+
+@pytest.mark.parametrize('why', ['no child', 'killed', 'not synced'])
+def test_a_whole_first_frame_from_a_failed_job_keeps_the_old_selection(fw, why):
+    """The picture looks right, but its child is not there to reap (ECHILD), or was killed at 30 s and still ended well,
+    or the picture alone could not be synced: naming it could leave the next boot without one."""
+    before = {f'{CLIP_DIR}/wave.mp4': clip(), BOOT_PICK: b'a\nold.jpg', **picture('a')}
+    start = Startup(fw, ['wave.mp4'], dict(before))
+    started(Ui(fw), start)
+    start.files.update(copied('b'))
+    if why == 'killed':
+        start.now = 30_000
+        assert start.poll() == 8 and start.ended == {100: 9}
+    elif why == 'not synced':
+        fw.mock('fw_fileno', lambda f, *_: f)
+        fw.mock('fw_fsync', lambda f, *_: -(start.disk.open[f][0] == f'{BOOT_PICK}-b.jpg'))
+    start.ended[100] = -10 if why == 'no child' else 0
+    assert start.poll() == 0 and start.toasts == [FAILED]
+    assert start.files == before
 
 
 @pytest.mark.parametrize('status', [None, 1 << 8, 9], ids=['fork failed', 'write failed', 'killed'])
