@@ -59,6 +59,7 @@ int theme_pictures_words(const char *const *w, const unsigned *n, unsigned k) {
     if (k >= 2 && n[0] == 5 && !strncmp(w[0], "cover", 5) && n[1] == 4 &&
         !strncmp(w[1], "spin", 4)) {
         int ms = 33;
+        tp.spin = 0; /* a later invalid interval cancels an earlier spin */
         if (k <= 3 && (k == 2 || card_whole(w[2], n[2], &ms)) && ms >= 25 && ms <= 400)
             tp.spin = ms;
         return 1;

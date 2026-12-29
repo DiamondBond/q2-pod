@@ -591,15 +591,17 @@ void build_art(const job_t *j) {
     art_path(dst, j->key, "");
     art_path(tmp, j->key, ".tmp");
     unsigned kills = ff_kills, left = FF_WAIT_MS; /* the album's every ffmpeg, so a join's wait */
-    if (album_art(j->track, tmp, j->shared, &left) && !rename(tmp, dst)) {
-        sync_file(dst); /* its size too: an empty file is the no-art marker */
+    if (album_art(j->track, tmp, j->shared, &left)) {
+        if (rename(tmp, dst))
+            unlink(tmp); /* the picture exists: retry saving it on the next open */
+        else
+            sync_file(dst); /* its size too: an empty file is the no-art marker */
         return;
     }
     unlink(tmp);
     if (cf.cancel) return; /* stopped mid-album: no verdict, the next open retries */
     /* Retry a refused fork, a kill (the kernel takes ffmpeg first when memory runs out, #169)
-     * or a failed rename in ff_wait. Another thread's run counts too, a retry at worst.
-     * A failure of the final rename above can still leave the empty marker. */
+     * or a failed rename in ff_wait. Another thread's run counts too, a retry at worst. */
     if (kills != ff_kills) {
         if (pod_value(POD_CF_ART_LOG) && !access(j->track, 0))
             crash_log("== cover flow art stopped\n", j->track);

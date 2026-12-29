@@ -836,7 +836,8 @@ def poll(fw, stock_bytes):
 
 @pytest.mark.parametrize('line, ms', [(b'cover spin', 33), (b'cover spin 25', 25), (b'cover spin 400', 400),
                                       (b'cover spin 24', 0), (b'cover spin 401', 0), (b'cover spin x', 0),
-                                      (b'cover spin 50 60', 0)])
+                                      (b'cover spin 50 60', 0), (b'cover spin 33\ncover spin x', 0),
+                                      (b'cover spin\ncover spin 401', 0), (b'cover spin 50\ncover spin 25', 25)])
 def test_cover_spin_turns_the_one_cropped_copy_while_a_song_plays(fw, card, st, world, poll, line, ms):
     clock, playing = Clock(fw), [2]
     fw.mock('mclGetPlayStatus', lambda *_: playing[0])

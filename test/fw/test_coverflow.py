@@ -2158,17 +2158,24 @@ def test_build_art_retries_a_refused_ffmpeg_rename(fw, log):
     assert card.files == {**expected, dst: b'jpg'}
 
 
-def test_build_art_a_refused_final_rename_with_room_still_leaves_a_marker(fw):
+@pytest.mark.parametrize('previous', [None, b'previous'])
+def test_build_art_a_refused_final_rename_keeps_the_destination_and_retries(fw, previous):
     """ff_wait saved the picture. Only the last rename in build_art failed."""
     g = api(fw)
     Config(fw, CFARTLOG='1')
     dst = art(0xabc)
     card = Card(fw, {'/m/a.mp3': b'', dst + '.tmp.ff': b'jpg'})
+    if previous:
+        card.files[dst] = previous
     builder(fw, card, ff=0)
     refuse(fw, card, dst)
     g.build_art(r(job(b'/m/a.mp3')))
     assert len(fw.calls('fw_rename')) == 2
-    assert card.files == {'/m/a.mp3': b'', dst: b''}
+    assert card.files == ({'/m/a.mp3': b'', dst: previous} if previous else {'/m/a.mp3': b''})
+    fw.mock('fw_rename', card.rename)
+    card.files[dst + '.tmp.ff'] = b'jpg'
+    g.build_art(r(job(b'/m/a.mp3')))
+    assert card.files == {'/m/a.mp3': b'', dst: b'jpg'}
 
 
 def test_build_art_a_killed_ffmpeg_leaves_no_marker_so_the_next_open_retries(fw):
