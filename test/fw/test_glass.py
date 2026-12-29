@@ -315,13 +315,13 @@ def test_the_edge_on_turn_parts_the_covers_and_keeps_the_background(fw, card, bl
 
 @pytest.mark.parametrize('borrow', [False, True])
 @pytest.mark.parametrize('light', [0, 1])
-@pytest.mark.parametrize('reduced', [0, 1])
+@pytest.mark.parametrize('motion', ['turn', 'reduced', 'no frame'])
 @pytest.mark.parametrize('playlist', [False, True])
-def test_the_classic_modern_panel_on_its_own_base_and_on_glass(fw, card, borrow, light, reduced, playlist):
+def test_the_classic_modern_panel_on_its_own_base_and_on_glass(fw, card, borrow, light, motion, playlist):
     from test_nav_library_pages import Songs, Ui as PageUi
     from test_nav_loop import Flip
     ui, song = PageUi(fw), Songs()
-    config = dict(LIGHT=light, REDUCEMOTION=reduced)
+    config = dict(LIGHT=light, REDUCEMOTION=int(motion == 'reduced'))
     if borrow:
         lines = GLASS + (b'transitions classic', b'coverflow popup')
         if light:
@@ -331,7 +331,7 @@ def test_the_classic_modern_panel_on_its_own_base_and_on_glass(fw, card, borrow,
         cover.themed(fw, INDEX['classic-modern'], **config)
     bitmap, latin = C.create_string_buffer(0x48), C.create_unicode_buffer('Album')
     fw.mock('widget_get_text', lambda *_: C.addressof(latin))
-    fw.mock('bitmap_create_ex', lambda *_: C.addressof(bitmap))
+    fw.mock('bitmap_create_ex', lambda *_: 0 if motion == 'no frame' else C.addressof(bitmap))
     now = 0
     fw.mock('time_now_ms', lambda *_: now)
     c, fl = cover.cf(fw), fw.var('fl', Flip)
@@ -343,7 +343,11 @@ def test_the_classic_modern_panel_on_its_own_base_and_on_glass(fw, card, borrow,
     album = song(title=b'Mix', album=b'Album', artist=b'Artist')
     c.albums = ui.deques.new([album])
     c.tracks = ui.deques.new([song(title=b'Song', artist=b'Artist') for _ in range(8)])
-    assert fw.fn('coverflow__flip_open', C.c_int, C.c_void_p, C.c_int)(album, 8)
+    opened = fw.fn('coverflow__flip_open', C.c_int, C.c_void_p, C.c_int)(album, 8)
+    if motion == 'no frame' and not borrow:
+        assert not opened and not fl.panel and not fl.frame and not fl.timer
+        return
+    assert opened
     row, rows = (45, 4) if playlist else (32, 6)
     assert fl.card == 56 + rows * row + 10 and cover.rect(fl.panel)[:3] == (40, 9, 294)
     view = ui.view(fl.panel)
@@ -359,7 +363,7 @@ def test_the_classic_modern_panel_on_its_own_base_and_on_glass(fw, card, borrow,
 
     def turn(direction):
         nonlocal now
-        if not reduced:
+        if motion == 'turn':
             assert fl.dir == direction and fl.panel in ui.hidden
             assert ui.pending('coverflow__flip_tick') == [(fl.timer, 16)]
             now += 269
@@ -373,7 +377,7 @@ def test_the_classic_modern_panel_on_its_own_base_and_on_glass(fw, card, borrow,
     fw.fn('coverflow__flip_close', C.c_int, C.c_void_p)(None)
     turn(-1)
     assert not fl.panel
-    if reduced:
+    if motion == 'reduced':
         assert not fw.calls('bitmap_create_ex')
 
 
@@ -415,6 +419,17 @@ def test_compact_glass_home_insets_the_menu_and_keeps_the_art_in_place(fw, card,
         h.view, canvas.p, box, 13, 0)
     assert bounds(canvas) == (24, 1, 351 if full else 181, 31)
     inside_bezel((r[:4] for r in canvas.fills), top=36)
+
+
+@pytest.mark.parametrize('width, height, radius, right', [(301, 48, 13, 295), (300, 48, 13, 300),
+                                                       (301, 47, 13, 301), (301, 48, 0, 301)])
+def test_rounded_album_rows_keep_the_scroll_indicator_clear(fw, card, world, width, height, radius, right):
+    picked(fw, card, {}, lines=GLASS, REDUCEMOTION=1)
+    view = world.add(world.window('album_page'), 'scroll_view_album', 'scroll_view')
+    canvas = Canvas(fw)
+    box = (C.c_int * 4)(0, 0, width, height)
+    fw.fn('glass_selection', None, C.c_void_p, C.c_void_p, C.c_void_p, C.c_int, C.c_int)(view, canvas.p, box, radius, 0)
+    assert bounds(canvas) == (0, 0, right, height)
 
 
 def test_quick_settings_paints_the_page_behind_all_four_glass_corners(fw, card, world):

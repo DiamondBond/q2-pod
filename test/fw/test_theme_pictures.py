@@ -363,6 +363,23 @@ def test_volume_repaints_only_its_band_of_the_picture(fw, card, st, world, clip,
     assert all(world[st(name, C.c_void_p).value].visible for name in ('np_slider', 'np_elapsed'))
 
 
+def test_classic_restores_the_blur_under_the_progress_reflection_before_drawing_volume(fw, card, st, world):
+    from test_nav_paint import volume, vol_paint
+    picked(fw, card, {}, theme='classic-light')
+    dialog, *_ = volume(fw, world, st, under='playing_page', np=True, beside=True)
+    win = st('np_win', C.c_void_p).value
+    world.box(win, 0, 26, 375, 294)
+    canvas = Canvas(fw)
+    pics = Pictures(fw, card)
+    fw.var('np_centred__blur', C.c_void_p).value = pics.create(375, 320, 375 * 4, BGRA8888)
+    clips = []
+    fw.mock('canvas_set_clip_rect', lambda c, r, *_: clips.append(rect(r)))
+    vol_paint(fw, dialog, canvas)
+    assert clips[::2] == [(16, 273, 46, 16), (313, 273, 46, 16), (66, 283, 243, O['SCRUB_REFLECT_ROWS'])]
+    assert clips[1::2] == [canvas.clip] * 3
+    assert pics.draws[:3] == [(0, (0, 26, 375, 294), (0, 0, 375, 294))] * 3
+
+
 @pytest.mark.parametrize('page', [0, 1])
 @pytest.mark.parametrize('glass', [False, True])
 def test_centred_volume_restores_the_page_under_the_speakers_and_track(fw, card, st, world, page, glass):

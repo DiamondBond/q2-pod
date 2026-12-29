@@ -5361,6 +5361,24 @@ def test_halo_restores_just_the_corners_and_blends_the_edge_symmetrically(fw):
     assert not draw(canvas.p, bg, 127, 80, 120)
 
 
+@pytest.mark.parametrize('box', [(-1, 0, 5, 5), (0, -1, 5, 5), (0, 0, 0, 5), (0, 0, 5, 0),
+                                 (370, 0, 6, 5), (0, 315, 5, 6), (0, 0, 10, 10)])
+def test_a_popup_without_a_safe_capture_leaves_the_next_one_free(fw, box):
+    Config(fw, BLUR_0_=5)
+    fw.fn('accent', C.c_int)()
+    bitmaps, canvas = Bitmaps(fw), Canvas(fw)
+    fb = screen_pixels(canvas)
+    capture = fw.fn('popup_capture', None, C.c_void_p, C.c_void_p, C.c_void_p)
+    fw.mock('widget_on', lambda *_: 0)
+    capture(1, canvas.p, (C.c_int * 4)(*box))
+    assert not bitmaps.made and bool(fw.calls('widget_on')) == (box == (0, 0, 10, 10))
+    fw.mock('widget_on', lambda *_: 1)
+    capture(2, canvas.p, (C.c_int * 4)(365, 310, 10, 10))
+    assert len(bitmaps.made) == 1 and not any(fb)
+    fw.fn('cover_blur__panel_gone', C.c_int, C.c_void_p, C.c_void_p)(2, None)
+    assert len(fw.calls('bitmap_destroy')) == 1
+
+
 def test_popup_samples_only_its_rectangle_once_and_releases_it_on_close(fw):
     Config(fw, BLUR_0_=5)
     fw.fn('accent', C.c_int)()
@@ -6143,6 +6161,49 @@ def test_the_landing_ends_at_once(fw, mcl, case):
     if case == 'none':
         fw.mock('fw_deque_size', lambda *_: 0)
     assert run.tick(1100) == 0 and not run.land.front and run.invalidated() == (run.land.win or C.addressof(run.win), 0)
+
+
+@pytest.mark.parametrize('scope, name', [(ARTIST_ALBUMS, 'artistinfo_page'), (PLAYLISTS, 'playlist_page')])
+@pytest.mark.parametrize('between', [None, 'other_page'])
+def test_return_from_scoped_covers_closes_only_the_page_directly_under_them(fw, scope, name, between):
+    ui, c = Ui(fw), cf(fw)
+    under = ui.make(ui.wm, 'window')
+    ui[under].name = name
+    if between:
+        ui[ui.make(ui.wm, 'window')].name = between
+    c.scoped, c.screen, c.page = scope, COVERS, ui.make(ui.wm, 'window')
+    ui.top = c.page
+    order = []
+    fw.mock('window_manager_close_window_force', lambda wm, win, *_: order.append(win))
+    fw.mock('navigator_back', lambda *_: order.append('back'))
+    event = (C.c_int * 16)()
+    event[O['EVENT_KEY'] // 4] = O['KEY_RETURN']
+    assert fw.fn('coverflow__keyup', C.c_int, C.c_void_p, C.c_void_p)(None, event) == 11
+    assert order == (['back'] if between else [under, 'back'])
+
+
+@pytest.mark.parametrize('x, y, captured', [(-40, 26, True), (41, 26, True), (-41, 26, False), (42, 26, False),
+                                            (0, -1, False), (0, 310, True), (0, 311, False)])
+def test_the_panel_snapshot_crops_the_translated_screen_and_pads_missing_rows(fw, x, y, captured):
+    canvas, ui = Canvas(fw), Ui(fw)
+    fb = screen_pixels(canvas)
+    c, fl = cf(fw), fw.var('fl', Flip)
+    c.page = ui.make(ui.wm, 'window', x, y, 375, 294)
+    fl.panel = ui.make(c.page, 'view', 40, 9, BACK_W, BACK_H)
+    out = (C.c_uint * (BACK_W * BACK_H))()
+    fl.back = C.addressof(out)
+    if captured:
+        start = (9 + y) * 375 + 40 + x
+        fb[start], fb[start + BACK_W - 1] = 0x112233, 0x445566
+    fw.mock('canvas_offline_create', lambda *_: canvas.p)
+    assert fw.fn('flip_capture', C.c_int)() == captured
+    assert not ui[fl.panel].visible and len(fw.calls('canvas_offline_destroy')) == 1
+    if captured:
+        assert out[0] == 0xff112233 and out[BACK_W - 1] == 0xff445566
+    if not captured or y == 310:
+        assert set(out[BACK_W:]) == {0xff000000}
+        if not captured:
+            assert out[0] == 0xff000000
 
 
 @pytest.mark.parametrize('over, acts', [(None, True), ('window', False), ('dialog', True)])
