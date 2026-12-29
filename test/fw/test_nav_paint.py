@@ -1780,6 +1780,11 @@ def test_songs_action_bar_is_found_with_the_title(fw, world, st):
     action = world.add(win, 'view_navbar_allplay')
     sync(fw, win)
     assert st('action_view', C.c_void_p).value == action
+    system_bar(fw, world)
+    world[win].children.remove(action)
+    fresh = world.add(win, 'view_navbar_allplay')
+    bg_canvas(fw, win)
+    assert st('action_view', C.c_void_p).value == fresh
     for gone in world.on(win, EVT_DESTROY):
         gone()
     assert st('action_view', C.c_void_p).value is None  # else the next page's paint draws the freed row
@@ -1819,6 +1824,16 @@ def test_an_action_bar_without_sort_or_play(fw, world, st, n, moved):
     view, _ = action_view(world, n)
     fw.fn('navigation__action_row', None, C.c_void_p)(view)
     assert len(fw.calls('widget_move_resize')) == moved
+
+
+@pytest.mark.parametrize('missing', [0, 1, 2])
+def test_a_partial_refresh_waits_for_the_action_bars_children(fw, world, st, missing):
+    theme(fw, CLASSIC)
+    classic_geom(fw, st)
+    view, _ = action_view(world, 3)
+    fw.mock('widget_get_child', lambda w, i, *_: 0 if w == view and i == missing else world.child(w, i))
+    fw.fn('navigation__action_row', None, C.c_void_p)(view)
+    assert not fw.calls('widget_move_resize')
 
 
 def test_the_action_bar_has_the_rows_lines_under_it(fw, world, st):

@@ -46,6 +46,7 @@ typedef struct {
     widget_t *home_surface;   /* non-null also marks a step accepted at time zero */
     widget_t *center_top;     /* top window of that press */
     widget_t *center_surface; /* navigation surface of that press */
+    widget_t *play_all;       /* focused action bar, compared only */
     unsigned last_wheel;      /* time of the previous wheel detent */
     int wheel_dir;            /* direction of that detent */
     unsigned wheel_run;       /* continuous same-direction spin ms + 1; capped at full speed */
@@ -435,6 +436,7 @@ int language_pick(int i, int ask);
 widget_t *list_row_core(widget_t *view, const char *icon, int (*click)(void *, event_t *),
                         void *ctx, int w, int into);
 void prop(widget_t *w, const char *name, int value);
+void fx_cancel(void);
 void bar_rect(canvas_t *canvas, unsigned color, int x, int y, int w, int h);
 void dark_bar_rows(canvas_t *canvas, int y, int h);
 void inset_top(canvas_t *canvas, const rect_t *r, int R, unsigned a);
@@ -501,6 +503,11 @@ widget_t *more_image(widget_t *w);
 static inline int classic_dialogs(void) {
     return theme()->painter[PAINT_CONFIRM] & CONFIRM_CLASSIC_LIGHT;
 }
+/* play_all.c */
+widget_t *play_all_step(widget_t *top, int id, int delta);
+widget_t *play_all_target(widget_t *top, widget_t *list);
+int play_all_select(widget_t *top, widget_t *list, widget_t *button, int stop);
+widget_t *play_all_paint(widget_t *top, widget_t *view);
 /* dialogs.c */
 void dialog_prepare(widget_t *w, canvas_t *canvas);
 int confirm_background(widget_t *w, canvas_t *canvas);
