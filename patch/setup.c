@@ -18,6 +18,7 @@ static struct {
     widget_t *live;     /* the Wi-Fi row's label, or More Languages…', read again each second */
     int screen;         /* the screen on show */
     int lang;           /* the Language screen's row selected as it was built */
+    int retry;          /* a failed pack can have left some tables on the card */
     int next;           /* the screen the timer shows next, or -1 to leave Setup */
     int checked;        /* the key has been read this start: Setup opens at most once */
     int alone;          /* Tips opened from System settings: Return closes it */
@@ -240,7 +241,7 @@ static void lang_row(widget_t *view, int i, const char *name, int on) {
 /* English and the card's languages, the one in use selected; More Languages… with a card and no
  * language on the card yet, link or not: with no link, its press leads to the Wi-Fi screen. */
 static void screen_language(void) {
-    int n = language_offered() + 1, more = n == 1 && card_mounted();
+    int n = language_offered() + 1, more = (n == 1 || su.retry) && card_mounted();
     widget_t *view = page_list(su.page, su.page, 0, tr_key(titles[SU_LANGUAGE]), n + more, 48);
     su.lang = language_rows(view, lang_row);
     if (more) su.live = widget_get_child(page_row_detail(view, n, "", 0, more_click), 0), live();
@@ -298,7 +299,8 @@ static void screen_show(void) {
 
 /* netupdate.c: the language pack's install ended. The Language screen is built again from the next
  * pass, language_offered reading the card again. */
-void setup_languages(void) {
+void setup_languages(int failed) {
+    su.retry = failed;
     if (su.page && su.screen == SU_LANGUAGE) later(SU_LANGUAGE);
 }
 

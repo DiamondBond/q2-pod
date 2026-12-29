@@ -12,7 +12,7 @@ import faults
 import host
 from conftest import O, dir_readdir, fnv1a, in_fork
 from test_e2e_system import EVT_CLICK, KEY_RETURN, Flash, Q2, appearance, boot, controls, dark, lit
-from test_netupdate import JOB_LANG, SH_OK, Sh, Sw, apps
+from test_netupdate import JOB_LANG, SH_CARD, SH_OK, Sh, Sw, apps
 
 EVT_KEY_UP, EVT_DESTROY, EVENT_KEY = O['EVT_KEY_UP'], O['EVT_DESTROY'], O['EVENT_KEY']
 EVT_WINDOW_FOREGROUND = O['EVT_WINDOW_FOREGROUND']
@@ -762,12 +762,26 @@ def test_more_languages_downloads_the_pack_and_its_end_fills_the_list(q2):
     sh.stage, sh.percent = 1, 42
     q2.run_timers()  # a second on
     assert q2.rows() == ['Language', 'English', 'Downloading 42%']
-    apps(q2.fw, b'me/q2-langs Languages')  # the job's end: the list it loaded, the pack installed
+    sh.next[0], sh.n = apps(q2.fw, b'me/q2-langs Languages')[0], 1
     add(de='Deutsch')
     sh.app, sh.result, sh.running = 0, SH_OK, 0
     q2.run_timers()  # the job joined, Setup told
     q2.run_timers()
     assert q2.rows() == ['Language', 'English', 'Deutsch'] and q2.dialogs == [TOAST]
+
+
+def test_a_partial_pack_install_keeps_more_languages_for_a_retry(q2):
+    add = on_card(q2)
+    wifi_screen(q2, [3])
+    q2.tap('More Languages…')
+    add(de='Deutsch')
+    sh = q2.fw.var('netupdate__sh', Sh)
+    sh.result, sh.running = SH_CARD, 0  # card write failed after one table
+    q2.run_timers()
+    q2.run_timers()
+    assert q2.rows() == ['Language', 'English', 'Deutsch', 'More Languages…']
+    q2.tap('More Languages…')
+    assert sh.job == JOB_LANG
 
 
 def test_more_languages_waits_for_an_app_store_job(q2):
@@ -814,7 +828,7 @@ def test_the_language_pack_s_job_holds_setup_s_restarts_until_it_ends(q2):
     assert said == ['Wait until the App Store finishes'] * 2 and q2.rows() == ['Language', 'English', 'Deutsch']
     assert q2.flash.get('Q2POD', 'LANG') is None and q2.flash.get('Q2POD', 'SETUP') == '0'
     assert not q2.fw.calls('stock_reboot_trampoline') and sh.job == JOB_LANG and sh.running and not sh.cancel
-    apps(q2.fw, b'me/q2-langs Languages')  # the job's end
+    sh.next[0], sh.n = apps(q2.fw, b'me/q2-langs Languages')[0], 1
     sh.app, sh.result, sh.running = 0, SH_OK, 0
     q2.run_timers()
     q2.run_timers()
@@ -963,7 +977,7 @@ def test_setup_shut_with_a_screen_change_pending_leaves_no_step_behind(q2):
 def test_the_pack_s_end_on_another_screen_and_a_restart_with_setup_shut_change_nothing(q2):
     lit(q2)
     reach(q2, 'Playback')
-    q2.fw.fn('setup_languages', None)()
+    q2.fw.fn('setup_languages', None, C.c_int)(0)
     q2.run_timers()
     assert 'Playback' in q2.rows()  # not the Language screen again
     for _ in range(3):
@@ -978,7 +992,7 @@ def test_the_pack_s_end_with_setup_shut_on_language_arms_nothing(q2):
     lit(q2)
     reach(q2, 'Language')
     q2.shut(q2.screen.top)
-    q2.fw.fn('setup_languages', None)()
+    q2.fw.fn('setup_languages', None, C.c_int)(0)
     assert timer(q2, 'step') not in [fn for fn, _ in q2.timers.values()]
 
 

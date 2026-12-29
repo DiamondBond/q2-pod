@@ -1524,7 +1524,7 @@ void store_paint(widget_t *w, canvas_t *canvas);
 const char *shelf_busy(void);   /* netupdate.c: the app folder a job replaces */
 const char *shelf_moving(void); /* netupdate.c: the app folder deleted or moved into */
 void album_lyrics_stop(void);   /* onlinematch.c: Download Album Lyrics before USB storage */
-void setup_languages(void);     /* setup.c: the Language screen follows the pack's install */
+void setup_languages(int failed); /* setup.c: the Language screen follows the pack's install */
 /* netupdate.c: Setup's language pack, started, and its stage while it runs */
 const char *shelf_languages(int start, char *s);
 /* netupdate.c: path's type bits (st_mode & 0170000), 0 when it is missing */

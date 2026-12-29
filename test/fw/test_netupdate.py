@@ -619,7 +619,8 @@ def test_the_folder_a_job_is_replacing(fw):
     sh.job = JOB_CHECK
     assert busy() is None
     sh.job = JOB_LANG
-    assert busy() == b'.bar'  # the language pack's, its list in
+    sh.next[1].dir = b'.pack'
+    assert busy() == b'.pack'  # the pack's pending list, not the Store's row
     sh.app = -1  # before it
     assert busy() is None
     sh.job, sh.running, sh.app = JOB_INSTALL, 0, 1
@@ -4622,16 +4623,58 @@ def test_the_app_store_opened_while_the_language_pack_fetches_the_list_loads_non
     assert s.run() == 0 and s.labels() == ['Install', 'Installed']  # Foo, and the language pack
 
 
-def test_an_app_waiting_on_the_app_store_while_the_language_pack_installs_waits_no_more(fw):
-    """Its index named the page's table, which the job loads again; the rows are built again too."""
+def test_the_store_does_not_queue_an_index_the_language_pack_will_replace(fw):
     card = Disk(fw, {SOURCES: b'me/q2-bar Bar\nme/q2-foo Foo\n'})
     s, stage = languages(fw, card)
     stage(1)
     s.click(1)  # Bar, index 0, which the list loaded makes Foo
-    assert s.labels() == ['Waiting…', 'Install']
+    assert s.toasts == ['Wait for the one in progress'] and s.sh.waiting == 0
+    assert s.labels() == ['Install', 'Install']
     built = len(fw.calls('list_item_create'))
     assert s.run() == 0 and s.sh.waiting == 0 and s.sh.job == 0 and not s.workers
     assert len(fw.calls('list_item_create')) > built and s.labels() == ['Install', 'Installed']
+
+
+@pytest.mark.parametrize('failed', [False, True])
+@pytest.mark.parametrize('first', [False, True], ids=['store open', 'setup first'])
+def test_the_language_pack_keeps_a_dropped_app_removable(fw, failed, first):
+    old = b'me/q2-old Old\nme/q2-foo Foo\n'
+    card = Disk(fw, {b'/mnt/mmc/.q2/store/apps/old.tag': b'1', b'/mnt/mmc/.old/q2-old': b'app'})
+    if not first:
+        card.files[SOURCES] = old
+    s, stage = languages(fw, card)
+    if first:
+        s.close()
+        card.files[SOURCES] = old
+    if failed:
+        s.free = 0
+    stage(1)
+    table = (App * SH_MAX).in_dll(fw.lib, 'shelf_apps')
+    assert C.CFUNCTYPE(C.c_void_p, C.c_void_p)(s.workers.pop())(None) is None
+    assert table[0].id == b'old'  # the worker hasn't changed the open page's rows
+    assert s.wait() == 0 and s.sh.result == (SH_SPACE if failed else SH_OK)
+    if not first:
+        assert s.labels()[-1] == 'Installed'  # Old
+        s.close()
+    s.open()
+    assert s.run() == 0 and b'-me/q2-old Old\n' in card.files[SOURCES]
+    assert s.labels()[-1] == 'Installed'
+
+
+def test_setup_checks_the_staged_language_manifest_before_placing_any_files(fw):
+    card = Disk(fw)
+    s, stage = languages(fw, card)
+    s.net = store_net(fw, {**LANGS, '.langs/q2app': b'name=Other\n'}, listed=LANGS_LISTED)
+    stage(1)
+    assert s.run() == 0 and s.sh.result == SH_BAD and b'/mnt/mmc/.langs/q2app' not in card.files
+
+
+def test_setup_installs_just_the_language_pack_even_if_it_lists_another_app(fw):
+    card = Disk(fw)
+    s, stage = languages(fw, card)
+    s.net = store_net(fw, {**LANGS, '.langs/q2app': LANGS['.langs/q2app'] + b'needs=foo\n'}, listed=LANGS_LISTED)
+    stage(1)
+    assert s.run() == 0 and not s.workers and s.labels() == ['Install', 'Installed']
 
 
 @pytest.mark.parametrize('stage,placed', [('downloading', False), ('placing', True)])
