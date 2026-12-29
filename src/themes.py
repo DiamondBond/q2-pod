@@ -28,7 +28,7 @@ categories = {
     "contemporary": "cupertino cupertino-32 atelier neo q2-midnight q2-prism".split(),
     "retro": "walkman zune winamp luna-xp cassette".split(),
     "type": "oled terminus paper bunny-bow atelier sorbet marquee carbon".split(),
-    "records": "cd-noir vinyl-strobe luminous-var vinyl-shelf carbon after monodeck".split(),
+    "records": "cd-noir liquid-disc vinyl-strobe luminous-var vinyl-shelf carbon after monodeck".split(),
 }
 # The first firmware that shows a collection as its screenshots do, when that is after 2.0.8.
 needs = {"vinyl-shelf": "2.1.0"}
@@ -60,6 +60,8 @@ captions = {
     "q2-prism-light": "Glass controls over the cover’s colours on a pale page, with twelve accents and album art filling half of Home.",
     "cd-noir": "A gunmetal CD player with a dark track display.",
     "cd-noir-light": "A cream CD player with a pale green track display.",
+    "liquid-disc": "The cover spins at the centre of an iridescent record on a dark background. Split Home puts the cover beside the menu.",
+    "liquid-disc-light": "An iridescent record on a pale background. Choose from 16 colours in <b>Appearance → Accent</b>.",
     "vinyl-strobe": "A charcoal turntable with orange controls. Inspired by FiiO Music.",
     "vinyl-strobe-light": "An ivory turntable with orange controls. Inspired by FiiO Music.",
     "monodeck": "Pixel lettering on black, with a spinning disc and a level meter for each channel.",
@@ -125,7 +127,7 @@ def cards(key):
     credit, link, bundle = "Q2 Pod", "", False
     groups = [k for k, items in categories.items() if key in items]
     looks = []
-    spins = False
+    spins = locked = False
     if key in builtins:
         name, home, playing = builtins[key]
         groups.append("built-in")
@@ -136,6 +138,8 @@ def cards(key):
                 credit = line[7:]
             elif line.startswith("cover spin"):
                 spins = True
+            elif line.startswith("playing lock "):
+                locked = True
             elif line.startswith("bundle "):
                 bundle = True
                 groups.append("paired")
@@ -198,7 +202,7 @@ def cards(key):
             notes.append("For this look, turn off <b>Coloured Background</b> and <b>Fade Buttons</b> in <b>Appearance → Now Playing</b>.")
         if key == "after":
             notes.append("Turn on <b>Appearance → Reduce Motion</b> to keep the cover still.")
-        elif spins:
+        elif spins and not locked:
             notes.append("For spinning artwork, choose <b>Appearance → Now Playing → Layout → Left</b>.")
         if key in ("neo", "oled", "terminus"):
             notes.append("For audio details, choose <b>Appearance → Now Playing → Layout → Left</b>.")
