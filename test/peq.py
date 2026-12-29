@@ -1391,6 +1391,10 @@ int underflows(int rate, int read, float rest, int dynamics, int room, int width
         assert not lib.preview_width(pcm, len(x)//2, at, start, end)
         return x[2*at:]
 
+    # As Auto closes on a wide passage, the decaying gain and the
+    # near-zero samples at each crossing must not multiply into denormals.
+    preview(image(.054, 100) + image(.12, 400), 100*240, 31, 31)
+
     # Smart 105% and Auto are nearly equal here. A slide must not pair
     # the 130% ceiling with 105%'s full weight, even for one hop.
     for start, end in ((17, 31), (31, 17)):

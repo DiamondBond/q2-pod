@@ -164,15 +164,15 @@ static inline void clear_image(stereo_history *h) {
 static inline float ambience(stereo_dsp *d, float l, float r) {
     stereo_history *h = &d->history;
     float x = analysis_sample(l), y = analysis_sample(r);
-    unsigned window = d->feed.rate / 200;
+    unsigned window = d->feed.rate / 200, quarter = window / 4;
     /* Decaying all three sums together preserves their ratios. After a full
      * window of silence start the next sound from rest. Allow one 16-bit
      * step of dither in the detector. Let the shelf ring out. */
     if (peak(l, r) > 1.f / 32768) {
-        if (h->silent > window / 4 && h->silent < window) {
+        if (h->silent > quarter && h->silent < window) {
             /* Leave short zero crossings alone. Ease the old image out
              * before the full reset, including a partly measured hop. */
-            float keep = smooth_level((float)(window - h->silent) / (window - window / 4));
+            float keep = smooth_level((float)(window - h->silent) / (window - quarter));
             h->spread *= keep;
             h->want_spread = sample(h->want_spread * keep);
             h->auto_spread *= keep;
@@ -188,13 +188,10 @@ static inline float ambience(stereo_dsp *d, float l, float r) {
             h->gap = 1 - (1 - h->gap) * keep;
         }
         h->silent = 0;
-    } else if (h->silent == window)
-        return 0;
-    else if (++h->silent == window) {
-        clear_image(h);
-        return 0;
-    } else if (h->silent > window / 4)
-        return 0;
+    } else {
+        if (h->silent < window && ++h->silent == window) clear_image(h);
+        if (h->silent > quarter) return 0;
+    }
     h->ll += x * x;
     h->rr += y * y;
     h->lr += x * y;
@@ -234,7 +231,8 @@ static inline float ambience(stereo_dsp *d, float l, float r) {
     /* Both modes follow the music. During a slide, blend the actual
      * widths so the new ceiling never multiplies the old setting. */
     float width = h->spread * (1 - h->auto_width) + h->auto_spread * h->auto_width;
-    return .5f * (l - r) * width;
+    /* The side and the closing width can both be near zero. */
+    return .5f * analysis_sample(l - r) * width;
 }
 
 static inline void smart_frame(stereo_dsp *d, float *a, float *dry) {
