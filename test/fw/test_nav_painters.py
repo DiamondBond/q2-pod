@@ -1349,6 +1349,33 @@ def test_shut_down_names_only_its_own_prompt(fw, st):
     assert (ui.text(down.cancel), ui.text(down.enter)) == ('Cancel', 'Shut Down')
 
 
+def test_a_second_shortcut_moves_the_notice_to_its_own_page(fw):
+    ui = Ui(fw)
+    notice = fw.fn('shortcut_notice', None, C.c_void_p, C.c_char_p)
+    added, removed = [], []
+    fw.mock('timer_add', lambda fn, ctx, ms, *_: added.append((fn, ms)) or len(added))
+    fw.mock('timer_remove', lambda timer, *_: removed.append(timer))
+    first = ui.window('home_page')
+    notice(first.addr, b'Off')
+    assert [ui.text(c) for c in first.children] == ['Off']
+    second = ui.window('playing_page')
+    notice(second.addr, b'On')
+    assert not first.children and removed == [1]
+    assert [ui.text(c) for c in second.children] == ['On']
+    assert len(added) == 2 and added[1][1] == 1600
+    assert C.CFUNCTYPE(C.c_int, C.c_void_p)(added[1][0])(0) == 7
+    assert not second.children
+
+
+@pytest.mark.parametrize('failure', ['label_create', 'widget_on', 'timer_add'])
+def test_a_shortcut_leaves_no_notice_if_it_cannot_remove_it(fw, failure):
+    ui = Ui(fw)
+    page = ui.window('home_page')
+    fw.mock(failure, lambda *_: 0)
+    fw.fn('shortcut_notice', None, C.c_void_p, C.c_char_p)(page.addr, b'Off')
+    assert not page.children and not fw.var('dialogs__notice', C.c_void_p).value
+
+
 # The toast and the update's dialog: a box sized to its lines.
 def toast(fw, st, lines, name='msginfo_dialog'):
     ui = classic(fw, st)
@@ -3118,16 +3145,30 @@ def test_closing_quick_settings_forgets_the_press(fw, st):
     assert [c[1][0] for c in fw.calls('widget_invalidate_force')] == [quick.icons['img_gain'].addr]
 
 
-def sleep_page(fw, which=MINIMAL, left=0, **config):
-    settings = theme(fw, which, **config)
+def sleep_widgets(fw):
     ui = Ui(fw)
     win = ui.window('sleepshutdown_page', (0, 0, 375, 290))
     nav = ui.add('view', win, (0, 0, 375, 50), 'view_navbar')
-    nav.visible = int(which == MINIMAL)
     panel = ui.add('view', win, (0, 50, 375, 240), 'view_sleep')
     for name in ('hour', 'min'):
         ui.add('text_selector', panel, name='tselector_' + name)
     ui.add('button', panel, name='btn_enter')
+    return ui, win, nav, panel
+
+
+@pytest.mark.parametrize('missing', ['view_navbar', 'view_sleep', 'btn_enter', 'tselector_hour', 'tselector_min'])
+def test_an_incomplete_sleep_timer_page_is_left_to_stock(fw, missing):
+    ui, win, _, panel = sleep_widgets(fw)
+    ui.destroy(ui.lookup(win.addr, ui.c(missing), 1))
+    fw.mock('stock_sleeptimer_trampoline', lambda w, ctx, *_: 42 if (w, ctx) == (win.addr, 99) else -1)
+    assert fw.fn('ringnav_sleeptimer', C.c_int, C.c_void_p, C.c_void_p)(win.addr, 99) == 42
+    assert not win.handlers and panel.visible
+
+
+def sleep_page(fw, which=MINIMAL, left=0, **config):
+    settings = theme(fw, which, **config)
+    ui, win, nav, panel = sleep_widgets(fw)
+    nav.visible = int(which == MINIMAL)
     fw.mock('list_view_create', lambda w, x, y, width, h, *_: ui.add('list_view', ui.nodes[w], (x, y, width, h)).addr)
     fw.mock('text_selector_set_selected_index', lambda w, i, *_: setattr(ui.nodes[w].int_at(O['SELECTOR_INDEX']), 'value', i))
     g(fw, 'g_sleepflag', int(left > 0))
