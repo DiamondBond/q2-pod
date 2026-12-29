@@ -225,6 +225,17 @@ def test_auto_compares_with_off_and_keeps_the_manual_slider_closed(fw):
     assert p.routes == [b'dialog/sortselect_dialog'] and pod_value(fw, 'POD_WIDTH') == 4
 
 
+@pytest.mark.parametrize('saved, spatial, studio', [({}, 130, 115), ({'STEREOWIDTH': 6}, 110, 110)])
+def test_centre_starts_in_spatial_and_keeps_both_autos_across_rooms(fw, saved, spatial, studio):
+    p = Panel(fw, **saved)
+    assert p.labels(3) == ['DSE', 'Off'] and p.key('PREV')
+    for seq, (room, width) in enumerate([('Spatial', spatial), ('Studio', studio), ('Spatial', spatial)]):
+        assert p.key('CENTER')
+        assert [p.labels(i)[1] for i in (1, 2, 3)] == ['Auto', 'Auto', room]
+        reply = ask(fw, p.card, f'{seq}\ndsp get'.encode())
+        assert reply == f'{seq} ok\ndsp width={width} smart=auto dynamics=auto crossfeed=off surround=on\n'.encode()
+
+
 def test_auto_compares_at_the_room_default_until_a_percentage_is_saved(fw):
     p = Panel(fw)
     p.click(3)
