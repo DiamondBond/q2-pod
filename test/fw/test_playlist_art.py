@@ -416,6 +416,7 @@ def playlist_db(path, rows):
 
 
 def work(fw):
+    fw.mock('cf_syscall', lambda *_: -1)  # leave the worker's priority alone
     fw.fn('playlist_art__pl_worker', C.c_void_p, C.c_void_p)(None)
 
 
@@ -558,6 +559,33 @@ def own_picture(fw, card, w=640, h=480, title='3'):
     fw.mock('fw___xstat', stat)
     key = fw.fn('playlist_art__picture', C.c_uint, C.c_char_p, C.c_void_p)(title.encode(), C.create_string_buffer(600))
     return path, f'{ART}/plc_3_{key:08x}'
+
+
+@pytest.mark.parametrize('lost', ['worker', 'card'])
+def test_losing_a_card_or_stopping_mid_album_leaves_no_marker(fw, lost):
+    pl, _, card = waiting(fw, 3)
+    paths = ['/a/one.flac', '/b/two.flac', '/c/three.flac']
+    for path in paths:
+        card.files[path] = b'song'
+    batch = songs(fw, [(str(i), path) for i, path in enumerate(paths)])
+    made = []
+
+    def extract(track, dst, *_):
+        made.append(card.name(track))
+        card.files[card.name(dst)] = b'cover'
+        if len(made) == 1:
+            return 1
+        if lost == 'worker':
+            pl.cancel = 1
+        else:
+            del card.files[ART]
+        return 0
+
+    fw.mock('toolsGetAlbumCover', extract)
+    fw.mock('fw_fork', lambda *_: -1)
+    four = fw.fn('playlist_art__four', C.c_int, C.c_void_p, C.c_char_p, C.c_uint)
+    assert not four(C.byref(batch), f'{ART}/pl_3'.encode(), 0)
+    assert made == paths[:2] and not any(name.startswith(ART + '/') for name in card.files)
 
 
 @pytest.mark.parametrize('w, h', [(0, 480), (640, 0)])
