@@ -1041,7 +1041,7 @@ static int action(void *ctx, event_t *event) {
     else if (id == WIDTH_MODE)
         ui.candidate.width_mode = (ui.candidate.width_mode + 1) % (SMART_MODES + 1);
     else if (id == DYNAMICS)
-        ui.candidate.dynamics = next_dynamics(ui.candidate.dynamics - 1, 1) + 1;
+        ui.candidate.dynamics = (unsigned char)(next_dynamics(ui.candidate.dynamics - 1, 1) + 1);
     else if (id == UPDATE_PRESET) {
         snprintf(ui.destination, sizeof(ui.destination), PEQ_SAVED "/%s.peq", ui.name);
         save_candidate(0);
