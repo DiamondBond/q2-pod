@@ -486,9 +486,11 @@ static double peak(const peq_engine *e, const peq_preset *p, int rate) {
     /* Sweep in tan(w/2), the frequency axis of the biquad design. Equal
      * ratios here resolve bands just below Nyquist as well as near DC.
      * Include six octaves beyond the corners for broad low-Q shelves. */
-    for (double t = low / 64; t < high * 64; t *= 1.01) {
+    double t = low / 64;
+    while (t < high * 64) {
         double scale = 1 / (1 + t * t);
         check_peak(e, top, (1 - t * t) * scale, 2 * t * scale);
+        t *= 1.01;
     }
     /* A resonant shelf peaks away from its centre. In x = (tan(w/2) / tan(w0/2))^2
      * its two extrema solve x + 1/x = 2h. Check the whole chain at the maximum. */
