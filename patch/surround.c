@@ -111,8 +111,9 @@ typedef struct {
     struct {
         float level[4], curve[4];
     } bound[PEAK_DELAY / BATCH];
-    float prev[4], goal, from, recent;
-    int hold, cold;
+    float prev[4], from;
+    peak_window peaks;
+    int cold;
     unsigned at;
 } true_peak;
 static const float x_ceiling = .89125094f; /* 10^(-1/20), -1 dBTP */
@@ -866,21 +867,12 @@ static void next_peak(true_peak *p, int fade) {
     float peak = measure_peak(p);
     if (peak < x_ceiling) peak = x_ceiling;
     memmove(p->audio, p->audio + 2 * BATCH, 8 * PEAK_DELAY);
-    /* Hold through bass cycles before the common 100 ms release.
-     * Track the next highest peak too, so a quieter sustained note
-     * can take over without a dip at a zero crossing. */
-    p->from = p->goal;
-    if (peak > p->recent) p->recent = peak;
-    if (peak >= p->goal || p->hold <= 0) {
-        p->goal = p->recent;
-        p->recent = 0;
-        p->hold = fade * 5 / 2;
-    } else
-        p->hold -= BATCH;
+    p->from = p->peaks.goal;
+    window_peak(&p->peaks, peak, fade * 5 / 2, BATCH);
 }
 
 static inline float preview_at(const true_peak *p, unsigned i) {
-    return p->from + (p->goal - p->from) * ((float)(i + 1) / BATCH);
+    return p->from + (p->peaks.goal - p->from) * ((float)(i + 1) / BATCH);
 }
 
 /* Queue both ears of the room together. The detector lags by 48 + 9/2 + 5/4 frames.
@@ -920,11 +912,11 @@ static void limit_batch(struct surround *s, xfeed_dsp *d, stereo_output *out, fl
         STORE(p->audio + 2 * PEAK_DELAY + i, v);
         top = MAX4(top, MAGNITUDE(LOAD(p->audio + i)));
     }
-    float demand = p->goal * ((1 - out->cut) / x_ceiling);
-    if (p->from == p->goal && (!d->peak || demand - 1 >= d->peak) &&
-        !above_limit(top, top, p->goal)) {
+    float goal = p->peaks.goal;
+    float demand = goal * ((1 - out->cut) / x_ceiling);
+    if (p->from == goal && (!d->peak || demand - 1 >= d->peak) && !above_limit(top, top, goal)) {
         float gain =
-            p->goal <= x_ceiling && !d->peak ? 1 : peak_gain(&d->peak, demand, d->release, 0);
+            goal <= x_ceiling && !d->peak ? 1 : peak_gain(&d->peak, demand, d->release, 0, 0);
         for (unsigned i = 0; i < 2 * BATCH; i += 4) STORE(a + i, LOAD(p->audio + i) * gain);
     } else {
         for (unsigned i = 0; i < BATCH; ++i) {
@@ -943,7 +935,7 @@ static unsigned arrival(const struct surround *s, int rate) {
 }
 
 static void reset_room(struct surround *s, int rate, int live) {
-    s->detector = (true_peak){ .goal = x_ceiling };
+    s->detector = (true_peak){ .peaks.goal = x_ceiling };
     /* Each echo would repeat a mid-wave cut as a tick. Ease in the room's
      * own input over the first quarter of a live switch. */
     s->soft = live ? rate / 200 : 0;

@@ -9,7 +9,7 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Modified for adaptive width and Dynamics outside DSE. The stereo stage in hciplayer,
+/* Modified for adaptive width, peak holds and Dynamics outside DSE. The stereo stage in hciplayer,
  * after EQ, Mono Audio and Swap L/R. */
 #include "peq.h"
 #include "width.h"
@@ -55,13 +55,17 @@ static inline float peak(float l, float r) {
 /* Give up only the extra gain a peak cannot fit. Recover over 100 ms,
  * linked across both ears. Account for software volume just as stereo_limit does. */
 static inline float headroom(stereo_dsp *d, float top, float extra) {
-    float held = d->history.reserve * d->feed.release;
+    float held = d->history.reserve, need = 0;
     float volume = 1 - d->cut;
     if (extra > 0 && (top + extra) * volume > 1) {
         float room = 1 - top * volume;
-        float need = room > 0 ? 1 - room / (extra * volume) : 1;
-        if (need > held) held = need;
+        need = room > 0 ? 1 - room / (extra * volume) : 1;
     }
+    if (!held && !need) return 1;
+    if (!held) d->history.peaks = (peak_window){ 0 };
+    need = window_peak(&d->history.peaks, need, d->feed.rate / 40, 1);
+    held *= d->feed.release;
+    if (need > held) held = need;
     d->history.reserve = held > 1e-6f ? held : 0;
     return 1 - held;
 }

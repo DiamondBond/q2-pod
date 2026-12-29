@@ -759,7 +759,7 @@ static void shared_check(int rate) {
     }
 }
 /* Plain width can spend only the headroom after software volume. A loud
- * side peak holds back the extra gain, which recovers over 100 ms. */
+ * side peak holds back the extra gain for 25 ms before the 100 ms release. */
 static void width_gain_check(int rate) {
     stereo_dsp d;
     for (int step = 11; step <= 20; ++step) {
@@ -794,8 +794,9 @@ static void width_gain_check(int rate) {
         for (int i = 1; i <= rate / 10; ++i) {
             a[0] = a[1] = .25f;
             stereo_run(&d, a, 1, width);
-            if (i == 1 || i == rate / 10) {
-                double recovered = 1 - exp(-10.0 * i / rate);
+            if (i == 1 || i == rate / 40 || i == rate / 10) {
+                int elapsed = i > rate / 40 ? i - rate / 40 : 0;
+                double recovered = 1 - exp(-10.0 * elapsed / rate);
                 assert(fabs(a[0] - .25 * (1 + extra * recovered) / w) < 2e-5 && a[0] == a[1]);
             }
         }
@@ -1386,7 +1387,8 @@ static void stereo_check(void) {
     puts("Stereo Width, Dynamics and Listening Rooms: 8 to 384 kHz, stage order, gapless, EQ, bounds, seek, switches and bypass");
 }
 /* DSE 1.0 reference vectors. Adaptive width now leaves the two hard pans
- * in their original ear. Crossfeed settles after 20 ms. */
+ * in their original ear. Crossfeed settles after 20 ms. The limiter now
+ * holds for 1200 frames before releasing over 4800. */
 static void paper_check(void) {
     enum { CLICK, STEP, SIDE, LOUD, ROLL };
     const int wide = WIDTH_SMART | ((width_id(14) + 1) << WIDTH_SHIFT); /* 120% */
@@ -1394,7 +1396,7 @@ static void paper_check(void) {
         {SMART, CLICK, {{0, .5f, 0}, {10, 0, 0}, {100, 0, 0}}},
         {DYNAMICS_HIGH, STEP, {{0, 0.7f, 0.7f}, {1440, 0.5501f, 0.5501f}, {2000, 0.5f, 0.5f}}},
         {wide | DYNAMICS_HIGH, SIDE, {{0, .7f, 0}, {100, .7f, 0}, {2000, .5f, 0}}},
-        {wide, LOUD, {{0, 1, 1}, {1, 0.33336f, 0.33336f}, {4799, 0.42231f, 0.42231f}}},
+        {wide, LOUD, {{0, 1, 1}, {1200, 1.f/3, 1.f/3}, {4799, .40446f, .40446f}}},
         {2, CLICK, {{0, 0.40898f, 0.01462f}, {1, -0.0091f, 0.01334f}, {10, -0.00288f, 0.00585f}}},
         /* reference.py's own: 1 ms hits of 0.6 and then 0.4 over 0.1, 40 ms apart (Dynamics' release) */
         {DYNAMICS_HIGH, ROLL, {{0, 0.84f, 0.84f}, {1920, 0.47667f, 0.47667f}, {3840, 0.50758f, 0.50758f}}},
@@ -2236,11 +2238,11 @@ static void past_sound_check(void) {
     static const float tops[] = { 1.5f, 1e6f, 1e37f, 3.4e38f, INFINITY };
     for (unsigned t = 0; t < sizeof tops / sizeof *tops; ++t) {
         feclearexcept(FE_UNDERFLOW);
-        float held = 0, release = 1 - 10.0f / 44100, gain = peak_gain(&held, tops[t], release, 0);
+        float held = 0, release = 1 - 10.0f / 44100, gain = peak_gain(&held, tops[t], release, 0, 0);
         assert(!fetestexcept(FE_UNDERFLOW));
         if (tops[t] >= 0x1p126f) assert(gain == 0);
         else assert(gain > 0 && gain < 1 && tops[t] * gain <= 1);
-        for (int i = 0; i < 2 * 44100; ++i) gain = peak_gain(&held, 0.25f, release, 0);
+        for (int i = 0; i < 2 * 44100; ++i) gain = peak_gain(&held, 0.25f, release, 0, 0);
         assert(gain > 0.99f);
     }
 }
@@ -2348,6 +2350,43 @@ static void eq_limit_check(void) {
         feed_play(&a, quiet, 0, 44100);
     }
     a.uninit(&a);
+    /* A peak after the 882-frame slide belongs to bypass even when it
+     * shares a decoder block with the last frames of the EQ. */
+    active(0, 6);
+    track(&a, 44100);
+    memset(burst, 0, sizeof burst);
+    assert(a.play(&a, &d) == &d);
+    assert(peq_save(PEQ_ACTIVE, &p, 1) == 1 && a.control(&a, 0x40001d00, &off) == 1);
+    burst[2 * 882] = 1.25f;
+    assert(a.play(&a, &d) == &d && burst[2 * 882] == 1.25f);
+    a.uninit(&a);
+}
+
+/* A steady bass overload in one ear must not modulate the other at twice
+ * the bass frequency. Check the bottom octave and a non-integer period. */
+static void bass_limit_check(void) {
+    af_instance a;
+    active(6, 0);
+    for (int f = 20; f <= 50; f += 3) {
+        track(&a, 48000);
+        float x[2048], lo = 1, hi = 0;
+        for (int n = 0; n < 24000; n += 1024) {
+            for (int i = 0; i < 1024; ++i) {
+                x[2*i] = .75f * sin(2 * M_PI * f * (n+i) / 48000);
+                x[2*i+1] = .075f;
+            }
+            feed_play(&a, x, n, 48000);
+            for (int i = 0; i < 1024; ++i) {
+                assert(fabsf(x[2*i]) <= 1);
+                if (n < 4800) continue;
+                lo = fminf(lo, x[2*i+1]);
+                hi = fmaxf(hi, x[2*i+1]);
+            }
+        }
+        assert(lo > .09999f && hi < .10001f);
+        a.uninit(&a);
+    }
+    unlink(PEQ_ACTIVE);
 }
 
 /* The EQ's cut outlives it: switched off on a loud song, the level comes back over the limiter's 100 ms, and the next
@@ -3054,6 +3093,7 @@ int main(void) {
     past_sound_check();
     eq_limit_check();
     eq_release_check();
+    bass_limit_check();
     level_reset_check();
     fade_level_check();
     fade_rate_check(1000, 8192, 4096); /* the track ends before the hold fills */

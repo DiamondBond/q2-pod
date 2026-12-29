@@ -1148,7 +1148,8 @@ class Xfeed(C.Structure):  # crossfeed.c's xfeed_dsp, as peq.h lays it out
     _fields_ = [('rate', C.c_int), ('to', C.c_int), ('ramp', C.c_int), ('on', C.c_int),
                 ('c', C.c_double * 5), ('to_c', C.c_double * 5), ('dc', C.c_double * 5),
                 ('lo', C.c_double * 2), ('hi', C.c_double * 2), ('prev', C.c_double * 2),
-                ('peak', C.c_float), ('release', C.c_float), ('mix', C.c_float)]
+                ('peak', C.c_float), ('release', C.c_float), ('mix', C.c_float),
+                ('goal', C.c_float), ('recent', C.c_float), ('hold', C.c_int)]
 
 def crossfeed_check(tmp):
     """crossfeed.c (bs2b): Off is bit-exact, a settled level is bs2b's impulse response, a level change or Mono Audio's

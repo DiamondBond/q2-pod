@@ -666,21 +666,30 @@ static void cast_tap_block(cast_tap *t, player_state *s, const float *a, unsigne
 /* Both envelopes span a continuous output. Neither advances while the player is idle. */
 static night_dsp night;
 static float eq_over;
+static peak_window eq_peaks;
+static int peak_rate;
 static void reset_levels(void) {
     night.on = 0;
     eq_over = 0;
+    eq_peaks = (peak_window){ 0 };
 }
 
 /* An EQ's peaks over full scale, which the output's converter would clip. A cut makes them too: it
  * shifts the phases that kept a loud song's peaks down. room is the gain of a software volume after
  * this, which may bring them under. Limit the overlap here too, once, with
  * the same gain history. With EQ off, release the cut by the end of the mix. */
-static void eq_limit(float *a, unsigned frames, int nch, int rate, float room, int on,
+static void eq_limit(float *a, unsigned frames, int nch, int rate, float room, unsigned enabled,
                      unsigned mix_left) {
-    if (!on && !eq_over && !mix_left) return;
+    if (!enabled && !eq_over && !mix_left) return;
+    if (rate != peak_rate) {
+        eq_peaks = (peak_window){ 0 };
+        peak_rate = rate;
+    }
     float release = 1 - 10.0f / rate;
     for (float *end = a + frames * nch; a < end; a += nch) {
         float top = 0;
+        int on = enabled != 0;
+        if (on) --enabled;
         unsigned left = mix_left;
         if (mix_left) --mix_left;
         for (int c = 0; (on || left) && c < nch; ++c) {
@@ -688,7 +697,13 @@ static void eq_limit(float *a, unsigned frames, int nch, int rate, float room, i
             if (v > top) top = v;
         }
         if (top <= 1 && !eq_over) continue;
-        float gain = peak_gain(&eq_over, top, release, on ? 0 : left);
+        /* Leave the last 50 ms of a mix free to return to unity. */
+        float crest = 0;
+        if ((on || left > (unsigned)rate / 20) && top < 1e6f)
+            crest = window_peak(&eq_peaks, top, rate / 40, 1);
+        else
+            eq_peaks = (peak_window){ 0 };
+        float gain = peak_gain(&eq_over, top, release, on ? 0 : left, crest);
         for (int c = 0; c < nch; ++c) a[c] *= gain;
     }
 }
@@ -734,6 +749,11 @@ static af_data *play(af_instance *af, af_data *data) {
             peq_reset(&s->dsp, data->rate, data->nch, &s->preset);
         /* before the block: an EQ switched off slides out inside one */
         int eq = !mute && (!s->dsp.current.bypass || s->dsp.ramp || s->dsp.waiting);
+        unsigned enabled = eq ? frames : 0;
+        /* The bypass can land partway through a read. Only the actual
+         * slide can add new EQ peaks, even on a large decoder block. */
+        if (eq && (s->dsp.waiting ? s->dsp.pending.bypass : s->dsp.ramp && s->dsp.next.bypass))
+            enabled = s->dsp.ramp + (s->dsp.waiting ? s->dsp.ramp_length : 0);
         if (!mute) peq_process(&s->dsp, data->audio, frames);
         static watched mono = {
             0, ~0u
@@ -774,8 +794,8 @@ static af_data *play(af_instance *af, af_data *data) {
             crossfade(s, data->audio, frames, data->nch, data->rate, mixed, flipped, eq, &mix_left);
         data->len = (int)(frames * 4 * data->nch);
         /* EQ may be off or volume higher by the time a held frame plays. */
-        eq_limit(data->audio, frames, data->nch, data->rate, room,
-                 eq || (!mix_left && xf.len && xf.over), mix_left);
+        if (!mix_left && xf.len && xf.over) enabled = frames;
+        eq_limit(data->audio, frames, data->nch, data->rate, room, enabled, mix_left);
         if (cast) cast_tap_block(cast, s, data->audio, frames, data->nch, data->rate);
         tap(data->audio, frames, data->nch, data->rate);
         if (mute) memset(data->audio, 0, (unsigned)data->len);

@@ -9,6 +9,7 @@
   - Until you save a width, the manual setting follows the room at **115%** in **Studio** and **130%** in **Spatial**. Spatial Auto can reach **150%** in the midrange when the backing has room to spread.
   - On the **DSP Panel**, hold **DSE** or hold Centre with DSE selected to open **Playback → DSE**. Press Return to see your changes on the panel.
   - Switching **DSE** on or off blends the two signals once, reducing brief dips and keeping the volume steady while the room loads.
+  - A short peak hold keeps loud bass from making the volume or stereo width pulse during limiting.
   - **Night Listening** no longer briefly boosts the quiet sound immediately after a sharp hit.
   - In the **App Store**, install [Calories](https://github.com/lampsonlnguyen/q2-calories) to log meals and activities offline, or [Audiobookshelf](https://github.com/mkitza/q2-audiobookshelf) to stream books from your server and download them to the card.
   - The **Games** tab adds [Charades](https://github.com/lampsonlnguyen/q2-charade). Guess the word on the screen while your friends act it out. Your music keeps playing.

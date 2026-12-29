@@ -354,10 +354,28 @@ static inline int have_msa(void) {
     return 0;
 }
 
+/* Wait through at least half a 20 Hz cycle before releasing a sample peak.
+ * Remember the next crest too, so a quieter sustained note can take over
+ * without the gain bouncing at a zero crossing. Rooms use a longer hold. */
+typedef struct {
+    float goal, recent;
+    int hold;
+} peak_window;
+static inline float window_peak(peak_window *p, float top, int duration, int frames) {
+    if (top > p->recent) p->recent = top;
+    if (top >= p->goal || p->hold <= 0) {
+        p->goal = p->recent;
+        p->recent = 0;
+        p->hold = duration;
+    } else
+        p->hold -= frames;
+    return p->goal;
+}
+
 /* One gain for all channels. Catch a sample overload immediately and release
  * over 100 ms. Ease any remaining cut out by the last frame of a mix. A peak near
  * a float's end would take 9 s to let go, and an infinite one never would. */
-static inline float peak_gain(float *held, float top, float release, unsigned left) {
+static inline float peak_gain(float *held, float top, float release, unsigned left, float crest) {
     if (!(top < 1e6f)) {
         /* Bound the release history only. If the required gain itself
          * would be subnormal, silence this frame to avoid a trap. */
@@ -372,6 +390,9 @@ static inline float peak_gain(float *held, float top, float release, unsigned le
         float end = *held - *held / left;
         if (end < next) next = end > over ? end : over;
     }
+    /* Follow a falling mix at its usual speed, but never release below
+     * the cut the recent bass peaks still need. */
+    if (crest - 1 > next) next = crest - 1;
     *held = next > 1e-7f ? next : 0;
     return *held ? (1.0f - 0x1p-23f) / (1 + *held) : 1;
 }
@@ -385,6 +406,7 @@ typedef struct {
                                      now, the level's, and a step a frame */
     double lo[2], hi[2], prev[2]; /* the low-pass and high boost per channel, and the last input */
     float peak, release, mix;     /* output envelope, release and headphone mix (0 Off to 1) */
+    peak_window peaks;
 } xfeed_dsp;
 void xfeed_reset(xfeed_dsp *d, int rate);
 /* A headphone effect returns the number of frames it processed. The last effect
@@ -413,7 +435,14 @@ static inline void stereo_limit(xfeed_dsp *d, stereo_output *out, float *a, floa
     top *= scale, dry *= scale;
     /* Fade an overload already on the dry input. Catch any added by the effects at once. */
     if (dry > 1 && bypass > 0 && __builtin_isfinite(dry)) top /= 1 + (dry - 1) * bypass;
-    float gain = peak_gain(&d->peak, top, d->release, out->smart ? 0 : left);
+    if (out->smart) left = 0;
+    float crest = 0;
+    if (ceiling == 1 && !left && top < 1e6f) {
+        if (!d->peak) d->peaks = (peak_window){ 0 };
+        crest = window_peak(&d->peaks, top, d->rate / 40, 1);
+    } else
+        d->peaks = (peak_window){ 0 };
+    float gain = peak_gain(&d->peak, top, d->release, left, crest);
     a[0] *= gain, a[1] *= gain;
 }
 /* The stereo stage after the EQ and Swap L/R. Only a running Realistic Surround owns a
@@ -441,6 +470,7 @@ typedef struct {
     float spread, want_spread;
     /* 5 ms each, at most 1920 frames at 384 kHz. */
     unsigned short measured, silent;
+    peak_window peaks;
     float reserve;    /* peak protection for added width */
     float peak, body; /* Dynamics' linked envelopes */
     float hit, wide;  /* highest peaks of this attack before and after Smart Width */
