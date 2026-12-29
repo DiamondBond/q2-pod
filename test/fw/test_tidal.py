@@ -565,6 +565,17 @@ def test_a_song_on_the_app_s_own_server_starts_the_app_and_waits_for_it(fw, queu
 
 
 @in_fork
+def test_an_app_song_whose_worker_cannot_start_does_not_block_the_next(fw, queue, mcl):
+    w = Wake(fw, queue, mcl, running=True)
+    result = iter([EAGAIN, 0])
+    fw.mock('fw_pthread_create', lambda t, attr, fn, arg, *_: w.jobs.append((fn, arg)) or next(result))
+    w.start(0)
+    assert not fw.calls('fw_pthread_detach') and not w.played
+    w.run(w.start(1))
+    assert len(fw.calls('fw_pthread_detach')) == 1 and w.played == [b'https://x/b.flac']
+
+
+@in_fork
 def test_a_running_app_s_song_plays_at_once(fw, queue, mcl):
     w = Wake(fw, queue, mcl, running=True)
     w.run(w.start(0))

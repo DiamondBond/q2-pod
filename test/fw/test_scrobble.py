@@ -1349,6 +1349,18 @@ class Json:
         return self.item(value[key]) if isinstance(value, dict) and key in value else 0
 
 
+def test_a_link_form_must_fit_after_url_encoding_or_nothing_is_posted(fw):
+    net = Net(fw)
+    auth = fw.fn('scrobble_auth', C.c_int, C.c_char_p, C.c_char_p, C.c_char_p, C.c_char_p, C.c_uint)
+    reply = C.create_string_buffer(256)
+    fields = b'api_key=key&method=auth.getSession&token=&api_sig=' + b'0' * 32 + b'&format=json'
+    escaped, plain = divmod(1023 - len(fields), 3)  # each + takes three bytes, %2B
+    token = b'+' * escaped + b'x' * plain
+    assert auth(b'key', b'sec', token, reply, len(reply)) and reply.value
+    assert not auth(b'key', b'sec', token + b'x', reply, len(reply)) and not reply.value
+    assert net.forms() == [{'api_key': 'key', 'method': 'auth.getSession', 'token': token.decode()}]
+
+
 @pytest.mark.parametrize('token, code, reply, error, kept', [
     (b'', 200, '{"token":"abc"}', 0, ('abc', '')),  # auth.getToken: the code to show
     (b'abc', 200, '{"session":{"name":"u","key":"SK1","subscriber":0}}', 0, ('abc', 'SK1')),  # auth.getSession
