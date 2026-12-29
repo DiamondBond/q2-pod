@@ -494,7 +494,7 @@ static void from_crossfeed(int hz) {
 }
 
 static int finish_format(const void *next, int format) {
-    af_data data = {pcm, 0, rate, 2, format, format == 9 ? 2 : 4};
+    af_data data = {pcm, 0, rate, 2, format, format == 9 ? 2 : format == 0x11 ? 3 : 4};
     playing = 1;
     assert(peq_finish(&af, &data, sizeof pcm, next) == &data);
     playing = 0;
@@ -502,6 +502,13 @@ static int finish_format(const void *next, int format) {
     return data.len / 8;
 }
 static int finish(const void *next) { return finish_format(next, 9); }
+
+/* A filter after the room can return its own output block. */
+static af_data *take_tail(af_instance *filter, af_data *in) {
+    assert(filter->data && !filter->data->len && in->len > 0);
+    *filter->data = *in;
+    return filter->data;
+}
 
 /* A last-frame impulse is still wholly inside the room at EOF. At every
  * rate its last block must match letting the same filter keep playing. */
@@ -525,13 +532,18 @@ static void endings(int hz, int id) {
             assert(!finish(0));
             peq_next_flag = 0;
             int next[52] = {[0x3c/4] = 48000, [0x44/4] = 2};
-            /* Force the spatial rooms to drain into their own buffer, even at 44.1 kHz. */
-            int cap = 8;
+            /* No decoder buffer or too little space. Only the downstream
+             * filter gets the drain, once, and its output reaches the caller. */
             data.len = 0;
-            assert(peq_finish(&af, &data, cap, hz == 48000 ? 0 : (const char *)next) == &data);
-            int n = data.len / 8;
-            assert(n > 0 && n < hz / 25);
-            assert(n <= frames && !memcmp(data.audio, reference, 8 * n));
+            if (hz == 48000) data.audio = 0;
+            int cap = data.audio ? 8 : sizeof pcm;
+            af_data out = {0};
+            af_instance before = {.play = take_tail, .next = &af}, after = {.play = take_tail, .data = &out};
+            af.next = &after;
+            assert(peq_finish(&before, &data, cap, hz == 48000 ? 0 : (const char *)next) == &out);
+            int n = out.len / 8;
+            assert(out.audio && out.audio != pcm && n > 0 && n < hz / 25);
+            assert(n <= frames && !memcmp(out.audio, reference, 8 * n));
             for (int c = 0; c < 2; ++c) {
                 int peak = 0;
                 for (int i = 1; i < frames; ++i)
@@ -542,6 +554,7 @@ static void endings(int hz, int id) {
                     assert(peak < n && reference[2*peak+c] != 0);
             }
             assert(!finish(0));
+            af.next = 0;
         }
         stop();
     }
@@ -735,6 +748,18 @@ static void room_silence(int hz, int id) {
     stop();
 }
 
+/* Matching the decoder output keeps the delay for the next track.
+ * If it changes, the last pulse must play before the PCM reopens. */
+static void preload_format(const void *next, int same, int other) {
+    track(48000, mode(ROOM_DIRECT));
+    play(1024, .5f);
+    assert(!finish_format(next, same));
+    int n = finish_format(next, other);
+    assert(n > 1428 && fabsf(pcm[2 * (1428 - 1024)]) > .2f);
+    assert(!finish(next));
+    stop();
+}
+
 static void joins(void) {
     track(48000, mode(ROOM_STUDIO));
     peq_pts = 9;
@@ -774,16 +799,33 @@ static void joins(void) {
     next[2] = 0x43614c66;
     next[0xc4/4] = 0;
     for (int wide = 0; wide <= 1; ++wide) {
-        track(48000, mode(ROOM_DIRECT));
-        play(1024, .5f);
         info[12] = 2 + wide;
         info[13] = wide ? 0x70 : 0xf0;
-        assert(!finish_format(next, wide ? 0x19 : 9));
-        int n = finish_format(next, wide ? 9 : 0x19);
-        assert(n > 1428 && fabsf(pcm[2 * (1428 - 1024)]) > .2f);
-        assert(!finish(next));
-        stop();
+        preload_format(next, wide ? 0x19 : 9, wide ? 9 : 0x19);
     }
+
+    /* Packed 24-bit PCM stays packed, while 24-bit ALAC becomes S32. */
+    static const struct { int codec, bits, same, other; } formats[] = {
+        {1, 24, 0x11, 0x19}, {0x63616c61, 24, 0x19, 0x11}, {0x63616c61, 16, 9, 0x19},
+        {0x55, 0, 9, 0x1d}, {0x566f, 0, 0x1d, 9}, /* MP3 and Vorbis */
+    };
+    for (unsigned i = 0; i < sizeof formats / sizeof *formats; ++i) {
+        unsigned short wf[8] = {formats[i].codec, 2, 48000, [7] = formats[i].bits};
+        int stream[52] = {[2] = formats[i].codec, [0xc4/4] = (int)wf};
+        preload_format(stream, formats[i].same, formats[i].other);
+    }
+
+    /* Other decoders carry only when the codec tag matches too. */
+    int old[3] = {[2] = 0x1234}, mp[12] = {[0x2c/4] = (int)old};
+    int stream[52] = {[2] = old[2], [0x3c/4] = 48000, [0x44/4] = 2};
+    track(48000, mode(ROOM_DIRECT));
+    play(1024, .5f);
+    peq_mpctx = (char *)mp;
+    assert(!finish(stream));
+    ++stream[2];
+    assert(finish(stream) > 0);
+    peq_mpctx = 0;
+    stop();
 
     /* Raw AAC has no sh_audio format yet. The 22.05 kHz core in HE-AAC
      * can decode at 44.1, so it cannot establish a same-rate join. */
@@ -791,12 +833,20 @@ static void joins(void) {
     int packet[11] = {sizeof h, [0x28/4] = (int)h};
     int ds[19] = {[0x48/4] = (int)packet};
     int raw[52] = {(int)ds, 0, 0x4134504d};
-    track(44100, mode(ROOM_STUDIO));
-    play(1024, .1f);
-    assert(!finish_format(raw, 0x1d));
-    h[2] = 0x5c;
-    assert(finish_format(raw, 0x1d) > 0);
-    stop();
+    static const struct { int at, value; } bad[] = {
+        {2, 0x5c}, {3, 0x40}, /* 22.05 kHz or mono */
+        {0, 0xfe}, {1, 0xf3}, {4, 2}, /* bad sync, layer or packet length */
+    };
+    for (unsigned i = 0; i < sizeof bad / sizeof *bad; ++i) {
+        track(44100, mode(ROOM_STUDIO));
+        play(1024, .1f);
+        assert(!finish_format(raw, 0x1d));
+        unsigned char saved = h[bad[i].at];
+        h[bad[i].at] = bad[i].value;
+        assert(finish_format(raw, 0x1d) > 0);
+        h[bad[i].at] = saved;
+        stop();
+    }
 
     *fade = 1000;
     track(48000, mode(ROOM_STUDIO));

@@ -1729,7 +1729,8 @@ static void crossfade_check(void) {
     sought = 0;
     a.uninit(&a);
     /* A tail followed by another rate plays at that rate, resampled: 48000 held frames
-     * are 44100 frames out, the ramp 48000/44100 a frame, under the same equal-power gains. */
+     * are 44100 frames out, the ramp 48000/44100 a frame, under the same equal-power gains.
+     * Swap L/R must move both the held and the incoming track on the same block. */
     track(&a, 48000);
     for (n = out = 0; n < 10 * 48000;) {
         unsigned k = block(&a, buf, 1024, &n, 1, 48000);
@@ -1739,17 +1740,20 @@ static void crossfade_check(void) {
     a.uninit(&a);
     track(&b, 44100);
     for (m = mixed = 0; m < 2 * 44100;) {
+        int l = (m / 1024) & 1, r = 1 - l;
+        *swap = l;
         unsigned start = m, k = block(&b, buf, 1024, &m, 0, 44100);
         assert(k == 1024);
         for (unsigned i = 0; i < k; ++i, ++mixed) {
             if (mixed < 44100) {
                 float p = (mixed + 0.5f) / 44100 * 1.5707963f;
-                assert(fabsf(buf[2 * i + 1] - cosf(p)) < 1e-5f);
-                assert(fabsf(buf[2 * i] - ((start + i) * sinf(p) + (out + mixed * (48000.0f / 44100)) * cosf(p))) < 0.5f);
+                assert(fabsf(buf[2 * i + r] - cosf(p)) < 1e-5f);
+                assert(fabsf(buf[2 * i + l] - ((start + i) * sinf(p) + (out + mixed * (48000.0f / 44100)) * cosf(p))) < 0.5f);
             } else
-                assert(buf[2 * i] == (float)(start + i) && buf[2 * i + 1] == 0);
+                assert(buf[2 * i + l] == (float)(start + i) && buf[2 * i + r] == 0);
         }
     }
+    *swap = 0;
     b.uninit(&b);
     /* A mono track next: each held frame's mean (ramp and level 1) under it, all of it. */
     track(&a, 48000);
@@ -2092,15 +2096,36 @@ static void cast_check(void) {
     n = 0;
     for (int i = 0; i < 60 && t->seq == seq; ++i) block(&a, buf, 1024, &n, 0.25f, 48000); /* idle: a second */
     assert(t->seq != seq);
-    unsigned from = n;
+    /* Growing the resampler buffer fails once. The missed block must
+     * publish nothing and the retry must preserve the .25 history. */
+    static float large[2 * 8192];
     seq = t->seq;
-    for (int i = 0; i < 47; ++i) block(&a, buf, 1024, &n, 0.25f, 48000); /* 1 s */
+    left = 0;
+    assert(block(&a, large, 8192, &n, .5f, 48000) == 8192 && left == -1 && t->seq == seq);
+    unsigned from = n;
+    assert(block(&a, large, 8192, &n, .25f, 48000) == 8192);
+    for (int i = 8; i < 47; ++i) block(&a, buf, 1024, &n, 0.25f, 48000); /* 1 s */
     unsigned got = t->seq - seq, want = (n - from) * 441u / 480; /* at CAST_RATE */
     assert(got + 2 >= want && got <= want + 2);
     for (unsigned i = 0; i < got; ++i) { /* each frame of it: none took a tap past the kernel's ends */
         short level = t->ring[(seq + i) & (CAST_RING - 1)][1];
         assert(level >= 8192 - 2 && level <= 8192 + 2);
     }
+    a.uninit(&a);
+    /* No memory for a new rate's kernel. Local playback is unaffected,
+     * and the speaker must not get samples at the old rate. */
+    track(&a, 96000);
+    t->mute = 0;
+    t->want = CAST_CLOCK(now_ns());
+    seq = t->seq;
+    n = 0;
+    left = 0;
+    assert(block(&a, buf, 1024, &n, .25f, 96000) == 1024 && left == -1 && t->seq == seq);
+    for (int i = 0; i < 1024; ++i) assert(buf[2*i] == i && buf[2*i+1] == .25f);
+    a.uninit(&a);
+    track(&a, 48000);
+    n = 0;
+    assert(block(&a, buf, 1024, &n, .25f, 48000) == 1024 && t->seq > seq);
     a.uninit(&a);
     /* A speaker gets the crossfade as the jack does: while the last second is held only what is put out, at the song's own
      * speed, then the two songs mixed, and no jump between them. */
@@ -2556,6 +2581,16 @@ static void carry_check(void) {
     assert(negotiate(&b, &in) == 1);
     continues(&b, &ref, &n);
     b.uninit(&b);
+    /* The same EQ on a different rate or channel count starts from rest. */
+    static const struct { int rate, nch; } changes[] = {{48000, 2}, {48000, 1}, {48000, 2}, {44100, 2}};
+    for (unsigned i = 0; i < sizeof changes / sizeof *changes; ++i) {
+        af_data format = {0, 0, changes[i].rate, changes[i].nch, 0x1d, 4};
+        a = (af_instance){0};
+        assert(peq_open(&a) == 1 && negotiate(&a, &format) == 1);
+        peq_reset(&ref, format.rate, format.nch, &p);
+        same(&a, &ref, format.rate, format.nch);
+        a.uninit(&a);
+    }
     /* A pause or stop before the next track: the old memory would ring into it, so it starts from zero. */
     clock_skew += 4;
     track(&a, 44100);
@@ -2662,6 +2697,23 @@ static void midmix_check(void) {
     unlink(PEQ_ACTIVE); /* bypass: exact samples */
     xfade_view(1000);
     peq_length = 10;
+    /* A failed ring allocation plays the block whole. Retrying on the last
+     * two frames leaves just one held, too short for a frame at 44.1 kHz. */
+    track(&a, 48000);
+    m = 10 * 48000 - 1026;
+    left = 0;
+    k = block(&a, buf, 1024, &m, 0, 48000);
+    assert(k == 1024 && !xf_ring && left == -1);
+    alone(buf, k, m);
+    assert(block(&a, buf, 2, &m, 1, 48000) == 1 && xf_ring && buf[0] == m - 2);
+    a.uninit(&a);
+    track(&b, 44100);
+    m = 0;
+    k = block(&b, buf, 1024, &m, 0, 44100);
+    assert(k == 1024 && !xf_ring);
+    alone(buf, k, m);
+    b.uninit(&b);
+
     hold_tail(&a);
     track(&b, 48000);
     for (m = 0; m < 10 * 1024;) assert(block(&b, buf, 1024, &m, 0, 48000) == 1024 && buf[2 * 1023 + 1] > 0.9f);
