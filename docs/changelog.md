@@ -10,6 +10,7 @@
   - On the **DSP Panel**, hold **DSE** or hold Centre with DSE selected to open **Playback → DSE**. Press Return to see your changes on the panel.
   - Switching **DSE** on or off blends the two signals once, reducing brief dips and keeping the volume steady while the room loads.
   - **Smart Width** treats a pause with quiet dither like digital silence, so the next phrase starts at the same width.
+  - The **DSE** limiter eases into deep cuts more gently when a loud peak in one channel needs both channels to come down.
   - A short peak hold keeps loud bass from making the volume or stereo width pulse during limiting.
   - **Crossfeed** now fades in and out at the same pace, including at high sample rates.
   - **Night Listening** no longer briefly boosts the quiet sound immediately after a sharp hit.

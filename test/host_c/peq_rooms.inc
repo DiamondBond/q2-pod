@@ -975,6 +975,28 @@ static void intersample(int id) {
     stop();
 }
 
+/* A hot transient in the right ear must not step the gain of the
+ * steady left ear. Check the full attack with and without software volume. */
+static void linked_attack(void) {
+    for (int scale = 1; scale <= 4; scale *= 4) {
+        true_peak p = {.peaks.goal = x_ceiling};
+        stereo_output out = {.cut = 1 - 1.f / scale};
+        xfeed_dsp channel;
+        xfeed_reset(&channel, 48000);
+        float last = 1;
+        for (int i = 0; i <= 256 + PEAK_DELAY; ++i) {
+            float a[2] = {.125f * scale, i == 256 ? 16.f * scale : 0};
+            float preview = anticipate(&p, a, 960, out.cut);
+            stereo_limit(&channel, &out, a, 0, 0, 0, x_ceiling, preview);
+            if (i < PEAK_DELAY) continue;
+            float gain = a[0] * 8 / scale;
+            assert(gain <= last && last - gain < .05f);
+            last = gain;
+            if (i == 256 + PEAK_DELAY) assert(a[1] > .88f * scale && a[1] <= x_ceiling * scale);
+        }
+    }
+}
+
 /* Recompute the bound over the entire queue, including both sides of
  * every batch boundary. The player keeps only the new part of each scan. */
 static int quiet_queue(const float *x) {
@@ -1016,7 +1038,7 @@ static void limiter_batches(int hz) {
             }
         }
         for (int i = 0; i < 2*BATCH; i += 2) {
-            float preview = anticipate(&one, single+i, hz/50);
+            float preview = anticipate(&one, single+i, hz/50, out.cut);
             stereo_limit(&slow_feed, &out, single+i, 0, 0, 0, x_ceiling, preview);
         }
         limit_batch(s, &fast_feed, &out, batch, 0, hz/50);
@@ -1208,6 +1230,7 @@ int main(void) {
         intersample(id);
     }
     live_delay();
+    linked_attack();
     limiter_batches(44100);
     limiter_batches(384000);
     for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) {

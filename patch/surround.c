@@ -871,14 +871,23 @@ static void next_peak(true_peak *p, int fade) {
     window_peak(&p->peaks, peak, fade * 5 / 2, BATCH);
 }
 
-static inline float preview_at(const true_peak *p, unsigned i) {
-    return p->from + (p->peaks.goal - p->from) * ((float)(i + 1) / BATCH);
+static inline float preview_at(const true_peak *p, unsigned i, float cut) {
+    float goal = p->peaks.goal, from = p->from, t = (float)(i + 1) / BATCH;
+    if (goal <= from || goal * (1 - cut) <= x_ceiling) return from + (goal - from) * t;
+    /* A linear peak ramp can take most of a deep cut on the first frame.
+     * Ramp the linked gain instead. Start at the effective ceiling and
+     * soften the onset in proportion to the gain lost. */
+    if (i + 1 == BATCH) return goal;
+    if (from * (1 - cut) < x_ceiling) from = x_ceiling / (1 - cut);
+    float drop = 1 - from / goal;
+    t -= drop * t * (1 - t) * (1 - t);
+    return from / (1 - drop * t);
 }
 
 /* Queue both ears of the room together. The detector lags by 48 + 9/2 + 5/4 frames.
  * 128 frames leave a full batch to lower the gain before its earliest peak,
  * even on single-frame reads. */
-static float anticipate(true_peak *p, float *a, int fade) {
+static float anticipate(true_peak *p, float *a, int fade, float cut) {
     unsigned i = p->at;
     if (!i) next_peak(p, fade);
     p->audio[2 * (PEAK_DELAY + i)] = a[0];
@@ -886,7 +895,7 @@ static float anticipate(true_peak *p, float *a, int fade) {
     a[0] = p->audio[2 * i];
     a[1] = p->audio[2 * i + 1];
     p->at = (i + 1) % BATCH;
-    return preview_at(p, i);
+    return preview_at(p, i, cut);
 }
 
 static inline int above_limit(four l, four r, float ceiling) {
@@ -920,7 +929,7 @@ static void limit_batch(struct surround *s, xfeed_dsp *d, stereo_output *out, fl
         for (unsigned i = 0; i < 2 * BATCH; i += 4) STORE(a + i, LOAD(p->audio + i) * gain);
     } else {
         for (unsigned i = 0; i < BATCH; ++i) {
-            float preview = preview_at(p, i);
+            float preview = preview_at(p, i, out->cut);
             a[0] = p->audio[2 * i];
             a[1] = p->audio[2 * i + 1];
             stereo_limit(d, out, a, 0, 0, 0, x_ceiling, preview);
@@ -1114,7 +1123,7 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
                 wet[0] += h->dry[2 * i];
                 wet[1] += h->dry[2 * i + 1];
             }
-            float preview = anticipate(&s->detector, wet, fade);
+            float preview = anticipate(&s->detector, wet, fade, out->cut);
             float x = __builtin_fabsf(a[0]), y = __builtin_fabsf(a[1]);
             float dry = x > y ? x : y;
             /* Crossfade the two processed signals. Fading Crossfeed itself

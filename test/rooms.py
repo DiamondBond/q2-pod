@@ -146,6 +146,23 @@ def intersample(process, rate, speaker, room):
     assert np.max(abs(a[:, 0]*b[:, 1] - a[:, 1]*b[:, 0])) < 1e-6
 
 
+def linked_peak(process, rate):
+    # A hot impulse on the right can put a step in a steady high tone
+    # on the left. Check between samples through the room's gain change.
+    n = np.arange(640)
+    x = np.zeros((2912, 2))
+    wave = .887*np.sin(.5*np.pi*np.minimum(1, np.minimum(n, 639-n)/128))**2
+    x[:640, 0] = wave*np.cos(2*np.pi*(n-320)*5/12 + 11*np.pi/16)
+    x[384, 1] = 4
+    for volume in (1, .25):
+        for phase in (0, 12, 13, 31):
+            # Allow for DSE's fixed gain and a following software volume.
+            source = np.roll(x, phase, axis=0)/(.5012*volume)
+            y = process(source, rate, 5, cut=1-volume)*volume
+            peak = true_peak_db(y)
+            assert -1.1 < peak <= -.999, (rate, phase, volume, peak)
+
+
 def room_response(process, rate, room):
     # Measure the adaptive stage itself. Two separate hard pans do not
     # add up to the response to an instrument panned to the centre.
@@ -640,6 +657,7 @@ def check(process, old=None):
         if rate in RATES[:2]:
             auto_width(process, rate)
             quiet_gap(process, rate)
+            linked_peak(process, rate)
         for room in (0, 3, 4, 5):
             auto_dynamics(process, rate, room)
         n = rate//2 + 37
