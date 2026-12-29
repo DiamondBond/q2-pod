@@ -510,6 +510,22 @@ static void smart_check(int rate) {
         double gain = sqrt(2 * sum / (rate / 10)) / .25;
         assert(bass ? fabs(gain - 1) < 0.012 : fabs(gain - 1.5) < 0.001);
     }
+    /* At the room default of 115%, a full-scale hit in either ear must leave
+     * the following centre intact even when the backing is already widening. */
+    int normal = WIDTH_SMART | ((width_id(13) + 1) << WIDTH_SHIFT);
+    for (int ear = 0; ear < 2; ++ear) {
+        stereo_reset(&d, rate);
+        for (int i = 0; i < rate / 5; i += 1024) {
+            memcpy(a, in, sizeof a);
+            stereo_run(&d, a, 1024, normal);
+        }
+        assert(fabsf(a[2046] - a[2047]) > .27f);
+        a[ear] = 1, a[!ear] = 0;
+        for (int i = 2; i < 2048; ++i) a[i] = .125f;
+        stereo_run(&d, a, 1024, normal);
+        assert(a[ear] == 1 && a[!ear] == 0 && !d.feed.peak);
+        for (int i = 2; i < 2048; i += 2) assert(fabsf(a[i] + a[i + 1] - .25f) < 1e-6f);
+    }
     /* A single source stays put, including hard pans and reversed polarity. */
     for (int pan = -2; pan <= 2; ++pan) {
         stereo_reset(&d, rate);

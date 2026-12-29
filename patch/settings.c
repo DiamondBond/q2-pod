@@ -570,8 +570,8 @@ static int headphones(int level, int mode, int room, mix_edit edit) {
     int from = active_room(), to = surround_active(level, mode) ? room : ROOM_LIMIT;
     if (width_editing() && (from != to || edit.width)) return 0;
     if (from != to) {
-        /* Once a room has played, even Off uses the same two width keys. */
-        int seed = from == ROOM_LIMIT ? default_mix() : remembered_mix(from);
+        /* An older backup may first resume its saved room from Off or Paused. */
+        int seed = remembered_mix(from == ROOM_LIMIT ? to : from);
         if (!edit.width && saved_width < 0) edit.width = seed % WIDTH_STEPS + 1;
         if (!edit.smart && saved_smart < 0) edit.smart = seed / WIDTH_STEPS % 2 + 1;
         if (from == ROOM_LIMIT) mixes[from] = mix_value(WIDTH_NORMAL, 0, dynamics);
