@@ -6,6 +6,8 @@ import struct
 
 import pytest
 
+import faults
+
 from conftest import O, Deques, Files, block, libc, rgba, text, opus
 from test_tidal import Au  # tidal.c's URL queue: its generation and lyrics folder
 
@@ -1381,6 +1383,68 @@ def lit_page(fw, raw, lines):
     page = Page(fw, lines)
     page.rows()
     return page
+
+
+def test_a_tap_in_either_wrapped_row_seeks_to_the_exact_stamp_only_inside_the_view(fw):
+    line = 'a' * 40
+    page = lit_page(fw, f'[00:01.75]{line}\n[00:04.25]second\n'.encode(), [(1, line), (4, 'second')])
+    hit = fw.fn('lyrics_at', C.c_int, C.c_void_p, C.c_int, C.c_int)
+    top = field(page.label(0), 'W_Y')
+    next_top = field(page.label(1), 'W_Y')
+    assert next_top - top > SLOT
+    field(page.at, 'SCROLL_X', 15)
+    field(page.at, 'SCROLL_Y', top + 20)
+    field(page.at, 'W_H', next_top - top)
+    # Local coordinates include the scrolled distance. The first and last visible pixels cut through lines.
+    assert hit(page.at, 15, top + 20) == hit(page.at, 389, next_top - 20) == 1750
+    assert hit(page.at, 15, next_top + 19) == 4250
+    for x, y in [(14, top + 20), (390, top + 20), (15, top + 19), (15, next_top), (15, next_top + 20)]:
+        assert hit(page.at, x, y) == -1
+    page.build([(3, 'a new song')])
+    assert hit(page.at, 15, top + 20) == -1
+
+
+def test_a_tap_on_an_empty_or_untimed_line_does_not_seek(fw):
+    page = Page(fw, [(1, ''), (None, 'plain')])
+    assert page.rows()
+    hit = fw.fn('lyrics_at', C.c_int, C.c_void_p, C.c_int, C.c_int)
+    assert [hit(page.at, 12, field(page.label(i), 'W_Y') + SLOT // 2) for i in range(2)] == [-1, -1]
+
+
+class TestLyricMemory(faults.NoRoom):
+    @pytest.mark.parametrize('limit', [1, 128])
+    def test_a_failed_read_of_stamps_keeps_stocks_list_and_frees_both_tables(self, fw, mcl, stock_words, limit):
+        raw = b'[00:01.50]' + b'<00:01.50>go ' * 20
+        loader = Loader(fw, mcl, raw, [(1, b'stock')])
+
+        def load(*_):
+            result = loader.stock_load()
+            faults.arm(fw, calloc_from=limit)  # the line table too, or only the twenty word stamps
+            return result
+
+        held = faults.held(fw)
+        fw.mock('stock_lyric_trampoline', load)
+        assert loader.load() == 1 and loader.list == loader.stock and not state(fw).next
+        assert faults.held(fw) == held and faults.failed(fw) == (2 if limit == 1 else 1)
+        faults.arm(fw)
+        fw.mock('stock_lyric_trampoline', loader.stock_load)
+        assert loader.load() == 1 and state(fw).next.contents.line[0].marks == 20
+
+    def test_a_failed_table_keeps_stocks_text_and_can_be_fitted_later(self, fw):
+        page = Page(fw, [(1, 'still here')])
+        held = faults.held(fw)
+        faults.arm(fw, calloc_from=1)
+        assert not page.rows() and not page.layouts and not page.fit()
+        assert page.texts[page.label(0)][0] == ord('s') and faults.held(fw) == held
+        faults.arm(fw)
+        assert page.rows() == 1 and page.layouts and not page.texts[page.label(0)][0]
+        assert page.paint(0)[0][0][2][0][0] == 'still here'
+
+
+def test_a_zero_height_repaint_only_restores_the_clip_and_ink(fw):
+    page = lit_page(fw, b'[00:01.00]sample\n', [(1, 'sample')])
+    page.base = (0, 100, 375, 0)
+    assert page.paint(0) == ([], (page.base, TEXT))
 
 
 def test_the_playing_line_is_lit_as_far_as_it_is_sung(fw):
