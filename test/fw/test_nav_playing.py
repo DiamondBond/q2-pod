@@ -424,6 +424,49 @@ def test_a_card_app_s_bar_icon_shows_only_where_the_row_has_room(fw, st, ui, t, 
     assert card_app_shown(ui, bar) == shown and st.batt_mode == kept
 
 
+def row_laid_out(fw, bar):
+    """How many times the icons' row has been laid out: widget_layout_children, with the row as its parent."""
+    return [a[0] for _, a in fw.calls('widget_layout_children')].count(bar.row)
+
+
+# The icon rides Wi-Fi's row. Classic's look puts Wi-Fi a row up (bar_wifi_dy): bar_sync moves it, and the icon,
+# made on Minimal's row, follows to Wi-Fi's y keeping its x, width and height. Once the two agree the icon stays
+# and the row isn't laid out again.
+def test_a_card_app_s_bar_icon_follows_wifi_to_the_row_a_look_puts_it_on(fw, st, ui):
+    theme(fw, st)
+    bar = Bar(fw, ui)
+    card_app_icon(fw)
+    bar.sync()
+    icon = ui.lookup(bar.row, 'img_addon', 0)
+    ui.place(icon, 10, *ui.box(icon)[1:])  # the row's layout put it left of Wi-Fi
+    x, y, w, h = ui.box(icon)
+    assert y == ui.box(bar.wifi)[1] == MINIMAL['bar_wifi_dy'] != CLASSIC['bar_wifi_dy']
+    theme(fw, st, STATUSBAR=3)  # Classic's look, on Minimal's row
+    bar.sync()
+    there = (x, CLASSIC['bar_wifi_dy'], w, h)
+    assert ui.box(bar.wifi)[1] == CLASSIC['bar_wifi_dy'] and ui.box(icon) == there
+    laid = row_laid_out(fw, bar)
+    bar.sync()  # the icon and Wi-Fi agree
+    assert ui.box(icon) == there and row_laid_out(fw, bar) == laid
+
+
+# Its width is its picture's (barw): where the app's status file names a picture of another width, the icon is
+# resized in place and the row laid out again, as its new width moves the icons beside it.
+def test_a_card_app_s_bar_icon_is_resized_in_place_to_its_app_s_new_width(fw, st, ui):
+    theme(fw, st)
+    bar = Bar(fw, ui)
+    card_app_icon(fw)
+    bar.sync()
+    icon = ui.lookup(bar.row, 'img_addon', 0)
+    ui.place(icon, 10, *ui.box(icon)[1:])  # the row's layout put it left of Wi-Fi
+    x, y, w, h = ui.box(icon)
+    assert (w, y) == (16, ui.box(bar.wifi)[1])
+    card_app_icon(fw, 24)
+    laid = row_laid_out(fw, bar)
+    bar.sync()
+    assert ui.box(icon) == (x, y, 24, h) and row_laid_out(fw, bar) == laid + 1
+
+
 def slot_width(ui, bar):
     return ui.box(bar.slot)[2]
 
