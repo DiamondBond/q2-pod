@@ -86,7 +86,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
      * At half scale this takes 115% to 130%, at full scale 130% to
      * 150%. Keep the usual bass and treble limits and the same vetoes. */
     float bias = x->automatic && id == ROOM_SPATIAL ? .20f * strength * (2 - strength) : 0;
-    float treble = id != ROOM_DIRECT && x->dynamics == DYNAMICS_AUTO ? 1.f / x->top : 0;
+    float treble = id == ROOM_SPATIAL && x->dynamics == DYNAMICS_AUTO ? 1.f / x->top : 0;
     float sum = 0, roots = 0, diffuse = 0, attacks = 0;
     four last = { 0 }, prior = { 0 };
     unsigned at = 0;
@@ -133,21 +133,14 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         /* Spatial's longer reflections can reinforce a cymbal attack. Ease
          * both ears' new reflections and the direct lift from 4 to 8 kHz. */
         float high = smooth_level((lo + hi) * treble - 1);
-        float attack = id == ROOM_SPATIAL ? high : 0;
         /* Stop before squaring a vanishing release at the foot of the ramp. */
-        float wet = 1 - .18f * attack * smooth_level(rise > 1e-6f ? 8 * rise : 0);
-        /* A new sound fills the long average gradually. For a steady note,
-         * squared mean amplitude over mean power estimates the fraction filled.
-         * Allow a gentler early fade once the first part of the note has passed.
-         * Use one curve for both feeds, up to 0.49 dB, leaving old echoes alone. */
+        float wet = 1 - .18f * high * smooth_level(rise > 1e-6f ? 8 * rise : 0);
+        /* When the short power falls behind the longer average, soften
+         * the fading treble by at most 0.49 dB. Match the direct and room
+         * feeds. A fresh attack and reflections already playing keep ringing. */
         float trim = 1;
-        if (high && b->mid > 0) {
-            float fill = b->side * b->side / (b->mid + 1e-15f);
-            if (fill < .40f) fill = .40f;
-            float early = .70f * (.88f * b->mid - fill * b->energy);
-            float fall = .92f * b->mid - b->energy;
-            if (early > fall) fall = early;
-            fall /= .47f * b->mid + .0007f * total + 1e-12f;
+        if (high && b->energy < .92f * b->mid) {
+            float fall = (.92f * b->mid - b->energy) / (.47f * b->mid + .0007f * total + 1e-12f);
             if (fall > 1e-5f) trim -= .055f * high * (1 - rise) * smooth_level(fall);
         }
         four source = { wet * trim, image.side, image.pan, image.phase };
@@ -184,7 +177,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         float follow = width > b->width ? .11f + .29f * onset
                                         : (!width || lag ? .52f : .39f) + .20f * onset;
         b->width = track_power(b->width, width, follow);
-        float lift = 1 + lift_limit * rise * (j < 4 ? 1.09f : j < 13 ? .94f : .66f - .26f * attack);
+        float lift = 1 + lift_limit * rise * (j < 4 ? 1.09f : j < 13 ? .94f : .66f - .26f * high);
         /* Restore bass lost to crossfeed. For a pan, compensate both
          * components equally. A wide backing under a centred source
          * needs the correction on the difference component alone. */
