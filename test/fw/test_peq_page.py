@@ -1943,11 +1943,13 @@ def test_advanced_can_retry_low_gain_without_rewriting_the_eq(fw):
     assert fw.calls('mclSetGainMode')[-1][1][:2] == (0, 1) and 'Retry preset settings' not in p.captions()
 
 
-@pytest.mark.parametrize('failed, value', [('SURROUND', 1), ('DSESTDSP', 112), ('STEREOWIDTH', 7),
-                                           ('WIDTHMODE', 1), ('DYNAMICS', 2)])
-def test_any_stereo_setting_failing_defers_high_gain_until_retry(fw, failed, value):
+@pytest.mark.parametrize('surround, failed, value', [
+    (2, 'SURROUND', 1), (2, 'DSESTDSP', 112), (2, 'STEREOWIDTH', 7), (2, 'WIDTHMODE', 1),
+    (0, 'STEREOWIDTH', 7), (0, 'WIDTHMODE', 1), (0, 'DYNAMICS', 2),
+])
+def test_any_stereo_setting_failing_defers_high_gain_until_retry(fw, surround, failed, value):
     preset = peak(fw)
-    preset.output_gain, preset.surround, preset.width = 2, 2 if failed in ('SURROUND', 'DSESTDSP') else 0, 8
+    preset.output_gain, preset.surround, preset.width = 2, surround, 8
     preset.width_mode, preset.dynamics = 2, 3
     p = page(fw, files={f'{SAVED}/Pair.peq': b'Q2PEQ02\0' + bytes(preset)}).advanced()
     fw.mock('write_int_config', lambda v, s, k, *_: -int(C.string_at(k).decode() == failed))
@@ -1963,6 +1965,22 @@ def test_any_stereo_setting_failing_defers_high_gain_until_retry(fw, failed, val
         retry.extend([('Q2POD', 'STEREOWIDTH', 7), ('Q2POD', 'WIDTHMODE', 1)])
     assert p.title() == 'Applied' and p.config == retry + [('PLAYSET', 'GAIN', 1)]
     assert fw.calls('mclSetGainMode')[-1][1][:2] == (1, 1)
+
+
+@pytest.mark.parametrize('line_out, fail_gain', [(False, False), (False, True), (True, False)])
+def test_a_failed_width_write_still_allows_lower_gain_unless_locked_or_unsaved(fw, line_out, fail_gain):
+    preset = peak(fw)
+    preset.output_gain, preset.width = 1, 8  # Low, 120%
+    p = page(fw, files={f'{SAVED}/Pair.peq': b'Q2PEQ02\0' + bytes(preset)}).open()
+    fw.var('g_output_way', C.c_ubyte).value = line_out
+    fw.mock('mclGetGainMode', lambda *_: 1)
+    fw.mock('write_int_config', lambda v, s, k, *_: -int(C.string_at(k) == b'STEREOWIDTH' or fail_gain))
+    simple_presets(p)
+    p.click('Pair.peq')
+    assert p.e3.status == (b'EQ applied. Gain still High' if fail_gain else b'EQ applied. Check output settings')
+    keys = [C.string_at(a[2]) for _, a in fw.calls('write_int_config')]
+    assert keys == ([b'STEREOWIDTH'] if line_out else [b'STEREOWIDTH', b'GAIN'])
+    assert [a[0] for _, a in fw.calls('mclSetGainMode')] == ([] if line_out or fail_gain else [0])
 
 
 def test_a_band_edit_after_a_failed_high_gain_pick_never_retries_it(fw):
@@ -2908,6 +2926,18 @@ def test_app_dsp_reports_a_partial_save_and_reads_back_what_played(fw):
     assert shared['/tmp/q2crossfeed'] == (2 << 9) | (7 << 3)
 
 
+def test_a_failed_pause_exit_cannot_resume_the_room_or_overwrite_shared_width(fw):
+    p, shared = dsp_page(fw, SURROUND=2, CROSSFEED=2, STEREOWIDTH=6, WIDTHMODE=1)
+    change = b'dsp set surround=off crossfeed=off width=150 smart=off'
+    fw.mock('write_int_config', lambda v, s, k, *_: -int(C.string_at(k) == b'SURROUND'))
+    assert ask(fw, p.card, b'a\n' + change) == b'a error Could not save all DSP settings\n'
+    assert ask(fw, p.card, b'b\ndsp get') == b'b ok\ndsp width=110 smart=on dynamics=off crossfeed=medium surround=paused\n'
+    assert shared['/tmp/q2crossfeed'] == 256 | (7 << 3) | 2
+    fw.mock('write_int_config', lambda *_: 0)
+    assert ask(fw, p.card, b'c\n' + change) == b'c ok\ndsp width=150 smart=off dynamics=off crossfeed=off surround=off\n'
+    assert shared['/tmp/q2crossfeed'] == 11 << 3
+
+
 def test_app_dsp_does_not_overwrite_the_open_width_slider(fw):
     from test_misc import xf
     p, shared = dsp_page(fw)
@@ -2923,9 +2953,10 @@ def test_app_dsp_does_not_overwrite_the_open_width_slider(fw):
     assert ask(fw, p.card, b'c\ndsp set width=125').startswith(b'c ok\ndsp width=125 ')
 
 
-def test_app_edits_the_destination_and_never_saves_a_room_width_preview(fw):
+@pytest.mark.parametrize('settings', [dict(STEREOWIDTH=6, WIDTHMODE=1), dict(SURROUND=1, DSESTDSP=48)])
+def test_app_edits_the_destination_and_never_saves_a_room_width_preview(fw, settings):
     from test_misc import xf
-    p, shared = dsp_page(fw, STEREOWIDTH=6, WIDTHMODE=1)
+    p, shared = dsp_page(fw, **settings)
     assert ask(fw, p.card, b'a\ndsp set surround=on smart=off').startswith(b'a ok\ndsp width=110 smart=off dynamics=low ')
     xf(fw).page, xf(fw).ctx = p.page, 8
     fw.fn('width_preview', None, C.c_int)(9)

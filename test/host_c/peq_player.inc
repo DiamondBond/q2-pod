@@ -701,13 +701,23 @@ static void shared_check(int rate) {
     a[0] = a[1] = 0.25f;
     stereo_run(&d, a, 1, mode);
     assert(fabsf(a[0] - 0.3f) < 2e-6f && a[0] == a[1]);
-    /* Switch Smart Width off mid-hit. Any held reduction must ease out with the slide. */
+    /* Let the detector find a narrow backing first. A cold detector wouldn't
+     * widen the hit and there would be no shared gain to release on the slide. */
     stereo_reset(&d, rate);
     stereo_reset(&split, rate);
+    for (int i = 0; i < rate / 5; i += 256) {
+        for (int j = 0; j < 512; j += 2) {
+            a[j] = b[j] = j & 2 ? .02f : .06f;
+            a[j + 1] = b[j + 1] = .08f - a[j];
+        }
+        stereo_run(&d, a, 256, SMART | DYNAMICS_HIGH);
+        stereo_run(&split, b, 256, DYNAMICS_HIGH);
+    }
     a[0] = b[0] = 0.5f;
     a[1] = b[1] = -0.5f;
     stereo_run(&d, a, 1, SMART | DYNAMICS_HIGH);
     stereo_run(&split, b, 1, DYNAMICS_HIGH);
+    assert(a[0] > b[0]);
     int fade = rate / 50;
     float last = 0;
     for (int i = 0; i <= fade; ++i) {
@@ -715,9 +725,41 @@ static void shared_check(int rate) {
         stereo_run(&d, a, 1, DYNAMICS_HIGH);
         stereo_run(&split, b, 1, DYNAMICS_HIGH);
         float sum = a[0] + a[1];
-        if (i) assert(fabsf(sum - last) < 0.01f);
+        if (!i) assert(sum < b[0] + b[1]);
+        else assert(fabsf(sum - last) < 0.01f);
         if (i >= fade - 1) assert(a[0] == b[0] && a[1] == b[1]);
         last = sum;
+    }
+}
+/* Plain width can spend only the headroom after software volume. A loud
+ * side peak holds back the extra gain, which recovers over 100 ms. */
+static void width_gain_check(int rate) {
+    stereo_dsp d;
+    for (int step = 11; step <= 20; ++step) {
+        int width = (width_id(step) + 1) << WIDTH_SHIFT;
+        float w = .5f + .05f * step, extra = (w - 1) / (2 * w);
+        float a[] = {.99f, -.99f, .25f, .25f};
+        stereo_reset(&d, rate);
+        d.cut = .5f;
+        stereo_run(&d, a, 2, width);
+        assert(fabsf(a[0] - .99f * (1 + extra)) < 1e-6f && a[0] == -a[1]);
+        assert(fabsf(a[2] - .25f * (1 + extra) / w) < 1e-6f && a[2] == a[3]);
+        d.cut = 0;
+        a[0] = 1, a[1] = -1;
+        stereo_run(&d, a, 1, width);
+        assert(a[0] == 1 && a[1] == -1);
+        for (int i = 1; i <= rate / 10; ++i) {
+            a[0] = a[1] = .25f;
+            stereo_run(&d, a, 1, width);
+            if (i == 1 || i == rate / 10) {
+                double recovered = 1 - exp(-10.0 * i / rate);
+                assert(fabs(a[0] - .25 * (1 + extra * recovered) / w) < 2e-5 && a[0] == a[1]);
+            }
+        }
+        d.started = 0; /* seek clears the held reduction */
+        a[0] = a[1] = .25f;
+        stereo_run(&d, a, 1, width);
+        assert(fabsf(a[0] - a[2]) < 1e-6f && a[0] == a[1]);
     }
 }
 static void shape_check(void) {
@@ -729,6 +771,7 @@ static void shape_check(void) {
         dynamics_check(rates[i]);
         dynamics_on_check(rates[i]);
         shared_check(rates[i]);
+        width_gain_check(rates[i]);
     }
     /* The shelf's stored energy can take the next peak past its steady gain.
      * Hold the centre still while switching to plain 120% or back to 100%. */
@@ -957,6 +1000,11 @@ static void ambience_check(int rate, int level, int hits, int wide) {
         at += n;
     }
     assert(wide ? change[BEFORE] < .0001 * energy[BEFORE] : change[BEFORE] > .001 * energy[BEFORE]);
+    if (!wide) {
+        /* Ease off around a dominant lead and reopen the backing when it stops. */
+        assert(change[CENTRE + 3] < .0001 * energy[CENTRE + 3]);
+        assert(change[AFTER] > .001 * energy[AFTER]);
+    }
     assert(change[AFTER] < .01 * energy[AFTER]);
     free(plain.room);
     free(smart.room);

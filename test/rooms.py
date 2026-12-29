@@ -185,10 +185,17 @@ def room_response(process, rate, room):
                           (np.roll(a, rate//200), False), (np.roll(a, -(rate//200)), False),
                           (.5*a+.7*b, True)]:
             stereo = np.column_stack((a, r))
+            if detail:
+                stereo = np.pad(stereo, ((0, rate//8), (0, 0)))  # let the room ring out
             plain, smart = (process(stereo, rate, room, f)[rate//4:] for f in (0, width))
             if detail:
-                side = [np.sum((y[:, 0]-y[:, 1])**2) for y in (plain, smart)]
+                side = [np.sum((y[:rate//4, 0]-y[:rate//4, 1])**2) for y in (plain, smart)]
                 assert 1.10 < side[1]/side[0] < 1.33
+                # After the front has drained, only reflections remain. Widening
+                # before the room split would change this tail as well.
+                tail = slice(-rate//25, None)
+                assert np.max(abs(plain[tail])) > 1e-5
+                assert np.max(abs(plain[tail]-smart[tail])) < 1e-7
             else:
                 assert np.max(abs(plain-smart)) < 1e-6
     sos = signal.butter(3, (480, 3500), 'bandpass', fs=rate, output='sos')
@@ -324,6 +331,12 @@ def check(process, old=None):
                 error = abs(y-reference(x, rate, room)).max()
                 assert error < 1e-6, (rate, room, error)
         for room, name in (*ROOMS.items(), (5, 'direct')):
+            # An explicit 100% with Smart on must match neutral width, even
+            # while Dynamics Low and Full range are processing a stereo mix.
+            effects = (1 << 9) | (1 << 14)
+            neutral = (6 << 3) | 256
+            assert np.array_equal(process(noise, rate, room, effects),
+                                  process(noise, rate, room, effects | neutral))
             for setting in (0, flags, flags | (1 << 14), flags | (2 << 14)):
                 limited = process(hot, rate, room, setting)
                 assert np.array_equal(limited, process(hot, rate, room, setting, block=1024))

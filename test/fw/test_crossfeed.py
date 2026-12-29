@@ -50,14 +50,17 @@ def test_boot_recalls_the_active_mix_without_writing(fw, settings, expected):
 
 
 @pytest.mark.parametrize('mode', [0, 2])
+@pytest.mark.parametrize('room, key, dynamics', [(4, 'DSESTDSP', 1), (3, 'DSEFDSP', 1), (7, 'DSEDIRECT', 2)])
 @pytest.mark.parametrize('saved, width, smart', [
     ({}, 9, 0), ({'WIDTHMODE': 1}, 9, 1), ({'STEREOWIDTH': 5}, 5, 0),
     ({'STEREOWIDTH': 6, 'WIDTHMODE': 1}, 6, 1),
 ])
-def test_first_resume_fills_only_missing_width_keys_from_an_older_room_off_mix(fw, mode, saved, width, smart):
-    Config(fw, SURROUND=mode, CROSSFEED=2, DSEXROOM=7, DSEDIRECT=93, **saved)  # 140%, Smart off, High
+def test_first_resume_fills_only_missing_width_keys_from_the_selected_room(fw, mode, room, key, dynamics, saved, width, smart):
+    mixes = dict(DSESTDSP=80, DSEFDSP=80, DSEDIRECT=80)
+    mixes[key] = 93  # 140%, Smart off, High
+    Config(fw, SURROUND=mode, CROSSFEED=2, DSEXROOM=room, **mixes, **saved)
     step = fw.fn('channel_step', C.c_int, C.c_int)
-    assert step(POD['POD_SURROUND']) and mix(fw) == (width, smart, 2)
+    assert step(POD['POD_SURROUND']) and mix(fw) == (width, smart, dynamics)
     assert step(POD['POD_ROOM']) and mix(fw) == (width, smart, 1)
     assert step(POD['POD_SURROUND']) and mix(fw) == (width, smart, 0)
     keys = [C.string_at(a[2]).decode() for _, a in fw.calls('write_int_config')]
