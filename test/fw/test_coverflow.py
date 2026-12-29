@@ -2046,6 +2046,21 @@ def test_a_half_copy_cut_short_is_removed_and_a_whole_one_kept(fw, size, whole):
     assert (art(0xabc, '.half') in disk.files) == bool(whole)
 
 
+@pytest.mark.parametrize('failure', ['open', 'write', 'close', 'rename'])
+def test_a_half_copy_the_card_won_t_take_whole_leaves_neither_it_nor_its_temporary(fw, failure):
+    """A card that refuses the file, fills up, fails at the close or won't rename keeps no .half.tmp and no .half:
+    nothing short is left to read as the cover, and the next idle pass makes it again."""
+    card = Card(fw)
+    if failure == 'open':
+        fw.mock('fw_fopen', lambda *_: 0)
+    elif failure == 'write':
+        fw.mock('fw_fwrite', lambda *_: 0)  # its one item not written
+    card.fail_close, card.fail_rename = failure == 'close', failure == 'rename'
+    tex = C.create_string_buffer(ART * ART * 4)
+    fw.fn('coverflow_loader__half_make', None, C.c_uint, C.c_void_p)(0xabc, tex)
+    assert card.files == {} and card.unlinked == [art(0xabc, '.half.tmp')]  # unlinked even where it was never made
+
+
 def test_build_art_syncs_the_cover_once_it_has_its_name(fw):
     """An empty file is the no-art marker, so the cover's own name is synced once the rename has put it in place."""
     g = api(fw)
@@ -3090,6 +3105,7 @@ def py_key(artist, album):
 
 FX_POOL = int(host.tools_build.need(re.search(r'^#define FX_POOL (\d+)', (ROOT/'patch/coverflow.h').read_text(), re.M), 'No FX_POOL')[1])
 LD_SLOTS = int(host.tools_build.need(re.search(r'^#define LD_SLOTS (\d+)', (ROOT/'patch/coverflow.h').read_text(), re.M), 'No LD_SLOTS')[1])
+LD_FREE, LD_WANT, LD_READ, LD_READY = range(4)  # coverflow.h's enum: a request's state
 
 
 class Ld(C.Structure):
@@ -3109,6 +3125,46 @@ class Fx(C.Structure):
 def deque_of(fw, recs):
     fw.mock('fw_deque_size', lambda *_: len(recs))
     fw.mock('fw_deque_at', lambda d, i, *_: recs[i].p if i < len(recs) else 0)
+
+
+def test_a_half_copy_read_for_an_album_since_re_keyed_is_not_used_and_its_cover_is_asked_for_again(fw):
+    """Refresh Cover Flow re-keys the albums while the loader reads: the copy is the old album's, so it is not drawn
+    as the cover now at that index. Its slot is freed and fx.todo has the next frame ask again."""
+    rec = Rec('One', artist='Band')
+    deque_of(fw, [rec])
+    cf(fw).albums = 0x5000
+    key = fw.fn('album_key', C.c_uint, C.c_void_p)(rec.p)
+    tex, stage = (C.c_uint * (ART * ART))(), (C.c_uint * (80 * 80))()
+    fx = fw.var('fx', Fx)
+    fx.tex, fx.stage = C.addressof(tex), C.addressof(stage)
+    ld = fx.ld[0]
+    ld.key, ld.album, ld.ok, ld.state = key + 1, 1, 1, LD_READY  # read whole, under the key the album had
+    fw.fn('ld_take', None, C.c_int, C.c_int, C.c_int)(0, 0, 0)
+    assert fx.todo == 1 and ld.state == LD_FREE
+    assert not fx.art[0] and not fx.half[0]  # nothing spread into the pool's slot
+
+
+def test_a_cover_that_won_t_decode_leaves_no_half_copy_of_its_empty_texture(fw):
+    """The idle pass finds the album's cover and no half copy, and the decode fails: a copy of the blank texture would
+    show black for the cover going by letters until Refresh Cover Flow, so nothing is written."""
+    Config(fw, BIGLIBRARY=1)  # Fast Navigation
+    rec = Rec('One', artist='Band')
+    deque_of(fw, [rec])
+    cf(fw).albums = 0x5000
+    key = fw.fn('album_key', C.c_uint, C.c_void_p)(rec.p)
+    card = Card(fw, {art(key): b'jpg'})
+
+    def spacious(path, fs, *_):  # 4 GB free of 4 GB: over Fast Navigation's reserve
+        words = (C.c_uint * 32).from_address(fs)
+        words[1], words[3], words[7] = 4096, 1 << 20, 1 << 20
+    fw.mock('fw_statfs', spacious)
+    loads: list[str] = []
+    fw.mock('widget_load_image', lambda owner, url, *_: loads.append(C.string_at(url).decode()) or 1)  # refused
+    fx = fw.var('fx', Fx)
+    fx.tex = 1  # the page's textures are open
+    fw.fn('coverflow_halves', None)()
+    assert loads == ['file://' + art(key)] and fx.halves == 1  # it got as far as the decode
+    assert card.files == {art(key): b'jpg'}  # no .half, no .half.tmp
 
 
 def test_switching_cover_flow_blur_redraws_a_settled_shelf_without_a_swipe(fw):
