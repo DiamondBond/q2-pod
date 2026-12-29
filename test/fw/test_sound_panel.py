@@ -9,12 +9,12 @@ from test_coverflow import Bitmaps, screen_pixels
 from test_headset import source, speaker_on
 from test_nav_display_library import Hold, stand_in  # noqa: F401 a fixture, by name
 from test_nav_loop import STOP, Loop, keys, stock_bytes  # noqa: F401 fixtures, by name
-from test_nav_painters import CLASSIC, MINIMAL, MODERN, Canvas, Ui, g, mix
+from test_nav_painters import CLASSIC, MINIMAL, MODERN, Canvas, Ui, click, g, mix, playset
 from test_onlinematch import Queue, records  # noqa: F401 a fixture, by name
 from test_peq_page import (ACTIVE, EQ_3, EQ_OFF, EQ_PEQ, OUTPUTS, Card, ask, owner, peak, readable, saved, state,
                            unreadable)
 
-HOLDS = [(0, b'playset/equalizer_page'), (1, b'playset/bootvol_page')]  # EQ and Smart Width
+HOLDS = [(0, b'playset/equalizer_page'), (1, b'playset/bootvol_page'), (3, b'playset/playset_page')]
 
 
 class Panel(Ui):
@@ -319,18 +319,25 @@ def centre_hold(fw):
     return fw.fn('ringnav_keylong', C.c_int, C.c_void_p, C.c_void_p)(None, key_event(O['KEY_CENTER'], O['EVT_KEY_LONG']))
 
 
-@pytest.mark.parametrize('i, page', HOLDS)
-def test_hold_centre_takes_only_eq_and_smart_width_and_consumes_its_release(fw, i, page):
+def test_dynamics_keeps_stocks_centre_hold_and_has_no_touch_hold(fw):
     p = Panel(fw)
-    for _ in range(2):  # Surround, Dynamics: stock's hold
-        p.key('PREV')
-        centre_hold(fw)
-    assert len(p.routes) == 1 and len(fw.calls('stock_keylong_trampoline')) == 2
-    for _ in range(2 + i):  # round to EQ, Smart Width
+    p.key('PREV')
+    p.key('PREV')
+    centre_hold(fw)
+    p.touch(2)
+    p.poll(O['RATE_HOLD_MS'])
+    assert len(p.routes) == 1 and len(fw.calls('stock_keylong_trampoline')) == 1
+    assert not fw.calls('widget_dispatch_event_to_target_recursive')
+
+
+@pytest.mark.parametrize('i, page', HOLDS)
+def test_hold_centre_opens_its_page_and_consumes_its_release(fw, i, page):
+    p = Panel(fw)
+    for _ in range(i):
         p.key('NEXT')
     assert centre_hold(fw) == 11
     assert p.routes[-1] == page and p.card.state().mode == EQ_OFF and pod_value(fw, 'POD_WIDTH_MODE') == 0
-    assert len(fw.calls('stock_keylong_trampoline')) == 2
+    assert not fw.calls('stock_keylong_trampoline')
     rim = fw.fn('rim_centre', C.c_int, C.c_uint)
     assert rim(O['KEY_CENTER']) and not rim(O['KEY_CENTER'])
 
@@ -346,6 +353,67 @@ def test_touch_and_hold_opens_its_page_once_without_toggling(fw, i, page):
     assert p.routes == [b'dialog/sortselect_dialog', page]
     assert fw.calls('widget_dispatch_event_to_target_recursive')
     assert p.card.state().mode == EQ_OFF and pod_value(fw, 'POD_WIDTH_MODE') == 0
+
+
+@pytest.mark.parametrize('how', ['centre', 'touch'])
+@pytest.mark.parametrize('settings, before, first, second', [
+    (dict(SURROUND=1, DSEXROOM=7), 'On', 'Off', 'On'), ({}, 'Off', 'Studio', 'Off'),
+    (dict(SURROUND=2, CROSSFEED=2), 'Paused', 'Studio', 'Off'),
+    (dict(SURROUND=1, MONO=1), 'Bypassed', 'Bypassed', 'Bypassed'),
+])
+def test_holding_dse_opens_its_settings_without_changing_the_effect(fw, keys, how, settings, before, first, second):
+    p = Panel(fw, **settings)
+
+    def playback(path, *_):
+        p.open(path)
+        page = p.window('playset_page')
+        p.add('label', p.add('view', page, name='view_navbar'), name='title')
+        playset(fw, p, p.add('scroll_view', page, name='scroll_view_playset'))
+        return fw.fn('ringnav_audioset', C.c_int, C.c_void_p, C.c_void_p)(page.addr, None)
+
+    fw.mock('navigator_to', playback)
+    assert p.labels(3) == ['DSE', before]
+    if how == 'centre':
+        p.key('PREV')
+    for n, label in enumerate((first, second), 1):
+        writes = len(fw.calls('write_int_config'))
+        if how == 'centre':
+            assert centre_hold(fw) == STOP and keys(O['KEY_CENTER']) == STOP
+            assert not fw.calls('stock_keylong_trampoline') and not fw.calls('stock_keyup_trampoline')
+        else:
+            p.touch(3)
+            p.poll(O['RATE_HOLD_MS'])
+            p.pressed = 0
+        assert p.routes == [b'dialog/sortselect_dialog'] + [b'playset/playset_page'] * n
+        assert p.text(p.top.child('view_navbar').child('title')) == 'DSE'
+        assert len(fw.calls('write_int_config')) == writes
+        p.poll(20000)
+        assert not fw.calls('window_close')
+        click(p, p.top.child('scroll_view_playset').children[0])
+        p.fire(p.top, O['EVT_DESTROY'])
+        p.top = p.dialog
+        p.fire(p.dialog, O['EVT_WINDOW_FOREGROUND'])
+        assert p.labels(3) == ['DSE', label]
+        p.poll(4999)
+        assert not fw.calls('window_close')
+    p.poll(1)
+    assert [args[0] for _, args in fw.calls('window_close')] == [p.dialog.addr]
+
+
+@pytest.mark.parametrize('how', ['centre', 'touch'])
+def test_refused_dse_open_leaves_the_panel_ready_for_a_press_or_another_hold(fw, keys, how):
+    p = Panel(fw)
+    p.key('PREV')
+    for label in ('Studio', 'Spatial'):
+        if how == 'centre':
+            assert centre_hold(fw) == STOP and keys(O['KEY_CENTER']) == STOP
+        else:
+            p.touch(3)
+            p.poll(O['RATE_HOLD_MS'])
+            p.pressed = 0
+        assert p.top == p.dialog and fw.var('settings__playset_sub', C.c_int).value == 0
+        assert p.key('CENTER') and p.labels(3) == ['DSE', label]
+    assert p.routes == [b'dialog/sortselect_dialog'] + [b'playset/playset_page'] * 2
 
 
 @pytest.mark.parametrize('how', ['centre', 'touch'])
@@ -389,12 +457,59 @@ def test_holding_smart_width_says_so_when_a_slider_is_already_open(fw):
     assert p.text(p.dialog.children[-1]) == 'Close the open slider first'
 
 
-def test_dragging_away_cancels_the_touch_hold(fw, st):
+@pytest.mark.parametrize('i', [0, 1, 3])
+@pytest.mark.parametrize('cancel', ['drag', 'EVT_POINTER_UP_BEFORE', 'EVT_POINTER_ABORT'])
+def test_cancelling_a_touch_stops_the_hold(fw, st, i, cancel):
     p = Panel(fw)
-    p.touch(0)
-    st('touch_x').value = 11
-    p.poll(O['RATE_HOLD_MS'])
+    p.touch(i)
+    p.poll(O['RATE_HOLD_MS'] - 1)
+    if cancel == 'drag':
+        st('touch_x').value = 11
+    else:
+        p.fire(p.buttons[i], O[cancel], key_event(0, O[cancel]))
+    p.poll(1)
+    st('touch_x').value = 0
+    p.poll(500)
     assert p.routes == [b'dialog/sortselect_dialog'] and p.card.state().mode == EQ_OFF
+    assert not fw.calls('write_int_config')
+
+
+@pytest.mark.parametrize('gate', ['animation', 'dark', 'screen off', 'locked'])
+@pytest.mark.parametrize('start', [True, False])
+def test_a_hold_cannot_open_dse_while_input_is_unavailable(fw, st, gate, start):
+    p = Panel(fw)
+    p.key('PREV')
+    if not start:
+        p.touch(3)
+    fw.mock('window_manager_is_animating', lambda *_: int(gate == 'animation'))
+    st('dark').value = int(gate == 'dark')
+    g(fw, 'g_backlight_status', int(gate != 'screen off'))
+    g(fw, 'g_lockscreen_pageflag', int(gate == 'locked'))
+    centre_hold(fw)
+    assert len(fw.calls('stock_keylong_trampoline')) == 1
+    if start:
+        p.touch(3)
+    else:
+        p.poll(O['RATE_HOLD_MS'])
+    gate = ''
+    st('dark').value = 0
+    g(fw, 'g_backlight_status', 1)
+    g(fw, 'g_lockscreen_pageflag', 0)
+    p.poll(O['RATE_HOLD_MS'])
+    assert len(p.routes) == 1 and not fw.calls('write_int_config')
+
+
+def test_covering_the_panel_cancels_an_unfinished_dse_hold(fw):
+    p = Panel(fw)
+    p.key('PREV')
+    p.touch(3)
+    centre_hold(fw)  # the finger already has the panel
+    p.window('volume_dialog')
+    p.poll(1000)
+    p.top = p.dialog
+    p.fire(p.dialog, O['EVT_WINDOW_FOREGROUND'])
+    p.poll(1000)
+    assert len(p.routes) == 1 and not fw.calls('write_int_config')
 
 
 def test_idle_close_waits_for_the_finger_and_a_full_five_seconds_after_return(fw):
@@ -475,7 +590,7 @@ def chord(p):
         send(p.wm.addr, key_event(O['KEY_' + key], O['EVT_KEY_' + kind]))
 
 
-@pytest.mark.parametrize('over', [None, 'equalizer_page', 'bootvol_page'], ids=['the panel', 'presets', 'width'])
+@pytest.mark.parametrize('over', [None, 'equalizer_page', 'bootvol_page', 'playset_page'], ids=['the panel', 'presets', 'width', 'DSE'])
 def test_the_gesture_closes_the_panel_and_leaves_a_page_opened_from_it(fw, stock_bytes, over):
     for at in 'KEY_LOCKOUT', 'BOOT_KEY_GUARD', 'RETURN_RELEASE_LATCH':
         stock_bytes(O[at], 1)
@@ -545,13 +660,24 @@ def test_dsd_and_another_players_sound_bypass_every_control(fw, mcl, records, li
         assert not fw.calls('write_int_config') and p.card.files == files
 
 
+@pytest.mark.parametrize('how', ['centre', 'tap'])
 @pytest.mark.parametrize('crossfeed, mode', [(2, 0), (2, 2), (0, 0)])
-def test_surround_tile_cycles_both_rooms_and_only_announces_crossfeed_changes(fw, crossfeed, mode):
+def test_surround_tile_cycles_both_rooms_and_only_announces_crossfeed_changes(fw, crossfeed, mode, how):
     p = Panel(fw, CROSSFEED=crossfeed, SURROUND=mode, DSEXROOM=3, STEREOWIDTH=6, DYNAMICS=2)
     assert p.labels(3) == ['DSE', 'Paused' if mode else 'Off']
+    if how == 'centre':
+        p.key('PREV')
     for i, name in enumerate(('Spatial', 'Studio', 'Spatial', 'Studio')):
         timers = len(fw.calls('timer_add'))
-        p.click(3)
+        if how == 'centre':
+            assert p.key('CENTER')
+        else:
+            p.touch(3)
+            p.poll(100)
+            p.fire(p.buttons[3], O['EVT_POINTER_UP_BEFORE'], key_event(0, O['EVT_POINTER_UP_BEFORE']))
+            p.pressed = 0
+            p.click(3)
+        assert p.routes == [b'dialog/sortselect_dialog']
         assert p.labels(3) == ['DSE', name] and pod_value(fw, 'POD_CROSSFEED') == crossfeed
         if i == 0 and crossfeed:
             assert p.text(p.dialog.children[-1]) == 'Crossfeed: Paused'

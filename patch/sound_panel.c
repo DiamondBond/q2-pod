@@ -155,23 +155,27 @@ static void width_slider(const char *busy) {
     if (front()) shortcut_notice(panel.dialog, busy);
 }
 
-/* EQ holds for its presets, Smart Width for the Stereo Width slider. */
+static int has_hold(int i) { return i == EQ || i == WIDTH || i == SURROUND; }
+static int hold_ready(void) {
+    return usable() && !st.dark && !window_manager_is_animating(window_manager());
+}
+
 static void open_held(int i) {
     panel.at = i;
     panel.used = time_now_ms();
     widget_invalidate_force(panel.dialog, 0);
     if (i == EQ)
         peq_presets(panel.dialog);
-    else
+    else if (i == WIDTH)
         width_slider(tr("Close the open slider first"));
+    else
+        playback_dse_open();
 }
 
-/* Centre normally holds for Shut Down. Only a hold on EQ or Smart Width takes it, including
- * its release, so it cannot also act on the newly opened page. */
+/* Take the release too, so it cannot act on the newly opened page. Dynamics
+ * keeps Centre's usual hold for Shut Down. */
 int sound_panel_hold(void) {
-    if (!front() || panel.at > WIDTH || !usable() || pointer_down() || st.dark ||
-        window_manager_is_animating(window_manager()))
-        return 0;
+    if (!front() || !has_hold(panel.at) || pointer_down() || !hold_ready()) return 0;
     st.centre_rim = 1;
     open_held(panel.at);
     return 1;
@@ -179,7 +183,7 @@ int sound_panel_hold(void) {
 
 static int hold_touch(void *ctx, event_t *event) {
     panel.touch = 0;
-    if (I(event, EVENT_TYPE) == EVT_POINTER_DOWN) {
+    if (I(event, EVENT_TYPE) == EVT_POINTER_DOWN && front() && hold_ready()) {
         panel.held = (int)(long)ctx;
         panel.touch = (unsigned)time_now_ms() | 1;
         panel.x = st.touch_x;
@@ -188,7 +192,7 @@ static int hold_touch(void *ctx, event_t *event) {
     return 0;
 }
 
-/* A finger or a child page suspends dismissal. Returning from either editor
+/* A finger or a child page suspends dismissal. Returning from an editor
  * starts a fresh five seconds. The idle UI loop also follows output changes. */
 void sound_panel_poll(void) {
     if (!front()) return;
@@ -196,8 +200,8 @@ void sound_panel_poll(void) {
     if (pointer_down()) {
         panel.used = now;
         /* Same ten-pixel allowance as a Quick Settings hold. */
-        if ((unsigned)(st.touch_x - panel.x + 10) > 20 ||
-            (unsigned)(st.touch_y - panel.y + 10) > 20)
+        if (panel.touch && (!hold_ready() || (unsigned)(st.touch_x - panel.x + 10) > 20 ||
+                            (unsigned)(st.touch_y - panel.y + 10) > 20))
             panel.touch = 0;
         if (panel.touch && now - panel.touch + 1 >= RATE_HOLD_MS) {
             panel.touch = 0;
@@ -280,6 +284,7 @@ static int closed(void *ctx, event_t *event) {
 
 static int foreground(void *ctx, event_t *event) {
     if (sound_panel_page(ctx)) {
+        panel.touch = 0;
         panel.used = time_now_ms();
         refresh();
     }
@@ -342,9 +347,9 @@ void sound_panel_open(widget_t *top) {
         int y = i <= WIDTH ? 9 : 17;
         line(b, y, 19, tr(titles[i]), 16, 0);
         panel.value[i] = line(b, y + 18, 24, "", 20, 1);
-        if (i > WIDTH) continue;
-        widget_t *foot = line(b, y + 40, 18, i == EQ ? tr("Hold for presets") : "", 14, 0);
-        if (i == WIDTH) panel.percent = foot;
+        if (i == EQ) line(b, y + 40, 18, tr("Hold for presets"), 14, 0);
+        if (i == WIDTH) panel.percent = line(b, y + 40, 18, "", 14, 0);
+        if (!has_hold(i)) continue;
         widget_on(b, EVT_POINTER_DOWN, hold_touch, (void *)(long)i);
         widget_on(b, EVT_POINTER_UP_BEFORE, hold_touch, 0);
         widget_on(b, EVT_POINTER_ABORT, hold_touch, 0);
@@ -355,7 +360,6 @@ void sound_panel_open(widget_t *top) {
     panel.dialog = page;
     panel.caller = top;
     panel.at = EQ;
-    panel.touch = 0;
     foreground(page, 0);
     return;
 failed:

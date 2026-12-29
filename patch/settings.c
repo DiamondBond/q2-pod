@@ -1352,6 +1352,8 @@ static int playset_open(void *ctx, event_t *event) {
     playset_sub = 0;
     return 0;
 }
+void playback_dse_open(void) { playset_open((void *)PLAY_DSE, 0); }
+
 /* The CS43131 takes its boost at power-up. Leave the running setting alone until the
  * restart, when codec_cs43131.sh loads the chosen initialisation tables. */
 static int dac_boost_click(void *ctx, event_t *event) {
