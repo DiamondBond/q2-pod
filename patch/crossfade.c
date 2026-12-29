@@ -280,8 +280,13 @@ void crossfeed_sync(void) {
         level |= pod_value(POD_ROOM) << ROOM_SHIFT;
         level |= pod_value(POD_CONTRAST) << CONTRAST_SHIFT;
     }
-    if (width != WIDTH_NORMAL) level |= (width + 1) << WIDTH_SHIFT;
-    if (width_percent(width) > 100 && pod_value(POD_WIDTH_MODE)) level |= WIDTH_SMART;
+    int smart = pod_value(POD_WIDTH_MODE);
+    if (smart == SMART_AUTO)
+        level |= (WIDTH_AUTO << WIDTH_SHIFT) | WIDTH_SMART;
+    else {
+        if (width != WIDTH_NORMAL) level |= (width + 1) << WIDTH_SHIFT;
+        if (width_percent(width) > 100 && smart) level |= WIDTH_SMART;
+    }
     level |= pod_value(POD_DYNAMICS) << DYNAMICS_SHIFT;
     level_sync(&feed, level, CROSSFEED_FILE ".tmp", CROSSFEED_FILE);
 }
@@ -538,6 +543,10 @@ int xfade_open(void *ctx, event_t *event) {
     settings();
     if (xf.page) return 0;
     widget_t *wm = window_manager(), *below = window_manager_get_top_window(wm);
+    if (mode == XFADE_WIDTH && pod_value(POD_WIDTH_MODE) == SMART_AUTO) {
+        width_auto_notice(below);
+        return 0;
+    }
     navigator_to("playset/bootvol_page");
     widget_t *page = window_manager_get_top_window(wm);
     if (page == below) return 0;

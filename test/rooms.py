@@ -18,17 +18,20 @@ ROOT = Path(__file__).resolve().parents[1]
 ROOMS = {4: 'studio', 3: 'spatial'}
 ASSETS = ROOT/'assets/surround'
 RATES = (44100, 48000, 88200, 96000, 176400, 192000, 352800, 384000)
+AUTO = (31 << 3) | 256
 DRIVER = r'''
 #include "peq.h"
 long long now_ns(void) { return 0; }
 int run(float *x, unsigned n, int rate, int id, int flags, unsigned block, float cut) {
     stereo_dsp d;
     stereo_reset(&d, rate);
-    int setting = FEED_SURROUND | flags;
+    int setting = flags;
     d.cut = cut;
-    d.room = room_prepare(room_key(rate, id));
-    if (!d.room) return 0;
-    setting |= id << ROOM_SHIFT;
+    if (id) {
+        d.room = room_prepare(room_key(rate, id));
+        if (!d.room) return 0;
+        setting |= FEED_SURROUND | (id << ROOM_SHIFT);
+    }
     unsigned sizes[] = {1, 511, 17, 1024, 4037, 4096, 177, 2048, 3};
     for (unsigned i = 0; n; ++i) {
         unsigned m = block ? block : sizes[i % (sizeof sizes / sizeof *sizes)];
@@ -37,7 +40,7 @@ int run(float *x, unsigned n, int rate, int id, int flags, unsigned block, float
         n -= m;
         x += 2 * m;
     }
-    int ok = d.room != 0;
+    int ok = !id || d.room != 0;
     free(d.room);
     return ok;
 }
@@ -277,6 +280,13 @@ def treble(process):
             # The treble peaks in the 10 kHz band with each contrast setting.
             assert gain[-3] == gain[-5:].max(), (room, mode, gain)
             assert abs(gain[-3]-target) < .001, (room, mode, gain[-3])
+            if room == 3:
+                # Spatial Auto opens the backing around 1.6 kHz without
+                # also doubling the boost around the 10 kHz room peak.
+                auto = process(x, rate, room, AUTO | (1 << 9) | (mode << 14))[1428:]
+                change = levels(auto)-ref
+                assert .25 < change[5]-gain[5] < .5, (mode, change)
+                assert change[-5:].max() < .665, (mode, change)
 
 
 def balance(process, rate, room):
@@ -386,6 +396,120 @@ def width_dynamics(process, rate, room, noise):
         assert np.max(abs(added-.3*(widest-normal))) < 1e-6, (rate, room, dynamics)
 
 
+def delayed_side(process, rate, room):
+    # A delayed double added to one ear and subtracted from the other
+    # is a copy of the mid in the side. At high rates place the delay
+    # halfway between samples of the room analysis.
+    factor = rate//44100
+    lag = round(.003*(rate//factor))*factor + factor//2
+    mid = np.random.default_rng(3204).normal(0, .035, rate//2)
+    for direction in (-1, 1):
+        side = .35*np.roll(mid, direction*lag)
+        x = np.column_stack((mid+side, mid-side))
+        plain = process(x, rate, room)[rate//4:]
+        for mode in (AUTO, (11 << 3) | 256):
+            y = process(x, rate, room, mode)[rate//4:]
+            if factor == 1:
+                assert np.max(abs(y-plain)) < 1e-6, (room, rate, mode)
+            else:
+                ratio = np.linalg.norm(y[:, 0]-y[:, 1])/np.linalg.norm(plain[:, 0]-plain[:, 1])
+                assert abs(20*np.log10(ratio)) < .05, (room, rate, mode, ratio)
+
+
+def mixed_delay(process, rate, room):
+    # A clear mid/side delay can suppress unrelated lower detail.
+    # Treble can instead hide the very same delay from a full-band check.
+    rng = np.random.default_rng(3433)
+
+    def noise(lo, hi):
+        sos = signal.butter(6, (lo, hi), fs=rate, btype='bandpass', output='sos')
+        y = signal.sosfilt(sos, rng.normal(size=(2, 2*rate)))
+        return .025*y/y.std(axis=1, keepdims=True)
+
+    lead, other = noise(1300, 3750)
+    copy = np.roll(lead, round(.003*rate))
+    for lo, hi in ((475, 920), (6800, 8700)):
+        mid, side = noise(lo, hi)
+
+        def bands(y):
+            power = abs(np.fft.rfft((y[:, 0]-y[:, 1])*np.hanning(rate)))**2
+            return np.array([power[1500:3500].sum(), power[lo:hi].sum()])
+
+        for delayed in (False, True):
+            m = lead+.5*mid
+            # Switch between the copy and unrelated detail in both directions.
+            voice = np.r_[other[:rate], copy[rate:]] if delayed else np.r_[copy[:rate], other[rate:]]
+            s = .35*(voice+.5*side)
+            x = np.column_stack((m+s, m-s))
+            plain = process(x, rate, room)[rate:]
+            for mode in (AUTO, (11 << 3) | 256):
+                wide = process(x, rate, room, mode)[rate:]
+                assert np.max(abs((wide-plain).sum(axis=1))) < 1e-6
+                voice, backing = 10*np.log10(bands(wide)/bands(plain))
+                assert abs(voice) < .02 if delayed else voice > .1, (room, rate, mode, lo, voice)
+                assert backing > .1, (room, rate, mode, lo, backing)
+
+    # A moving double can lose local coherence even when the full mix
+    # has a strong delay match. Keep protecting it as the delay moves.
+    i = np.arange(len(lead))
+    delay = (3+np.sin(2*np.pi*i/rate))*rate/1000
+    side = .35*np.interp(i-delay, i, lead)
+    x = np.column_stack((lead+side, lead-side))
+    plain, wide = (process(x, rate, room, f)[rate:] for f in (0, AUTO))
+    ratio = np.linalg.norm(wide[:, 0]-wide[:, 1])/np.linalg.norm(plain[:, 0]-plain[:, 1])
+    assert abs(20*np.log10(ratio)) < .05, (room, rate, ratio)
+
+
+def auto_width(process, rate):
+    # One continuous stream. A separate treble band can make the mix very
+    # wide or nearly mono while the backing alone still invites widening.
+    # Hide the wide passage under centred bass and drop its level by 30 dB.
+    n = 4*rate
+    t = np.arange(n)/rate
+    noise = np.random.default_rng(1673).normal(size=(2, n))
+    filt = signal.butter(5, (1400, 3600), 'bandpass', fs=rate, output='sos')
+    mid, side = signal.sosfilt(filt, noise)
+    mid *= .025/mid.std()
+    side *= .025/side.std()
+    top = np.sin(2*np.pi*9000*t)
+    bass = .07*np.sin(2*np.pi*60*t)
+
+    def pair(m, s):
+        return np.column_stack((m+s, m-s))
+
+    x = np.vstack((pair(mid, .35*side), 10**(-30/20)*pair(mid+bass, .5*side+.04*top),
+                   pair(mid, .50*side), pair(mid+.15*top, .5*side), pair(mid, .60*side)))
+    for room in (*ROOMS, 5, 0):
+        dry, wide, auto = (process(x, rate, room, flags) for flags in (0, (11 << 3) | 256, AUTO))
+        assert np.array_equal(auto, process(x, rate, room, AUTO, block=1024))
+        assert np.max(abs((auto-dry).sum(axis=1))) < 1e-6, room
+        # Infer the ceiling from the extra side relative to Smart at 150%.
+        # Spatial alone can go beyond 130% in this band. Its reference
+        # when the side is half the centre is 130%, Studio's is 115%.
+        limits = [(147, 150.1), (127, 132), (100, 110)] if room == 3 else [
+            (128, 130.1), (113, 117), (100, 105)]
+        for i, (lo, hi) in zip((0, 2, 4), limits):
+            end = (i+1)*n
+            part = slice(end-rate//2, end)
+            strength = np.linalg.norm(wide[part]-dry[part])
+            assert strength > .01, (room, i)
+            limit = 100 + 50*np.linalg.norm(auto[part]-dry[part])/strength
+            assert lo <= limit <= hi, (room, i, limit)
+        for i in (1, 3):
+            part = slice(i*n+rate//3, (i+1)*n)
+            for y in (wide, auto):
+                assert np.max(abs(y[part]-dry[part])) < 1e-6, (room, i)
+        mono = pair(mid, 0)
+        assert np.array_equal(process(mono, rate, room, AUTO), process(mono, rate, room)), room
+
+    # A low-mid centre can make the mix narrow overall. Don't spend
+    # the full 150% on a locally wide backing in the vocal range.
+    split = pair(mid+.05*np.sin(2*np.pi*620*t), .56*side)
+    dry, wide, auto = (process(split, rate, 3, flags)[-rate:] for flags in (0, (11 << 3) | 256, AUTO))
+    limit = 100 + 50*np.linalg.norm(auto-dry)/np.linalg.norm(wide-dry)
+    assert 125 < limit < 140, (rate, limit)
+
+
 def direct(process, rate, noise, impulse):
     # Room Off keeps the DSE preamp and delay but has no cross-ear filter,
     # reflections or bass compensation. Check independent broadband channels.
@@ -410,6 +534,8 @@ def check(process, old=None):
     treble(process)
     rng = np.random.default_rng(129)
     for rate in RATES:
+        if rate in RATES[:2]:
+            auto_width(process, rate)
         n = rate//2 + 37
         impulse = np.zeros((n, 2), dtype='f')
         impulse[0] = .5
@@ -432,7 +558,9 @@ def check(process, old=None):
                 assert error < 1e-6, (rate, room, error)
         for room, name in (*ROOMS.items(), (5, 'direct')):
             width_dynamics(process, rate, room, noise)
+            delayed_side(process, rate, room)
             if rate in RATES[:2]:
+                mixed_delay(process, rate, room)
                 width_onset(process, rate, room)
             # An explicit 100% with Smart on must match neutral width, even
             # while Dynamics Low and Full range are processing a stereo mix.
@@ -440,14 +568,31 @@ def check(process, old=None):
             neutral = (6 << 3) | 256
             assert np.array_equal(process(noise, rate, room, effects),
                                   process(noise, rate, room, effects | neutral))
-            default = (18 << 3) | 256 | effects  # 115%, Smart, Dynamics Low, Full range
-            for setting in (0, default, flags, flags | (1 << 14), flags | (2 << 14)):
+            default = ((9 if room == 3 else 18) << 3) | 256 | effects  # Spatial 130%, otherwise 115%
+            for setting in (0, default, AUTO | effects, flags, flags | (1 << 14), flags | (2 << 14)):
                 limited = process(hot, rate, room, setting)
                 assert np.array_equal(limited, process(hot, rate, room, setting, block=1024))
                 peak = true_peak_db(limited)
                 assert peak <= -.99, (rate, room, peak)
-                if old and name == 'studio' and setting in (0, flags):
-                    assert np.array_equal(limited, old(hot, rate, room, setting))
+                # The independent channels are already wide. Even 150%
+                # must now match Dynamics High alone, including the limiter.
+                if setting == flags:
+                    assert np.array_equal(limited, process(hot, rate, room, 2 << 9))
+                if old and name == 'studio' and setting == 0:
+                    assert np.array_equal(limited, old(hot, rate, room))
+            # Exercise the limiter with eligible stereo detail too. The
+            # independent channels above deliberately veto widening.
+            mid, side = hot.T
+            narrow = np.column_stack((mid+.35*side, mid-.35*side))
+            plain = process(narrow, rate, room, effects)
+            for setting in (default, AUTO | effects):
+                limited = process(narrow, rate, room, setting)
+                assert np.max(abs(limited-plain)) > 1e-4, (rate, room, setting)
+                assert true_peak_db(limited) <= -.99, (rate, room, setting)
+            if old and name == 'studio':
+                # Compare 150% bit for bit where the new guard is open.
+                backing = np.column_stack((mid+.5*side, mid-.5*side))
+                assert np.array_equal(process(backing, rate, room, flags), old(backing, rate, room, flags))
             print(rate, name, 'passed', flush=True)
 
 

@@ -672,6 +672,15 @@ static void dynamics_on_check(int rate) {
         assert(fmaxf(a[0], a[1]) > 0.9f && fmaxf(a[0], a[1]) <= 1);
     }
 }
+/* Independent centre and side above the bass cut. A DC centre would leave
+ * only the side in the part of the signal Smart Width measures. */
+static void backing(float *a, int frames, float mid, float side) {
+    for (int i = 0; i < frames; ++i) {
+        float m = i & 2 ? mid : -mid, s = i & 1 ? side : -side;
+        a[2*i] = m + s;
+        a[2*i+1] = m - s;
+    }
+}
 /* The first peak gets the larger of the two lifts, in the same L/R ratio as Smart Width.
  * Check each pan both ways, from 105% to 150%, before the headphone effect or limiter can help. */
 static void shared_check(int rate) {
@@ -726,10 +735,8 @@ static void shared_check(int rate) {
     stereo_reset(&d, rate);
     stereo_reset(&split, rate);
     for (int i = 0; i < rate / 5; i += 256) {
-        for (int j = 0; j < 512; j += 2) {
-            a[j] = b[j] = j & 2 ? .02f : .06f;
-            a[j + 1] = b[j + 1] = .08f - a[j];
-        }
+        backing(a, 256, .04f, .02f);
+        memcpy(b, a, sizeof a);
         stereo_run(&d, a, 256, SMART | DYNAMICS_HIGH);
         stereo_run(&split, b, 256, DYNAMICS_HIGH);
     }
@@ -823,7 +830,8 @@ static void shape_check(void) {
         for (int i = 2 * CHANGE; i < 2 * END; i += 2)
             assert(fabsf(a[i] + a[i + 1] - (a[i - 2] + a[i - 1])) < 0.002f);
     }
-    int bad[] = {SMART | 7, SMART | (3 << DYNAMICS_SHIFT), DYNAMICS_HIGH | (22 << WIDTH_SHIFT), -1};
+    int bad[] = {SMART | 7, SMART | (3 << DYNAMICS_SHIFT), DYNAMICS_HIGH | (22 << WIDTH_SHIFT),
+                 DYNAMICS_HIGH | (31 << WIDTH_SHIFT), -1};
     feed_signal(a, &(unsigned){0});
     for (unsigned i = 0; i < sizeof bad / sizeof *bad; ++i) {
         stereo_reset(&d, 48000);
@@ -846,11 +854,11 @@ static void shape_check(void) {
     /* Only .01 of additional side fits. Keep the entire centre and avoid a linked cut. */
     stereo_reset(&d, 48000);
     for (int block = 0; block < 6; ++block) {
-        for (int i = 0; i < 4096; i += 2) a[i] = i % 4 ? 0.99f : 0.51f, a[i + 1] = 1.5f - a[i];
+        backing(a, 2048, .75f, .24f);
         stereo_run(&d, a, 2048, SMART);
         for (int i = 0; i < 4096; i += 2) {
             assert(fabsf(a[i]) <= 1 && fabsf(a[i + 1]) <= 1);
-            assert(fabsf(a[i] + a[i + 1] - 1.5f) < 1e-6f);
+            assert(fabsf(a[i] + a[i + 1] - (i & 4 ? 1.5f : -1.5f)) < 1e-6f);
             if (block) assert(fabsf(fabsf(a[i] - a[i + 1]) - .5f) < .001f);
         }
     }
@@ -881,16 +889,25 @@ static void shape_check(void) {
         stereo_reset(&d, 48000);
         float last = 0;
         for (int block = 0; block < 8; ++block) {
-            for (int i = 0; i < 4096; i += 2) a[i] = i % 4 ? 0.3f : 0.1f, a[i + 1] = 0.4f - a[i];
+            backing(a, 2048, .2f, .1f);
             stereo_run(&d, a, 2048, block < 2 ? from : from ^ WIDTH_SMART);
             for (int i = 0; block && i < 4096; i += 2) {
-                float wide = 2 * fabsf(a[i] - a[i + 1]) / (a[i] + a[i + 1]);
+                float wide = 2 * fabsf((a[i] - a[i + 1]) / (a[i] + a[i + 1]));
                 assert(wide >= .999f && wide < 1.57f);
                 if (last) assert(fabsf(wide - last) < .002f);
                 if (block == 7) assert(wide > 1.49f);
                 last = wide;
             }
         }
+    }
+    /* Auto has backed all the way off. Switching it off must not briefly
+     * bring up the sides again during the 20 ms fade. */
+    stereo_reset(&d, 48000);
+    backing(b, 2048, .2f, .14f);
+    for (int block = 0; block <= 64; ++block) {
+        memcpy(a, b, sizeof a);
+        stereo_run(&d, a, 2048, block < 64 ? WIDTH_SMART | (WIDTH_AUTO << WIDTH_SHIFT) : 0);
+        if (block >= 63) assert(!memcmp(a, b, sizeof a));
     }
     /* Each hit out of a quieter passage gets the whole lift that fits, and a louder one stays louder. */
     for (int level = 1; level <= 2; ++level) {

@@ -9,7 +9,7 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Shared Smart Width analysis, adapted from DSE Studio. */
+/* Modified for shared Smart Width analysis and automatic level selection. */
 #ifndef Q2_WIDTH_H
 #define Q2_WIDTH_H
 
@@ -23,6 +23,34 @@ static inline float analysis_sample(float v) { return __builtin_fabsf(v) < spati
 static inline float smooth_level(float y) {
     y = unit(y);
     return y * y * (3 - 2 * y);
+}
+
+/* Measure the whole mix above the bass. (L-R)^2 / (L^2+R^2) is zero
+ * for mono, .40 for a side half as loud as the centre, one for equal
+ * mid and side power. Normalise each hop first so a loud passage can't
+ * set the width of a quiet one that follows. Start Auto at half scale. */
+static inline void width_measure(width_meter *m, float difference, float total) {
+    if (!(total > 1e-15f)) {
+        *m = (width_meter){ 0 };
+        return;
+    }
+    /* Keep even a long mono passage clear of subnormals. */
+    float share = difference > 1e-7f * total ? difference / total : 1e-7f;
+    if (!m->share) m->share = share, m->average = .40f;
+    m->share += .10f * (share - m->share);
+    m->average += (share - m->average) / 128;
+}
+
+/* Ease off near mono and before the sides reach the centre's level.
+ * Auto uses the slower average to choose a fraction of the room's limit.
+ * The faster check applies to both choices, before per-band protection. */
+static inline float width_scale(const width_meter *m, int automatic) {
+    float scale = smooth_level((m->share - .04f) / .06f) * smooth_level((.80f - m->share) / .20f);
+    if (automatic)
+        scale *=
+            smooth_level((m->average - .04f) / .16f) * smooth_level((.60f - m->average) / .40f);
+    /* Don't carry vanishing products of the two curves into the FFT. */
+    return scale > 1e-6f ? scale : 0;
 }
 
 /* One coherent source in a diffuse stereo bed. Normalise by total power

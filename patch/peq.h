@@ -226,7 +226,7 @@ unsigned long long now_ms_on(int clock);
  * map it read-only (video.c keeps its own copy of the path). */
 #define MONO_FILE PEQ_ROOT "/tmp/q2mono"
 #define SWAP_FILE PEQ_ROOT "/tmp/q2swap"
-/* The headphone effect in bits 0..2, width ID plus one in 3..7 (zero at 100%),
+/* The headphone effect in bits 0..2, width ID plus one in 3..7 (zero at 100%, 31 for Auto),
  * Smart widening in bit 8 and Dynamics in 9..10. Only an active room sets
  * the room ID in 11..13 and the Spectral Contrast range in 14..15. */
 enum { SPECTRAL_OFF, SPECTRAL_FULL, SPECTRAL_PRESENCE, SPECTRAL_MODES };
@@ -234,6 +234,7 @@ enum {
     FEED_SURROUND = 4,
     WIDTH_SHIFT = 3,
     WIDTH_MASK = 31,
+    WIDTH_AUTO = WIDTH_MASK,
     WIDTH_SMART = 1 << 8,
     DYNAMICS_SHIFT = 9,
     DYNAMICS_LEVELS = 3,
@@ -421,8 +422,16 @@ typedef struct {
     float mix, to, step;
 } stereo_ramp;
 typedef struct {
+    float share, average;
+} width_meter;
+typedef struct {
+    float bass, band;
+} stereo_filter;
+typedef struct {
     stereo_ramp smart, dynamics;
-    float bass, band; /* Smart Width's shelf */
+    stereo_filter shelf, mid, side;
+    width_meter meter;
+    float mid_power, side_power;
     float ll, rr, lr; /* running stereo power outside the rooms */
     float spread, want_spread;
     /* 5 ms each, at most 1920 frames at 384 kHz. */
@@ -443,7 +452,8 @@ typedef struct {
     int started, unavailable;
     stereo_ramp width, cross; /* cut from this channel and signed mix from the other */
     stereo_history history;
-    float shelf, norm, follow, cut; /* cut: stereo_output's */
+    float shelf, norm, detector, detector_norm;
+    float follow, cut; /* cut: stereo_output's */
 } stereo_dsp;
 static inline int room_rate(int rate) {
     while (rate > 48000 && !(rate & 1)) rate /= 2;
@@ -456,7 +466,7 @@ static inline int room_key(int rate, int id) {
 void room_setup(stereo_dsp *d, int continuing);
 struct surround *room_request(int key, int wait);
 struct surround *room_prepare(int key);
-int room_controls(stereo_dsp *d, int on, float width, float dynamics);
+int room_controls(stereo_dsp *d, int on, float width, int automatic, float dynamics);
 unsigned room_delay(const stereo_dsp *d);
 void room_retire(struct surround *s);
 void room_cancel(stereo_dsp *d);
@@ -752,6 +762,7 @@ enum {
 /* The original ten-percent choices keep their IDs in settings, backups and presets.
  * IDs 11..20 fill the gaps. Only the slider and the picker use consecutive 5% steps. */
 enum { WIDTH_NORMAL = 5, WIDTH_STEPS = 21, SURROUND_ON = 1, SURROUND_PAUSED = 2 };
+enum { SMART_OFF, SMART_ON, SMART_AUTO, SMART_MODES };
 enum { ROOM_MIX_COUNT = WIDTH_STEPS * 2 * DYNAMICS_LEVELS };
 extern const char *const room_mix_keys[ROOM_LIMIT];
 static inline int width_step(int id) { return id < 11 ? 2 * id : 2 * (id - 11) + 1; }
@@ -762,6 +773,7 @@ static inline int surround_active(int level, int mode) {
     return mode == SURROUND_ON || (mode == SURROUND_PAUSED && !level);
 }
 void width_preview(int step);
+void width_auto_notice(widget_t *top);
 int width_save(void);
 int width_editing(void); /* crossfade.c: the slider owns the width until it closes */
 void show_smooth_crossfade(int on);
@@ -1334,6 +1346,9 @@ const char *tr_key(const char *key);
 void language_sync(void);
 int language_pack(const char *dir);
 void language_removed(void);
+static inline const char *smart_width_name(int mode) {
+    return mode == SMART_AUTO ? tr("Auto") : mode == SMART_ON ? tr("On") : tr("Off");
+}
 /* An installed theme, the card's .q2/themes/<id> (theme_pick.c), for the App Store's worker: the
  * pick's copies taken again after id's install or update, and gone after id's remove, while id is
  * the pick, each answering the toast that says so (0 when id isn't the pick); a theme.txt line's

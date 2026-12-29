@@ -1039,7 +1039,7 @@ static int action(void *ctx, event_t *event) {
                                     ? SURROUND_ON + 1
                                     : (ui.candidate.surround + 1) % 3;
     else if (id == WIDTH_MODE)
-        ui.candidate.width_mode = (ui.candidate.width_mode + 1) % 3;
+        ui.candidate.width_mode = (ui.candidate.width_mode + 1) % (SMART_MODES + 1);
     else if (id == DYNAMICS)
         ui.candidate.dynamics = (ui.candidate.dynamics + 1) % (DYNAMICS_LEVELS + 1);
     else if (id == UPDATE_PRESET) {
@@ -1270,10 +1270,7 @@ static int screen_rows(widget_t *view, int rh, int fresh, int *offset) {
                 STEREO_WIDTH, INTO);
         unsigned mode = ui.candidate.width_mode, dynamics = ui.candidate.dynamics;
         row_dim(view, n++, tr("Smart Width"),
-                !mode       ? tr("Keep current")
-                : mode == 1 ? tr("Off")
-                            : tr("On"),
-                WIDTH_MODE, 0);
+                mode ? smart_width_name(mode - 1) : tr("Keep current"), WIDTH_MODE, 0);
         row_dim(view, n++, tr("Dynamics"),
                 !dynamics       ? tr("Keep current")
                 : dynamics == 1 ? tr("Off")

@@ -696,7 +696,7 @@ static void spatial_tail(int hz, int id) {
         in[2*i+1] = 1e-20f * wave;
     }
     feclearexcept(FE_UNDERFLOW);
-    assert(delayed_copy(s->spatial, in) == 0);
+    assert(delay_score(s->spatial, in, 0, 4) == 0); /* startup L/R check */
     assert(!fetestexcept(FE_UNDERFLOW));
     memset(s->sum, 0, SHORT_BINS * sizeof(pair));
     s->sum[1].l.re[0] = 1e-20f;

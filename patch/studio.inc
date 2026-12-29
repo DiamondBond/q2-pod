@@ -45,6 +45,7 @@ static float studio_side_rise(spatial *x) {
     double total = (z[0] - a[0]) + (z[1] - a[1]);
     double difference = total - 2 * (z[2] - a[2]);
     float side = difference > 1e-18 ? (float)difference : 0;
+    width_measure(&x->stream.meter, side, (float)total);
     float extra = side - 1.8f * x->stream.side_body;
     float scale = .65f * side + .01f * (float)total + 1e-12f;
     x->stream.side_body = track_power(x->stream.side_body, side, .10f);
@@ -64,10 +65,16 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
     _Static_assert((int)COUNT <= ROOM_BANDS, "Studio band state");
     spatial_stream *v = &x->stream;
     scene_state *s = &v->scene;
-    if (x->width && !(s->tick++ % 4)) s->lag = delayed_copy(x, in);
+    delayed_copy(x, in, edges, COUNT);
     if (!s->frames) s->room = 1;
     float total = x->power[FREQ][0] + x->power[FREQ][1];
     float new_side = studio_side_rise(x);
+    float strength = width_scale(&v->meter, x->automatic);
+    float spread = x->width * strength;
+    /* In Spatial, add up to 20 points where the speakers overlap.
+     * At half scale this takes 115% to 130%, at full scale 130% to
+     * 150%. Keep the usual bass and treble limits and the same vetoes. */
+    float bias = x->automatic && id == ROOM_SPATIAL ? .20f * strength * (2 - strength) : 0;
     float sum = 0, roots = 0, diffuse = 0, attacks = 0;
     four last = { 0 }, prior = { 0 };
     unsigned at = 0;
@@ -101,12 +108,18 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         float guard = smooth_level((lo + hi) / 28.f - .6f) * smooth_level(3.05f - (lo + hi) / 99.f);
         /* Spatial uses less contrast between the vocal range and the sides. */
         float amount = id == ROOM_SPATIAL ? .68f - .05f * guard : 1 - .78f * guard;
-        float width = x->width * image.detail * (1 - s->lag) * (1 - rise) * amount;
+        /* A strong centre elsewhere can hide a wide band. Reserve the
+         * part above 130% for bands with a clear centre of their own. */
+        float limit = spread + bias * guard;
+        if (bias && limit > x->width)
+            limit = x->width + (limit - x->width) * smooth_level((common - .50f) / .20f);
+        float lag = v->copies.lag[j];
+        float width = limit * image.detail * (1 - lag) * (1 - rise) * amount;
         /* Follow new sounds promptly, then let small changes settle.
          * Keep the fast retreat for a coherent source or a delayed copy. */
         float onset = smooth_level(3 * rise + new_side);
         float follow = width > b->width ? .11f + .25f * onset
-                                        : (!width || s->lag ? .52f : .39f) + .20f * onset;
+                                        : (!width || lag ? .52f : .39f) + .20f * onset;
         b->width = track_power(b->width, width, follow);
         float lift = 1 + x->dynamics * rise * (j < 4 ? 1.09f : j < 13 ? .94f : .66f);
         /* Restore bass lost to crossfeed. For a pan, compensate both

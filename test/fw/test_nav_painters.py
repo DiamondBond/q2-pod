@@ -2484,12 +2484,12 @@ def test_playback_group_opens_stocks_page_again_and_keeps_stock_button_ids(fw, g
         for choice, on, selected in [(power, True, 'Studio'), (room, True, 'Spatial'), (power, False, 'Spatial')]:
             click(ui, choice)
             assert value(ui, power) == ('On' if on else 'Off') and value(ui, room) == selected
-            assert value(ui, width) == '115%'
-            assert switch(smart) == 'switch_on'
+            assert value(ui, width) == ('130%' if on and selected == 'Spatial' else '115%')
+            assert value(ui, smart) == 'On'
             assert value(ui, dynamics) == ('Low' if on else 'Off')
             assert contrast.visible
-        assert settings.written == [('DSESTDSP', 80), ('SURROUND', 1), ('STEREOWIDTH', 17), ('WIDTHMODE', 1),
-                                    ('DSEFDSP', 80), ('DSEXROOM', 3), ('SURROUND', 0)]
+        assert settings.written == [('SURROUND', 1), ('STEREOWIDTH', 21), ('DSESTDSP', 80), ('WIDTHMODE', 1),
+                                    ('DSEFDSP', 71), ('DSEXROOM', 3), ('SURROUND', 0)]
     if group == 'Library & Folders':
         art = rows[-1]
         assert icon(art) == 'playset_foldercover' and C.string_at(fw.calls('widget_set_tr_text')[-1][1][1]) == b'playset_foldercover'
@@ -2511,6 +2511,38 @@ def test_playback_group_opens_stocks_page_again_and_keeps_stock_button_ids(fw, g
     playset(fw, ui, again)
     audioset(ui.top.addr, None)
     assert len(again.children) == 11  # the next open is the main page again
+
+
+@pytest.mark.parametrize('group', ['PLAY_DSE', 'PLAY_CHANNELS'])
+def test_panel_dse_hold_restores_the_original_width_row(fw, group):
+    ui, win, view, _, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset', SURROUND=b'1')
+    fw.var('settings__playset_sub', C.c_int).value = c_enum('PLAY_MAIN')[group]
+    playset(fw, ui, view)
+    audioset = fw.fn('ringnav_audioset', C.c_int, C.c_void_p, C.c_void_p)
+    audioset(win.addr, None)
+    width = row(ui, view, 'Stereo Width')
+    assert value(ui, width) == '115%'
+
+    def open_page(*_):
+        page = ui.window('playset_page')
+        playset(fw, ui, ui.add('scroll_view', page, name='scroll_view_playset'))
+        return audioset(page.addr, None)
+
+    fw.mock('navigator_to', open_page)
+    fw.fn('playback_dse_open', None)()
+    second = ui.top.child('scroll_view_playset')
+    click(ui, row(ui, second, 'Room'))
+    click(ui, row(ui, second, 'Smart Width'))
+    for child in ui.top.walk():
+        ui.fire(child, EVT_DESTROY)
+    ui.top = win
+    ui.fire(win, O['EVT_WINDOW_FOREGROUND'])
+    assert value(ui, width) == 'Auto'
+    if group == 'PLAY_DSE':
+        assert value(ui, row(ui, view, 'Room')) == 'Spatial'
+        assert value(ui, row(ui, view, 'Smart Width')) == 'Auto'
+    assert fw.fn('channel_step', C.c_int, C.c_int)(POD['POD_WIDTH_MODE'])
+    assert value(ui, width) == '130%'
 
 
 @pytest.mark.parametrize('saved,shown', [(None, 'On'), (b'1', 'On'), (b'0', 'Off'), (b'bad', 'On')])
@@ -2607,7 +2639,7 @@ def test_smart_width_and_dynamics_only_change_the_live_sound_if_saved(fw):
     mode, dynamics = view.children
     fw.mock('stock_locale_tr_trampoline', lambda loc, key, *_: ui.c({b'gain_low': 'Low', b'gain_high': 'High'}[C.string_at(key)]))
     click(ui, mode)
-    assert switch(mode) == 'switch_on'
+    assert value(ui, mode) == 'On'
     width = 256 | (7 << 3)
     assert shared['/tmp/q2crossfeed'] == width
     for level, name in [(1, 'Low'), (2, 'High'), (0, 'Off')]:
@@ -2619,7 +2651,7 @@ def test_smart_width_and_dynamics_only_change_the_live_sound_if_saved(fw):
     click(ui, mode)
     click(ui, dynamics)
     assert shared['/tmp/q2crossfeed'] == width
-    assert switch(mode) == 'switch_on' and value(ui, dynamics) == 'Off'
+    assert value(ui, mode) == 'On' and value(ui, dynamics) == 'Off'
 
 
 def test_night_listening_is_off_until_chosen_and_steps_through_low_and_high(fw):

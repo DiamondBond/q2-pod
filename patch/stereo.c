@@ -22,6 +22,8 @@ void stereo_reset(stereo_dsp *d, int rate) {
      * The small-angle approximation to tan(pi * Hz / rate) suffices even at 8 kHz. */
     d->shelf = 3.14159265f * 166 / rate;
     d->norm = 1 / (1 + d->shelf * (1.41421356f + d->shelf));
+    d->detector = 3.14159265f * 240 / rate;
+    d->detector_norm = 1 / (1 + d->detector * (1.41421356f + d->detector));
     d->follow = 40.0f / rate; /* 25 ms */
 }
 
@@ -127,21 +129,22 @@ static inline float dynamics_lift(stereo_dsp *d, float top, float amount) {
     return amount > 1 - h->hit ? 1 - h->hit : amount;
 }
 
-/* The extra side for a second-order shelf. Two trapezoidal integrators keep the
- * low corner accurate even at 384 kHz. At full width the numerator is
- * 1.5 s^2 + sqrt(3) s + 1 over s^2 + sqrt(2) s + 1. Blend in just the difference. */
-static inline float extra_side(stereo_dsp *d, float side) {
-    stereo_history *h = &d->history;
-    float g = d->shelf;
-    float high = (side - h->bass - (1.41421356f + g) * h->band) * d->norm;
+/* Two trapezoidal integrators keep the low corner accurate even at
+ * 384 kHz. The detectors take just the high pass. The shelf adds some
+ * band pass to give 1.5 s^2 + sqrt(3) s + 1 over s^2 + sqrt(2) s + 1. */
+static inline float upper(stereo_filter *h, float in, float g, float norm, float mix) {
+    float high = (in - h->bass - (1.41421356f + g) * h->band) * norm;
     float band = h->band + g * high;
     h->band = band + g * high;
     h->bass += 2 * g * band;
     h->band = sample(h->band), h->bass = sample(h->bass);
-    return high + 0.63567449f * band; /* 2 * (sqrt(3) - sqrt(2)) */
+    return high + mix * band;
 }
 
 static inline void clear_image(stereo_history *h) {
+    h->mid = h->side = (stereo_filter){ 0 };
+    h->meter = (width_meter){ 0 };
+    h->mid_power = h->side_power = 0;
     h->ll = h->rr = h->lr = 0;
     h->spread = h->want_spread = 0;
     h->measured = 0;
@@ -167,9 +170,22 @@ static inline float ambience(stereo_dsp *d, float l, float r) {
     h->ll += x * x;
     h->rr += y * y;
     h->lr += x * y;
+    /* A centred kick can hide an already wide backing from the broadband
+     * detector. As in the rooms, leave deep bass out of the width check. */
+    float m = analysis_sample(upper(&h->mid, x + y, d->detector, d->detector_norm, 0));
+    float s = analysis_sample(upper(&h->side, x - y, d->detector, d->detector_norm, 0));
+    h->mid_power += m * m;
+    h->side_power += s * s;
     if (++h->measured >= window) {
         width_image image = width_analyse(h->ll, h->rr, h->lr, 0);
-        h->want_spread = image.detail * (1 - image.side);
+        width_measure(&h->meter, h->side_power, .5f * (h->mid_power + h->side_power));
+        h->mid_power = h->side_power = 0;
+        /* Hold the last target while sliding out. Otherwise leaving Auto
+         * could briefly restore the full amount before the fade ends. */
+        if (h->smart.choice) {
+            float scale = width_scale(&h->meter, h->smart.choice == WIDTH_AUTO);
+            h->want_spread = image.detail * (1 - image.side) * scale;
+        }
         h->ll = analysis_sample(.75f * h->ll);
         h->rr = analysis_sample(.75f * h->rr);
         h->lr = analysis_sample(.75f * h->lr);
@@ -184,14 +200,16 @@ static inline void smart_frame(stereo_dsp *d, float *a, float *dry) {
     float amount = advance(&h->smart);
     if (!amount) {
         if (dry) *dry = peak(a[0], a[1]);
-        h->bass = h->band = 0;
+        h->shelf = (stereo_filter){ 0 };
         h->silent = 0;
         clear_image(h);
         return;
     }
     float l = sample(a[0]), r = sample(a[1]);
     float top = peak(l, r);
-    float extra = amount * extra_side(d, ambience(d, l, r));
+    float side = ambience(d, l, r);
+    /* 2 * (sqrt(3) - sqrt(2)) */
+    float extra = amount * upper(&h->shelf, side, d->shelf, d->norm, .63567449f);
     extra *= headroom(d, top, __builtin_fabsf(extra));
     if (dry) { *dry = amount < 0.04f && top > 1 ? 1 + (top - 1) * (1 - 25 * amount) : 0; }
     a[0] = l + extra, a[1] = r - extra;
@@ -300,11 +318,13 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
     setting &= (1 << ROOM_SHIFT) - 1;
     int level = setting & ((1 << WIDTH_SHIFT) - 1), width = (setting >> WIDTH_SHIFT) & WIDTH_MASK;
     int dynamics = setting >> DYNAMICS_SHIFT;
-    if (width > WIDTH_STEPS || level > FEED_SURROUND || (unsigned)dynamics >= DYNAMICS_LEVELS)
+    if ((width > WIDTH_STEPS && !(width == WIDTH_AUTO && (setting & WIDTH_SMART))) ||
+        level > FEED_SURROUND || (unsigned)dynamics >= DYNAMICS_LEVELS)
         width = level = dynamics = 0;
     int fade = d->started ? d->feed.rate / 50 : 0;
     stereo_history *h = &d->history;
-    int percent = width ? width_percent(width - 1) : 100;
+    /* Spatial can add another 20 points in the midrange inside studio_split. */
+    int percent = width == WIDTH_AUTO ? 130 : width ? width_percent(width - 1) : 100;
     int smart = (setting & WIDTH_SMART) && percent > 100 ? width : 0;
     if (smart) width = 0;
     int room = level == FEED_SURROUND;
@@ -314,7 +334,7 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
     /* Both rooms measure coherence and attacks before routing each band.
      * Let any previous controls slide out instead of applying them twice. */
     int controls = frames && (d->room || (room && !d->unavailable))
-                       ? room_controls(d, room, extra, .2f * dynamics)
+                       ? room_controls(d, room, extra, smart == WIDTH_AUTO, .2f * dynamics)
                        : 0;
     if (room && d->request && d->started) {
         /* A new room's defaults must not lift the old signal during a slow read. */

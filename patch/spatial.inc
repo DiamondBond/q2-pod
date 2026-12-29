@@ -31,10 +31,17 @@ typedef struct {
     covariance band;
     float energy, mid, side, width, rise, detail;
 } spatial_bin;
-enum { ROOM_BANDS = 23 };
+/* Whole bands from roughly 500 Hz to 8 kHz at either base rate. */
+enum { ROOM_BANDS = 23, COPY_FIRST = 11, COPY_END = 190 };
 typedef struct {
-    float baseline, room, hold, lag;
-    unsigned frames, tick;
+    unsigned tick;
+    int delay;
+    float match, lag[ROOM_BANDS];
+    float cross[COPY_END - COPY_FIRST][2];
+} copy_meter;
+typedef struct {
+    float baseline, room, hold;
+    unsigned frames;
 } scene_state;
 
 typedef struct {
@@ -46,11 +53,14 @@ typedef struct {
     float floor[3], impact;
     float wet_early[2 * EARLY], wet_late[2 * BLOCK];
     float side_body;
+    width_meter meter;
+    copy_meter copies;
 } spatial_stream;
 typedef struct spatial {
     bank room, early;
     float left[WINDOW / 4], right[WINDOW];
     unsigned direct, bass, body, top, lag_frames, width_end;
+    int automatic;
     float window[WINDOW], taper[FREQ];
     float width, dynamics;
     double power[FREQ + 1][4];
@@ -201,45 +211,120 @@ static inline float track_power(float old, float x, float a) {
     return y > 1e-18f ? y : 0;
 }
 
-/* A single source with interchannel delay may look like diffuse sound.
- * Check normalised correlation at either sign of delay up to 5 ms.
- * Difference the samples for this test only. Never shift the music. */
-static float delayed_copy(spatial *x, const float *input) {
+/* In the mid/side check, compare two 1:2:1 averages four frames apart.
+ * This rejects steady bass and softens the treble where half a sample
+ * of delay after downsampling can hide a copy. Only the detector sees it. */
+static inline float lag_sample(const float *p, int sides) {
+    if (!sides) return p[0] - .90f * p[-2];
+    return (p[0] - p[-8]) + 2 * (p[-2] - p[-10]) + (p[-4] - p[-12]);
+}
+
+/* Search either sign of delay up to 5 ms. Split the original sample
+ * budget between L/R and mid/side, still testing every whole-frame lag. */
+static float delay_score(spatial *x, const float *input, int sides, int step) {
     int lag = x->lag_frames;
-    /* Only the right channel slides. Keep just the left samples used by every lag. */
+    int first = sides ? 6 : 1;
     float left = 0, maximum = 0;
     int count = 0;
-    for (int i = lag + 1; i < WINDOW - lag; i += 4) {
-        float a = analysis_sample(input[2 * i] - .90f * input[2 * i - 2]);
+    for (int i = lag + first; i < WINDOW - lag; i += step) {
+        const float *p = input + 2 * i;
+        float a = lag_sample(p, sides);
+        if (sides) a += lag_sample(p + 1, sides);
+        a = analysis_sample(a);
         x->left[count++] = a;
         left += a * a;
     }
     if (left < 1e-15f) return 1;
-    for (int i = 1; i < WINDOW; ++i)
-        x->right[i] = analysis_sample(input[2 * i + 1] - .90f * input[2 * i - 1]);
+    for (int i = first; i < WINDOW; ++i) {
+        const float *p = input + 2 * i;
+        float b = lag_sample(p + 1, sides);
+        if (sides) b -= lag_sample(p, sides);
+        x->right[i] = analysis_sample(b);
+    }
     /* Test four delays in parallel without changing the order of any
      * dot product. Start with zero for mono. At 44.1 and 48 kHz a side
      * of the search is exactly 55 or 60 full vectors. */
     for (int k = 0; k <= 2 * lag; k += 4) {
         int d = !k ? 0 : k <= lag ? -k : k - lag - 3;
         four right = { 0 }, product = { 0 };
-        const float *start = x->right + (lag + 1 + d);
+        const float *start = x->right + (lag + first + d);
         for (int i = 0; i < count; ++i) {
-            four b = LOAD(start + 4 * i);
+            four b = LOAD(start + step * i);
             right += b * b;
             product += b * x->left[i];
         }
         for (int j = 0; j < 4; ++j) {
             /* Even the smallest denominator caps these scores at .64,
-             * below the .76 threshold. Avoid both tiny products. */
+             * below either threshold. Avoid both tiny products. */
             float p = product[j];
             if (__builtin_fabsf(p) < 8e-16f) continue;
             float score = p * p / (left * right[j] + 1e-30f);
-            if (score > maximum) maximum = score;
+            if (score > maximum) {
+                maximum = score;
+                if (sides) x->stream.copies.delay = 2 * (d + j) + (p < 0);
+            }
         }
-        if (maximum >= .98f) break;
+        if (maximum >= (sides ? .84f : .98f)) return 1;
     }
-    return raised((maximum - .76f) / .22f);
+    /* A double between lags can peak below a whole-frame copy. */
+    return sides ? raised((maximum - .72f) / .12f) : raised((maximum - .76f) / .22f);
+}
+
+/* A delayed mid in the sides rotates in phase across a band. Average
+ * each bin in time before summing magnitudes, or the rotation can hide
+ * a strong match. For M=L+R and S=L-R, the real and imaginary parts
+ * of M S* are left minus right power and -2 Im(L R*). */
+static float band_copy(spatial *x, unsigned lo, unsigned hi, float ms, float relief) {
+    if (lo < COPY_FIRST || hi > COPY_END) return ms;
+    const double *a = x->power[lo], *z = x->power[hi];
+    double power = (z[0] - a[0]) + (z[1] - a[1]), common = 2 * (z[2] - a[2]);
+    /* Normalise first so a loud passage cannot outweigh a quiet one. */
+    float mid = power + common, side = power - common;
+    float norm = mid > 1e-15f && side > 1e-15f ? 1 / __builtin_sqrtf(mid * side) : 0;
+    float coherence = 0, balance = 0, real = 0;
+    for (unsigned k = lo; k < hi; ++k) {
+        const double *u = x->power[k], *v = x->power[k + 1];
+        float *c = x->stream.copies.cross[k - COPY_FIRST];
+        c[0] = follow_component(c[0], norm * (float)((v[0] - u[0]) - (v[1] - u[1])));
+        c[1] = follow_component(c[1], norm * (float)(2 * (u[3] - v[3])));
+        coherence += __builtin_sqrtf(c[0] * c[0] + c[1] * c[1]);
+        balance += __builtin_fabsf(c[0]);
+        real += c[0];
+    }
+    if (!norm) return ms;
+    /* One pan keeps the same louder ear. Opposite pans alone can
+     * alternate ears but have little energy out of phase. Require both
+     * cues before a local match can withhold added width. */
+    float reversal = balance - __builtin_fabsf(real);
+    float phase = coherence - balance;
+    float local = smooth_level((coherence - .65f) / .15f) *
+                  smooth_level((reversal - .025f) / .05f) * smooth_level((phase - .025f) / .10f);
+    ms -= relief * smooth_level((.50f - coherence) / .25f);
+    return local > ms ? local : ms;
+}
+
+static void delayed_copy(spatial *x, const float *input, const unsigned short *edges, unsigned n) {
+    copy_meter *m = &x->stream.copies;
+    if (!x->width) {
+        if (m->tick) memset(m, 0, sizeof *m);
+        return;
+    }
+    if (m->tick++ % 4) return;
+    /* At startup only the last hop has audio. Keep the denser L/R
+     * check until there is enough history to compare mid and side. */
+    int ready = x->stream.meter.share != 0;
+    float lr = delay_score(x, input, 0, ready ? 8 : 4);
+    int delay = m->delay;
+    float ms = ready && lr < 1 ? delay_score(x, input, 1, 8) : 0;
+    /* A moving copy can lose coherence within each band. Only release
+     * unrelated backing while the delay and polarity both stay put. */
+    if (delay != m->delay) m->match = 0;
+    m->match = follow_component(m->match, ms);
+    float relief = ms * smooth_level((m->match - .65f) / .23f);
+    for (unsigned j = 0; j < n; ++j) {
+        float local = band_copy(x, edges[j], edges[j + 1], ms, relief);
+        m->lag[j] = lr > local ? lr : local;
+    }
 }
 
 static inline vector spatial_scale(vector v, four g) { return (vector){ v.re * g, v.im * g }; }

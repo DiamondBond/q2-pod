@@ -1,6 +1,8 @@
 # Changelog
 
 - **2.1.5**:
+  - Choose **Playback → DSE → Smart Width → Auto** to adjust width as the music changes. Auto keeps your manual percentage for later. Both **On** and **Auto** ease off on nearly mono and very wide recordings.
+  - Until you save a width, **Studio** starts at **115%** and **Spatial** at **130%**. Spatial Auto can reach **150%** in the midrange when the backing has room to spread.
   - On the **DSP Panel**, hold **DSE** or hold Centre with DSE selected to open **Playback → DSE**. Press Return to see your changes on the panel.
   - In the **App Store**, install [Calories](https://github.com/lampsonlnguyen/q2-calories) to log meals and activities offline, or [Audiobookshelf](https://github.com/mkitza/q2-audiobookshelf) to stream books from your server and download them to the card.
   - The **Games** tab adds [Charades](https://github.com/lampsonlnguyen/q2-charade). Guess the word on the screen while your friends act it out. Your music keeps playing.

@@ -213,6 +213,44 @@ def test_a_glass_tile_has_quick_settings_edges(fw, card):  # noqa: F811
     assert len(tile.px) > 134 * 75 and {at: drawn[at] for at in tile.px} == tile.px
 
 
+def test_auto_compares_with_off_and_keeps_the_manual_slider_closed(fw):
+    p = Panel(fw, STEREOWIDTH=4, WIDTHMODE=2)
+    assert p.labels(1) == ['Smart Width', 'Auto']
+    p.click(1)
+    assert p.labels(1) == ['Smart Width', 'Off', 'Hold · 90%']
+    p.click(1)
+    assert p.labels(1) == ['Smart Width', 'Auto']
+    p.touch(1)
+    p.poll(O['RATE_HOLD_MS'])
+    assert p.routes == [b'dialog/sortselect_dialog'] and pod_value(fw, 'POD_WIDTH') == 4
+
+
+def test_auto_compares_at_the_room_default_until_a_percentage_is_saved(fw):
+    p = Panel(fw, WIDTHMODE=2)
+    p.click(3)
+    assert p.labels(3) == ['DSE', 'Studio'] and p.labels(1) == ['Smart Width', 'Auto']
+    p.click(1)
+    assert p.labels(1) == ['Smart Width', 'Off', 'Hold · 115%']
+    p.click(3)
+    assert p.labels(3) == ['DSE', 'Spatial'] and p.labels(1) == ['Smart Width', 'Off', 'Hold · 130%']
+    p.click(1)
+    assert p.labels(1) == ['Smart Width', 'Auto']
+    p.click(3)
+    assert p.labels(3) == ['DSE', 'Studio'] and p.labels(1) == ['Smart Width', 'Auto']
+    # Explicitly choosing even the current percentage should pin it across rooms.
+    assert ask(fw, p.card, b'a\ndsp set width=115').startswith(b'a ok\ndsp width=115 smart=auto ')
+    p.click(3)
+    p.click(1)
+    assert p.labels(3) == ['DSE', 'Spatial'] and p.labels(1) == ['Smart Width', 'Off', 'Hold · 115%']
+
+
+def test_choosing_a_manual_width_and_off_together_cancels_auto_recall(fw):
+    p = Panel(fw, STEREOWIDTH=17, WIDTHMODE=2)
+    assert ask(fw, p.card, b'a\ndsp set width=140 smart=off').startswith(b'a ok\ndsp width=140 smart=off ')
+    p.click(1)
+    assert p.labels(1) == ['Smart Width', 'On', 'Hold · 140%']
+
+
 def test_panel_taps_keep_width_and_offer_the_slider_only_when_needed(fw):
     p = Panel(fw, CROSSFEED=2)
     p.click(1)

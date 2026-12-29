@@ -1555,14 +1555,14 @@ def test_shortcut_opens_directly_on_simple_presets_and_returns_to_the_caller(fw,
     assert p.ui.tab == tab and p.ui.screen == HOME and not p.ui.origin
 
 
-@pytest.mark.parametrize('mode, dynamics, word', [(2, 3, 256 | (2 << 9)), (1, 1, 0)])
+@pytest.mark.parametrize('mode, dynamics, word', [(2, 3, 256 | (2 << 9)), (1, 1, 0), (3, 1, 256 | (31 << 3))])
 def test_preset_shortcut_recalls_effects_without_needing_a_saved_percentage(fw, mode, dynamics, word):
     from test_crossfade import Shared
     shared = Shared(fw)
     pair = peak(fw, 3)
     pair.width_mode, pair.dynamics = mode, dynamics
     p = page(fw, files={f'{SAVED}/Pair.peq': b'Q2PEQ02\0' + bytes(pair)},
-             values={('Q2POD', 'STEREOWIDTH'): '16', ('Q2POD', 'WIDTHMODE'): str(2 - mode), ('Q2POD', 'DYNAMICS'): '1'})
+             values={('Q2POD', 'STEREOWIDTH'): '16', ('Q2POD', 'WIDTHMODE'): str(mode % 2), ('Q2POD', 'DYNAMICS'): '1'})
     fw.mock('fw_rename', lambda src, dst, *_: (shared if C.string_at(dst).startswith(b'/tmp/') else p.card).rename(src, dst))
     origin = shortcut_presets(p)
     p.handler(dict(p.rows())['Pair.peq'], EVT_CLICK)()
@@ -1725,7 +1725,7 @@ def test_two_presets_on_the_same_jack_switch_gain_and_stereo_effects_with_the_eq
     p.click('1  ', 'Gain', '+2.0 dB')
     p.ret()
     p.click('Presets', 'Save editor preset', 'Output gain High', 'Output gain Keep current', 'Crossfeed Off')
-    p.click('Stereo Width', '100%', 'Smart Width On', 'Smart Width Keep current', 'Dynamics Low', 'Dynamics High',
+    p.click('Stereo Width', '100%', 'Smart Width On', 'Smart Width Auto', 'Smart Width Keep current', 'Dynamics Low', 'Dynamics High',
             'Dynamics Keep current', 'Save as Manual 01')
     assert p.captions()[:2] == ['Output gain Low', 'Crossfeed Low']
     assert p.captions()[3:6] == ['Stereo Width 100%', 'Smart Width Off', 'Dynamics Off']
@@ -2877,6 +2877,15 @@ def test_app_dsp_reads_and_sets_the_five_choices_without_touching_eq_or_gain(fw)
     assert p.card.files[ACTIVE] == before and ask(fw, p.card, b'e\nget').startswith(b'e ok\nmode 3eq\n')
 
 
+def test_app_dsp_auto_keeps_the_manual_percentage(fw):
+    p, shared = dsp_page(fw, STEREOWIDTH=0)
+    assert ask(fw, p.card, b'a\ndsp set smart=auto').startswith(b'a ok\ndsp width=50 smart=auto ')
+    assert shared['/tmp/q2crossfeed'] == 256 | (31 << 3)
+    assert ask(fw, p.card, b'b\ndsp set smart=on').startswith(b'b ok\ndsp width=50 smart=on ')
+    assert shared['/tmp/q2crossfeed'] == 1 << 3
+    assert p.config == [('Q2POD', 'WIDTHMODE', 2), ('Q2POD', 'WIDTHMODE', 1)]
+
+
 def test_app_dsp_width_uses_percent_for_both_sets_of_saved_ids(fw):
     p, shared = dsp_page(fw, EQ_OFF, WIDTHMODE=1)
     for i, percent in enumerate([*range(50, 151, 10), *range(55, 150, 10)]):
@@ -2885,6 +2894,15 @@ def test_app_dsp_width_uses_percent_for_both_sets_of_saved_ids(fw):
         assert p.config[-1] == ('Q2POD', 'STEREOWIDTH', i)
         assert shared['/tmp/q2crossfeed'] == (0 if i == 5 else (i + 1) << 3) | (256 if percent > 100 else 0)
     assert p.card.state().mode == EQ_OFF and fw.calls('stock_eq_trampoline')
+
+
+@pytest.mark.parametrize('level, expected', [('off', 0), ('low', 1)])
+def test_leaving_a_room_applies_dynamics_to_the_destination(fw, level, expected):
+    p, shared = dsp_page(fw, SURROUND=1, DYNAMICS=2)
+    reply = ask(fw, p.card, f'a\ndsp set crossfeed=high dynamics={level} smart=auto'.encode())
+    assert reply == f'a ok\ndsp width=115 smart=auto dynamics={level} crossfeed=high surround=paused\n'.encode()
+    assert shared['/tmp/q2crossfeed'] == (expected << 9) | 256 | (31 << 3) | 3
+    assert ('Q2POD', 'DYNAMICS', expected) in p.config
 
 
 def test_app_dsp_headphone_settings_keep_the_paused_effect_across_an_output_change(fw):
@@ -2926,6 +2944,16 @@ def test_app_dsp_reports_a_partial_save_and_reads_back_what_played(fw):
     assert shared['/tmp/q2crossfeed'] == (2 << 9) | (7 << 3)
 
 
+def test_failed_first_auto_save_falls_back_to_the_packed_smart_bit(fw):
+    p, shared = dsp_page(fw)
+    fw.mock('write_int_config', lambda v, s, k, *_: -int(C.string_at(k) == b'WIDTHMODE'))
+    assert ask(fw, p.card, b'a\ndsp set surround=on smart=auto width=150').startswith(b'a error ')
+    assert ask(fw, p.card, b'b\ndsp get').startswith(b'b ok\ndsp width=150 smart=on ')
+    assert shared['/tmp/q2crossfeed'] & 256
+    fw.mock('write_int_config', lambda *_: 0)
+    assert ask(fw, p.card, b'c\ndsp set smart=auto').startswith(b'c ok\ndsp width=150 smart=auto ')
+
+
 def test_a_failed_pause_exit_cannot_resume_the_room_or_overwrite_shared_width(fw):
     p, shared = dsp_page(fw, SURROUND=2, CROSSFEED=2, STEREOWIDTH=6, WIDTHMODE=1)
     change = b'dsp set surround=off crossfeed=off width=150 smart=off'
@@ -2938,6 +2966,15 @@ def test_a_failed_pause_exit_cannot_resume_the_room_or_overwrite_shared_width(fw
     assert shared['/tmp/q2crossfeed'] == 11 << 3
 
 
+def test_partial_dsp_save_uses_the_width_of_the_room_actually_playing(fw):
+    p, shared = dsp_page(fw, SURROUND=1, DSEXROOM=3, STEREOWIDTH=21, WIDTHMODE=1)
+    assert ask(fw, p.card, b'a\ndsp get').startswith(b'a ok\ndsp width=130 ')
+    fw.mock('write_int_config', lambda v, s, k, *_: -int(C.string_at(k) == b'CROSSFEED'))
+    assert ask(fw, p.card, b'b\ndsp set surround=off crossfeed=medium').startswith(b'b error ')
+    assert ask(fw, p.card, b'c\ndsp get') == b'c ok\ndsp width=115 smart=on dynamics=off crossfeed=off surround=off\n'
+    assert shared['/tmp/q2crossfeed'] == 256 | (18 << 3)
+
+
 def test_app_dsp_does_not_overwrite_the_open_width_slider(fw):
     from test_misc import xf
     p, shared = dsp_page(fw)
@@ -2945,12 +2982,27 @@ def test_app_dsp_does_not_overwrite_the_open_width_slider(fw):
     xf(fw).page, xf(fw).ctx = p.page, 8  # XFADE_WIDTH
     fw.fn('width_preview', None, C.c_int)(6)
     assert ask(fw, p.card, b'a\ndsp set smart=on width=110') == b'a error The Q2 is editing Stereo Width\n'
+    assert ask(fw, p.card, b'aa\ndsp set smart=auto') == b'aa error The Q2 is editing Stereo Width\n'
     assert ask(fw, p.card, b'a1\ndsp set surround=on').startswith(b'a1 error ')
     assert not p.config and shared['/tmp/q2crossfeed'] == 7 << 3
     assert ask(fw, p.card, b'b\ndsp set dynamics=low').startswith(b'b ok\ndsp width=110 smart=off dynamics=low ')
     assert p.config == [('Q2POD', 'DYNAMICS', 1)]
     xf(fw).ctx = 0  # Crossfade's slider: another setting's
     assert ask(fw, p.card, b'c\ndsp set width=125').startswith(b'c ok\ndsp width=125 ')
+
+
+def test_dynamics_during_a_width_preview_preserves_the_room_default(fw):
+    from test_misc import xf
+    p, _ = dsp_page(fw, SURROUND=1)  # Studio active, first width save missing
+    assert ask(fw, p.card, b'a\ndsp get').startswith(b'a ok\ndsp width=115 ')
+    xf(fw).page, xf(fw).ctx = p.page, 8
+    fw.fn('width_preview', None, C.c_int)(9)
+    assert ask(fw, p.card, b'b\ndsp set dynamics=high').startswith(b'b ok\ndsp width=140 smart=on dynamics=high ')
+    assert p.config == [('Q2POD', 'STEREOWIDTH', 21), ('Q2POD', 'DSESTDSP', 122)]
+    fw.fn('width_preview', None, C.c_int)(17)  # cancel the preview
+    xf(fw).ctx = 0
+    assert fw.fn('room_step', C.c_int, C.c_int)(0)
+    assert ask(fw, p.card, b'c\ndsp get').startswith(b'c ok\ndsp width=130 ')
 
 
 @pytest.mark.parametrize('settings', [dict(STEREOWIDTH=6, WIDTHMODE=1), dict(SURROUND=1, DSESTDSP=48)])
