@@ -90,7 +90,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
     float sum = 0, roots = 0, diffuse = 0, attacks = 0;
     four last = { 0 }, prior = { 0 };
     unsigned at = 0;
-    float left = 0, solo = 0;
+    float left = 0, solo = 0, prior_pan = 0;
     for (unsigned j = 0; j < COUNT; ++j) {
         unsigned lo = edges[j], hi = edges[j + 1];
         const double *a = x->power[lo], *z = x->power[hi];
@@ -106,16 +106,30 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         float rise = studio_attack(b, p, total, !j, v->impact, j > 1 ? adjacent : 0);
         width_image image = width_analyse(b->band.l, b->band.r, b->band.re, b->band.im);
         float common = image.common, rank = image.rank;
-        /* A single pan can move without widening the backing. Count
-         * at most its own difference power, never a phase-only lead. */
+        /* A single pan can straddle two bands. Count only adjacent
+         * contributions leaning to the same ear, each capped at its own
+         * difference power. A phase-only lead contributes nothing. */
+        float here = 0;
         if (id == ROOM_SPATIAL && x->automatic && lo > x->bass && hi <= x->width_end &&
             rank > .90f && power > 1e-12f) {
             float pan = 2 * (band.l - band.r) * image.pan;
             float difference = power - 2 * band.re;
             if (pan > difference) pan = difference;
             pan *= smooth_level((rank - .90f) / .08f);
-            if (pan > solo) solo = pan;
+            if (pan > 0) {
+                here = image.pan < 0 ? -pan : pan;
+                if (pan > solo) solo = pan;
+                if (prior_pan && (here < 0) == (prior_pan < 0)) {
+                    /* Use only the bin on each side of this boundary. */
+                    const double *u = x->power[lo - 1], *w = x->power[lo + 1];
+                    float edge = (w[0] - u[0]) + (w[1] - u[1]) - 2 * (w[2] - u[2]);
+                    float both = pan + __builtin_fabsf(prior_pan);
+                    if (both > edge) both = edge;
+                    if (both > solo) solo = both;
+                }
+            }
         }
+        prior_pan = here;
         /* Spatial's longer reflections can reinforce a cymbal attack. Ease
          * both ears' new reflections and the direct lift from 4 to 8 kHz. */
         float high = smooth_level((lo + hi) * treble - 1);

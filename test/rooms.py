@@ -784,13 +784,32 @@ def auto_width(process, rate):
     angle = np.pi/4*np.interp(t, [1, 1.25, 2.5, 2.75], [1, 0, 0, 1])
     moving = pair(mid, .5*side) + lead[:, None]*np.column_stack((np.cos(angle), np.sin(angle)))
 
-    def backing(flags):
-        y = process(moving, rate, 3, flags)
-        s = (y[:, 0]-y[:, 1]).reshape(8, rate//2)[[1, 4, 7]]
-        return np.linalg.norm(np.fft.rfft(s*np.hanning(rate//2))[:, 700:1800], axis=1)
+    def backing_gain(x):
+        def backing(flags):
+            y = process(x, rate, 3, flags, check_fp=True)
+            s = (y[:, 0]-y[:, 1]).reshape(8, rate//2)[[1, 4, 7]]
+            return np.linalg.norm(np.fft.rfft(s*np.hanning(rate//2))[:, 700:1800], axis=1)
 
-    gain = 20*np.log10(backing(AUTO)/backing(0))
+        return 20*np.log10(backing(AUTO)/backing(0))
+
+    gain = backing_gain(moving)
     assert np.ptp(gain) < .3 and np.min(gain) > .5, (rate, gain)
+
+    # Hold the pan and let the note drift over the boundary at bin 133.
+    bins = 132.5 + np.interp(t, [1, 1.25, 2.5, 2.75], [-3, 0, 0, 3])
+    moving = pair(mid, .5*side)
+    moving[:, 0] += .032*np.sin(2*np.pi*np.cumsum(bins)/1024)
+    for x in (moving, moving[:, ::-1]):
+        gain = backing_gain(x)
+        assert np.ptp(gain) < .3 and np.min(gain) > .7, (rate, gain)
+
+    # Two distinct notes in the same ear, separated across that boundary,
+    # must not get the extra width allowed for a single moving note.
+    phase = 2*np.pi*rate*t/1024
+    separate = pair(mid, .5*side)
+    separate[:, 0] += .032/np.sqrt(2)*(np.sin(131*phase) + np.sin(134*phase))
+    gain = backing_gain(separate)
+    assert np.all((.3 < gain) & (gain < .85)), (rate, gain)
 
 
 def direct(process, rate, noise, impulse):
