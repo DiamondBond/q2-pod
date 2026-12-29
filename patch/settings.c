@@ -554,7 +554,9 @@ static int save_channel(int i, int value) {
     if (i == POD_WIDTH_MODE) resume_auto = !value && width_mode == SMART_AUTO;
     if (i == POD_WIDTH && value != WIDTH_BY_ROOM) resume_auto = 0;
     *stored = value;
-    *pods[i].value = i == POD_WIDTH ? room_width(active_room(), value) : value;
+    /* headphones resolves this marker after the room change, keeping any preview live. */
+    if (i == POD_WIDTH && value == WIDTH_BY_ROOM) return 1;
+    *pods[i].value = value;
     if (i == POD_WIDTH_MODE) pod_text(POD_WIDTH);
     /* Publish the room name only after its on/off and pause state is known. */
     if (i != POD_CROSSFEED && i != POD_SURROUND && i != POD_ROOM) pod_text(i);
@@ -617,7 +619,7 @@ static int headphones(int level, int mode, int room, mix_edit edit) {
     int ok = (mode || save_channel(POD_SURROUND, 0)) && save_channel(POD_CROSSFEED, level) &&
              save_channel(POD_ROOM, room) && (!mode || save_channel(POD_SURROUND, mode));
     if (ok) {
-        if (!editing) ok = save_channel(POD_WIDTH, width);
+        ok = save_channel(POD_WIDTH, width);
         if (ok && pending >= 0) ok = save_mix(to, pending);
         ok &= save_channel(POD_WIDTH_MODE, edit.smart - 1);
         if (edit.width && saved_width == width) resume_auto = 0;

@@ -2972,6 +2972,20 @@ def test_app_dsp_does_not_overwrite_the_open_width_slider(fw):
     assert ask(fw, p.card, b'c\ndsp set width=125').startswith(b'c ok\ndsp width=125 ')
 
 
+def test_dynamics_during_a_width_preview_preserves_the_room_default(fw):
+    from test_misc import xf
+    p, _ = dsp_page(fw, SURROUND=1)  # Studio active, first width save missing
+    assert ask(fw, p.card, b'a\ndsp get').startswith(b'a ok\ndsp width=115 ')
+    xf(fw).page, xf(fw).ctx = p.page, 8
+    fw.fn('width_preview', None, C.c_int)(9)
+    assert ask(fw, p.card, b'b\ndsp set dynamics=high').startswith(b'b ok\ndsp width=140 smart=on dynamics=high ')
+    assert p.config == [('Q2POD', 'STEREOWIDTH', 21), ('Q2POD', 'DSESTDSP', 122)]
+    fw.fn('width_preview', None, C.c_int)(17)  # cancel the preview
+    xf(fw).ctx = 0
+    assert fw.fn('room_step', C.c_int, C.c_int)(0)
+    assert ask(fw, p.card, b'c\ndsp get').startswith(b'c ok\ndsp width=130 ')
+
+
 @pytest.mark.parametrize('settings', [dict(STEREOWIDTH=6, WIDTHMODE=1), dict(SURROUND=1, DSESTDSP=48)])
 def test_app_edits_the_destination_and_never_saves_a_room_width_preview(fw, settings):
     from test_misc import xf
