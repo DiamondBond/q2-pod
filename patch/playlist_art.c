@@ -312,9 +312,10 @@ static int tile(char (*cover)[540], unsigned k, const char *at, unsigned *left) 
 /* The 2x2 of s's albums, named at: the first four with art in song id order, so songs added after
  * them leave the picture as it is; each album's Cover Flow art when built, else its song's art
  * found as Cover Flow's build finds it (as Now Playing does, its folder's cover.jpg taken even when
- * other albums share the folder). None with art, or a 2x2 that failed: marked, unless the card went
- * or an ffmpeg was killed. Albums Cover Flow found none for are not tried: each could cost an
- * ffmpeg. ponytail: PL_TRIES builds, so a big playlist without art costs a bounded wait; a shared
+ * other albums share the folder). Mark missing art or failed tiling unless the page closed, the
+ * card went away or filled up, or ff_kills changed. If publish fails, leave the finished 2x2
+ * unmarked so the next open retries it. Skip albums Cover Flow marked empty to save an ffmpeg.
+ * ponytail: PL_TRIES builds, so a big playlist without art costs a bounded wait; a shared
  * folder's cover.jpg Cover Flow refused is not looked for. */
 /* ponytail: an album Cover Flow hasn't built is decoded in demo (album_art, toolsGetAlbumCover
  * under stock's art locks), so a bad embedded cover can take demo down, once per album (the note
@@ -347,9 +348,10 @@ static int four(pl_songs_t *s, const char *at, unsigned kills) {
     }
     /* stopped (the page closed, a join waits): nothing named, no marker; the 2x2 its own time */
     unsigned left = FF_WAIT_MS;
-    int made = k && !pl.cancel && tile(cover, k, at, &left) && publish(at, &left);
-    /* a card that filled up meanwhile is no answer either: the next open with room tries again */
-    if (!made && !pl.cancel && kills == ff_kills && !access(ART_DIR, 0) && card_space(ART_DIR))
+    int whole = k && !pl.cancel && tile(cover, k, at, &left), made = whole && publish(at, &left);
+    /* a card that filled up meanwhile, or refused a whole 2x2 its name, is no answer either: the
+     * next open with room tries again */
+    if (!whole && !pl.cancel && kills == ff_kills && !access(ART_DIR, 0) && card_space(ART_DIR))
         mark(at);
     for (unsigned i = 0; i < 4; ++i)
         if (temp & 1u << i) unlink(cover[i]);
@@ -374,13 +376,12 @@ static int pl_build(pl_job_t *j, pl_batch_t *b, int waiting) {
     } else if (n < 0) {
         /* by ffmpeg alone: any file the user drops there, which stock's decoder in demo could die
          * on at every open */
-        if (ff_thumb(src, named(path, at, ".tmp.jpg"), ART_SIZE, ART_SIZE, &left) && !pl.cancel &&
-            publish(at, &left))
-            return 1;
+        int whole = ff_thumb(src, named(path, at, ".tmp.jpg"), ART_SIZE, ART_SIZE, &left);
+        if (whole && !pl.cancel && publish(at, &left)) return 1;
         unlink(path);
-        if (pl.cancel || access(src, 4) || access(ART_DIR, 0) || !card_space(ART_DIR) ||
+        if (whole || pl.cancel || access(src, 4) || access(ART_DIR, 0) || !card_space(ART_DIR) ||
             kills != ff_kills)
-            return 0; /* stopped, gone, the card full, or ffmpeg killed */
+            return 0; /* decoded but not saved, stopped, gone, the card full, or ffmpeg killed */
         mark(at);
     }
     if (__atomic_exchange_n(&pl_changed, 0, __ATOMIC_ACQUIRE)) pl_drop(b);

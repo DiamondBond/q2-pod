@@ -1674,6 +1674,17 @@ def test_ff_run_success_renames_the_picture_into_place(fw):
     assert g.ff_run(b'/s', b'/d', 160, 160, r(C.c_int()), budget()) == 1 and card.files == {'/d': b'jpg'}
 
 
+def test_ff_run_a_picture_the_card_refuses_to_rename_counts_as_killed(fw):
+    """The picture decoded, so the failure is the card's, and nothing is marked as having no art for it."""
+    g = api(fw)
+    card = Card(fw, {'/d.ff': b'jpg'})
+    card.fail_rename = True
+    statuses(fw, 0)
+    got = C.c_int(-1)
+    assert g.ff_run(b'/s', b'/d', 160, 160, r(got), budget()) == 0 and got.value == 0
+    assert fw.var('ff_kills', C.c_uint).value == 1 and not card.files
+
+
 def test_ff_run_an_empty_or_failed_output_leaves_the_destination_alone(fw):
     g = api(fw)
     card = Card(fw, {'/d.ff': b'', '/d': b'old'})
@@ -1929,6 +1940,41 @@ def test_a_playlist_job_cancelled_mid_way_stops_before_the_2x2(fw):
     assert four(C.byref(s), PL_AT.encode(), fw.var('ff_kills', C.c_uint).value) == 0
     assert st['run'] == 1 and pl.cancel == 1  # no further album, no 2x2
     assert not any(p.startswith(PL_AT) for p in card.files)  # nothing named, no marker
+
+
+def refuse(fw, card, path):
+    """A card with room that refuses path as a file's new name."""
+    fw.mock('fw_statfs', room)
+    fw.mock('fw_rename', lambda old, new, *_: -1 if card.name(new) == path else card.rename(old, new))
+
+
+@pytest.mark.parametrize('refused', ['.tmp.jpg', '_s.jpg', '.jpg'])
+def test_a_2x2_the_card_refuses_a_name_is_built_at_the_next_ask(fw, refused):
+    card = Card(fw, {'/mnt/mmc/.coverflow': b''})
+    s = pl_albums(fw, card, 4)
+    four = fw.fn('playlist_art__four', C.c_int, C.c_void_p, C.c_char_p, C.c_uint)
+    pl_runs(fw, card, ['cover'] * 4 + ['tile'])
+    refuse(fw, card, PL_AT + refused)
+    assert four(C.byref(s), PL_AT.encode(), fw.var('ff_kills', C.c_uint).value) == 0
+    assert not any(p.startswith(PL_AT) for p in card.files)  # no marker, nor a part of it
+    pl_runs(fw, card, ['cover'] * 4 + ['tile'])
+    fw.mock('fw_rename', card.rename)
+    assert four(C.byref(s), PL_AT.encode(), fw.var('ff_kills', C.c_uint).value) == 1
+    assert card.files[PL_AT + '.jpg'] == b'2x2'
+
+
+@pytest.mark.parametrize('refused', ['.tmp.jpg', '_s.jpg', '.jpg'])
+def test_a_playlist_s_own_picture_the_card_refuses_a_name_is_built_at_the_next_ask(fw, refused):
+    card = Card(fw, {'/mnt/mmc/.coverflow': b''})
+    src, at = test_playlist_art.own_picture(fw, card)
+    builder(fw, card, thumb=True, ff=0)
+    fw.mock('fw_fork', lambda *_: card.files.update({at + '.tmp.jpg.ff': b'jpg'}) or 1234)
+    build = fw.fn('playlist_art__pl_build', C.c_int, C.c_void_p, C.c_void_p, C.c_int)
+    j, b = test_playlist_art.Job(b'3', 3), test_playlist_art.Batch(n=1)
+    refuse(fw, card, at + refused)
+    assert build(r(j), r(b), 1) == 0 and set(card.files) == {'/mnt/mmc/.coverflow', src}
+    fw.mock('fw_rename', card.rename)
+    assert build(r(j), r(b), 1) == 1 and card.files[at + '.jpg'] == b'jpg' and card.files[at + '_s.jpg'] == b'art'
 
 
 def test_build_art_a_cancelled_worker_writes_no_marker(fw):
