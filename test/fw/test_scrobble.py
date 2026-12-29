@@ -1030,6 +1030,28 @@ def test_link_last_fm_shows_its_code_once_stock_made_it(fw, made, said):
     assert text[79] == said and fm.token == (b'tok' if made > 0 else b'')
 
 
+@pytest.mark.parametrize('failing, answer, made', [
+    ('fw_open', -1, 0),  # the name is taken or /tmp is full: stock must not write to a file that isn't ours
+    ('fw_close', -1, 0),
+    ('widget_load_image', 1, 1),  # the PNG is written, but the page can't load it
+], ids=['not created', 'not closed', 'not loaded'])
+def test_link_last_fm_offers_retry_when_its_code_file_cannot_be_made_or_loaded(fw, failing, answer, made):
+    """The code's PNG is claimed first (an exclusive create, then closed) so stock writes only a file of ours, then
+    made and loaded. Whichever step fails, the page says so and offers Retry, and drops the request token it couldn't
+    show: Retry asks for a new one."""
+    fm = fw.var('lastfm_link__fm', Fm)
+    fm.page, fm.code, fm.status, fm.button, fm.finished, fm.api, fm.token = 77, 78, 79, 80, 1, b'key', b'tok'
+    text = {}
+    fw.mock('window_manager_get_top_window', lambda *_: 77)
+    fw.mock('fw_open', lambda *_: 5)
+    fw.mock('toolsMakeQrcode', lambda *_: 1)
+    fw.mock(failing, lambda *_: answer)
+    fw.mock('widget_set_text_utf8', lambda w, s, *_: text.__setitem__(w, C.string_at(s).decode()))
+    assert fw.fn('lastfm_link__link_poll', C.c_int, C.c_void_p)(None) == 0
+    assert (text[79], text[80], fm.token) == ('Could not display the code', 'Retry', b'')
+    assert len(fw.calls('toolsMakeQrcode')) == made
+
+
 SAVED = [(INI, 'LASTFM', 'SESSION_KEY', 'new')]
 REFUSED = ('Could not save to this card', 'Retry')
 
@@ -1188,6 +1210,32 @@ def test_centre_asks_only_while_lit_and_dark_goes_on_to_wake_the_screen(fw, lit)
     assert len(link.threads) == link.fm.running == lit  # Checking approval's request, lit only
 
 
+@pytest.mark.parametrize('timer, started, removed', [(5, 1, [5]), (0, 0, [])], ids=['no thread', 'no timer'])
+def test_a_request_that_cannot_start_offers_retry_and_leaves_no_timer_behind(fw, timer, started, removed):
+    """Retry or Done with no thread to ask Last.fm on (pthread_create refused) or no timer to hear its answer
+    (timer_add gave 0): the page says it failed and offers Retry, and a poll timer already added is taken off again,
+    as no answer is coming. No thread is started without a timer."""
+    link = Link(fw, PAIR, running=0, session=b'')
+    fw.mock('timer_add', lambda *_: timer)
+    fw.mock('fw_pthread_create', lambda *_: 11)  # EAGAIN
+    assert fw.fn('lastfm_link__proceed', C.c_int, C.c_void_p, C.c_void_p)(None, None) == 0
+    assert link.shown() == ('Last.fm link failed', 'Retry') and link.fm.running == 0
+    assert len(fw.calls('fw_pthread_create')) == started
+    assert [a[0] for _, a in fw.calls('timer_remove')] == removed
+
+
+@pytest.mark.parametrize('opening', [True, False], ids=['opening', 'retry'])
+def test_link_last_fm_without_a_wifi_signal_says_so_and_starts_nothing(fw, opening):
+    """Opening the page, and Retry or Done on it, need the link: with no signal the toast says to connect first, and
+    no page opens, no timer is added and no request starts."""
+    link = Link(fw, PAIR, page=None if opening else 77, running=0, session=b'')
+    fw.mock('get_wifisignal', lambda *_: 0)
+    entry = fw.fn('lastfm_link' if opening else 'lastfm_link__proceed', C.c_int, C.c_void_p, C.c_void_p)
+    assert entry(None, None) == 0
+    assert link.toasts == ['Connect to Wi-Fi first'] and link.shown() == (None, None)
+    assert not fw.calls('window_create') and not fw.calls('timer_add') and not link.threads
+
+
 @pytest.mark.parametrize('running', [1, 0])
 def test_leaving_the_page_drops_its_reply_and_its_code(fw, running):
     """The page closed while its request was out: the reply is dropped once it comes, and nothing of the link is
@@ -1214,7 +1262,8 @@ def test_a_key_must_fit_whole_with_no_url_or_ini_delimiter(fw, key, valid):
 @pytest.mark.parametrize('ini, opened, toasts', [
     ({**PAIR, ('LASTFM', 'SESSION_KEY'): 'old'}, 1, []),
     ({}, 0, ['Check the Last.fm API key and secret']),
-], ids=['pair', 'no pair'])
+    ({('LASTFM', 'API_KEY'): 'key'}, 0, ['Check the Last.fm API key and secret']),
+], ids=['pair', 'no pair', 'key without a secret'])
 def test_opening_the_page_loads_the_api_pair_and_the_key_it_may_replace(fw, ini, opened, toasts):
     link = Link(fw, ini)
     C.memset(C.addressof(link.fm), 0, C.sizeof(Fm))
@@ -1280,8 +1329,12 @@ class Json:
     (b'abc', 403, '{"error":9,"message":"Invalid session key"}', -1, ('abc', '')),  # any other: a failure
     (b'abc', 200, '{"session":{"name":"u","key":"SK1\\n[LASTFM]"}}', -1, ('abc', '')),  # no key with a delimiter
     (b'', 200, '{"token":"a&b"}', -1, ('', '')),
+    (b'', 200, '{"error":11,"token":"abc"}', -1, ('', '')),  # an error beside a code or a key: neither is kept
+    (b'abc', 200, '{"error":14,"session":{"name":"u","key":"SK1"}}', 14, ('abc', '')),
+    (b'', 200, '{"name":"u"}', -1, ('', '')),  # no code in the reply: a failure, not a link with an empty one
+    (b'abc', 200, '{"session":{"name":"u"}}', -1, ('abc', '')),  # no key in it
 ], ids=['token', 'session', 'not approved', 'expired', 'refused', 'other error', 'key with a newline',
-        'token with an ampersand'])
+        'token with an ampersand', 'error beside a token', 'error beside a key', 'no token', 'no session key'])
 def test_the_request_takes_only_a_well_formed_token_or_session_key_and_its_error_code(fw, token, code, reply, error,
                                                                                       kept):
     """authorize, the page's worker, run in place: a token to show while the page has none, then the session key
@@ -1294,6 +1347,21 @@ def test_the_request_takes_only_a_well_formed_token_or_session_key_and_its_error
     assert net.forms() == [{'api_key': 'key', 'method': 'auth.getSession', 'token': 'abc'} if token else
                            {'api_key': 'key', 'method': 'auth.getToken'}]
     assert (fm.error, fm.finished) == (error, 1) and (fm.token.decode(), fm.session.decode()) == kept
+
+
+@pytest.mark.parametrize('token', [b'', b'abc'], ids=['token', 'session'])
+def test_a_reply_that_is_not_json_is_a_failed_request_with_nothing_kept(fw, token):
+    """A captive portal's or a proxy's page in Last.fm's place: stock's cJSON parses nothing, so there is no code or
+    key and no error code to act on, only the failure (-1). What the page had stays, and no member is looked up in a
+    reply that did not parse."""
+    net = Net(fw, lambda url, body: (200, '<html>Sign in</html>'))
+    fw.mock('cJSON_Parse', lambda *_: 0)  # Json's json.loads would raise on it, and a mock must not
+    fm = fw.var('lastfm_link__fm', Fm)
+    fm.api, fm.secret, fm.token = b'key', b'sec', token
+    fw.fn('lastfm_link__authorize', C.c_void_p, C.c_void_p)(None)
+    assert [f['method'] for f in net.forms()] == ['auth.getSession' if token else 'auth.getToken']
+    assert (fm.error, fm.finished, fm.token, fm.session) == (-1, 1, token, b'')
+    assert not fw.calls('cJSON_GetObjectItem')
 
 
 def test_linking_goes_from_the_code_to_the_key_one_request_at_a_time(fw):
