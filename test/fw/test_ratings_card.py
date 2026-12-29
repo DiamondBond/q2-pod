@@ -467,6 +467,35 @@ def test_a_longer_copy_replaces_without_a_dot_1(fw, st):
 
 
 class TestExportMemory(faults.NoRoom):
+    @pytest.mark.parametrize('failed', [None, 'ratings', 'album-ratings', 'artist-ratings'], ids=['buffer', 'songs', 'albums', 'artists'])
+    def test_a_partial_snapshot_is_dropped_and_the_whole_copy_retried(self, fw, failed):
+        old = RC_HEADER + RC_END
+        tables = ['ratings', 'album-ratings', 'artist-ratings']
+        files = {RC_FILE: old, RC_MINE: fnv_mine(old)}
+        for k, name in enumerate(tables):
+            files['/mnt/data/ringnav-' + name] = struct.pack('<I', (k + 1) * 8 + 3).ljust(O['RATE_SLOTS'] * 4, b'\0')
+        lib = Library(fw, files)
+
+        def read(path, mode, *_):
+            if failed and C.string_at(path) == ('/mnt/data/ringnav-' + failed).encode():
+                lib.card.errno()[0] = 5
+                return 0
+            return lib.card.fopen(path, mode)
+
+        fw.mock('fw_fopen', read)
+        if not failed:
+            faults.arm(fw, calloc_from=65536)
+        lib.poll()
+        lib.clock.now += 10000
+        lib.poll()
+        assert fw.calls('sqlite3_close') and not lib.rc().db and not lib.rc().out
+        assert all(not t.bits and not t.words for t in lib.rc().rated)
+        assert lib.copy() == old and lib.card.files[RC_MINE] == fnv_mine(old)
+        assert failed or faults.failed(fw)
+        faults.arm(fw)
+        fw.mock('fw_fopen', lib.card.fopen)
+        assert lib.run() and all(key_line(3, k, (k + 1) * 8) in lib.copy() for k in range(3))
+
     @pytest.mark.parametrize('keys', [False, True], ids=['favourites', 'unmatched keys'])
     def test_no_room_to_finish_an_export_leaves_the_previous_copy_and_retries(self, fw, keys):
         old = RC_HEADER + b'song\t3\t/mnt/mmc/a.flac\t\n' + RC_END

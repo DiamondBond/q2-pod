@@ -1061,6 +1061,19 @@ def test_rated_artists_give_the_wheel_the_row_pitch_past_512(fw, ui):
     assert ui.props[view, '_ringnav_pitch'] * len(names) == ui.props[view, 'virtual_h']
 
 
+def test_rated_artists_release_the_rows_when_the_window_cannot_open(fw, ui):
+    Files(fw)
+    ArtistDb(fw)
+    rate_artists(fw, (b'Queen', 4))
+    fw.mock('window_create', lambda *_: 0)
+    call(fw, 'rated_artists')
+    assert not ui.windows and not ui.toasts
+    fw.mock('window_create', lambda p, x, y, w, h, *_: ui.new('window_create', p, x, y, w, h))
+    rate_artists(fw, (b'Queen', 0), (b'Wings', 2))
+    call(fw, 'rated_artists')
+    assert ui.captions(ui.top()) == ['Wings']
+
+
 def test_rated_artists_close_with_their_page(fw, ui, library):
     Files(fw)
     ArtistDb(fw)
