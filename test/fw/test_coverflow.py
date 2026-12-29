@@ -3278,11 +3278,13 @@ def test_a_cover_that_won_t_decode_leaves_no_half_copy_of_its_empty_texture(fw):
     """The idle pass finds the album's cover and no half copy, and the decode fails: a copy of the blank texture would
     show black for the cover going by letters until Refresh Cover Flow, so nothing is written."""
     Config(fw, BIGLIBRARY=1)  # Fast Navigation
-    rec = Rec('One', artist='Band')
-    deque_of(fw, [rec])
+    recs = [Rec(str(i), artist='Band') for i in range(34)]
+    deque_of(fw, recs)
     cf(fw).albums = 0x5000
-    key = fw.fn('album_key', C.c_uint, C.c_void_p)(rec.p)
-    card = Card(fw, {art(key): b'jpg'})
+    key = fw.fn('album_key', C.c_uint, C.c_void_p)
+    done, bad = key(recs[0].p), key(recs[32].p)
+    files = {art(done): b'jpg', art(done, '.half'): b'copy', art(bad): b'jpg'}
+    card = Card(fw, files.copy())
 
     def spacious(path, fs, *_):  # 4 GB free of 4 GB: over Fast Navigation's reserve
         words = (C.c_uint * 32).from_address(fs)
@@ -3292,9 +3294,19 @@ def test_a_cover_that_won_t_decode_leaves_no_half_copy_of_its_empty_texture(fw):
     fw.mock('widget_load_image', lambda owner, url, *_: loads.append(C.string_at(url).decode()) or 1)  # refused
     fx = fw.var('fx', Fx)
     fx.tex = 1  # the page's textures are open
-    fw.fn('coverflow_halves', None)()
-    assert loads == ['file://' + art(key)] and fx.halves == 1  # it got as far as the decode
-    assert card.files == {art(key): b'jpg'}  # no .half, no .half.tmp
+    now = 0
+    fw.mock('time_now_ms', lambda *_: now)
+    step = fw.fn('coverflow_halves', None)
+    step()
+    assert not loads and fx.halves == 32  # one copy already made and 31 absent covers exhaust this pass
+    step()
+    assert loads == ['file://' + art(bad)] and fx.halves == 33
+    now = 100
+    step()
+    assert fx.halves == 33  # even a failed decode at time zero leaves a gap, counted from 1
+    now += 1
+    step()
+    assert fx.halves == 34 and card.files == files  # no .half or .half.tmp for the bad cover
 
 
 def test_switching_cover_flow_blur_redraws_a_settled_shelf_without_a_swipe(fw):

@@ -1744,7 +1744,7 @@ def test_leaving_the_page_otherwise_leaves_stocks_mode_alone(classic, ui, fw):
 
 
 @in_fork
-def test_return_outside_select_mode_is_stocks(classic, ui):
+def test_return_outside_select_mode_is_stocks(classic, ui, fw):
     p = classic()
     p.ring(p.win)
     log = stock_handler(PLAYLIST_KEYUP, 9)
@@ -1770,7 +1770,7 @@ def test_a_playlist_rows_tap_is_more_only_on_its_dots(classic, ui, fw, add, stat
 
 
 @in_fork
-def test_the_lit_rows_tap_opens_even_on_the_dots(classic, ui, st):
+def test_the_lit_rows_tap_opens_even_on_the_dots(classic, ui, st, fw):
     p = classic()
     p.ring(p.win)
     log = stock_handler(PLAYLIST_PICK, 0)

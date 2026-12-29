@@ -1023,6 +1023,18 @@ def test_every_extra_layout_names_a_built_keyboard(fw, full):
     assert found[:len(codes)] == [f'kb_{code}{suffix}' for code in codes]
 
 
+def test_keyboard_fonts_reports_installed_only_with_both_copies(fw, lang):
+    seen = []
+    fw.mock('navigator_to_with_context', lambda name, info, *_: seen.append(C.string_at(info + 8)))
+    check = fw.fn('keyboard_fonts', C.c_int, C.c_void_p, C.c_void_p)
+    check(None, None)
+    lang.files['/mnt/data/q2-font.ttf'] = b'font'
+    check(None, None)
+    lang.files[CJK_COPY] = b'cjk'
+    check(None, None)
+    assert seen == [b'Install Languages from the App Store'] * 2 + [b'Language fonts installed']
+
+
 @pytest.mark.parametrize('choice, asset', [(2, b'kb_ar'), (24, b'kb_fa')])
 def test_an_alphabet_missing_from_the_builtin_font_waits_for_the_pack(fw, lang, choice, asset):
     Config(fw, KBLAYOUT=1)
