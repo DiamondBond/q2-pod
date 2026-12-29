@@ -5807,6 +5807,8 @@ def test_an_artists_term_quotes_its_name_as_written(fw, records, name, like, glo
     (b'Earth, Wind & Fire feat. The Emotions', b'Earth, Wind & Fire', 1), (b'Queen Latifah', b'Queen', 0),
     (b'Queensryche', b'Queen', 0), (b'Avalanche', b'Ava', 0), (b'The Queen Is Dead', b'Queen', 0),
     (b'The Fresh Prince', b'Prince', 0), (b'U2 feat. Guest', b'U2', 1),
+    (b'Daft Punk', b'Punk', 0), (b'feat. Queen', b'Queen', 1), (b'A ft. B', b'B', 1), (b'A feat B', b'B', 1),
+    (b'Queen Latifah & Queen', b'Queen', 1),
     (b'A feather B', b'A', 0), (b'Simon and Garfunkel', b'Simon', 0), (None, b'Queen', 0)))
 def test_a_tag_credits_a_name_it_holds_whole_or_joins_to_others(fw, tag, name, credited):
     assert fw.fn('coverflow_albums__credits', C.c_int, C.c_char_p, C.c_char_p)(tag, name) == credited
