@@ -26,7 +26,7 @@
   "wheel": "Valintakiekko",
   "wheelText": "Mitä nopeammin pyörität kiekkoa, sitä nopeammin luettelo liikkuu. Valikot muistavat paikkasi. Palaa toistonäkymään pitämällä paluupainiketta painettuna. Kirjoittamiseen on englannin lisäksi 35 näppäinasettelua.",
   "eq": "EQ ja DSP",
-  "eqText": "Säädä jopa 30 parametrista taajuuskaistaa tai tuo AutoEQ- ja APO-asetuksia. Voit tallentaa vahvistuksen ja kanavien ristiinsyötön jokaiseen {1:kuulokeprofiiliin}. Valitse kohdassa {2} Room-asetukseksi Studio tai Spatial. Kytke DSE päälle kuullaksesi vaikutuksen. Kokeile 115 %:n stereoleveyttä ja ota Smart Width käyttöön. Valitse Dynamics-asetukseksi Low ja Spectral Contrast -asetukseksi Full range. Valittavana on myös viisi {3:digitaalisuodatinta}, mukaan lukien NOS.",
+  "eqText": "Säädä jopa 30 parametrista taajuuskaistaa tai tuo AutoEQ- ja APO-asetuksia. Voit tallentaa vahvistuksen ja kanavien ristiinsyötön jokaiseen {1:kuulokeprofiiliin}. Valitse kohdassa {2} Room-asetukseksi Studio tai Spatial. Kytke DSE päälle kuullaksesi vaikutuksen. Kokeile versiosta 2.1.5 alkaen Spatial-tilaa. Valitse Smart Width- ja Dynamics-asetukseksi Auto ja Spectral Contrast -asetukseksi Full range. Valittavana on myös viisi {3:digitaalisuodatinta}, mukaan lukien NOS.",
   "lyrics": "Sanoitukset ja kannet",
   "lyricsText": "Tahdistetut {1}-sanoitukset näkyvät toistonäkymässä tai koko näytöllä. Q2 voi ladata levynkansia ja sanoituksia.",
   "library": "Kirjastosi",

@@ -26,7 +26,7 @@
   "wheel": "Vòng điều khiển",
   "wheelText": "Xoay càng nhanh, danh sách cuộn càng nhanh. Các trình đơn ghi nhớ vị trí của bạn. Nhấn giữ Quay lại để về màn hình đang phát. Bạn cũng có thể dùng vòng để nhập chữ với bố cục tiếng Anh và 35 bố cục bàn phím khác.",
   "eq": "EQ và DSP",
-  "eqText": "Điều chỉnh tới 30 dải EQ tham số hoặc nhập cấu hình AutoEQ và APO. Mỗi {1:cấu hình tai nghe} có thể lưu độ khuếch đại và mức trộn kênh. Trong {2}, chọn Studio hoặc Spatial ở mục Room. Bật DSE để nghe hiệu ứng. Hãy thử độ rộng âm trường 115%, bật Smart Width, đặt Dynamics ở mức Low và Spectral Contrast ở chế độ Full range. Ngoài ra còn có năm {3:bộ lọc kỹ thuật số}, gồm cả NOS.",
+  "eqText": "Điều chỉnh tới 30 dải EQ tham số hoặc nhập cấu hình AutoEQ và APO. Mỗi {1:cấu hình tai nghe} có thể lưu độ khuếch đại và mức trộn kênh. Trong {2}, chọn Studio hoặc Spatial ở mục Room. Bật DSE để nghe hiệu ứng. Từ phiên bản 2.1.5, hãy thử Spatial với Smart Width và Dynamics ở chế độ Auto và Spectral Contrast ở mức Full range. Ngoài ra còn có năm {3:bộ lọc kỹ thuật số}, gồm cả NOS.",
   "lyrics": "Lời bài hát và ảnh bìa",
   "lyricsText": "Hiển thị lời bài hát đồng bộ dạng {1} trên màn hình đang phát hoặc toàn màn hình. Q2 có thể tải ảnh bìa và lời bài hát.",
   "library": "Thư viện của bạn",

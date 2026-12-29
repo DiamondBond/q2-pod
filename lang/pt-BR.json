@@ -26,7 +26,7 @@
   "wheel": "A roda",
   "wheelText": "Quanto mais rápido você gira a roda, mais rápido a lista se move. Os menus lembram sua posição. Segure Voltar para ver o que está tocando. Você também pode digitar com a roda em inglês ou em mais 35 layouts de teclado.",
   "eq": "EQ e DSP",
-  "eqText": "Ajuste até 30 bandas de EQ paramétrico ou importe predefinições do AutoEQ e do APO. Cada {1:perfil de fone de ouvido} pode salvar o ganho e o crossfeed. Em {2}, escolha Studio ou Spatial em Room. Ative o DSE para ouvir o efeito. Experimente largura estéreo de 115%, Smart Width ativado, Dynamics em Low e Spectral Contrast em Full range. Há também cinco {3:filtros digitais}, incluindo NOS.",
+  "eqText": "Ajuste até 30 bandas de EQ paramétrico ou importe predefinições do AutoEQ e do APO. Cada {1:perfil de fone de ouvido} pode salvar o ganho e o crossfeed. Em {2}, escolha Studio ou Spatial em Room. Ative o DSE para ouvir o efeito. A partir da versão 2.1.5, experimente Spatial com Smart Width e Dynamics em Auto e Spectral Contrast em Full range. Há também cinco {3:filtros digitais}, incluindo NOS.",
   "lyrics": "Letras e capas",
   "lyricsText": "Veja letras sincronizadas em {1} na tela de reprodução ou em tela cheia. O Q2 pode baixar capas e letras.",
   "library": "Sua biblioteca",

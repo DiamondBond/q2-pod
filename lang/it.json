@@ -26,7 +26,7 @@
   "wheel": "La ghiera",
   "wheelText": "Più veloce giri la ghiera, più veloce scorre l’elenco. I menu ricordano la posizione. Tieni premuto Indietro per tornare alla riproduzione. Puoi anche scrivere con la ghiera in inglese o con altri 35 layout di tastiera.",
   "eq": "EQ e DSP",
-  "eqText": "Regola fino a 30 bande di EQ parametrico o importa preset AutoEQ e APO. Ogni {1:preset per cuffie} può memorizzare guadagno e crossfeed. In {2}, imposta Room su Studio o Spatial. Attiva DSE per ascoltare l’effetto. Prova un’ampiezza stereo del 115%, Smart Width attivo, Dynamics su Low e Spectral Contrast su Full range. Sono disponibili anche cinque {3:filtri digitali}, incluso NOS.",
+  "eqText": "Regola fino a 30 bande di EQ parametrico o importa preset AutoEQ e APO. Ogni {1:preset per cuffie} può memorizzare guadagno e crossfeed. In {2}, imposta Room su Studio o Spatial. Attiva DSE per ascoltare l’effetto. Dalla versione 2.1.5, prova Spatial con Smart Width e Dynamics su Auto e Spectral Contrast su Full range. Sono disponibili anche cinque {3:filtri digitali}, incluso NOS.",
   "lyrics": "Testi e copertine",
   "lyricsText": "I testi sincronizzati in formato {1} appaiono nella schermata di riproduzione o a schermo intero. Il Q2 può scaricare copertine e testi.",
   "library": "La tua libreria",
