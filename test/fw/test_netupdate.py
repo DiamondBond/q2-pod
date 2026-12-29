@@ -4287,7 +4287,7 @@ def test_only_a_digest_on_its_own_last_line_can_name_a_sheet(fw, bad):
     assert row_icons(s) == [None, 1] and {k: v for k, v in card.files.items() if k.startswith(ICONS)} == OLD_ICONS
 
 
-@pytest.mark.parametrize('fail', ['sync', 'backup', 'directory', 'sheet', 'restore'])
+@pytest.mark.parametrize('fail', ['open', 'write', 'flush', 'close', 'sync', 'backup', 'directory', 'sheet', 'restore'])
 def test_a_sheet_that_cannot_move_into_place_restores_the_old_list(fw, fail):
     new = sheet(seed=b'new')
     card = Disk(fw, {SOURCES: b'me/q2-foo Foo\n', **OLD_ICONS})
@@ -4305,7 +4305,18 @@ def test_a_sheet_that_cannot_move_into_place_restores_the_old_list(fw, fail):
             return -1
         return card.rename(a, b)
     fw.mock('fw_rename', rename)
-    if fail in ('sync', 'directory'):
+    if fail == 'open':
+        fw.mock('fw_fopen', lambda p, mode, *_: 0 if C.string_at(p) == ICONS + b'.tmp' else card.fopen(p, mode))
+    elif fail in ('write', 'flush'):
+        fw.mock('fw_ferror' if fail == 'write' else 'fw_fflush',
+                lambda f, *_: int(f in card.writing and card.names[f] == ICONS + b'.tmp'))
+    elif fail == 'close':
+        def close(f, *_):
+            failed = f in card.writing and card.names[f] == ICONS + b'.tmp'
+            card.fclose(f)
+            return -1 if failed else 0
+        fw.mock('fw_fclose', close)
+    elif fail in ('sync', 'directory'):
         path = ICONS + b'.tmp' if fail == 'sync' else b'/mnt/mmc/.q2/store'
         fw.mock('fw_fsync', lambda fd, *_: -1 if card.names[fd - 100] == path else 0)
     s = Store(fw, card)
@@ -4316,6 +4327,24 @@ def test_a_sheet_that_cannot_move_into_place_restores_the_old_list(fw, fail):
         kept[ICONS + b'.list.old'] = kept.pop(ICONS + b'.list')
     assert row_icons(s) == [None, None if fail == 'restore' else 1]
     assert {k: v for k, v in card.files.items() if k.startswith(ICONS)} == kept
+
+
+def test_a_failed_icon_list_write_reuses_the_new_sheet_at_the_next_check(fw):
+    new = sheet(seed=b'new')
+    listed = icon_list(new, b'me/q2-bar', b'me/q2-foo')
+    card = Disk(fw, {SOURCES: b'me/q2-foo Foo\n', **installed_tags(b'foo'), **OLD_ICONS})
+    net = store_net(fw)
+    net.replies = {ICONS_URL + b'.list': (0, 200, None, listed), ICONS_URL + b'.png': (0, 200, None, new), **net.replies}
+    fw.mock('fw_rename', lambda a, b, *_: -1 if C.string_at(b) == ICONS + b'.list' else card.rename(a, b))
+    s = Store(fw, card)
+    assert s.run() == 0 and s.labels() == ['Update'] and row_icons(s)[-1] is None
+    assert {k: v for k, v in card.files.items() if k.startswith(ICONS)} == {ICONS + b'.png': new}
+    fw.mock('fw_rename', card.rename)
+    s.close()
+    s.seconds += 601
+    s.open()
+    assert s.run() == 0 and s.labels() == ['Update'] and row_icons(s)[-1] == 2
+    assert card.files[ICONS + b'.list'] == listed and net.urls.count(ICONS_URL + b'.png') == 1
 
 
 @pytest.mark.parametrize('corrupt', [False, True])
