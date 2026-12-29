@@ -545,9 +545,9 @@ def ffmpeg(fw, end):
     fw.mock('fw_waitpid', wait)
 
 
-def own_picture(fw, card, w=640, h=480):
+def own_picture(fw, card, w=640, h=480, title='3'):
     """Playlist 3's own picture, a PNG whose header says w x h: its path, and its art files' name without a suffix."""
-    path = '/mnt/mmc/_explaylist_data/3.png'
+    path = f'/mnt/mmc/_explaylist_data/{title}.png'
     card.files[path] = b'\x89PNG\r\n\x1a\n' + struct.pack('>I4sII', 13, b'IHDR', w, h)
     def stat(version, name, st, *_):
         if card.name(name) != path:
@@ -556,7 +556,7 @@ def own_picture(fw, card, w=640, h=480):
         words[5], words[12], words[16] = 0o100644, 24, 42
         return 0
     fw.mock('fw___xstat', stat)
-    key = fw.fn('playlist_art__picture', C.c_uint, C.c_char_p, C.c_void_p)(b'3', C.create_string_buffer(600))
+    key = fw.fn('playlist_art__picture', C.c_uint, C.c_char_p, C.c_void_p)(title.encode(), C.create_string_buffer(600))
     return path, f'{ART}/plc_3_{key:08x}'
 
 

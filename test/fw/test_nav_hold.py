@@ -1377,6 +1377,100 @@ def test_playlists_open_as_covers_with_no_key_saved(classic, ui, fw):
     assert ui.fn('playlists__pl_cf_open') in ui.pending()
 
 
+@pytest.mark.parametrize('add', [0, 1])
+def test_row_art_refreshes_only_its_playlist_and_skips_the_picker(classic, ui, fw, add):
+    from test_playlist_art import Card, own_picture
+    p = classic(add=add)
+    card = Card(fw)
+    fw.mock('fw___xstat', lambda *_: -1)
+    fw.mock('fw_pthread_create', lambda *_: 1)  # deliver the ready notice below
+    arts = []
+
+    def rebuild(win, *_):
+        result = p.build()
+        for i in range(len(p.names)):
+            button = p.playlist(i)
+            ui.nodes[button].name = str(i)
+            art = ui.kids(button)[0]
+            ui.nodes[art].image = 'playlist_default'
+            arts.append(art)
+        return result
+
+    fw.mock('stock_playlist_trampoline', rebuild)
+    p.ring(p.win)
+    assert all(ui.nodes[a].name == '_pl_art' and ui.nodes[a].visible == 1 - add for a in arts)
+    ready = fw.var('playlist_art_ready', C.c_void_p).value
+    if add:
+        assert not ready and not fw.calls('fw_pthread_create')
+        return
+    assert ready and len(fw.calls('fw_pthread_create')) == 1  # one refresh for the whole page
+    x, y, width, height = ui.nodes[arts[1]].rect()
+    info = ui.nodes[ui.kids(p.playlist(1))[1]].rect()
+    assert width == height == 52 and x + width <= info[0] and 2 * y + height == info[3]
+    notify = C.CFUNCTYPE(None, C.c_int)(ready)
+    for art in arts:
+        ui.nodes[art].image = 'old'
+    ui.child(p.view, 'list_item')  # a partially built row
+    notify(2)  # Road Trip, now without a cover
+    assert [ui.nodes[a].image for a in arts] == ['old', 'playlist_default', 'old']
+    ui.nodes[arts[0]].visible = 0
+    notify(1)
+    _, stem = own_picture(fw, card, title='Sleep')
+    card.files[stem + '.jpg'] = b'image'
+    notify(3)
+    assert [ui.nodes[a].image for a in arts] == ['old', 'playlist_default', f'file://{stem}_s.jpg']
+    ui.close(p.win)
+    card.files.clear()
+    notify(3)
+    assert ui.nodes[arts[2]].image == f'file://{stem}_s.jpg'
+
+
+@pytest.mark.parametrize('look', [CLASSIC, MINIMAL])
+@pytest.mark.parametrize('before', ['closed', 'covered', 'out of windows'])
+def test_a_delayed_playlist_open_loses_no_list_or_animation(classic, fw, ui, st, look, before):
+    p = classic()
+    use_set(st, look)
+    Config(fw, PLAYLISTCF=1)
+    ui.nodes[p.win].props['anim_hint'] = 'slide'
+    opacity = []
+    fw.mock('widget_set_opacity', lambda w, a, *_: opacity.append((w, a)))
+    fw.mock('fw_pthread_create', lambda *_: 1)
+    fw.mock('window_create', lambda *_: 0)
+    assert p.ring(p.win) == 0x31 and ui.nodes[p.win].props['anim_hint'] == ''
+    assert opacity[-1] == (p.win, 0)
+    if before == 'closed':
+        ui.close(p.win)
+        assert not ui.due('pl_cf_open') and not fw.calls('window_create')
+        return
+    if before == 'covered':
+        ui.window('another')
+    assert ui.due('pl_cf_open') == [0]
+    assert bool(fw.calls('window_create')) == (before == 'out of windows')
+    assert ui.nodes[p.win].props['anim_hint'] == 'slide' and opacity[-1] == (p.win, 255)
+    assert list(p.deques.lists.values()) == [p.headers]
+    assert p.ring(p.win) == 0x31 and not ui.due('pl_cf_open')
+
+
+def test_the_playlist_cover_opens_without_an_entrance_and_recovers_its_close_hint(classic, ui, fw):
+    p = classic()
+    Config(fw, PLAYLISTCF=1)
+    fw.mock('fw_pthread_create', lambda *_: 1)
+    ui.nodes[p.win].props['anim_hint'] = 'slide'
+    p.ring(p.win)
+    assert ui.due('pl_cf_open') == [0]
+    cf = fw.var('cf', Cf)
+    assert cf.page == ui.top() and cf.scoped == PLAYLISTS and p.deques[cf.albums] == p.headers
+    assert ui.nodes[p.win].props['anim_hint'] == 'slide'
+    props = ui.nodes[cf.page].props
+    hint = props['anim_hint']
+    assert hint and props['open_anim_hint'] == ''
+    props['anim_hint'] = ''
+    assert ui.fire(cf.page, O['EVT_WINDOW_OPEN']) == 7
+    assert props['anim_hint'] == hint
+    ui.close(cf.page)
+    assert ui.top() == p.win and list(p.deques.lists.values()) == [p.headers]
+
+
 def test_an_empty_list_says_so_and_offers_import(classic, ui):
     p = classic(counts=())
     p.ring(p.win)
@@ -1416,6 +1510,25 @@ def test_a_covers_centre_opens_its_playlist_whatever_mode_a_picker_left(classic,
     fw.mock('stock_dispatch_trampoline', lambda w, e, *_: clicks.append((w, C.c_int.from_address(PLAYLIST_ADD_MODE).value)) or 0)
     fw.fn('playlist_open', None, C.c_void_p, C.c_int)(p.win, 2)  # Road Trip's cd_num
     assert clicks == [(p.playlist(1), 0)]
+
+
+@pytest.mark.parametrize('under', ['playlist_page', 'another'])
+def test_a_playlist_past_the_last_row_returns_to_its_own_list_only(classic, ui, fw, recs, under):
+    p = classic()
+    p.ring(p.win)
+    for i in range(len(p.names)):
+        ui.nodes[p.playlist(i)].name = str(i)
+    # A picker added another playlist before Gym. Sleep is now past the rows still on screen.
+    lists = fw.var('fw_ctx_p_deque_playlist', C.c_uint).value
+    p.deques[lists].insert(0, recs(title='First', disc=4))
+    if under != 'playlist_page':
+        ui.window(under)
+    covers = ui.window('coverflow_page')
+    ui.nodes[ui.wm].children = ui.stack
+    cf = fw.var('cf', Cf)
+    cf.page, cf.scoped = covers, PLAYLISTS
+    fw.fn('playlist_open', None, C.c_void_p, C.c_int)(p.win, 3)
+    assert not ui.dispatched and ui.closed == ([covers] if under == 'playlist_page' else [])
 
 
 def test_a_covers_centre_opens_that_playlist_wherever_it_is_in_the_list(classic, ui, fw):
@@ -2109,6 +2222,52 @@ def test_save_queue_as_playlist(hold, recs, fw, ui, tmp_path, failure):
                              (first, "It's here", 0, 0, 0)]
             assert ui.toasts == ['Saved as Queue 2']
             assert hold.deques[hold.queue] == [a, b, a]
+
+
+@pytest.mark.parametrize('case', ['no slots', 'header error', 'metadata', 'numbers', 'not music', 'off card', 'no record'])
+def test_an_unsavable_queue_leaves_neither_a_header_nor_a_partial_playlist(hold, recs, fw, ui, tmp_path, case):
+    path = tmp_path / 'database.db'
+    with sqlite3.connect(path) as db:
+        db.execute(PLAYLIST)
+        if case == 'no slots':
+            db.executemany('insert into playlist(id,filename) values(?,?)', [(i, str(i)) for i in range(100)])
+        if case == 'header error':
+            db.execute("create trigger fail before insert on playlist when new.id<=100 "
+                       "begin select raise(abort, 'write failed'); end;")
+        before = db.execute('select * from playlist').fetchall()
+    _, sqls = real_sqlite(fw, path)
+    track = '/mnt/mmc/a.flac'
+    hold.card.files[track] = b''
+    if case in ('metadata', 'numbers'):
+        # Quoting doubles each apostrophe. In the second case the tags fit but the numeric fields do not.
+        tag = "'" * (2000 if case == 'metadata' else 1990)
+        bad = recs(path=track, title=tag, artist=tag)
+    else:
+        bad = 0 if case == 'no record' else recs(kind=7 if case == 'not music' else 8,
+                                                 path='/tmp/a.flac' if case == 'off card' else track)
+    queue = hold.deques.new([recs(path=track), bad])
+    fw.fn('playlist_save_queue', None, C.c_void_p)(queue)
+    assert sqls[-1] == b'rollback' and ui.toasts == ['Could not save playlist']
+    assert not fw.var('g_delete_flag', C.c_ubyte).value
+    with sqlite3.connect(path) as db:
+        assert db.execute('select * from playlist').fetchall() == before
+
+
+@pytest.mark.parametrize('last, saved', [(2147483645, True), (2147483646, False), (2147483648, False)])
+def test_save_queue_rolls_back_if_the_song_ids_are_exhausted(hold, recs, fw, ui, tmp_path, last, saved):
+    path = tmp_path / 'database.db'
+    with sqlite3.connect(path) as db:
+        db.execute(PLAYLIST)
+        db.execute('insert into playlist(id, cd_num) values(?, 3)', (last,))
+    real_sqlite(fw, path)
+    track = '/mnt/mmc/a.flac'
+    hold.card.files[track] = b''
+    hold.now_playing([recs(path=track)] * 2)
+    hold.choose('Save Queue as Playlist')
+    with sqlite3.connect(path) as db:
+        ids = [row[0] for row in db.execute('select id from playlist order by id')]
+    assert ids == ([0, last, last + 1, last + 2] if saved else [last])
+    assert ui.toasts == ['Saved as Queue 1' if saved else 'Could not save playlist']
 
 
 @pytest.mark.parametrize('songs, refused', [(500, None), (501, 'too many'), (2, 'scanning'), (2, 'database')])
