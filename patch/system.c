@@ -39,9 +39,10 @@ int ringnav_cardmount(void) {
     /* Stock just checked /tmp/mmc_add and saved the result, except during USB storage.
      * On its first poll it saves 1 even before the mount, so still wait for /proc/mounts
      * before refreshing the space for About and the cover worker. */
-    if (g_usblink_status == 2 || I(CARD_STATUS, 0) != 1)
+    if (g_usblink_status == 2 || I(CARD_STATUS, 0) != 1) {
+        if (pw.card_read) station_card_away();
         pw.card_read = 0;
-    else if (!pw.card_read && card_mounted()) {
+    } else if (!pw.card_read && card_mounted()) {
         get_tfcard_memory();
         pw.card_read = 1;
     }
@@ -826,6 +827,7 @@ void card_prepare(void) {
 }
 void card_away(void) {
     prepared = pw.logo_mounted = pw.logo_at = 0;
+    if (g_usbmode != 1) station_card_away(); /* USB DAC keeps the card */
     scrobble_card_away();
     ratings_card_away();
     shelf_card_away();

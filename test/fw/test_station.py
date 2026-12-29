@@ -967,6 +967,44 @@ def test_each_station_has_its_own_heart_and_a_new_list_starts_them_empty(fw):
     assert hearts(u)[-1] == 'play_unfav' and fw.fn('station_faved', C.c_int)() == 0
 
 
+@pytest.mark.parametrize('marked', [False, True])
+def test_two_names_for_one_url_share_a_heart_and_one_log_entry_per_tap(fw, marked):
+    body = b'#Q2STATIONS/1\nhttp://a/live\tOne\nhttp://a/live\tTwo' + (b'\t1' if marked else b'') + b'\n'
+    u = Url(fw, body)
+    assert u.poll()
+    u.tick()
+    assert hearts(u)[-1] == ('play_fav' if marked else 'play_unfav')
+    tap(u)
+    media(fw, KEY_FWD_BTN)
+    u.tick()
+    assert hearts(u)[-1] == ('play_unfav' if marked else 'play_fav')
+    tap(u)
+    assert u.world.written[FAVLOG] == b'\nitem\t%d\thttp://a/live\n\nitem\t%d\thttp://a/live\n' % (not marked, marked)
+
+
+@pytest.mark.parametrize('removed', ['usb storage', 'card pulled'])
+def test_the_station_can_play_on_but_its_heart_cannot_write_to_another_card(fw, removed):
+    u = url(fw)
+    u.world.files[b'/mnt/mmc/.a/q2app'] = b'source=1\n'
+    if removed == 'usb storage':
+        fw.fn('card_away', None)()
+    else:
+        check = fw.fn('ringnav_cardmount', C.c_int)
+        status = C.c_int.from_address(O['CARD_STATUS'])
+        u.world.files[b'/proc/mounts'] = b'/dev/mmcblk0p1 /mnt/mmc vfat rw 0 0\n'
+        status.value = 1
+        check()
+        status.value = 0
+        check()
+    u.world.files[b'/mnt/mmc/.a/q2app'] = b'source=1\nname=Another app\n'
+    tap(u)
+    assert stn(fw).active and FAVLOG not in u.world.written and u.toasts == ['Favourite not saved']
+    assert u.play(listed(1))
+    u.tick()
+    tap(u)
+    assert u.world.written[FAVLOG] == b'\nitem\t1\thttps://b.example/128.mp3\n'
+
+
 def test_a_station_the_list_marks_a_favourite_starts_with_its_heart_filled(fw):
     """The app's favourites reach the heart through the list: <TAB>1 after the name fills it, anything else there
     or nothing leaves it empty, and a tap goes on from what it showed."""

@@ -1208,6 +1208,7 @@ void source_set_playing(int playing);
  * for source.c's Now Playing while it has the keys: the station as a source's status file, its art,
  * its heart (to the app's fav.log) and whether that is set */
 void station_poll(void);
+void station_card_away(void);
 int stations_play(const char *path, const char *id, const char *name);
 const char *station_now(char *raw, unsigned n, unsigned long long *at), *station_art(void);
 int station_fav(void), station_faved(void);
