@@ -71,7 +71,10 @@
   // A collection gets one tile until a visitor asks for its variants or finds a specific look.
   function render() {
     const terms = clean(search.value).trim().split(/\s+/)
-    const matches = c => terms.every(word => c.search.includes(word))
+    const inTitle = c => terms.every(word => clean(c.title).includes(word))
+    // A search for “Dial Light” should pick that look even though both share the Light & dark label.
+    const named = new Set(cards.filter(inTitle).map(c => c.package))
+    const matches = c => named.has(c.package) ? inTitle(c) : terms.every(word => c.search.includes(word))
     visible = []
     for (const c of themes) {
       if (author && c.author !== author || category && !c.categories.includes(category)) continue
@@ -87,7 +90,6 @@
     }
     if (sort.value === 'featured' && terms[0]) {
       // Show named looks such as Rose before a match in a caption such as “clouds and roses”.
-      const inTitle = c => terms.every(word => clean(c.title).includes(word))
       visible.sort((a, b) => Number(inTitle(b)) - Number(inTitle(a)))
     }
     if (sort.value === 'name') visible.sort(byName)
