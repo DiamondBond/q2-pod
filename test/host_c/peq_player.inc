@@ -1201,9 +1201,12 @@ static void stereo_check(void) {
     assert(!d->room && d->feed.on);
     *feed_file = FEED_SURROUND;
     feed_play(&af, a, 482048, 48000);
+    assert(d->room && d->feed.on); /* Crossfeed plays until the room arrives and fades in. */
+    feed_play(&af, a, 483072, 48000);
+    feed_play(&af, a, 484096, 48000);
     assert(d->room && !d->feed.on);
     *mono_file = 1;
-    feed_play(&af, a, 483072, 48000);
+    feed_play(&af, a, 485120, 48000);
     assert(!d->room && !d->feed.on);
     af.uninit(&af);
     /* A hit at the end of the outgoing song must not ring in the incoming song
@@ -1507,7 +1510,7 @@ static void mono_fade_check(float *buf, int from) {
 
 /* Change Mono Audio after Crossfade has stored stereo frames. Check both
  * the delayed part of the outgoing track and the overlap with the next. */
-static void mono_tail(float *buf, int channels) {
+static void mono_tail(float *buf, int channels, volatile int *swap) {
     af_instance a;
     xfade_view(1000);
     track(&a, 48000);
@@ -1518,7 +1521,10 @@ static void mono_tail(float *buf, int channels) {
     assert(k && buf[0] == (out + 1) * .5f && buf[0] == buf[1]);
     out += k;
     *mono_file = 0;
-    while (n < 10 * 48000) out += block(&a, buf, 1024, &n, 1, 48000);
+    while (n < 10 * 48000) {
+        if (swap && n == 440 * 1024) *swap ^= 1;
+        out += block(&a, buf, 1024, &n, 1, 48000);
+    }
     assert(n - out == 48000);
     a.uninit(&a);
 
@@ -1526,6 +1532,7 @@ static void mono_tail(float *buf, int channels) {
     af_data in = {0, 0, 48000, channels, 0x1d, 4};
     assert(peq_open(&a) == 1 && negotiate(&a, &in) == 1);
     for (n = 0; n < 48000; n += 1024) {
+        if (swap) *swap ^= 1;
         int mode = *mono_file = 1 + n / 1024 % 3;
         for (int i = 0; i < 2048; ++i) buf[i] = i < channels * 1024 ? 0 : .75f;
         peq_pts = (n + 1024.0) / 48000;
@@ -1556,11 +1563,11 @@ static void crossfade_check(void) {
     mono_fade_check(buf, 1);
     mono_fade_check(buf, 2);
     volatile int *swap = mapped_file(SWAP_FILE, sizeof *swap);
-    mono_tail(buf, 2);
-    mono_tail(buf, 1);
-    *swap = 1;
-    mono_tail(buf, 2);
-    mono_tail(buf, 1);
+    for (int i = 0; i < 3; ++i) {
+        *swap = i == 1;
+        mono_tail(buf, 2, i == 2 ? swap : 0);
+        mono_tail(buf, 1, i == 2 ? swap : 0);
+    }
     *swap = 0;
     unsigned n = 0, out = 0, held, m = 0, mixed = 0;
 
@@ -1591,7 +1598,7 @@ static void crossfade_check(void) {
     assert(block(&a, buf, 1024, &n, 0, 48000) == 1024 && buf[1] == 0 && buf[2 * 1023] == 1023 && buf[2 * 1023 + 1] == 0);
     sought = 0;
     a.uninit(&a);
-    /* A tail followed by another rate plays at that rate, linearly interpolated: 48000 held frames
+    /* A tail followed by another rate plays at that rate, resampled: 48000 held frames
      * are 44100 frames out, the ramp 48000/44100 a frame, under the same equal-power gains. */
     track(&a, 48000);
     for (n = out = 0; n < 10 * 48000;) {
@@ -2217,6 +2224,114 @@ static void eq_release_check(void) {
     peq_length = length, peq_pts = -1, clock_skew = 0;
 }
 
+/* A skip or seek starts at the new signal's gain, even with the EQ or
+ * Night Listening switched off before the next block. */
+static void level_reset_check(void) {
+    af_instance a;
+    float x[2048];
+    peq_length = 10;
+    for (int lift = 0; lift < 2; ++lift) for (int skip = 0; skip < 2; ++skip) {
+        if (lift) *lift_file = 2;
+        else active(12, 0);
+        track(&a, 48000);
+        for (int n = 0; n < (lift ? 300 : 1); ++n) {
+            for (int i = 0; i < 2048; ++i) x[i] = lift ? .004f : .75f;
+            feed_play(&a, x, (n + 1) * 1024, 48000);
+        }
+        assert(lift ? x[2047] > .014f : x[2047] > .99f && x[2047] <= 1);
+        *lift_file = 0;
+        unlink(PEQ_ACTIVE);
+        if (skip) {
+            peq_next_flag = 1;
+            a.uninit(&a);
+            peq_next_flag = 0;
+            track(&a, 48000);
+        } else sought = 1;
+        for (int i = 0; i < 2048; ++i) x[i] = .0625f;
+        feed_play(&a, x, 1024, 48000);
+        float want = lift || skip ? .0625f : .0625f * powf(10, .6f);
+        for (int i = 0; i < 2048; ++i) assert(fabsf(x[i] - want) < 1e-6f);
+        sought = 0;
+        a.uninit(&a);
+    }
+    peq_length = 0;
+}
+
+/* One limiter for both tracks. A steady boosted signal must stay at full
+ * scale or, with room after the volume, follow the equal-power sum. */
+static void fade_level_check(void) {
+    float x[2048];
+    af_instance a;
+    peq_length = 10;
+    active(12, 0);
+    for (int soft = 0; soft < 2; ++soft) {
+        peq_volume = soft ? .25f : 1;
+        xfade_view(1000);
+        track(&a, 48000);
+        for (int n = 8 * 48000; n < 10 * 48000; n += 1024) {
+            for (int i = 0; i < 2048; ++i) x[i] = .5f;
+            feed_play(&a, x, n + 1024, 48000);
+        }
+        a.uninit(&a);
+        xfade_view(0);
+        track(&a, 48000);
+        for (int n = 0; n < 49000; n += 1024) {
+            for (int i = 0; i < 2048; ++i) x[i] = .5f;
+            assert(feed_play(&a, x, n + 1024, 48000) == 1024);
+            for (int i = 0; i < 1024; ++i) {
+                float p = (n + i + .5f) * 1.5707963f / 48000;
+                float want = .5f * powf(10, .6f) * (n+i < 48000 ? sinf(p) + cosf(p) : 1);
+                if (soft) assert(fabsf(x[2*i] - want) < .0001f);
+                else {
+                    /* The single 100 ms release follows the falling sum. */
+                    assert(x[2*i] <= 1 && x[2*i] > .85f);
+                    if (n + i <= 24000) assert(x[2*i] > .999f);
+                }
+            }
+        }
+        peq_next_flag = 1;
+        a.uninit(&a);
+        peq_next_flag = 0;
+    }
+    peq_volume = 1;
+    peq_length = 0;
+    unlink(PEQ_ACTIVE);
+}
+
+/* A 96 kHz tail under silence at 48 kHz. Downsampling must keep the
+ * 1 kHz right channel and reject the 30 kHz left that would fold to 18 kHz. */
+static void fade_rate_check(void) {
+    af_instance a;
+    float x[2048];
+    peq_length = 10;
+    xfade_view(1000);
+    track(&a, 96000);
+    for (int n = 0; n < 8192; n += 1024) {
+        for (int i = 0; i < 1024; ++i) {
+            double t = 2 * M_PI * (n + i) / 96000;
+            x[2*i] = .5 * cos(30000 * t);
+            x[2*i+1] = .5 * cos(1000 * t);
+        }
+        assert(feed_play(&a, x, 10 * 96000 - 8192 + n + 1024, 96000) == 512);
+    }
+    a.uninit(&a);
+    xfade_view(0);
+    track(&a, 48000);
+    for (int n = 0; n < 2048; n += 1024) {
+        memset(x, 0, sizeof x);
+        assert(feed_play(&a, x, n + 1024, 48000) == 1024);
+        for (int i = 0; i < 1024; ++i) {
+            int m = n + i;
+            if (m < 16 || m >= 2048 - 16) continue; /* filter endpoints */
+            double gain = cos((m + .5) * M_PI / 4096);
+            assert(fabsf(x[2*i]) < .0005f);
+            assert(fabs(x[2*i+1] - .5 * gain * cos(2 * M_PI * (4096 + 2*m) / 96)) < .0005);
+        }
+    }
+    a.uninit(&a);
+    peq_length = 0;
+}
+
 /* A software volume of a half leaves the stereo effects room up to twice full scale: nothing under that is turned down.
  * Turned up, the volume brings the limit back to full scale at once, also for what Crossfade held back before. */
 static void volume_check(void) {
@@ -2735,6 +2850,9 @@ int main(void) {
     past_sound_check();
     eq_limit_check();
     eq_release_check();
+    level_reset_check();
+    fade_level_check();
+    fade_rate_check();
     volume_check();
     carry_check();
 

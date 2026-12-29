@@ -276,10 +276,12 @@ for begin, at, then, want in ((0, 10, 5000, 5), (0, 24, 5000, 3), (0, 30, 5000, 
     else:
         w(flag, 0); af = track(44100); k, got = block(af, 1024, 0, 0.25, 44100); uninit(af)
         assert k == 1024 and got[5] == (5.0, 0.25), (begin, at, got[5])
-# A track shorter than its hold: half of it held, none of it lost.
-out, held = hold(48000, 3, 5000, 0)
-assert out + held >= 3 * 48000 and held > 48000
-mix(48000, held, out, seconds=3)
+# The last and first 1.5 s overlap on short songs. A position that keeps
+# advancing must never start a mix under the track itself.
+for seconds in (1, 2, 3):
+    out, held = hold(48000, seconds, 5000, 0, block_frames=480)
+    assert out == held == seconds * 24000
+    mix(48000, held, out, seconds=seconds)
 # The ring's cap: a 15 s fade at 192 kHz holds what fits, 3.75 s, and all of it mixes.
 out, held = hold(192000, 60, 15000, 45, block_frames=4096)
 assert held == (786432 - 65536), held

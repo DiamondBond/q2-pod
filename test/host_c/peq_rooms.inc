@@ -493,14 +493,15 @@ static void from_crossfeed(int hz) {
     stop();
 }
 
-static int finish(const void *next) {
-    af_data data = {pcm, 0, rate, 2, 9, 2};
+static int finish_format(const void *next, int format) {
+    af_data data = {pcm, 0, rate, 2, format, format == 9 ? 2 : 4};
     playing = 1;
     assert(peq_finish(&af, &data, sizeof pcm, next) == &data);
     playing = 0;
     assert(!data.len || (data.format == 0x1d && data.bps == 4 && !(data.len % 8)));
     return data.len / 8;
 }
+static int finish(const void *next) { return finish_format(next, 9); }
 
 /* A last-frame impulse is still wholly inside the room at EOF. At every
  * rate its last block must match letting the same filter keep playing. */
@@ -706,7 +707,7 @@ static void joins(void) {
     struct surround *a = d->room;
     assert(a->detector.at == 2041 % BATCH);
     /* A FLAC preload has only STREAMINFO, an MP3 has its count in wf. */
-    unsigned char info[34] = {[10] = 0x0b, [11] = 0xb8, [12] = 2};
+    unsigned char info[34] = {[10] = 0x0b, [11] = 0xb8, [12] = 2, [13] = 0xf0};
     int next[52] = {[2] = 0x43614c66, [0xc8/4] = (int)info, [0xcc/4] = sizeof info};
     assert(!finish(next));
     af.uninit(&af);
@@ -725,13 +726,29 @@ static void joins(void) {
     next[2] = 0x55, next[0x3c/4] = 48000, next[0xc4/4] = (int)wf;
     assert(!finish(next));
     next[2] = wf[0] = 0x161, next[0x3c/4] = 0; /* WMA has both fields in wf */
-    assert(!finish(next));
+    assert(!finish_format(next, 0x1d));
     wf[1] = 1;
-    assert(finish(next) > 0);
+    assert(finish_format(next, 0x1d) > 0);
     af.uninit(&af);
     track(44100, mode(ROOM_STUDIO));
     quiet(); /* different rate */
     stop();
+
+    /* The preload still says S16 at both depths. Only STREAMINFO tells
+     * us that the PCM will reopen and lose the delayed final pulse. */
+    next[2] = 0x43614c66;
+    next[0xc4/4] = 0;
+    for (int wide = 0; wide <= 1; ++wide) {
+        track(48000, mode(ROOM_DIRECT));
+        play(1024, .5f);
+        info[12] = 2 + wide;
+        info[13] = wide ? 0x70 : 0xf0;
+        assert(!finish_format(next, wide ? 0x19 : 9));
+        int n = finish_format(next, wide ? 9 : 0x19);
+        assert(n > 1428 && fabsf(pcm[2 * (1428 - 1024)]) > .2f);
+        assert(!finish(next));
+        stop();
+    }
 
     /* Raw AAC has no sh_audio format yet. The 22.05 kHz core in HE-AAC
      * can decode at 44.1, so it cannot establish a same-rate join. */
@@ -741,9 +758,9 @@ static void joins(void) {
     int raw[52] = {(int)ds, 0, 0x4134504d};
     track(44100, mode(ROOM_STUDIO));
     play(1024, .1f);
-    assert(!finish(raw));
+    assert(!finish_format(raw, 0x1d));
     h[2] = 0x5c;
-    assert(finish(raw) > 0);
+    assert(finish_format(raw, 0x1d) > 0);
     stop();
 
     *fade = 1000;
@@ -752,7 +769,7 @@ static void joins(void) {
     int held = 0;
     for (int i = 0; i < 187; ++i) held += 1024 - play(1024, .4f);
     assert(held > 0);
-    wf[1] = 2;
+    info[12] = 2, info[13] = 0xf0; /* same-rate S16 preload */
     assert(finish(next) > 0); /* the delayed frames join this track's own fade */
     af.uninit(&af);
     *fade = 0;
