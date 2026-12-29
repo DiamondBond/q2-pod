@@ -10,7 +10,7 @@
   - On the **DSP Panel**, hold **DSE** or hold Centre with DSE selected to open **Playback → DSE**. Press Return to see your changes on the panel.
   - Holding **Return** after **Centre + Return** works even if you held the shortcut down. From a page opened through the DSP Panel, a hold closes the panel and takes you to Now Playing or Home.
   - Switching **DSE** on or off blends the two signals once, reducing brief dips and keeping the volume steady while the room loads.
-  - **Smart Width** treats a pause with quiet dither like digital silence, so the next phrase starts at the same width.
+  - **Smart Width** treats a pause with quiet dither like digital silence. Outside DSE, switching to Auto or coming back from a short pause no longer causes a sudden jump in width.
   - The **DSE** limiter eases into deep cuts more gently when a loud peak in one channel needs both channels to come down.
   - **Dynamics Auto** responds more consistently to notes after short pauses and keeps adapting as you switch settings.
   - The EQ’s **Auto preamp** catches narrow peaks where boosts and cuts overlap near the top of the playable range.

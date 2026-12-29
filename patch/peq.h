@@ -467,7 +467,8 @@ typedef struct {
     float auto_lift; /* share of live Auto in the Dynamics slide */
     float mid_power, side_power;
     float ll, rr, lr; /* running stereo power outside the rooms */
-    float spread, want_spread;
+    float spread, want_spread, gap;
+    float auto_width, auto_spread, auto_want;
     /* 5 ms each, at most 1920 frames at 384 kHz. */
     unsigned short measured, silent;
     peak_window peaks;

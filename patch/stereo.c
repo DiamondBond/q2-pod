@@ -153,7 +153,8 @@ static inline void clear_image(stereo_history *h) {
     h->meter = (width_meter){ 0 };
     h->mid_power = h->side_power = 0;
     h->ll = h->rr = h->lr = 0;
-    h->spread = h->want_spread = 0;
+    h->spread = h->want_spread = h->gap = 0;
+    h->auto_spread = h->auto_want = 0;
     h->measured = 0;
 }
 
@@ -167,14 +168,33 @@ static inline float ambience(stereo_dsp *d, float l, float r) {
     /* Decaying all three sums together preserves their ratios. After a full
      * window of silence start the next sound from rest. Allow one 16-bit
      * step of dither in the detector. Let the shelf ring out. */
-    if (peak(l, r) > 1.f / 32768)
+    if (peak(l, r) > 1.f / 32768) {
+        if (h->silent > window / 4 && h->silent < window) {
+            /* Leave short zero crossings alone. Ease the old image out
+             * before the full reset, including a partly measured hop. */
+            float keep = smooth_level((float)(window - h->silent) / (window - window / 4));
+            h->spread *= keep;
+            h->want_spread = sample(h->want_spread * keep);
+            h->auto_spread *= keep;
+            h->auto_want = sample(h->auto_want * keep);
+            h->ll = analysis_sample(h->ll * keep);
+            h->rr = analysis_sample(h->rr * keep);
+            h->lr = analysis_sample(h->lr * keep);
+            h->mid_power = analysis_sample(h->mid_power * keep);
+            h->side_power = analysis_sample(h->side_power * keep);
+            h->mid.bass *= keep, h->mid.band *= keep;
+            h->side.bass *= keep, h->side.band *= keep;
+            h->measured = (unsigned short)(h->measured * keep);
+            h->gap = 1 - (1 - h->gap) * keep;
+        }
         h->silent = 0;
-    else if (h->silent == window)
+    } else if (h->silent == window)
         return 0;
     else if (++h->silent == window) {
         clear_image(h);
         return 0;
-    }
+    } else if (h->silent > window / 4)
+        return 0;
     h->ll += x * x;
     h->rr += y * y;
     h->lr += x * y;
@@ -186,13 +206,23 @@ static inline float ambience(stereo_dsp *d, float l, float r) {
     h->side_power += s * s;
     if (++h->measured >= window) {
         width_image image = width_analyse(h->ll, h->rr, h->lr, 0);
-        width_measure(&h->meter, h->side_power, .5f * (h->mid_power + h->side_power), 2 * window);
+        float total = .5f * (h->mid_power + h->side_power);
+        width_measure(&h->meter, h->side_power, total, 2 * window);
+        if (h->gap) {
+            /* Interpolate with the same estimate a fresh entrance gets. */
+            width_meter fresh = { 0 };
+            width_measure(&fresh, h->side_power, total, 2 * window);
+            h->meter.share += h->gap * (fresh.share - h->meter.share);
+            h->meter.average += h->gap * (fresh.average - h->meter.average);
+            h->gap = 0;
+        }
         h->mid_power = h->side_power = 0;
         /* Hold the last target while sliding out. Otherwise leaving Auto
          * could briefly restore the full amount before the fade ends. */
         if (h->smart.choice) {
-            float scale = width_scale(&h->meter, h->smart.choice == WIDTH_AUTO);
-            h->want_spread = image.detail * (1 - image.side) * scale;
+            float detail = image.detail * (1 - image.side);
+            h->want_spread = detail * width_scale(&h->meter, 0);
+            h->auto_want = detail * width_scale(&h->meter, 1);
         }
         h->ll = analysis_sample(.75f * h->ll);
         h->rr = analysis_sample(.75f * h->rr);
@@ -200,12 +230,24 @@ static inline float ambience(stereo_dsp *d, float l, float r) {
         h->measured = 0;
     }
     h->spread = sample(h->spread + d->follow * (h->want_spread - h->spread));
-    return .5f * (l - r) * h->spread;
+    h->auto_spread = sample(h->auto_spread + d->follow * (h->auto_want - h->auto_spread));
+    /* Both modes follow the music. During a slide, blend the actual
+     * widths so the new ceiling never multiplies the old setting. */
+    float width = h->spread * (1 - h->auto_width) + h->auto_spread * h->auto_width;
+    return .5f * (l - r) * width;
 }
 
 static inline void smart_frame(stereo_dsp *d, float *a, float *dry) {
     stereo_history *h = &d->history;
-    float amount = advance(&h->smart);
+    unsigned left = h->smart.left;
+    float before = h->smart.mix, amount = advance(&h->smart);
+    int automatic = h->smart.choice == WIDTH_AUTO;
+    /* Weight Auto by its share of the actual width. Fading to Off
+     * keeps that share fixed, even when the old gain is exactly zero. */
+    if (left <= 1 || !before)
+        h->auto_width = automatic;
+    else if (h->smart.choice)
+        h->auto_width += (automatic - h->auto_width) * (h->smart.to / (left * amount));
     if (!amount) {
         if (dry) *dry = peak(a[0], a[1]);
         h->shelf = (stereo_filter){ 0 };
@@ -382,7 +424,14 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
         slide(&d->width, width, __builtin_fabsf(mix), fade);
         slide(&d->cross, width, mix, fade);
     }
-    if (smart != h->smart.choice) slide(&h->smart, smart, extra, fade);
+    if (smart != h->smart.choice) {
+        slide(&h->smart, smart, extra, fade);
+        /* Manual 130% and Auto have the same nominal ceiling. */
+        if (!h->smart.left && h->auto_width != (smart == WIDTH_AUTO)) {
+            h->smart.left = fade;
+            h->smart.step = 0;
+        }
+    }
     if (!d->started) d->feed.peak = h->reserve = 0; /* seek, including when Crossfeed was off */
     /* Even 105% adds 0.05. Below 0.04, keep the original peaks for the part
      * of the slide that can still pass an overload through from the input. */

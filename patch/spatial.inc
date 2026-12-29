@@ -62,14 +62,22 @@ typedef struct {
 } spatial_stream;
 typedef struct spatial {
     bank room, early;
-    float left[WINDOW / 4], right[WINDOW];
+    float right[WINDOW];
     unsigned direct, bass, body, top, lag_frames, width_end;
     int automatic, dynamics;
     float window[WINDOW], taper[FREQ];
     float width, crest_step;
     double power[FREQ + 1][4];
     covariance dc;
-    four gain[FREQ], angle[FREQ];
+    four gain[FREQ];
+    /* The delay search finishes before studio_split fills every angle. */
+    union {
+        four angle[FREQ];
+        struct {
+            float sample;
+            const float *right;
+        } point[WINDOW / 4];
+    };
     const four *response;
     four contour[SHORT_BINS], presence[SHORT_BINS];
     spatial_stream stream;
@@ -231,12 +239,17 @@ static float delay_score(spatial *x, const float *input, int sides, int step) {
     int first = sides ? 6 : 1;
     float left = 0, maximum = 0;
     int count = 0;
+    /* A fixed stride sees one phase of a tone at rate/8. Visit each
+     * phase once per group and vary the order between groups. */
     for (int i = lag + first; i < WINDOW - lag; i += step) {
-        const float *p = input + 2 * i;
+        int phase = step == 4 ? 0 : (count * (count + 1) / 2 ^ (count >> 3)) & 7;
+        int at = i + phase < WINDOW - lag ? i + phase : i;
+        const float *p = input + 2 * at;
         float a = lag_sample(p, sides);
         if (sides) a += lag_sample(p + 1, sides);
         a = analysis_sample(a);
-        x->left[count++] = a;
+        x->point[count].sample = a;
+        x->point[count++].right = x->right + at;
         left += a * a;
     }
     if (left < 1e-15f) return 1;
@@ -252,11 +265,13 @@ static float delay_score(spatial *x, const float *input, int sides, int step) {
     for (int k = 0; k <= 2 * lag; k += 4) {
         int d = !k ? 0 : k <= lag ? -k : k - lag - 3;
         four right = { 0 }, product = { 0 };
-        const float *start = x->right + (lag + first + d);
+#ifdef __clang__
+#pragma clang loop unroll_count(4)
+#endif
         for (int i = 0; i < count; ++i) {
-            four b = LOAD(start + step * i);
+            four b = LOAD(x->point[i].right + d);
             right += b * b;
-            product += b * x->left[i];
+            product += b * x->point[i].sample;
         }
         for (int j = 0; j < 4; ++j) {
             /* Even the smallest denominator caps these scores at .64,

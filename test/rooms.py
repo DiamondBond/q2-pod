@@ -632,6 +632,17 @@ def mixed_delay(process, rate, room):
     ratio = np.linalg.norm(wide[:, 0]-wide[:, 1])/np.linalg.norm(plain[:, 0]-plain[:, 1])
     assert abs(20*np.log10(ratio)) < .05, (room, rate, ratio)
 
+    # Changing the phase of a centred tone must not steer unrelated width.
+    mid, side = noise(1300, 2350)
+    for period in (8, 16):
+        levels = []
+        for phase in (0, np.pi/2):
+            m = mid+.055*np.sin(2*np.pi*i/period+phase)
+            x = np.column_stack((m+.55*side, m-.55*side))
+            y = process(x, rate, room, AUTO)[rate:]
+            levels.append(np.linalg.norm(y[:, 0]-y[:, 1]))
+        assert abs(20*np.log10(levels[0]/levels[1])) < .1, (room, rate, period, levels)
+
 
 def auto_width(process, rate):
     # One continuous stream. A separate treble band can make the mix very

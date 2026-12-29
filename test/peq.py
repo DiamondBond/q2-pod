@@ -1306,6 +1306,14 @@ float after_auto(int mode) {
     stereo_run(&d, hit, 96, mode << DYNAMICS_SHIFT);
     return hit[190];
 }
+int preview_width(float *a, int frames, int at, int before, int after) {
+    stereo_dsp d;
+    stereo_reset(&d, 48000);
+    feclearexcept(FE_UNDERFLOW);
+    stereo_run(&d, a, at, WIDTH_SMART | (before << WIDTH_SHIFT));
+    stereo_run(&d, a + 2 * at, frames - at, WIDTH_SMART | (after << WIDTH_SHIFT));
+    return fetestexcept(FE_UNDERFLOW);
+}
 int underflows(int rate, int read, float rest, int dynamics, int room, int width) {
     static float a[2 * 3840];
     int bad = 0;
@@ -1331,6 +1339,38 @@ int underflows(int rate, int read, float rest, int dynamics, int room, int width
     lib.after_auto.restype = C.c_float
     for mode, amount in enumerate((0, .2, .4, .05)):
         assert abs(lib.after_auto(mode)-.5*(1 + .9*.05 + .1*amount)) < 1e-6
+    def image(side, hops):
+        mid = [.12*math.sin(math.tau*9*i/240) for i in range(240)]
+        return array.array('f', (m+s*side*math.sin(math.tau*5*i/240)
+                                 for i, m in enumerate(mid) for s in (1, -1))) * hops
+
+    def preview(x, at, start, end):
+        pcm = (C.c_float * len(x)).from_buffer(x)
+        assert not lib.preview_width(pcm, len(x)//2, at, start, end)
+        return x[2*at:]
+
+    # Smart 105% and Auto are nearly equal here. A slide must not pair
+    # the 130% ceiling with 105%'s full weight, even for one hop.
+    for start, end in ((17, 31), (31, 17)):
+        y = preview(image(.12*.58, 816), 800*240, start, end)
+        assert max(abs(l-r) for l, r in zip(y[::2], y[1::2])) < 2*.12*.58*1.06
+
+    # A click every 5 ms can keep interrupting the next measurement.
+    preview(image(.06, 1) + array.array('f', [.05, 0.] + [0.]*478)*24, 240, 31, 31)
+
+    # One frame around a 5 ms pause must not decide whether a new
+    # hard-left note sends a large inverted copy to the right ear.
+    def entrance(gap, width):
+        x = image(.06, 100)
+        x.extend([0.] * (2*gap))
+        at = len(x)//2
+        x.extend(v for i in range(2400) for v in (.12*math.cos(math.tau*i/48), 0))
+        return preview(x, at, width, width)[1::2]
+
+    for width in (11, 31):
+        a, b = entrance(239, width), entrance(240, width)
+        assert max(abs(x-y) for x, y in zip(a, b)) < .0001
+
     lib.underflows.argtypes = [C.c_int, C.c_int, C.c_float, C.c_int, C.c_int, C.c_int]
     for rate in (8000, 22050, 44100, 96000, 384000):
         for read in (1376, 3840):
