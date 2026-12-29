@@ -5,8 +5,8 @@
   <text x="171.5" y="56" font-size="18" font-weight="700">Off</text>
   <text x="171.5" y="74" font-size="12" fill="#cdcdce">Hold for presets</text>
   <rect x="196" y="96" width="135" height="76" rx="13" fill="#207cde"/>
-  <text x="263.5" y="119" font-size="14">Smart Width</text>
-  <text x="263.5" y="140" font-size="18" font-weight="700">Auto</text>
+  <text x="263.5" y="127" font-size="14">Smart Width</text>
+  <text x="263.5" y="148" font-size="18" font-weight="700">Auto</text>
   <rect x="104" y="180" width="135" height="76" rx="13" fill="#207cde"/>
   <text x="171.5" y="211" font-size="14">Dynamics</text>
   <text x="171.5" y="232" font-size="18" font-weight="700">Auto</text>

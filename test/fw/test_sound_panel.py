@@ -58,6 +58,9 @@ class Panel(Ui):
     def labels(self, i):
         return [self.text(c) for c in self.buttons[i].children if c.visible and c.text]
 
+    def label_rows(self, i):
+        return [c.box[1] for c in self.buttons[i].children if c.visible and c.text]
+
     def paint(self):
         canvas = Canvas(self.fw)
         self.fw.fn('sound_panel_paint', None, C.c_void_p, C.c_void_p)(self.dialog.addr, canvas.addr)
@@ -240,14 +243,18 @@ def test_auto_compares_at_the_room_default_until_a_percentage_is_saved(fw):
     p = Panel(fw)
     p.click(3)
     assert [p.labels(i) for i in (1, 2, 3)] == [['Smart Width', 'Auto'], ['Dynamics', 'Auto'], ['DSE', 'Spatial']]
+    assert p.label_rows(1) == p.label_rows(3) == p.label_rows(2)
     p.click(3)
     assert p.labels(3) == ['DSE', 'Studio'] and p.labels(1) == ['Smart Width', 'Auto']
+    assert p.label_rows(1) == p.label_rows(3)
     p.click(1)
     assert p.labels(1) == ['Smart Width', 'Off', 'Hold · 115%']
+    assert p.label_rows(1) == p.label_rows(0)
     p.click(3)
     assert p.labels(3) == ['DSE', 'Spatial'] and p.labels(1) == ['Smart Width', 'Off', 'Hold · 130%']
     p.click(1)
     assert p.labels(1) == ['Smart Width', 'Auto']
+    assert p.label_rows(1) == p.label_rows(3)
     p.click(3)
     assert p.labels(3) == ['DSE', 'Studio'] and p.labels(1) == ['Smart Width', 'Auto']
     # Explicitly choosing even the current percentage should pin it across rooms.
@@ -285,6 +292,21 @@ def test_panel_taps_keep_width_and_offer_the_slider_only_when_needed(fw):
     fw.mock('write_int_config', lambda *_: -1)
     p.click(2)
     assert p.labels(2) == ['Dynamics', 'Auto'] and p.text(p.dialog.children[-1]) == 'Could not save setting'
+
+
+@pytest.mark.parametrize('theme', [CLASSIC, MINIMAL, MODERN])
+def test_smart_width_centres_auto_and_keeps_room_for_the_percentage(fw, theme):
+    p = Panel(fw, THEME=theme, WIDTHMODE=2, STEREOWIDTH=6)
+    assert p.label_rows(1) == p.label_rows(3) == [17, 35]
+    for seq, mode in enumerate(('on', 'off', 'auto')):
+        reply = ask(fw, p.card, f'{seq}\ndsp set smart={mode}'.encode())
+        assert reply.startswith(f'{seq} ok\ndsp width=110 smart={mode} '.encode())
+        assert p.labels(1)[1] == mode.title()
+        if mode == 'auto':
+            assert p.label_rows(1) == p.label_rows(3)
+        else:
+            assert p.labels(1)[2] == 'Hold · 110%'
+            assert p.label_rows(1) == p.label_rows(0) == [9, 27, 49]
 
 
 def test_panel_follows_a_running_apps_dsp_change(fw):

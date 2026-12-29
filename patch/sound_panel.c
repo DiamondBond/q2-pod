@@ -3,6 +3,7 @@
 #include "navigation.h"
 
 enum { EQ, WIDTH, DYNAMICS, SURROUND, CELLS };
+enum { TWO_LINE_TOP = 17, THREE_LINE_TOP = 9, VALUE_OFFSET = 18 };
 static const int channels[] = { 0, POD_WIDTH_MODE, POD_DYNAMICS, POD_SURROUND };
 /* The touch targets and the painted tiles share a 12 px margin and 8 px row gaps. */
 static const rect_t places[] = {
@@ -95,6 +96,14 @@ static void refresh(void) {
     char foot[48];
     tk_snprintf(foot, sizeof foot, tr("Hold · %d%%"), percent);
     widget_set_text_utf8(panel.percent, automatic ? "" : foot);
+    /* Auto has no percentage hint, so its two lines sit level with DSE. */
+    int top = automatic ? TWO_LINE_TOP : THREE_LINE_TOP;
+    for (int k = 0; k < 2; ++k) {
+        widget_t *label = widget_get_child(panel.button[WIDTH], k);
+        int y = top + k * VALUE_OFFSET;
+        if (label && I(label, W_Y) != y)
+            widget_move_resize(label, I(label, W_X), y, I(label, W_W), I(label, W_H));
+    }
     widget_invalidate_force(panel.dialog, 0);
 }
 
@@ -359,9 +368,9 @@ void sound_panel_open(widget_t *top) {
         widget_t *b = button(card, i, &places[i]);
         if (!b) goto failed;
         widget_on(b, EVT_CLICK, tap, (void *)(long)i);
-        int y = i <= WIDTH ? 9 : 17;
+        int y = i <= WIDTH ? THREE_LINE_TOP : TWO_LINE_TOP;
         line(b, y, 19, tr(titles[i]), 16, 0);
-        panel.value[i] = line(b, y + 18, 24, "", 20, 1);
+        panel.value[i] = line(b, y + VALUE_OFFSET, 24, "", 20, 1);
         if (i == EQ) line(b, y + 40, 18, tr("Hold for presets"), 14, 0);
         if (i == WIDTH) panel.percent = line(b, y + 40, 18, "", 14, 0);
         if (!has_hold(i)) continue;
