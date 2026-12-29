@@ -261,8 +261,9 @@ static inline unsigned room_id(unsigned word) {
 /* AirPlay (docs/internals.md#airplay-sender): the q2-airplay card app makes CAST_FILE, a cast_tap,
  * whole under another name and renames it, and keeps it. While the app reads (want, its CAST_CLOCK,
  * less than CAST_STALE old) hciplayer's filter puts what plays into ring[seq % CAST_RING] at
- * CAST_RATE, 16-bit, then sets id, pts_ms and stamp, then seq; mute set, it also skips the EQ and
- * silences the Q2's own output. A seek or a skip (not a song running into the next) sets jump_seq,
+ * CAST_RATE, 16-bit, then sets id, pts_ms and stamp, then seq. With mute set the speaker gets
+ * the original and the Q2 stays silent, retaining local effects for held frames.
+ * A seek or a skip (not a song running into the next) sets jump_seq,
  * then bumps jumps. demo writes its part each pass and the playing song's tags to CAST_TRACK; it
  * reads the app's state and the speaker's place in the song, for the lyrics. The app (q2-airplay's
  * tap.go) mirrors this layout. */

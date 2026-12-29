@@ -2145,6 +2145,34 @@ static void cast_tail(cast_tap *t, int rate, int during_mix) {
     *feed_file = 0;
 }
 
+/* Mute before the hold and return on its second block. The first local
+ * samples should be the room's delay, followed by its attenuated signal. */
+static void cast_before_hold(cast_tap *t) {
+    af_instance a;
+    float buf[2048];
+    *feed_file = FEED_SURROUND | (ROOM_DIRECT << ROOM_SHIFT);
+    peq_length = 10;
+    xfade_view(1000);
+    track(&a, CAST_RATE);
+    for (int i = 0; i < 14; ++i) {
+        for (int j = 0; j < 1024; ++j) buf[2*j] = .25f, buf[2*j+1] = 0;
+        t->mute = i == 1 || i == 2;
+        t->want = CAST_CLOCK(now_ns());
+        unsigned seq = t->seq;
+        unsigned k = feed_play(&a, buf, 6*CAST_RATE + (i-1)*1024, CAST_RATE);
+        assert(k == (i < 2 ? 1024 : 512));
+        if (t->mute) assert(t->ring[seq & (CAST_RING-1)][0] == 8192);
+        if (i == 3) for (unsigned j = 0; j < 2*k; ++j) assert(!buf[j]);
+    }
+    assert(fabsf(buf[0] - .1253f) < .0001f);
+    xfade_view(0);
+    sought = 1;
+    feed_play(&a, buf, 1024, CAST_RATE);
+    sought = 0;
+    a.uninit(&a);
+    *feed_file = 0;
+}
+
 /* Compare the returning headphones with uninterrupted playback. Both
  * a short mute and a mute longer than the hold end at the same sample. */
 static void cast_return(cast_tap *t) {
@@ -2406,6 +2434,7 @@ static void cast_check(void) {
     cast_tail(t, CAST_RATE, 0);
     cast_tail(t, 48000, 0);
     cast_tail(t, 48000, 1);
+    cast_before_hold(t);
     cast_return(t);
     cast_storage(t);
     cast_song_check(t);

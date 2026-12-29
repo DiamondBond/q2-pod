@@ -419,9 +419,8 @@ static void resample_tail(const float *ring, float *out, unsigned cap, unsigned 
 }
 
 /* Decide before routing whether this block goes into the hold. */
-static unsigned prepare_fade(player_state *s, unsigned frames, int nch, int rate) {
-    int said = watch(&s->fade, XFADE_FILE, rate, frames), ms = said & XF_MS,
-        stopped = said >> XF_STOPS != xf.stops;
+static unsigned prepare_fade(player_state *s, unsigned frames, int nch, int rate, int said) {
+    int ms = said & XF_MS, stopped = said >> XF_STOPS != xf.stops;
     if (!ms && !xf.len) return 0; /* no fade or held tail: skip clock and position queries */
     unsigned cap = XF_FLOATS / (unsigned)nch;
     long long now = now_ns();
@@ -623,7 +622,7 @@ static struct {
     unsigned noise, id; /* the dither's LCG; the last block's filter instance */
     double pts;         /* its end's place in its song, s */
     int len, muted, in; /* its song's length, s; the last block muted; its rate */
-    int skipped;    /* the preceding block skipped the local render */
+    int skipped;        /* the preceding block skipped the local render */
 } cs;
 
 static cast_tap *cast_live(int rate, unsigned frames) {
@@ -824,6 +823,20 @@ static void drop_history(player_state *s) {
     s->ending = 0;
 }
 
+/* Casting can start before a hold. Keep its room ready so the first held
+ * frames don't play dry during a reload. Clearing started makes room_controls
+ * reset the delay lines before the next render. */
+static void pause_stereo(stereo_dsp *d, int rate, int keep_room) {
+    struct surround *ready = keep_room ? d->room : 0;
+    if (ready && !d->started && !d->request && !d->incoming) return;
+    if (ready) d->room = 0;
+    stereo_discard(d);
+    int unavailable = d->unavailable;
+    stereo_reset(d, rate);
+    d->room = ready;
+    d->unavailable = unavailable;
+}
+
 static af_data *play(af_instance *af, af_data *data) {
     player_state *s = af->setup;
     if (!data || !data->audio || data->len <= 0 || data->nch < 1) return data;
@@ -868,7 +881,8 @@ static af_data *play(af_instance *af, af_data *data) {
          * through edits, but a new one can wait out a slide in its lead. */
         int moving = stereo && ((mixed && stereo_on(&s->stereo)) ||
                                 (route.left && (quiet || night.on || stereo_on(&s->stereo))));
-        unsigned want = moving && !xf.len ? 0 : prepare_fade(s, frames, data->nch, data->rate);
+        int fade = watch(&s->fade, XFADE_FILE, data->rate, frames);
+        unsigned want = moving && !xf.len ? 0 : prepare_fade(s, frames, data->nch, data->rate, fade);
         /* A held frame may reach the headphones after casting ends. Keep
          * rendering it locally while the sender reads the original ring. */
         if (cs.skipped && (!mute || want)) peq_reset(&s->dsp, data->rate, data->nch, &s->preset);
@@ -904,10 +918,8 @@ static af_data *play(af_instance *af, af_data *data) {
         if ((mixed || !s->stereo.started) && shaping(&s->stereo))
             s->stereo.history = (stereo_history){ 0 };
         if (skip && stereo_on(&s->stereo)) {
-            stereo_discard(&s->stereo);
-            int unavailable = s->stereo.unavailable;
-            stereo_reset(&s->stereo, data->rate);
-            s->stereo.unavailable = unavailable;
+            int surround = (level & ((1 << WIDTH_SHIFT) - 1)) == FEED_SURROUND;
+            pause_stereo(&s->stereo, data->rate, (fade & XF_MS) && !mixed && surround);
         }
         /* What may play over full scale here, as the volume after this brings it under. AirPlay's
          * tap comes before that volume. */
