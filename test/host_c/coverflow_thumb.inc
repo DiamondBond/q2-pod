@@ -260,6 +260,15 @@ static void thumb_wheel(void) {
     assert(animators_gone == gone + 1 && !*(void **)(raw + SLIDE_ANIMATOR) && th[T_GOAL] > 2 && th[T_POS] < .5f);
     wheel_held = 0;
     th_rest();
+    /* A glide going back, the thumb turning back to take it over: it goes on past the glide's goal,
+       the turn that glide's way, so nothing queued is dropped. */
+    fake_anim[ANIM_X_TO / 4] = 2 * shim_themes[1].cf.stride;
+    *(void **)(raw + SLIDE_ANIMATOR) = fake_anim;
+    *offset = 20;
+    th_down(); th_pass(6, 17);
+    assert(!*(void **)(raw + SLIDE_ANIMATOR) && th[T_GOAL] < -2);
+    wheel_held = 0;
+    th_rest();
 
     /* Leaving: another window, a dialog, a window animating, the screen dark or locked (not usable),
        the finger down, each lands the covers and gives the wheel back, dropping travel. */
@@ -287,6 +296,13 @@ static void thumb_wheel(void) {
         th_pass(0, 17);
         assert(wheel_raw == 2);
     }
+    /* Left with the wheel already handed to the lyrics: it stays theirs, till the page is back. */
+    wheel_raw = 1, top_window = &w[1];
+    th_pass(0, 17);
+    assert(wheel_raw == 1);
+    top_window = page;
+    th_pass(0, 17);
+    assert(wheel_raw == 2);
 
     /* The row. At rest and on the path with no lead the frame is the shelf's, byte for byte; a tiny
        lead draws the same covers; a full lead shows more of them, narrower, all in the frame. */
@@ -491,7 +507,7 @@ static void thumb_wheel(void) {
    slide (none turns towards the eye as the albums pass the facing point off the leading edge); the
    covers reach both edges of the screen; half an album on from one cover is half an album back from
    the next, the same frame; leaning left is leaning right in a mirror. ---- */
-void cf_thumb_lean(int lean);
+void cf_thumb_lean(int lean), cf_thumb_arch(float arch);
 float cf_thumb_hold(int lean, float lead, int frac);
 void cf_thumb_held(float lead, float run, float xrun, float xs, int k);
 int cf_frame_window(int frac);
@@ -610,6 +626,23 @@ static void held_row(void) {
         cf_thumb_lean(0);
         coverflow_paint(slide(), canvas);
         assert(!memcmp(before, shown, sizeof shown));
+        /* Nor need the position move for a new frame: the facing point's lead alone draws one, and the
+           arch alone, with the covers wanted loaded already (a load draws one too). */
+        cf_thumb_lead(2);
+        for (int i = 0; i < 12; ++i) coverflow_paint(slide(), canvas);
+        memcpy(before, shown, sizeof shown);
+        cf_thumb_lead(2.5f);
+        int loaded = loads;
+        coverflow_paint(slide(), canvas);
+        assert(loads == loaded && memcmp(before, shown, sizeof shown));
+        cf_thumb_lead(0), cf_thumb_arch(.5f);
+        for (int i = 0; i < 12; ++i) coverflow_paint(slide(), canvas);
+        memcpy(before, shown, sizeof shown);
+        cf_thumb_arch(1);
+        loaded = loads;
+        coverflow_paint(slide(), canvas);
+        assert(loads == loaded && memcmp(before, shown, sizeof shown));
+        cf_thumb_arch(0);
         close_page();
         top_window = 0;
     }
@@ -1441,6 +1474,20 @@ static void thumb_shipped(void) {
     th_rest();
     assert(!strcmp(album_caption(covers_view), named) && CAPTION(*index));
     assert(!*(int *)(s->raw + SLIDE_OFFSET) && th[T_POS] == 0 && th[T_GOAL] == 0);
+    /* Turned back over 64 albums, the numbers stay small too, and it lands on the album named. */
+    th_down();
+    went = 0, last = AT(), most = 0;
+    for (int i = 0; i < 800; ++i) {
+        th_spin(-70, 17);
+        float d = AT() - last;
+        went += d - (float)n * floorf(d / (float)n + .5f);
+        last = AT();
+        most = fabsf(th[T_GOAL]) > most ? fabsf(th[T_GOAL]) : most;
+    }
+    assert(went < -100 && most < 70 && letters == jumped);
+    snprintf(named, sizeof named, "%s", album_caption(covers_view));
+    th_rest();
+    assert(!strcmp(album_caption(covers_view), named) && CAPTION(*index));
     shim_themes[1].cf = shipped;
     cf_frame_window(0);
 
@@ -1713,6 +1760,28 @@ static void letters_176(void) {
     th_rest();
     assert(PLAIN());
 
+    /* Every album under one initial, from a letter past the first album on: the next letter names
+       that one, and there is no letter after it, so none is named again. The covers flow on round,
+       and a lift lands on it. */
+    th_down();
+    int named = 0;
+    for (t = 0; !named && t < 3000; t += 17) {
+        was = letters;
+        th_spin(150, 17);
+        if (letters != was) named = named_album(covers_view, n);
+    }
+    assert(named > 0);
+    char first[64];
+    for (int i = 0; i < n; ++i) first[i] = names[i][0], names[i][0] = 'M';
+    for (was = letters, t = 0; letters == was && t < 2000; t += 17) th_spin(150, 17);
+    assert(letters == was + 1 && letter_shown == 'M' && !named_album(covers_view, n));
+    was = letters;
+    th_spin(150, 1700);
+    assert(letters == was && th[T_VEL] > .005f);
+    th_rest();
+    assert(*index == 0 && PLAIN());
+    for (int i = 0; i < n; ++i) names[i][0] = first[i];
+
     leave_page();
     shim_themes[1].cf = fixture;
     big_library = 1;
@@ -1786,6 +1855,22 @@ static void arch(void) {
     th_pass(-39, 17);
     for (int i = 0; i < 30; ++i) th_pass(0, 17), assert(!th[T_ARCH]);
     th_rest();
+    /* A slow relax, the covers there before it's done: a pass that only relaxes the arch still says
+       it moved, so its frame is drawn. */
+    shim_themes[1].cf.arch_out = 600;
+    cf_frame_window(0); /* cf_restyle's */
+    th_down();
+    for (int i = 0; i < 60; ++i) th_spin(72, 17);
+    wheel_held = 0;
+    int alone = 0;
+    for (int i = 0; i < 600 && (i < 8 || th[T_ON]); ++i) {
+        float was = th[T_ARCH], at = th[T_POS];
+        int r = th_pass(0, 17);
+        if (th[T_POS] == at && th[T_ARCH] != was) assert(r & 1), ++alone;
+    }
+    assert(alone > 20 && !th[T_ON] && !th[T_ARCH]);
+    shim_themes[1].cf = shipped3[1];
+    cf_frame_window(0);
     big_library = 1; /* Fast Navigation: the row at speed, its facing point ahead, and no arch */
     th_down();
     for (int i = 0; i < 60; ++i) th_spin(72, 17), assert(!th[T_ARCH]);
