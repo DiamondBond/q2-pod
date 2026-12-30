@@ -9,7 +9,8 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Modified for Spatial and Studio room responses, adaptive Dynamics and live delay changes.
+/* Modified for Spatial and Studio room responses, adaptive Dynamics, live delay changes,
+ * 44.1 kHz conversion and natural endings.
  * Split the long response into blocks so we can use the whole recording
  * without waiting for future samples. No allocation or file access in steady playback. */
 #include "peq.h"
@@ -126,9 +127,9 @@ typedef struct {
 } room_file;
 static const room_file files[ROOM_LIMIT][2] = {
     [ROOM_SPATIAL] = { { PEQ_ROOT "/etc/spatial-48000.wav", 0x9d428656 },
-                       { PEQ_ROOT "/etc/spatial-room-48000.wav", 0x2a064d25 } },
+                       { PEQ_ROOT "/etc/spatial-room-48000.wav", 0x99ab06e5 } },
     [ROOM_STUDIO] = { { PEQ_ROOT "/etc/studio-48000.wav", 0xab176a08 },
-                      { PEQ_ROOT "/etc/studio-room-48000.wav", 0xc8b7b863 } },
+                      { PEQ_ROOT "/etc/studio-room-48000.wav", 0x8a85ad96 } },
 };
 
 struct surround {
@@ -439,12 +440,10 @@ static int load(struct surround *s, int fd, int rate, unsigned expected, bank *r
         memcmp(header + 9, "fact", 4) || header[10] != 4 || header[11] != frames)
         return 0;
     /* The histories are contiguous and empty until the first audio block. */
-    float *source = 0, *kernel = 0;
+    float *source = 0;
     if (recorded != (unsigned)rate) {
         source = (void *)s->front.history;
         if (!read_taps(fd, source, frames, &checksum) || checksum != expected) return 0;
-        kernel = source + 4 * frames;
-        spatial_kernel(kernel);
     }
     /* The same recording has more samples to add up at 48 kHz, 0.74 dB louder. Match the
      * quieter 44.1 kHz. 6 dB below that, the limiter has next to nothing to do even in loud
@@ -459,7 +458,7 @@ static int load(struct surround *s, int fd, int rate, unsigned expected, bank *r
         unsigned n = frames < BLOCK ? frames : BLOCK;
         float *raw = s->samples;
         if (source)
-            spatial_convert(source, kernel, raw, length - frames, n, source_frames);
+            spatial_convert(source, s->spatial->kernel, raw, length - frames, n, source_frames);
         else if (!read_taps(fd, raw, n, &checksum))
             return 0;
         if (n < BLOCK) memset(raw + 4 * n, 0, 16 * (BLOCK - n));
@@ -492,7 +491,7 @@ struct surround *room_prepare(int key) {
     /* One short partition for the front, five blocks for the room with
      * the first split in four. Resample in the empty histories at 44.1 kHz. */
     enum { LATE = (ROOM_BLOCKS - 1) * BINS, TOTAL = (1 + SPLIT) * SHORT_BINS + LATE };
-    _Static_assert(TOTAL * sizeof(pair) >= (4 * ROOM_BLOCKS * BLOCK + LOBE + 1) * sizeof(float),
+    _Static_assert(TOTAL * sizeof(pair) >= 4 * ROOM_BLOCKS * BLOCK * sizeof(float),
                    "room resampling workspace");
     unsigned factor = native / rate, high = high_bytes(factor);
     unsigned banks = direct ? 0 : TOTAL * (sizeof(response) + sizeof(pair));
@@ -508,6 +507,7 @@ struct surround *room_prepare(int key) {
     prepare(s);
     if (factor > 1) high_reset(s, rate);
     if (direct) return s;
+    if (rate == 44100) spatial_kernel(x->kernel);
     response *h = (void *)(x + 1);
     pair *history = (void *)(h + TOTAL);
     s->front.h = h;
@@ -527,6 +527,10 @@ struct surround *room_prepare(int key) {
     if (!ok) {
         free(s);
         return 0;
+    }
+    if (rate == 44100) {
+        memset(x->kernel, 0, sizeof x->kernel);
+        x->stream.skip = PRE / HOP;
     }
     return s;
 }
@@ -1036,6 +1040,14 @@ static unsigned available(const struct surround *s) {
 }
 
 static void render(struct surround *s, const float *in, unsigned n, int fade) {
+    /* Count trailing silence before buffering or downsampling. Even one
+     * last frame in a partial partition can restart the entire decay. */
+    unsigned end = room_audible(in, n);
+    spatial_stream *v = &s->spatial->stream;
+    if (end)
+        v->quiet = n - end;
+    else if (v->quiet < ROOM_BLOCKS * BLOCK * s->factor)
+        v->quiet += n;
     if (s->soft) {
         int quarter = fade / 4;
         /* A spatial hop can reuse the FFT workspace before this read ends. */
@@ -1115,13 +1127,21 @@ static void select_room(stereo_dsp *d, int on, int fade) {
     d->hold = fade - 1 - s->wet + PEAK_DELAY;
 }
 
-/* One millisecond past the near peak lets the final direct pulse reach
- * both ears. Leave the room decay behind. */
-static unsigned end_delay(const struct surround *s, int rate) {
-    return s ? arrival(s, rate) + PEAK_DELAY + rate / 1000 : 0;
+/* Always let the direct pulse reach both ears. The fitted reflections end
+ * at 206 ms. Allow another 4 ms for the taper, less any quiet frames already
+ * rendered. During a switch either room can have echoes outstanding. */
+static unsigned end_delay(const struct surround *s, int rate, unsigned *tail) {
+    if (!s) return 0;
+    if (s->key % ROOM_LIMIT != ROOM_DIRECT) {
+        unsigned span = rate * 210 / 1000, quiet = s->spatial->stream.quiet;
+        if (span > quiet + *tail) *tail = span - quiet;
+    }
+    return arrival(s, rate) + PEAK_DELAY + rate / 1000;
 }
-unsigned room_delay(const stereo_dsp *d) {
-    unsigned a = end_delay(d->room, d->feed.rate), b = end_delay(d->incoming, d->feed.rate);
+unsigned room_delay(const stereo_dsp *d, unsigned *tail) {
+    *tail = 0;
+    unsigned a = end_delay(d->room, d->feed.rate, tail);
+    unsigned b = end_delay(d->incoming, d->feed.rate, tail);
     return a > b ? a : b;
 }
 

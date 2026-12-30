@@ -505,7 +505,14 @@ void room_setup(stereo_dsp *d, int continuing);
 struct surround *room_request(int key, int wait);
 struct surround *room_prepare(int key);
 int room_controls(stereo_dsp *d, int on, float width, int automatic, int dynamics);
-unsigned room_delay(const stereo_dsp *d);
+unsigned room_delay(const stereo_dsp *d, unsigned *tail);
+/* Count through the last sample at or above half a 16-bit step in either ear. */
+static inline unsigned room_audible(const float *a, unsigned frames) {
+    while (frames && __builtin_fabsf(a[2 * frames - 2]) < 0x1p-16f &&
+           __builtin_fabsf(a[2 * frames - 1]) < 0x1p-16f)
+        --frames;
+    return frames;
+}
 void room_retire(struct surround *s);
 void room_cancel(stereo_dsp *d);
 static inline void stereo_discard(stereo_dsp *d) {

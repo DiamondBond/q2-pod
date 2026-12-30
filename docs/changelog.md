@@ -5,6 +5,7 @@
     - [**Playback → DSE**](https://diamondbond.github.io/q2-pod/guide/#dse) now defaults to **Spatial** with **Smart Width** and **Dynamics** on **Auto**. Saved settings take priority. Hold **DSE** on the **DSP Panel** to open its settings.
     - Both Auto modes adapt to the music. Vocals stay centred, sharp hits sound smoother and Spatial adds less reverb when notes already linger.
     - **Smart Width Auto** locks the width slider but keeps your manual setting. Turning on or resuming DSE switches off **Mono Audio** and **Night Listening**.
+    - **Studio** and **Spatial** keep closely spaced notes steadier and centred vocals more even between ears. The last reflections fade out at a natural stop, and 44.1 kHz tracks retain more treble.
   - **Playback and controls**
     - In an album or **Library → Songs**, turn the wheel up from the first song to select **Play All**.
     - From settings opened via **Quick Settings** or the **DSP Panel**, hold **Return** to go back to Now Playing or Home.

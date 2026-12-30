@@ -11,7 +11,7 @@
 """Fit DSE Studio and Spatial from the Surrey measurements. See spatial-notice.txt.
 
 OPENBLAS_NUM_THREADS=1 python3 -B assets/surround/studio.py path/to/angle_0.0.mat
-Modified to balance early reflections for a held centre in both rooms.
+Modified to limit ear level differences on held centre notes in both rooms.
 Only the finished WAVs go on the player.
 """
 from pathlib import Path
@@ -168,12 +168,18 @@ def balance_centre(dry, wet):
     before = .5*(mid[:, 0] - mid[:, 1])
     early = steady_centre(centre, mid, ratio=.16, send=1)
     after = .5*(mid[:, 0] - mid[:, 1])
-    # Restore the original difference energy in the same early window.
-    # Solve ||after + gain*part||² = ||before||², keeping the late tail.
-    part = after*early
-    missing = before @ before - after @ after
-    overlap = after @ part
-    if missing > 0 and overlap > 0:
+    # Only the in-phase part of the difference moves the level towards
+    # one ear. Limit it on a finer grid, retaining the quadrature cue.
+    # Recheck after each energy correction as it can lift a narrow peak.
+    mean = rfft((centre+mid).mean(axis=1), n=2*N)
+    for _ in range(40):
+        ratio = rfft(after, n=2*N)/mean
+        target = np.clip(ratio.real, -.095, .095) + 1j*np.clip(ratio.imag, -.15, .15)
+        after -= 1.75*irfft(mean*(ratio-target))[:N]*early
+        # Solve ||after + gain*part||² = ||before||², keeping the late tail.
+        part = after*early
+        missing = before @ before - after @ after
+        overlap = after @ part
         after += part * (missing/(overlap + np.sqrt(overlap**2 + missing*(part @ part))))
     # Apply one correction to both speakers so their difference is unchanged.
     return wet + (after-before)[:ROOM, None] * [.5, -.5, .5, -.5]

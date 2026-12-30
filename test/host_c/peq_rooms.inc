@@ -563,7 +563,7 @@ static af_data *take_tail(af_instance *filter, af_data *in) {
 /* A last-frame impulse is still wholly inside the room at EOF. At every
  * rate its last block must match letting the same filter keep playing. */
 static void endings(int hz, int id) {
-    float reference[16384 * 2];
+    static float reference[25 * 4096 * 2];
     for (int pass = 0; pass < 2; ++pass) {
         track(hz, mode(id));
         peq_pts = 9;
@@ -571,7 +571,7 @@ static void endings(int hz, int id) {
         af_data data = {pcm, 8, hz, 2, 0x1d, 4};
         af.play(&af, &data);
         assert(!pcm[0] && !pcm[1]);
-        int frames = 16384;
+        int frames = (hz / 4 + 4095) / 4096 * 4096;
         if (!pass) {
             for (int i = 0; i < frames; i += 4096) {
                 assert(play(4096, 0) == 4096);
@@ -592,8 +592,21 @@ static void endings(int hz, int id) {
             af.next = &after;
             assert(peq_finish(&before, &data, cap, hz == 48000 ? 0 : (const char *)next) == &out);
             int n = out.len / 8;
-            assert(out.audio && out.audio != pcm && n > 0 && n < hz / 25);
-            assert(n <= frames && !memcmp(out.audio, reference, 8 * n));
+            assert(out.audio && out.audio != pcm && n > 0 && n <= frames);
+            if (id == ROOM_DIRECT)
+                assert(n < hz / 25 && !memcmp(out.audio, reference, 8 * n));
+            else {
+                float *tail = out.audio;
+                assert(n > hz / 10 && n < hz / 4 && !tail[2*n-1] && !tail[2*n-2]);
+                assert(!memcmp(tail, reference, 8 * (n - hz / 250)));
+                double energy = 0, lost = 0;
+                for (int i = 0; i < 2 * frames; ++i) {
+                    double e = reference[i] - (i < 2*n ? tail[i] : 0);
+                    energy += reference[i] * reference[i];
+                    lost += e * e;
+                }
+                assert(lost < 1e-5 * energy);
+            }
             for (int c = 0; c < 2; ++c) {
                 int peak = 0;
                 for (int i = 1; i < frames; ++i)
@@ -606,6 +619,20 @@ static void endings(int hz, int id) {
             assert(!finish(0));
             af.next = 0;
         }
+        stop();
+    }
+    /* Silence that already covered the reflection time adds no new pause. */
+    track(hz, mode(id));
+    play(4096, .1f);
+    for (int i = 0; i < hz / 3; i += 4096) play(4096, 0);
+    int n = finish(0);
+    assert(n > 0 && n < hz / 25);
+    stop();
+    if (id != ROOM_DIRECT) {
+        track(hz, mode(id));
+        for (int i = 0; i < hz / 3; i += 4096) play(4096, 0);
+        play(1, .75f);
+        assert(finish(0) > hz / 10); /* the last partial block restarts the decay */
         stop();
     }
 }

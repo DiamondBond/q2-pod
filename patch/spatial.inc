@@ -10,7 +10,8 @@
  * https://github.com/DiamondBond/q2-pod" */
 
 /* Modified for Spatial, Studio, adaptive Dynamics, quiet gaps, stereo placement,
- * long decay detection, the grouped delay search and smoother synthesis.
+ * long decay detection, the grouped delay search, smoother synthesis and
+ * wider passband on the 44.1 kHz room conversion.
  * Included by surround.c for its packed stereo FFT.
  * Separate the front and surrounding speakers before either room response.
  * Four overlapping window products sum to unity. One pair of hops
@@ -23,7 +24,8 @@ enum {
     FREQ = WINDOW / 2 + 1,
     PRE = WINDOW - HOP,
     SPATIAL_DELAY = PRE + EARLY,
-    DIRECT = 20
+    DIRECT = 20,
+    UP = 147, DOWN = 160, LOBE = 48 * DOWN
 };
 
 typedef struct {
@@ -33,6 +35,7 @@ typedef struct {
     covariance band;
     float energy, mid, side, width, width_power, rise, detail;
     float side_send, motion, last_phase, turning;
+    float phase, turn, focus;
 } spatial_bin;
 /* Whole bands from roughly 500 Hz to 8 kHz at either base rate. */
 enum { ROOM_BANDS = 23, COPY_FIRST = 11, COPY_END = 190 };
@@ -56,7 +59,7 @@ typedef struct {
 
 typedef struct {
     scene_state scene;
-    unsigned skip;
+    unsigned skip, quiet;
     float signal[2 * (DIRECT + PRE + EARLY)];
     float overlap[2][2 * PRE], side[2 * BLOCK], ready[2 * EARLY];
     spatial_bin bin[ROOM_BANDS];
@@ -90,16 +93,18 @@ typedef struct spatial {
     };
     const four *response;
     four contour[SHORT_BINS], presence[SHORT_BINS];
-    spatial_stream stream;
+    union {
+        spatial_stream stream;
+        float kernel[LOBE + 1]; /* Only while loading the two responses. */
+    };
 } spatial;
 
 #include "contrast.inc"
 
 /* The files store full-precision 48 kHz taps. On the loader thread convert
- * all four paths together, centring frame 20 on frame 19. As in the offline
- * conversion, the polyphase filter is a 3201-tap Kaiser-windowed sinc, beta
- * 12, cut at the new Nyquist. Its half lives in unused history during load. */
-enum { UP = 147, DOWN = 160, LOBE = 10 * DOWN };
+ * all four paths together, centring frame 20 on frame 19. The Kaiser-windowed
+ * sinc (beta 12) spans 48 output frames each way so its transition to the
+ * new Nyquist leaves the top of the 20 kHz passband intact. */
 static void spatial_kernel(float *h) {
     double sum = 0;
     for (int i = 0; i <= LOBE; ++i) {
@@ -155,9 +160,9 @@ static void spatial_prepare(spatial *x, unsigned rate, int id) {
          * already lift it. The final ramp follows the existing roll-off. */
         if (id != ROOM_DIRECT) {
             int studio = id == ROOM_STUDIO;
-            x->taper[k] *= 1 - (studio ? .655f : .348f) * smooth_level((f - 4500) / 1000)
-                             - (studio ? .153f : .224f) * smooth_level((f - 8500) / 1500)
-                             + (studio ? .538f : .450f) * smooth_level((f - 10500) / 6000);
+            x->taper[k] *= 1 - (studio ? .655f : .312f) * smooth_level((f - 4500) / 1000)
+                             - (studio ? .149f : .256f) * smooth_level((f - 8500) / 1500)
+                             + (studio ? .538f : .465f) * smooth_level((f - 10500) / 6000);
         }
     }
     contrast_prepare(x, rate);

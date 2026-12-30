@@ -10,7 +10,8 @@
  * https://github.com/DiamondBond/q2-pod" */
 
 /* Modified for shared analysis, quiet gaps, treble attacks, reflections,
- * stereo placement, Smart Width pan protection and packed gain and angle loads. */
+ * stereo placement, Smart Width pan protection, close pitches and packed gain
+ * and angle loads. */
 
 /* The bass drum needn't make the voice louder to count as an attack.
  * A decaying peak rejects repeated cycles. A note sliding between bands
@@ -90,8 +91,25 @@ static float bass_pair(spatial *x) {
     v->bass_focus = track_power(v->bass_focus, focus, .06f);
     if (energy < 1e-12f) return 0;
     float equal = 1 - smooth_level((__builtin_fabsf(v->bass_l - v->bass_r) / energy - .04f) * 12);
-    return equal * smooth_level((v->bass_turn - .002f) * 180) *
+    return equal * smooth_level((v->bass_turn - .001f) * 250) *
            smooth_level((v->bass_focus - .94f) * 25);
+}
+
+/* A pair within a single FFT main lobe can lose coherence at every beat.
+ * Look for sustained phase motion concentrated in three lines. Include the
+ * neighbouring bands because both gains contribute at a band boundary. */
+static float close_pair(spatial *x, spatial_bin *b, unsigned lo, unsigned hi, float peak) {
+    const double *a = x->power[lo], *z = x->power[hi];
+    float power = (z[0] - a[0]) + (z[1] - a[1]);
+    float scale = 1 / (power + 1e-12f);
+    float phase = (float)(z[3] - a[3]) * scale;
+    b->phase = follow_component(b->phase, phase);
+    b->turn = track_power(b->turn, __builtin_fabsf(phase - b->phase), .04f);
+    float focus = unit(peak * scale);
+    b->focus = track_power(b->focus, focus, .06f);
+    /* Release immediately for a new broadband attack. */
+    return smooth_level((b->turn - .001f) * 250) * smooth_level((b->focus - .87f) * 14) *
+           smooth_level((focus - .5f) * 4);
 }
 
 static void studio_split(spatial *x, pair *front, pair *room, const float *in, int id) {
@@ -160,6 +178,19 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
     unsigned at = 0;
     float left = 0, solo = 0, prior_pan = 0, prior_send = 0;
     float pair_gain = id == ROOM_DIRECT ? 0 : bass_pair(x);
+    /* Find each three-line peak once and share it across adjacent bands.
+     * The bass detector already covers the first two bands. */
+    float peaks[COUNT + 1] = { 0 };
+    if (id != ROOM_DIRECT) {
+        for (unsigned j = 1; j < COUNT; ++j) {
+            unsigned end = j + 1 < COUNT ? edges[j + 1] : FREQ - 1;
+            for (unsigned k = edges[j]; k < end; ++k) {
+                const double *a = x->power[k - 1], *z = x->power[k + 2];
+                float p = (z[0] - a[0]) + (z[1] - a[1]);
+                if (p > peaks[j]) peaks[j] = p;
+            }
+        }
+    }
     for (unsigned j = 0; j < COUNT; ++j) {
         unsigned lo = edges[j], hi = edges[j + 1];
         const double *a = x->power[lo], *z = x->power[hi];
@@ -173,6 +204,15 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         float adjacent = left > right ? left : right;
         left = b->energy;
         float rise = studio_attack(b, p, total, !j, v->impact, j > 1 ? adjacent : 0);
+        float steady = 0;
+        if (id != ROOM_DIRECT && j >= 2) {
+            float peak = peaks[j - 1] > peaks[j] ? peaks[j - 1] : peaks[j];
+            if (peak < peaks[j + 1]) peak = peaks[j + 1];
+            unsigned end = j + 2 < COUNT ? edges[j + 2] + 1 : FREQ;
+            steady = close_pair(x, b, edges[j - 1] - 1, end, peak);
+            /* The width onset below squares the remaining rise. */
+            rise = analysis_sample(rise * (1 - steady));
+        }
         width_image image = width_analyse(b->band.l, b->band.r, b->band.re, b->band.im);
         float common = image.common, rank = image.rank;
         /* A single pan can straddle two bands. Count only adjacent
@@ -217,7 +257,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
             float fall = .92f * b->mid - b->energy;
             if (early > fall) fall = early;
             fall /= .47f * b->mid + .0007f * total + 1e-12f;
-            if (fall > 1e-5f) trim -= .055f * high * (1 - rise) * smooth_level(fall);
+            if (fall > 1e-5f) trim -= .055f * high * (1 - rise) * smooth_level(fall) * (1 - steady);
         }
         four source = { wet * trim, image.side, image.pan, image.phase };
         if (j && j + 2 < COUNT) {
@@ -289,7 +329,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
             float phase = image.phase * (1 + rank);
             float coherent = smooth_level((rank - .86f) / .08f);
             float pan = unit(rank - real - coherent * phase * phase / (rank + real + 1e-15f)) * rank;
-            pan *= 1 - pair_gain;
+            pan *= (1 - pair_gain) * (1 - steady);
             mid *= 1 + bass[j] * pan;
             side *= 1 + bass[j] * (1.4f - .4f * pan);
         }
@@ -334,15 +374,19 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         if (blend < 1e-6f) blend = 0;
         send *= 1 - blend;
         float stable_send = b->side_send * blend;
+        /* Widening the changing projection can add the same extra pitches
+         * to the direct sound as to the reflections. */
+        applied *= 1 - steady;
         /* Between the bass and treble, two close notes can stay coherent
          * while their relative phase rotates. After sustained rotation,
          * reflect the original difference so the gain stops beating. */
         if (id != ROOM_DIRECT && lo >= 14 && hi <= x->top) {
             b->turning = power > 1e-14f ? track_power(b->turning, moving * present, .035f) : 0;
-            float steady = smooth_level((b->turning - .50f) / .25f);
-            send *= 1 - steady;
-            stable_send += (1 - stable_send) * steady;
+            float turning = smooth_level((b->turning - .50f) / .25f);
+            if (turning > steady) steady = turning;
         }
+        send *= 1 - steady;
+        stable_send += (1 - stable_send) * steady;
         if (!j) prior_send = stable_send;
         four next = { send, mid, applied, side };
         if (!j) last = next, prior = source;

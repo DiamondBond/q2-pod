@@ -1105,33 +1105,63 @@ static int stereo_rate(const char *sh, int format) {
     return channels == 2 ? rate : 0;
 }
 
+/* A quiet gap can precede a late reflection. Find the last sample above
+ * half a 16-bit step in either ear, then fade both ears together for 4 ms.
+ * Keep the direct arrival even if the track ends in digital silence. */
+static void finish_reflections(af_data *data, unsigned direct) {
+    float *a = data->audio;
+    unsigned frames = data->len / 8, fade = data->rate / 250;
+    unsigned end = direct + room_audible(a + 2 * direct, frames - direct);
+    if (end > direct) {
+        end = end + fade < frames ? end + fade : frames;
+        if (fade > end - direct) fade = end - direct;
+        for (unsigned i = 0; i < fade; ++i) {
+            float gain = (float)i / fade;
+            a[2 * (end - i) - 2] *= gain;
+            a[2 * (end - i) - 1] *= gain;
+        }
+    }
+    data->len = 8 * end;
+}
+
 af_data *peq_finish(af_instance *af, af_data *data, int capacity, const char *next) {
     while (af && af->play != play) af = af->next;
     if (!af || !af->setup || NEXT_FLAG || STOP_FLAG || SEEK_PENDING) return data;
     player_state *s = af->setup;
     if (s->id != last_id || !s->stereo.started || !s->stereo.room || s->dsp.channels != 2)
         return data;
-    int len = 8 * room_delay(&s->stereo);
-    if (!len) return data;
     if (!xf.len && next && KEEP_GAPLESS && stereo_rate(next, data->format) == s->dsp.rate) {
         s->ending = 1; /* carry even if the file's reported duration was wrong */
         last_at = now_ns();
         return data;
     }
+    unsigned tail, direct = room_delay(&s->stereo, &tail);
+    /* The hold and the unprocessed AirPlay stream keep their own timing. */
+    if (xf.len || (s->fade.f && (*s->fade.f & XF_MS)) || cs.live) tail = 0;
+    int len = 8 * (direct + tail);
     /* af_play stops at zero bytes. Restart at the float filter, including
      * Crossfade's hold, then run the remaining volume and format filters. */
-    /* At high rates the fixed room delay can exceed the decoder's scratch
-     * buffer. Keep the result alive through the last downstream filter. */
-    if (len > capacity || !data->audio) {
+    /* Keep the result alive through the last downstream filter. If memory
+     * is tight, retry with just the delay through the direct arrival. */
+    for (;;) {
+        if (data->audio && len <= capacity) {
+            memset(data->audio, 0, len);
+            break;
+        }
         free(s->drain);
         s->drain = calloc(1, len);
-        if (!s->drain) return data;
-        data->audio = s->drain;
-    } else
-        memset(data->audio, 0, len);
+        if (s->drain) {
+            data->audio = s->drain;
+            break;
+        }
+        if (!tail) return data;
+        tail = 0;
+        len = 8 * direct;
+    }
     *data = (af_data){ data->audio, len, s->dsp.rate, 2, AF_FORMAT_FLOAT_LE, 4 };
     sought = 0;
     data = play(af, data);
+    if (tail && data->len == len && !xf.len) finish_reflections(data, direct);
     s->ending = s->stereo.started = 0; /* once only, with no carry into the next track */
     for (af = af->next; af && data && data->len > 0; af = af->next) data = af->play(af, data);
     return data;

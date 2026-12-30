@@ -89,9 +89,9 @@ def reference(x, rate, room):
         y = np.fromfile(wav, '<f4', offset=56).astype(float).reshape(-1, 4)
         if base == 44100:
             # Align input frame 20 with output frame 19. The first output
-            # samples the kernel at 1600 + 20*147 - 19*160 = 1500.
-            kernel = 147*signal.firwin(3201, 1/160, window=('kaiser', 12))
-            y = signal.upfirdn(np.pad(kernel, (100, 0)), y, 147, 160, axis=0)[10:]
+            # samples the kernel 19*160 - 20*147 = 100 taps before centre.
+            kernel = 147*signal.firwin(2*48*160+1, 1/160, window=('kaiser', 12))
+            y = signal.upfirdn(np.pad(kernel, (100, 0)), y, 147, 160, axis=0)[48:]
         return y
     h, front = paths('-room'), paths('')
     h[:len(front)] += front
@@ -201,7 +201,7 @@ def room_response(process, rate, room):
         l, r = np.fft.rfft(mono, n=rate, axis=0)[250:10001].T
         assert np.max(abs((l-r)/(l+r))) < .17
         imbalance = np.max(abs(20*np.log10(abs(l/r))))
-        assert imbalance < 3, (rate, room, imbalance)
+        assert imbalance < 2, (rate, room, imbalance)
 
         # Test all four delay lanes in both directions and both limits.
         # Compare the settled side energy with Smart Width off.
@@ -242,6 +242,20 @@ def room_response(process, rate, room):
             i = near-20+start
             b = np.column_stack((left[i:i+2048], right[i:i+2048]))
             assert np.corrcoef(a.ravel(), b.ravel())[0, 1] > .999, start
+
+
+def rate_match(process):
+    # Compare the rendered responses directly. A reference convolution using
+    # the same resampling kernel cannot expose roll-off near 20 kHz.
+    for room in ROOMS:
+        levels = []
+        for rate in (44100, 48000):
+            x = np.zeros((rate//2, 2))
+            x[rate//10] = .25
+            y = process(x, rate, room, check_fp=True)
+            levels.append(np.linalg.norm(np.fft.rfft(y, n=rate, axis=0)[20:20001], axis=1))
+        delta = 20*np.log10(levels[0]/levels[1])
+        assert np.max(abs(delta)) < .03, (room, np.argmax(abs(delta))+20, np.max(abs(delta)))
 
 
 def reflections(process, rate, room):
@@ -634,12 +648,15 @@ def close_pitches(process, rate, room):
                 ratio = neighbours(hz, gap, [a, b], [b, a], flags)
                 assert ratio < (.015 if gap == 4 else .003), (rate, room, flags, hz, gap, ratio)
         # A split pair can hide most of its modulation outside the two nearest lines.
-        x = .25*np.column_stack((np.sin(2*np.pi*55*t), np.sin(2*np.pi*59*t+.75)))
-        y = process(x, rate, room, flags, check_fp=True)
-        bins = np.fft.rfft(y[-2*rate:], axis=0)
-        carriers = np.linalg.norm(bins[[110, 118]])
-        bins[[110, 118]] = 0
-        assert np.linalg.norm(bins[40:40001]) < .001*carriers, (rate, room, flags)
+        # The slowest beat can be mistaken for a fixed phase near the first FFT bin.
+        for low, high in ((55, 59), (45, 45.5)):
+            x = .25*np.column_stack((np.sin(2*np.pi*low*t), np.sin(2*np.pi*high*t+.75)))
+            y = process(x, rate, room, flags, check_fp=True)
+            bins = np.fft.rfft(y[-2*rate:], axis=0)
+            lines = [2*low, int(2*high)]
+            carriers = np.linalg.norm(bins[lines])
+            bins[lines] = 0
+            assert np.linalg.norm(bins[40:40001]) < .001*carriers, (rate, room, flags, low)
         for gap in (.5, 1, 2, 4):
             for pan in ([a, b], [1, 0]):
                 ratio = neighbours(997, gap, pan, pan[::-1], flags)
@@ -647,21 +664,27 @@ def close_pitches(process, rate, room):
 
 
 def sidebands(process, rate, room):
-    # Count all audible-band products after settling. The close pair beats
-    # four times a second. The treble tones sit on slopes of the contour.
+    # Count all audible-band products after settling, including those beyond
+    # the nearest two neighbours. Exercise band boundaries and treble decay.
     t = np.arange(2*rate)/rate
     flags = AUTO | (3 << 9) | (1 << 14)
 
-    def residual(x, carriers):
-        y = process(x, rate, room, flags, check_fp=True)
+    def residual(x, carriers, setting=flags):
+        y = process(x, rate, room, setting, check_fp=True)
         bins = np.fft.rfft(y[-rate:], axis=0)
         level = np.linalg.norm(bins[carriers])
         bins[carriers] = 0
         return np.linalg.norm(bins[20:20001])/level
 
     a, b = np.cos(np.pi/8), np.sin(np.pi/8)
-    pair = np.sin(2*np.pi*997*t)[:, None]*[a, b] + np.sin(2*np.pi*1001*t+.75)[:, None]*[b, a]
-    assert residual(.18*pair, [997, 1001]) < .001
+    for hz, gap in ((350, 4), (485, 8), (600, 12), (997, 4), (3100, 20), (6000, 12),
+                    (7950, 2), (8200, 8), (14888, 16)):
+        for pan in ([a, b], [1, 0]):
+            pair = (np.sin(2*np.pi*hz*t)[:, None]*pan +
+                    np.sin(2*np.pi*(hz+gap)*t+.75)[:, None]*pan[::-1])
+            for setting in (0, flags):
+                ratio = residual(.18*pair, [hz, hz+gap], setting)
+                assert ratio < .001, (rate, room, hz, gap, pan, setting, ratio)
     for hz in (3151, 6329):
         tone = .25*np.sin(2*np.pi*hz*t)
         assert residual(np.column_stack((tone, tone)), [hz]) < 2e-5
@@ -999,6 +1022,7 @@ def direct(process, rate, noise, impulse):
 
 
 def check(process, old=None):
+    rate_match(process)
     treble(process)
     rng = np.random.default_rng(129)
     for rate in RATES:
