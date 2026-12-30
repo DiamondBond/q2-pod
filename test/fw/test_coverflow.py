@@ -464,6 +464,20 @@ def test_a_cover_s_pose_is_continuous_and_keeps_turning_in_step(fw):
         last = p
 
 
+def test_the_arch_sets_the_centre_back_and_turns_the_shelf_over_its_span(fw):
+    g = api(fw)
+    arch = fw.fn('arch_pose', None, C.c_int, C.c_void_p)
+    th = fw.var('th', Th)
+    th.on, th.arch = 1, 1
+    span = THEMES[MINIMAL]['cf.arch_span'] * ONE // 100
+    # Halfway along the arch the turn is half the side cover's, already at its full depth.
+    for t, turn in ((0, 0), (span // 2, ONE // 2), (span, ONE)):
+        p, shelf, angle = Pose(), pose(g, t), pose(g, turn)
+        arch(t, r(p))
+        assert (p.xc, p.bright, p.eye) == (shelf.xc, shelf.bright, shelf.eye)
+        assert (p.c, p.s, p.zc) == (angle.c, angle.s, pose(g, max(t, ONE)).zc)
+
+
 def test_project_and_unproject_are_inverse(fw):
     g = api(fw)
     for t in (0, 1000, ONE // 2, ONE, 3 * ONE // 2):
@@ -686,6 +700,101 @@ def test_covers_mirror_when_the_frame_does(fw):
                 assert a[y * VIEW_W + x] == b[y * VIEW_W + 2 * CX - 1 - x], (frac, x, y)
     for t in (tex, flip, a, b):
         libc.free(C.addressof(t))
+
+
+# The row at speed, going by letters and folding back onto the chosen album
+
+@pytest.mark.parametrize('fast', (0, 1))
+def test_the_row_window_starts_at_the_last_cover_with_width_only_in_fast_navigation(fw, style, fast):
+    Config(fw, BIGLIBRARY=fast)
+    fw.fn('cf_restyle', None)()
+    window = fw.fn('coverflow_window', C.c_int, C.c_int)
+    th = fw.var('th', Th)
+    th.on = 1
+    cfs = C.addressof(fw.var('cfs', C.c_char))
+    C.c_short.from_address(cfs + style['row_width']).value = 100
+    for direction in (-1, 1):
+        th.lead = direction * 3
+        # At full narrowing only the facing cover, then one neighbour each side, has width.
+        for edge, behind in ((100, 0), (200, 1)):
+            C.c_short.from_address(cfs + style['row_edge']).value = edge
+            shift = CF_WIDE_REACH - behind if fast else 0
+            assert window(0) == direction * (3 + shift)
+
+
+@pytest.fixture
+def letter_frame(fw):
+    """Keep each album's colour as the renderer moves its fifteen-cover window."""
+    Config(fw, BIGLIBRARY=1)
+    g = api(fw)
+    window = fw.fn('coverflow_window', C.c_int, C.c_int)
+    th = fw.var('th', Th)
+    art = [texture(j) for j in range(6)]
+    covers = [C.addressof(t) for t in art] + [None]  # one missing texture
+    d = exact(C.c_uint, VIEW_W * VIEW_H)
+
+    def frame(frac=0, album=0):
+        centre = album + (window(frac) if th.on and not th.fold else 0)
+        ring = Ring()
+        for i in range(-CF_WIDE_REACH, CF_WIDE_REACH + 1):
+            ring[CF_REACH + i] = covers[(centre + i) % len(covers)]
+        g.coverflow_render(d, VIEW_W, frac, ring.at)
+        return bytes(d)
+
+    yield frame
+    for buf in (*art, d):
+        libc.free(C.addressof(buf))
+
+
+@pytest.mark.parametrize('direction', (-1, 1))
+def test_the_row_keeps_each_album_in_place_at_both_ends_of_the_entry_into_letters(fw, letter_frame, direction):
+    th = fw.var('th', Th)
+    th.on, th.pos, th.lead = 1, direction * .25, direction * 3
+    th.vel, th.lead_v = direction * .016, direction * .009
+    frac = int(th.pos * ONE)
+    moving = letter_frame(frac)
+    th.jump, th.lean, th.enter = 1, -direction, THEMES[MINIMAL]['cf.enter_albums']
+    assert letter_frame(frac) == moving
+    th.enter /= 2
+    advancing = letter_frame(frac)
+    th.lead_v = 0
+    stopped = letter_frame(frac)
+    assert advancing != stopped
+    th.lead_v = -direction * .009  # a reversal can't send the facing point backwards
+    assert letter_frame(frac) == stopped
+    th.enter = 1e-5  # still entering, but the travel rounds to its end in 16.16
+    last = letter_frame(frac)
+    assert last != moving
+    at = fw.fn('coverflow_hold', C.c_float)()
+    album = math.floor(at + .5)
+    th.enter = th.lead = 0
+    assert letter_frame(int((at - album) * ONE), album) == last
+
+
+@pytest.mark.parametrize('lean', (-1, 1))
+@pytest.mark.parametrize('tilt, row_key', ((90, 72), (60, 99)))
+def test_the_fold_lands_on_the_still_shelf_even_across_clock_wrap(fw, letter_frame, style, lean, tilt, row_key):
+    th = fw.var('th', Th)
+    cfs = C.addressof(fw.var('cfs', C.c_char))
+    C.c_short.from_address(cfs + style['tilt']).value = tilt
+    # Nearly parallel edges put the eye beyond the integer projection's range.
+    C.c_short.from_address(cfs + style['row_key']).value = row_key
+    th.on, th.lean, th.lead = 1, lean, -3 * lean
+    fw.fn('coverflow_hold', C.c_float)()
+    th.lead, th.fold, th.fold_at = 0, 1, 0xffffff80
+    now = th.fold_at
+    fw.mock('time_now_ms', lambda *_: now & 0xffffffff)
+    progress = fw.fn('fold_t16', C.c_int)
+    start = letter_frame()
+    now += 225  # halfway through CF_FOLD_MS, across the 32-bit clock's wrap
+    assert progress() == ONE // 2
+    middle = letter_frame()
+    now += 225
+    landed = letter_frame()
+    assert start != middle != landed
+    th.on = th.fold = 0
+    fw.var('coverflow_render__cf_still', C.c_int).value = 1
+    assert landed == letter_frame()
 
 
 # A decoded image into a texture
