@@ -2,7 +2,8 @@
 
 - **2.1.5**:
   - **Diamond Sound Engine (DSE)**
-    - [**Playback → DSE**](https://diamondbond.github.io/q2-pod/guide/#dse) adds **Presets → Off** so you can use **Smart Width**, **Dynamics** and **Spectral Contrast** without a room. **Studio** is the reference setting with **Smart Width Auto**, **Dynamics Off** and **Spectral Contrast Off**. **Spatial** remains the default with **Smart Width Auto**, **Dynamics Auto** and **Spectral Contrast Full range**.
+    - In [**Playback → DSE**](https://diamondbond.github.io/q2-pod/guide/#dse), **Presets** replaces **Room**. Choose **Presets → Off** to use **Smart Width**, **Dynamics** and **Spectral Contrast** without a room. If you had **Room** set to **Off**, it stays off.
+    - New players start with **DSE** off and **Spatial** selected. Spatial uses **Smart Width Auto**, **Dynamics Auto** and **Spectral Contrast Full range**. **Studio** is the reference setting with **Smart Width Auto**, **Dynamics Off** and **Spectral Contrast Off**.
     - Tap **DSE** on the **DSP Panel** to compare presets. Hold it to open settings. With **Presets** set to **Off**, the tile reads **On** while DSE is active.
     - **Smart Width Auto** keeps vocals centred. **Dynamics Auto** brings out softer drum hits and eases off on stronger ones. Spatial adds less reverb when notes already linger.
     - **Smart Width Auto** locks the width slider but keeps your manual setting. Turning on or resuming DSE switches off **Mono Audio** and **Night Listening**.
@@ -28,7 +29,7 @@
     - Card themes can adjust how much album art shows through blurred backgrounds on Now Playing, Split Home and Cover Flow.
     - Card themes can hide the play/pause icon over album art and still let you tap the art to control playback.
     - Glass menus and controls fit inside the rounded corners. [Dial 4](https://github.com/DiamondBond/q2-pod-themes/releases/tag/dial-4) adds six accents and a spinning album cover.
-    - The **App Store** adds [Calories](https://github.com/lampsonlnguyen/q2-calories), [Audiobookshelf](https://github.com/mkitza/q2-audiobookshelf) and [Charades](https://github.com/lampsonlnguyen/q2-charade).
+    - The **App Store** adds [Calories](https://github.com/lampsonlnguyen/q2-calories), [Audiobookshelf](https://github.com/mkitza/q2-audiobookshelf), [YouTube Music](https://github.com/jgalvez21/q2-ytmusic) and [Charades](https://github.com/lampsonlnguyen/q2-charade).
     - Fixed issues with setup, language downloads, app removal, Smart Wi-Fi, missing artwork, radio favourites and scrobble uploads.
   - **Tests**
     - Expanded coverage for playback, the library, playlists, artwork, controls, themes, settings, apps and online services.
