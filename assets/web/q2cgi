@@ -336,6 +336,7 @@ case $name in
     done
     out=$up/out.$$
     trap 'rm -f "$out" 2>/dev/null' EXIT
+    trap 'exit 1' PIPE  # thttpd may close the reply pipe before fail writes. Still run the EXIT trap.
     # The one write. The closing boundary goes to the card with the file and is held against what it
     # must be (CR, LF and NUL made visible, as $() drops trailing LFs); a short or wrong ending is a
     # refused upload, never a file with bytes missing or added. dd with no count, from /dev/null,
