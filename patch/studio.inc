@@ -10,7 +10,7 @@
  * https://github.com/DiamondBond/q2-pod" */
 
 /* Modified for shared analysis, quiet gaps, treble attacks, reflections,
- * stereo placement, Smart Width Auto smoothing and packed gain and angle loads. */
+ * stereo placement, Smart Width pan protection and packed gain and angle loads. */
 
 /* The bass drum needn't make the voice louder to count as an attack.
  * A decaying peak rejects repeated cycles. A note sliding between bands
@@ -131,6 +131,15 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
     const float settle = 1.f / 80;
     float retreat = settle + .065f * smooth_level((v->meter.average - .40f) * 5);
     float spread = x->width * strength;
+    /* A few bands can lean to one side by chance. Between five and eight
+     * bands with evidence of panning, ease in Auto's per-band protection
+     * for the part of manual width above 115%. */
+    float protect = x->automatic;
+    if (!x->automatic && x->width > .15f) {
+        float pans = 0;
+        for (unsigned j = 0; j < COUNT; ++j) pans += v->copies.pan[j];
+        protect = smooth_level((pans - 5) / 3) * (1 - .15f / x->width);
+    }
     /* In Spatial, add up to 20 points where the speakers overlap.
      * At half scale this takes 115% to 130%, at full scale 130% to
      * 150%. Keep the usual bass and treble limits and the same vetoes. */
@@ -225,7 +234,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
          * pan discount for about a quarter second after a strong band matches. */
         if (delayed > .24f && power > .03f * total) v->pan_hold = 48;
         float width = limit * image.detail * (1 - lag) * (1 - rise) * amount;
-        if (x->automatic) width *= 1 - v->copies.pan[j];
+        width *= 1 - protect * v->copies.pan[j];
         /* In an unbalanced band the source estimate can put some of a
          * centred voice into the residual. Ease only the extra width. */
         float imbalance = __builtin_fabsf(image.pan);
@@ -315,6 +324,15 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         if (blend < 1e-6f) blend = 0;
         send *= 1 - blend;
         float stable_send = b->side_send * blend;
+        /* Between the bass and treble, two close notes can stay coherent
+         * while their relative phase rotates. After sustained rotation,
+         * reflect the original difference so the gain stops beating. */
+        if (id != ROOM_DIRECT && lo >= 14 && hi <= x->top) {
+            b->turning = power > 1e-14f ? track_power(b->turning, moving * present, .035f) : 0;
+            float steady = smooth_level((b->turning - .50f) / .25f);
+            send *= 1 - steady;
+            stable_send += (1 - stable_send) * steady;
+        }
         if (!j) prior_send = stable_send;
         four next = { send, mid, applied, side };
         if (!j) last = next, prior = source;

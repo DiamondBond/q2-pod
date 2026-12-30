@@ -287,6 +287,9 @@ def reflections(process, rate, room):
         stream = np.vstack((x, np.zeros((n//2, 2)), np.column_stack((hit, hit))))
         return process(stream, rate, room, 0, check_fp=True)[-n+1280+128:][:len(ref)]
 
+    # The same slow drop on a single centred source is also a mix fade.
+    fade = np.repeat(long_tail[:, :1], 2, axis=1)
+    assert np.max(abs(after(fade)-ref)) < 1e-6
     assert np.max(abs(after(stereo)-ref)) < 1e-6
     assert np.max(abs(after(long_tail[:3*rate//10])-ref)) < 1e-6
     for end in (2*rate, 6*rate):
@@ -643,6 +646,27 @@ def close_pitches(process, rate, room):
                 assert ratio < (.015 if gap == 4 else .008), (rate, room, flags, gap, pan, ratio)
 
 
+def sidebands(process, rate, room):
+    # Count all audible-band products after settling. The close pair beats
+    # four times a second. The treble tones sit on slopes of the contour.
+    t = np.arange(2*rate)/rate
+    flags = AUTO | (3 << 9) | (1 << 14)
+
+    def residual(x, carriers):
+        y = process(x, rate, room, flags, check_fp=True)
+        bins = np.fft.rfft(y[-rate:], axis=0)
+        level = np.linalg.norm(bins[carriers])
+        bins[carriers] = 0
+        return np.linalg.norm(bins[20:20001])/level
+
+    a, b = np.cos(np.pi/8), np.sin(np.pi/8)
+    pair = np.sin(2*np.pi*997*t)[:, None]*[a, b] + np.sin(2*np.pi*1001*t+.75)[:, None]*[b, a]
+    assert residual(.18*pair, [997, 1001]) < .001
+    for hz in (3151, 6329):
+        tone = .25*np.sin(2*np.pi*hz*t)
+        assert residual(np.column_stack((tone, tone)), [hz]) < 2e-5
+
+
 def panning(process, rate, room):
     # Two independent harmonic stacks on alternating 50 Hz lines.
     # Each 20 ms frame contains a whole cycle of every line.
@@ -675,9 +699,13 @@ def panning(process, rate, room):
 
     for p in (0, .35, -.5):
         fixed = pan(x, p)
-        shift = np.max(abs(balance(fixed, AUTO)-balance(fixed, 0)))
+        normal = balance(fixed, 0)
+        shift = np.max(abs(balance(fixed, AUTO)-normal))
         limit = .10 if room == 4 else .20
         assert shift < (limit if p else .03), (rate, room, p, shift)
+        widest = np.max(abs(balance(fixed, (11 << 3) | 256)-normal))
+        limit = .36 if room == 4 else .70
+        assert widest < (limit if p else .10), (rate, room, p, widest)
 
     # Now pan the two sources apart, then back, at Smart 150%.
     p = np.clip(1-abs(t-2.9)/2, 0, 1)
@@ -985,6 +1013,7 @@ def check(process, old=None):
             if rate in RATES[:2]:
                 balance(process, rate, room)
                 close_pitches(process, rate, room)
+                sidebands(process, rate, room)
                 reflections(process, rate, room)
                 for speaker in (0, 1):
                     intersample(process, rate, speaker, room)

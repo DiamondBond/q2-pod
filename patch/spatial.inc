@@ -10,10 +10,10 @@
  * https://github.com/DiamondBond/q2-pod" */
 
 /* Modified for Spatial, Studio, adaptive Dynamics, quiet gaps, stereo placement,
- * long decays and the grouped delay search.
+ * long decay detection, the grouped delay search and smoother synthesis.
  * Included by surround.c for its packed stereo FFT.
  * Separate the front and surrounding speakers before either room response.
- * Four overlapping sine windows have unit summed square. One pair of hops
+ * Four overlapping window products sum to unity. One pair of hops
  * fills an early partition, giving a fixed delay even on single-frame reads. */
 #include "width.h"
 
@@ -32,7 +32,7 @@ typedef struct {
 typedef struct {
     covariance band;
     float energy, mid, side, width, width_power, rise, detail;
-    float side_send, motion, last_phase;
+    float side_send, motion, last_phase, turning;
 } spatial_bin;
 /* Whole bands from roughly 500 Hz to 8 kHz at either base rate. */
 enum { ROOM_BANDS = 23, COPY_FIRST = 11, COPY_END = 190 };
@@ -389,9 +389,13 @@ static inline vector spatial_scale(vector v, four g) { return (vector){ v.re * g
 static void spatial_synthesize(struct surround *s, const pair *spectrum, float *overlap,
                                float *out) {
     inverse(s, spectrum, WINDOW);
-    /* split_fft doubles both real spectra. The inverse stores L - iR. */
+    /* A cubed sine brings the slope to zero at the edges, reducing hop-rate
+     * sidebands from spectral gains. For a = sin(t)/sqrt(2), four hops
+     * sum a^4 to 3/8. Include 8/3 in the inverse scale of 1/(2*WINDOW)
+     * since split_fft doubles both real spectra. The inverse stores L - iR. */
     for (unsigned i = 0; i < WINDOW; i += 4) {
-        four w = LOAD(s->spatial->window + i) * (1.f / (2 * WINDOW));
+        four a = LOAD(s->spatial->window + i);
+        four w = a * a * a * (4.f / (3 * WINDOW));
         vector v = unpack(s->work + i / 4);
         four l = v.re * w, r = -v.im * w;
         if (i < PRE) {
@@ -459,18 +463,27 @@ static void spatial_decay(spatial *x) {
     if (centre <= 2 * quiet_power * WINDOW * WINDOW) mid = 0;
     s->average = track_power(s->average, mid, .035f);
     float slow = long_decay(s, mid ? low : 0, mid ? high : 0);
+    /* A coherent source fading in both bands can look like a long tail.
+     * Require diffuse stereo energy for this slow estimate. Short, exposed
+     * decays still count even in a mono recording. */
+    if (slow > 0) {
+        const double *a = x->power[x->bass + 1], *z = x->power[4 * x->body + 1];
+        width_image field = width_analyse(z[0] - a[0], z[1] - a[1], z[2] - a[2], z[3] - a[3]);
+        slow *= smooth_level((.95f - field.rank) / .35f);
+    }
     float past = s->centre[s->next], tail = 0;
     if (low > floor && high > floor && mid > .0001f * s->average && mid < past) {
         float depth = mid / s->average;
         float fall = mid / past;
-        tail = smooth_level((.75f - depth) / .50f) * smooth_level((fall - .10f) / .20f) *
+        /* A short decay needs at least a 3 dB drop below the running
+         * average. Shallow fluctuations also occur during a slow fade. */
+        tail = smooth_level((.50f - depth) / .25f) * smooth_level((fall - .10f) / .20f) *
                smooth_level((1 - fall) / .30f);
     }
     if (low > floor && high > floor && mid && mid < .90f * s->average && slow > tail) tail = slow;
     s->centre[s->next] = mid;
     s->next = (s->next + 1) % (WINDOW / HOP);
-    /* Ease in over about half a second and out over two. The side
-     * signal does not steer this adjustment. */
+    /* Ease in over about half a second and out over two. */
     s->decay = track_power(s->decay, tail, .03f);
     float trim = .20f * smooth_level((s->decay - .12f) / .20f);
     s->trim = track_power(s->trim, trim, trim > s->trim ? .010f : .0025f);
