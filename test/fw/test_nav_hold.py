@@ -1471,6 +1471,27 @@ def test_the_playlist_cover_opens_without_an_entrance_and_recovers_its_close_hin
     assert ui.top() == p.win and list(p.deques.lists.values()) == [p.headers]
 
 
+def test_a_set_with_toolbars_opens_as_covers_over_stocks_rows(fw, ui, recs, st, stock_globals):
+    """A set with toolbars keeps stock's rows, none of them told of art made; its page still opens as covers."""
+    use_set(st, MINIMAL)
+    p = Playlists(fw, ui, recs)
+    Config(fw)  # no PLAYLISTCF
+    p.ring(p.win)
+    assert ui.fn('playlists__pl_cf_open') in ui.pending()
+    assert all(ui.handlers(p.playlist(i), EVT_CLICK) == [PLAYLIST_PICK] for i in range(3))
+    assert not fw.var('playlist_art_ready', C.c_void_p).value
+
+
+def test_a_toolbar_set_s_page_closed_before_its_covers_stops_the_art_builds_too(fw, ui, recs, st, stock_globals):
+    use_set(st, MINIMAL)
+    p = Playlists(fw, ui, recs)
+    Config(fw)  # no PLAYLISTCF
+    p.ring(p.win)
+    ui.close(p.win)
+    assert ui.fn('playlists__pl_cf_open') not in ui.pending()  # no covers for a page that went
+    assert len(fw.calls('fw_pthread_join')) == 1  # nor its art: the worker playlist_art_refresh started is joined
+
+
 def test_an_empty_list_says_so_and_offers_import(classic, ui):
     p = classic(counts=())
     p.ring(p.win)
@@ -1541,6 +1562,25 @@ def test_a_covers_centre_opens_that_playlist_wherever_it_is_in_the_list(classic,
     for cd_num in (3, 1):
         fw.fn('playlist_open', None, C.c_void_p, C.c_int)(p.win, cd_num)
     assert clicks == [p.playlist(2), p.playlist(0)]
+
+
+def test_a_covers_centre_on_a_playlist_with_no_row_closes_the_covers_for_the_page(classic, ui, fw, recs):
+    """A playlist added since the rows were built has no row to click: the covers close for the page."""
+    p = classic()
+    p.ring(p.win)
+    for i in range(3):
+        ui.nodes[p.playlist(i)].name = str(i)
+    covers = ui.window('coverflow_page')
+    ui.nodes[ui.wm].children = ui.stack  # the window manager's children are its windows, as the covers walk them
+    cf = fw.var('cf', Cf)
+    cf.page, cf.scoped = covers, PLAYLISTS
+    lists = p.deques[fw.var('fw_ctx_p_deque_playlist', C.c_uint).value]
+    lists.append(recs(name='Zulu', title='Zulu', disc=4, id_=4))  # sorts in last: its place, 3, is past the rows
+    centre = fw.fn('playlist_open', None, C.c_void_p, C.c_int)
+    centre(p.win, 3)  # Sleep: its row opens
+    assert covers in ui.stack and [w for w, _ in ui.dispatched] == [p.playlist(2)]
+    centre(p.win, 4)
+    assert covers not in ui.stack and len(ui.dispatched) == 1
 
 
 def test_a_row_click_runs_stocks_handler_next_pass(classic, ui):
