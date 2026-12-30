@@ -2622,16 +2622,26 @@ def test_random_album_ignores_a_cover_that_changed_under_the_menu(hold, recs, ui
     assert ui.top() == cf.page and not fw.calls('slide_menu_set_value')
 
 
-def test_a_cover_s_sort_lists_the_library_s_orders_and_saves_the_one_picked(hold, recs, ui, fw):
-    hold.card.files['/mnt/data/ringnav-coversort'] = (6).to_bytes(4, 'little')  # Year
+@pytest.mark.parametrize('saved, word', [(6, 'Year'), (4, 'Random')])  # Random: the last order listed
+def test_a_cover_s_sort_lists_the_library_s_orders_and_saves_the_one_picked(hold, recs, ui, fw, saved, word):
+    hold.card.files['/mnt/data/ringnav-coversort'] = saved.to_bytes(4, 'little')
     cf, rows = on_a_cover(hold, recs, ui, fw)
-    assert rows[-1] == 'Sort: Year'
-    hold.pick('Sort: Year')
-    assert hold.title() == 'Sort' and ui.rows(hold.view()) == LIBRARY_SORTS and ticked_rows(ui, hold.view()) == ['Year']
+    assert rows[-1] == f'Sort: {word}'
+    hold.pick(f'Sort: {word}')
+    assert hold.title() == 'Sort' and ui.rows(hold.view()) == LIBRARY_SORTS and ticked_rows(ui, hold.view()) == [word]
     hold.pick('Most Played')
     assert hold.dialog not in ui.stack and not ui.toasts
     assert hold.card.files['/mnt/data/ringnav-coversort'] == (3).to_bytes(4, 'little')
     assert (cf.sort, cf.held_id) == (3, 8) and ui.pending() == [ui.fn('coverflow__resorted')]  # the held cover's id
+
+
+def test_a_cover_s_sort_picked_after_the_cover_changed_saves_nothing(hold, recs, ui, fw):
+    cf, _ = on_a_cover(hold, recs, ui, fw)
+    hold.pick('Sort: Album')
+    C.c_int.from_address(cf.slide + O['SLIDE_INDEX']).value = 0  # the covers moved under the orders
+    hold.pick('Artist')
+    assert hold.dialog not in ui.stack and not ui.toasts and not ui.pending()
+    assert '/mnt/data/ringnav-coversort' not in hold.card.files and not cf.resort and not cf.held_id
 
 
 def test_the_rated_albums_covers_have_their_own_sorts(hold, recs, ui, fw):
@@ -2728,7 +2738,7 @@ def test_more_clicks_now_playings_own_more(hold, recs, ui, st):
     assert ui.dispatched == [(more, EVT_CLICK)]
 
 
-@pytest.mark.parametrize('change', ['none', 'song', 'page', 'receiver'])
+@pytest.mark.parametrize('change', ['none', 'song', 'page', 'receiver', 'stream'])
 def test_song_options_replaces_more_with_the_playing_songs_menu(hold, recs, ui, st, fw, mcl, change):
     hold.now_playing([song(recs, i) for i in range(3)])
     st('np_win', C.c_void_p).value = hold.page
@@ -2738,9 +2748,11 @@ def test_song_options_replaces_more_with_the_playing_songs_menu(hold, recs, ui, 
     fw.fn('qm_more_row', None, C.c_void_p, C.c_void_p, C.c_int)(more, view, 0)
     button = ui.kid(ui.find(view, 'Song Options'), 0)
     ui.press(0x99)  # no Play/Pause press to consume
+    if change == 'stream':
+        mcl.type = 0x2000  # already at the tap: no local queue to have a menu of
     ui.click(button)
     ui.click(button)
-    assert ui.top() == more and ui.pending() == [ui.fn('qm_open')]
+    assert ui.top() == more and ui.pending() == [ui.fn('qm_open')] * (change != 'stream')
     if change == 'song':
         mcl.pos = 0
     if change == 'page':
@@ -2912,6 +2924,16 @@ def test_a_card_app_s_options_are_the_menu_s_rows_under_its_row_s_title_and_a_pi
     assert ticked_rows(ui, hold.view()) == [] and ui.nodes[hold.view()].props['_ringnav_index'] == 0
     hold.pick('Remove from Queue')
     assert hold.dialog not in ui.stack and not ui.toasts
+
+
+def test_a_card_app_s_options_do_not_take_over_a_hold_menu_opening_or_open(hold, recs, ui):
+    hold.now_playing([song(recs, i) for i in range(3)])
+    options = hold.fw.fn('qm_app', None)
+    hold.hold()
+    options()  # the menu's timer pending
+    assert ui.pending() == [ui.fn('qm_open')] and hold.menu() == PLAYING_ROWS
+    options()  # the menu up
+    assert ui.fn('qm_open') not in ui.pending()
 
 
 def test_classic_draws_the_menu_as_the_flip_panel_centred_under_the_bar(fw, ui, st, recs, mcl):
@@ -3139,6 +3161,20 @@ def held_cover(hold, recs, ui, fw, songs):
     return album
 
 
+@pytest.mark.parametrize('row', ('Play Next', 'Add to Queue'))
+def test_a_cover_queued_on_an_empty_queue_loads_its_album_unplayed_and_remembers_it(hold, recs, ui, fw, mcl, row):
+    songs = [song(recs, i, track=i + 1) for i in range(3)]
+    fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value = hold.deques.new()
+    mcl.type = 1
+    loaded: list[tuple[list[int], int, int]] = []
+    fw.mock('mclLoadPlayList', lambda q, at, cls, *_: loaded.append((list(hold.deques[q]), at, cls)))
+    held_cover(hold, recs, ui, fw, songs)
+    hold.pick(row)
+    assert loaded == [(songs, 0, 0xff10)] and not ui.toasts and not fw.calls('mclStartPlayer')
+    memory = C.addressof(fw.var('fw_ctx_g_memory_info', C.c_char))
+    assert cstr(memory + 0x611) == 'Abbey Road'  # the playing album (album_memory)
+
+
 def test_a_covers_add_to_playlist_never_selects_outside_the_record_it_sized(hold, recs, ui, fw):
     """The first hold since boot: no row was ever selected, so the menu's index and row count are both 0, and stock's
     batch_set_selectitem(0) on a record of none writes through its empty vector's NULL."""
@@ -3199,6 +3235,21 @@ def test_a_folder_range_skips_directories_and_uses_folder_tags(hold, recs, ui, f
     hold.choose('Add Selection to Playlist')
     pick(ui, rows[0])
     assert lists.calls == [(1, first, 1), (1, last, 1)]
+
+
+def test_a_range_over_most_played_s_tracks_adds_them_as_songs(hold, recs, ui, st, fw):
+    """The Library last listed a folder (g_class_type 1), whose class would read each file's tags."""
+    songs = [song(recs, i) for i in range(3)]
+    rows, _ = picker(hold, recs, ui, fw)
+    lists = Lists(hold, fw)
+    hold.songs_page('mostplayed_page', songs, showlist=False, cls=1)
+    st('mp_page', C.c_void_p).value = hold.page
+    st('mp_list', C.c_void_p).value = hold.deques.new(songs)
+    hold.choose('Start Selection')
+    fw.fn('ringnav_select', None, C.c_void_p, C.c_int, C.c_int)(hold.list, 2, 3)
+    hold.choose('Add Selection to Playlist')
+    pick(ui, rows[0])
+    assert lists.calls == [(0xf001, r, 1) for r in songs]
 
 
 def test_an_overlong_range_keeps_its_start_for_a_nearer_end(hold, recs, ui, fw):
@@ -3780,13 +3831,14 @@ def test_an_albums_rows_add_leaves_the_kept_albums_list_as_it_was(hold, recs, ui
 
 
 # The hold on a list's row.
-def test_holding_play_on_a_song_row_opens_the_songs_menu(hold, recs, ui):
-    songs = [song(recs, i) for i in range(3)]
-    hold.songs_page('allmusic_page', songs, sel=2)
+@pytest.mark.parametrize('n', [1, 3])  # one song is no range to select
+def test_holding_play_on_a_song_row_opens_the_songs_menu(hold, recs, ui, n):
+    songs = [song(recs, i) for i in range(n)]
+    hold.songs_page('allmusic_page', songs, sel=n - 1)
     assert hold.hold() == STOP
-    assert hold.menu() == ['Play Next', 'Add to Queue', 'Add to Favourites', 'Add to Playlist', 'Go to Album', 'Go to Artist',
-                           'Start Selection']
-    assert hold.title() == 'Song 2'
+    assert hold.menu() == ['Play Next', 'Add to Queue', 'Add to Favourites', 'Add to Playlist', 'Go to Album',
+                           'Go to Artist'] + ['Start Selection'] * (n > 1)
+    assert hold.title() == f'Song {n - 1}'
 
 
 def test_a_songs_play_next_on_an_empty_queue_loads_it_unplayed(hold, recs, ui, fw, mcl):
@@ -3999,6 +4051,22 @@ def test_hi_res_hold_marks_the_view_and_only_a_pick_saves_it(hold, fw, ui, st, p
     hold.choose(views[pick])
     assert [(a[0], cstr(a[1]), cstr(a[2])) for _, a in fw.calls('write_int_config')] == [(pick, 'Q2POD', 'HIRESVIEW')]
     assert ui.top() == hold.page
+
+
+def test_a_hi_res_hold_opens_nothing_once_its_page_has_changed(hold, ui):
+    hires_button(hold)
+    assert hold.hold() == STOP
+    ui.window('allmusic_page')  # before the menu's pass
+    assert hold.menu() is None
+
+
+def test_play_held_on_another_library_row_than_hi_res_is_stocks(hold, ui, fw):
+    button = hires_button(hold)
+    shown = [r for r in ui.kids(hold.list) if ui.nodes[r].visible]
+    above = shown.index(ui.nodes[button].parent) - 1  # the row at the top of the view
+    fw.fn('ringnav_select', None, C.c_void_p, C.c_int, C.c_int)(hold.list, above, len(shown))
+    fw.mock('stock_keylong_trampoline', lambda *_: 0x77)
+    assert hold.hold() == 0x77 and hold.menu() is None
 
 
 @pytest.mark.parametrize('config', [{}, {'HIRESVIEW': b'3'}, {'HIRESVIEW': b'bad'}])
@@ -4287,6 +4355,17 @@ def test_repair_playlist_picked_starts_that_playlist_s_repair(hold, recs, ui, fw
     assert fw.var('playlist_repair__rp', Repair).cd == 2 and len(fw.calls('fw_pthread_create')) == 1
 
 
+def test_repair_playlist_picked_after_the_playlists_changed_repairs_nothing(hold, recs, ui, fw, stock_globals):
+    p = Playlists(fw, ui, recs)
+    hold.card.files['/tmp/mmc_add'] = b''  # the card is in
+    p.ring(p.win)
+    fw.fn('ringnav_select', None, C.c_void_p, C.c_int, C.c_int)(p.view, 3, 5)  # Road Trip
+    hold.open_menu()
+    p.deques[fw.var('fw_ctx_p_deque_playlist', C.c_uint).value].pop(1)  # Road Trip, deleted meanwhile
+    hold.pick('Repair Playlist')
+    assert ui.toasts == ['Queue unchanged'] and not fw.calls('fw_pthread_create')
+
+
 @pytest.mark.parametrize('add, menu', [(0, ['Play Next', 'Add to Queue', 'Shuffle', 'Repair Playlist', 'More…']), (1, None)])
 def test_the_add_to_playlist_pickers_hold_is_stocks(hold, recs, ui, fw, stock_globals, add, menu):
     """The picker is playlist_page too, its rows a playlist each with its dots over the same playlists: only its
@@ -4336,9 +4415,20 @@ def test_the_ratings_albums_and_artists_rows_held_are_stocks(hold, recs, ui, fw,
     assert hold.hold() == 0x77 and ui.pending() == []
 
 
+@pytest.mark.parametrize('how', ['dark', 'animating', 'touch'])
+def test_a_ratings_row_held_dark_animating_or_touched_is_stocks(hold, recs, ui, fw, rates, how):
+    hold.songs_page('ratings_page', [song(recs, i) for i in range(6)], sel=1, showlist=False, cls=0)
+    rates('rt_menu', C.c_void_p).value = hold.page
+    {'dark': lambda: setattr(fw.var('g_backlight_status', C.c_ubyte), 'value', 0),
+     'animating': lambda: fw.mock('window_manager_is_animating', lambda *_: 1),
+     'touch': lambda: setattr(ui, 'pressed', 1)}[how]()
+    fw.mock('stock_keylong_trampoline', lambda *_: 0x77)
+    assert hold.hold() == 0x77 and not ui.timers
+
+
 # What a hold leaves stock.
 @pytest.mark.parametrize('how', ['dialog', 'timer', 'picker', 'dark', 'animating', 'touch', 'airplay', 'select mode',
-                                 'not a list', 'stream', 'no key', 'rows changed'])
+                                 'not a list', 'stream', 'no key', 'rows changed', 'empty queue'])
 def test_a_hold_that_isnt_the_menus_is_stocks(hold, recs, ui, st, qm, fw, mcl, how):
     songs = [song(recs, i) for i in range(3)]
     if how in ('not a list', 'rows changed'):
@@ -4346,7 +4436,7 @@ def test_a_hold_that_isnt_the_menus_is_stocks(hold, recs, ui, st, qm, fw, mcl, h
         if how == 'rows changed':
             hold.deques[fw.var('fw_ctx_p_deque_showlist', C.c_uint).value].append(songs[0])
     else:
-        hold.now_playing(songs)
+        hold.now_playing([] if how == 'empty queue' else songs)
     {'dialog': lambda: setattr(st('qm_dialog', C.c_void_p), 'value', 1),
      'timer': lambda: setattr(qm('qm_timer', C.c_uint), 'value', 5),
      'picker': lambda: setattr(st('qm_playlist', C.c_void_p), 'value', 1),
