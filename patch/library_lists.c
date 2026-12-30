@@ -224,8 +224,8 @@ static int ids_add(unsigned id) {
  * (ratings.c's rc_row) and looked up among the table's keys (out of memory, the ids so far). */
 static int counted_row(void *ctx, int n, char **v, char **c) {
     if (n != 3 || !v[0] || !v[1]) return 0;
-    unsigned key = listen_path(v[1], v[2] ? atoi(v[2]) : 0);
-    return play_slot(ids.ix, key) == PLAYS_SLOTS ? 0 : ids_add((unsigned)atoi(v[0]));
+    unsigned key = listen_path(v[1], library_number(v[2]));
+    return play_slot(ids.ix, key) == PLAYS_SLOTS ? 0 : ids_add((unsigned)library_number(v[0]));
 }
 static int counted_query(void *unused) {
     return toolsQueryDbTable("/mnt/data/database.db", "select id,fileurl,time from songtable",

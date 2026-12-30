@@ -405,6 +405,7 @@ class LibraryRowMachine(Machine):
 
     def read(self, callback, values, fail_column=None, artist=None):
         self.reset_rows()
+        self.calls.clear()
         # A preceding call can leave any bytes in the stack row, including the flag's padding.
         self.u.mem_write(0x7000f000 - 136, b'\xa5' * 136)
         args = self.alloc(4 * len(values))
@@ -462,12 +463,19 @@ for callback, values in ((0x509ed8, song), (0x509ed8, song[:3] + [None, '', None
     original = stock_rows.read(callback, values)
     current = new_rows.read(callback, values)
     assert current and current == original, hex(callback)
+    assert sum(c[0] == 'atoi@GLIBC_2.0' for c in stock_rows.calls) == (9 if len(values) == 18 else 1)
+    assert not any(c[0] == 'atoi@GLIBC_2.0' for c in new_rows.calls)
     assert stock_rows.frees == len(stock_rows.live) and new_rows.frees == 0, hex(callback)
     assert new_rows.duplicates == len(new_rows.live)
     assert not any(c[0] == 'memset' and c[3] == O['REC_SIZE'] for c in new_rows.calls)
     assert new_rows.read(callback, values[:-1]) is None
     if len(values) != 18:
         for empty in ('', None): assert new_rows.read(callback, [values[0], empty, *values[2:]]) is None
+# Keep libc's conversion for signed, mixed and potentially overflowing fields.
+mixed = ['-1', *song[1:9], '2000', '07/10', '+2', '0', '00041', '2147483648', '0', '280', '44100']
+assert new_rows.read(0x509ed8, mixed) == stock_rows.read(0x509ed8, mixed)
+assert sum(c[0] == 'atoi@GLIBC_2.0' for c in new_rows.calls) == 4
+assert new_rows.read(0x509ed8, song[:9] + [None]*9) == stock_rows.read(0x509ed8, song[:9] + ['0']*9)
 # Album and title share one column and artist and composer another. A failed strdup
 # leaves only its fields empty, and the other copies survive SQLite reusing the columns.
 album_values = ['24', 'Album', 'Singer', '/path']

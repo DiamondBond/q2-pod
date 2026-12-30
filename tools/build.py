@@ -2835,7 +2835,7 @@ def compile_payload(out):  # pragma: no mutate block
         *[f'--undefined={name}' for _, name, _ in HOOKS.values()], f'--undefined={GRADIENT_LEAF[2]}', '--undefined=ringnav_lrc_open',
         '--undefined=ringnav_sort_numbers', '--undefined=ringnav_sort_copy', '--undefined=ringnav_sort_file', '--undefined=ringnav_listing_name',
         '--undefined=ringnav_listing_path', '--undefined=ringnav_listing_suffix', '--undefined=ringnav_playlist_row',
-        '--undefined=ringnav_find_cue', '--undefined=edit_caret_width',
+        '--undefined=ringnav_find_cue', '--undefined=ringnav_row_number', '--undefined=edit_caret_width',
         '--undefined=addon_m3u_at', *[f'--undefined={e}' for _, e, *_ in M3U_IO],
         f'--undefined={WM_PAINT_LEAF[2]}', f'--undefined={QUEUE_LEAF[2]}', f'--undefined={FONT_GLYPH_LEAF[2]}', '--undefined=ringnav_glyph_added', '--undefined=ringnav_audio_extension', '--undefined=ringnav_record_sort', '--undefined=start_mute', '--undefined=start_sleep', '--undefined=lock_clock_format', '--undefined=ringnav_genre_copy', '--undefined=ringnav_lyric_save', '--undefined=ringnav_lyric_drop', '--undefined=ringnav_cover_copy','--undefined=ringnav_folder_rm','--undefined=ringnav_bootmode', '--undefined=lockscreen_access','--undefined=lockscreen_dark','--undefined=ringnav_ts_read',
         '--undefined=ringnav_baidu_poll', '--undefined=ringnav_tidal_poll', '--undefined=ringnav_tidal_url', '--undefined=addon_m3u_dir', '--undefined=ringnav_m3u_name', *[f'--undefined={e}' for e in sorted({e for e, *_ in ICONV_CMD_CALLS})], '--undefined=ringnav_playlist_add', f'--undefined={COVERINFO_CALL[2]}',
@@ -3790,10 +3790,11 @@ def patch_deque_strings(data, lw):  # pragma: no mutate block
         check(start + len(code)*4 <= resume, 'deque string copies overrun their block')
         struct.pack_into(f'<{len(code)}I', data, fileoff(data, start), *code)
 
-def patch_library_rows(data, lw):  # pragma: no mutate block
-    """Borrow SQLite's text until _deque_push_back copies the row at sp+24."""
+def patch_library_rows(data, lw, ps):  # pragma: no mutate block
+    """Borrow SQLite's text through the push and read the numbers with ringnav_row_number."""
     from ipod import branch, inc
     call, gp, store_id = 0x0320f809, 0x8fbc0010, 0xafa20018
+    number = jal(ps['ringnav_row_number'])
     first = 24 + inc('REC_NAME')
     for start, resume, release, reg, columns in ROW_STRINGS:
         song = columns[0] != 0
@@ -3809,7 +3810,7 @@ def patch_library_rows(data, lw):  # pragma: no mutate block
                      call, 0x02202025, gp, *get_id, 0x8e050004, gp)
             order = (0, 1, 3, 4, 5, 2, 6, 7)
             at = start - 4*len(setup)
-            code = [*save, 0xafbc0010, 0xafbf0084, *get_id]
+            code = [*save, 0xafbc0010, 0xafbf0084]
             unused = (4, 40, 44, 56, 84)  # including the flag's padding
         else:
             get_id = (0x8c040000 | reg << 21, lw['atoi'], call, 0xafa2004c)
@@ -3828,7 +3829,7 @@ def patch_library_rows(data, lw):  # pragma: no mutate block
                     branch(0x10400000, at - 60, at - 4), 0, 0x8cc50000 | columns[4]*4,
                     branch(0x10a00000, at - 48, at), 0x27b20018, 0x80a20000,
                     branch(0x10400000, at - 36, at), 0), 'album filter row entries')
-            code = [0x24020004, *get_id]  # type 4 in atoi's delay slot
+            code = [0x24020004, 0xafa2004c]  # type 4
             fields = {inc('REC_NAME') + 4*i for i, col in enumerate(columns) if col}
             fields.add(inc('REC_TYPE'))
             unused = [off for off in range(4, inc('REC_SIZE'), 4) if off not in fields]
@@ -3859,25 +3860,34 @@ def patch_library_rows(data, lw):  # pragma: no mutate block
             previous = col
         check(start + 4*len(copies) == resume, 'unexpected library row copy length')
         check_words(data, start, tuple(copies), 'library row copies')
-        tail = [row << 21 | 0x2825, gp]
+        # One load per distinct column. The deque still duplicates each field separately.
+        code += [number, 0x8c040000 | reg << 21, store_id]
+        code.extend(0xafa00000 | (24 + off) for off in unused)
+        for col in sorted(set(columns) - {0}):
+            code.append(0x8c080000 | reg << 21 | col*4)
+            code.extend(0xafa80000 | (first + 4*i) for i, c in enumerate(columns) if c == col)
+
+        pass_row = row << 21 | 0x2825  # move a1,row
+        tail = [pass_row, gp]
+        restore = resume + 4
         if song:
+            # Direct calls need no GOT loads or gp restores between columns. The delay
+            # slot stores the previous result, including the flag byte on the last call.
             numbers = [gp, lw['atoi'], call, 0x8e040024]
+            code += [number, 0x8e040024]
             for col, store in enumerate((0xafa20048, 0xafa20054, 0xafa20058, 0xafa20060,
                                          0xafa20064, 0xafa20068, 0xa3a2006c), 10):
-                numbers += [gp, 0x8e040000 | col*4, lw['atoi'], call, store]
+                load = 0x8e040000 | col*4
+                numbers += [gp, load, lw['atoi'], call, store]
+                code += [load, number, store]
+            restore += 4*len(numbers)
             tail = [*numbers, *tail, 0x7c420200, 0xafa2005c, 0x24020008, 0xafa2004c]
         tail += [0x8f82a95c, lw['_deque_push_back'], call, 0x8c440000, gp,
                  lw['toolsFreeStSongInfo'], call, row << 21 | 0x2025]
         check(resume + 4*len(tail) == release + 8, 'unexpected library row tail length')
         check_words(data, resume, tuple(tail), 'library row numbers, push and release')
 
-        # One load per distinct column. The deque still duplicates each field separately.
-        code.append(store_id)
-        code.extend(0xafa00000 | (24 + off) for off in unused)
-        for col in sorted(set(columns) - {0}):
-            code.append(0x8c080000 | reg << 21 | col*4)
-            code.extend(0xafa80000 | (first + 4*i) for i, c in enumerate(columns) if c == col)
-        code.insert(-1, j(resume))  # final store in the delay slot
+        code += [j(restore), pass_row]  # stock restores gp and extracts bit 8 of the bit depth
         check(at + len(code)*4 <= resume, 'library row copies overrun their block')
         struct.pack_into(f'<{len(code)}I', data, fileoff(data, at), *code)
         struct.pack_into('<II', data, fileoff(data, release - 8), j(release + 8), gp)
@@ -4275,7 +4285,7 @@ def patch_demo(raw_demo, ps, syms, lw):  # pragma: no mutate block
     patch_deque_strings(patched, lw)
     patch_sort_digits(patched, lw, syms, ps)
     patch_pinyin(patched, lw, syms)
-    patch_library_rows(patched, lw)
+    patch_library_rows(patched, lw, ps)
     for distance, calls in RECORD_SORTS.items():
         for address in calls:
             check(word(raw_demo, address-distance) == lw['algo_sort_if'], 'record sort: expected the algo_sort_if import')

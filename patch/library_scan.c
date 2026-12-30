@@ -123,10 +123,10 @@ static int song_add(song_t **s, unsigned *n, unsigned *cap, song_t song) {
 static int row_known(void *ctx, int n, char **v, char **c) {
     for (int i = 0; i < 4; ++i)
         if (!v[i]) return 1;
-    unsigned id = (unsigned)atoi(v[0]);
-    return id >> 30 || !song_add(&ls.known, &ls.n, &ls.cap,
-                                 (song_t){ .key = song_key(v[1], atoi(v[2]), atoi(v[3]), 0, 0),
-                                           .id_or_path = id });
+    unsigned id = (unsigned)library_number(v[0]);
+    if (id >> 30) return 1;
+    unsigned long long key = song_key(v[1], library_number(v[2]), library_number(v[3]), 0, 0);
+    return !song_add(&ls.known, &ls.n, &ls.cap, (song_t){ .key = key, .id_or_path = id });
 }
 #define SONG_ROWS "select id,fileurl,time,time_end from songtable"
 
@@ -314,8 +314,9 @@ static int file_seen(const song_t *songs, unsigned n, unsigned long long key, un
 static int row_gone(void *ctx, int n, char **v, char **c) {
     if (toolsGetUserStop() || !v[0] || !v[1] || !v[2] || !v[3]) return 1;
     unsigned file;
-    unsigned long long key = song_key(v[1], atoi(v[2]), atoi(v[3]), &file, 0);
-    unsigned i = song_at(ls.known, ls.n, key), id = (unsigned)atoi(v[0]), sx[64], len = ls.root_len;
+    unsigned long long key = song_key(v[1], library_number(v[2]), library_number(v[3]), &file, 0);
+    unsigned i = song_at(ls.known, ls.n, key), id = (unsigned)library_number(v[0]);
+    unsigned sx[64], len = ls.root_len;
     while (i < ls.n && ls.known[i].key == key && (ls.known[i].seen || ls.known[i].id_or_path != id))
         ++i;
     if (i == ls.n || ls.known[i].key != key) return 0;

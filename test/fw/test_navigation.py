@@ -2864,6 +2864,14 @@ def test_unrecognised_tag_tests_keep_the_whole_clause_outside_the_music_filter(f
     assert sent.endswith(b') where ' + term) and sort == 7
 
 
+def test_library_row_numbers_keep_stocks_decimal_rules(fw):
+    number = fw.fn('ringnav_row_number', C.c_int, C.c_char_p)
+    for text, value in [(None, 0), (b'', 0), (b'000007', 7), (b'0', 0), (b'\t-42', -42),
+                        (b'+8', 8), (b'12/13', 12), (b'unknown', 0), (b'-2147483648', -2147483648),
+                        (b'2147483639', 2147483639), (b'2147483647', 2147483647)]:
+        assert number(text) == value
+
+
 def test_library_query_of_no_sql_passes(fw):
     query = fw.fn('ringnav_library_query', C.c_int, C.c_char_p, C.c_void_p, C.c_void_p, C.c_int)
     query(b'db', None, None, 0)

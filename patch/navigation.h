@@ -373,6 +373,12 @@ enum {
     DISPLAY_KB_LAYOUT
 };
 extern int library_music, library_first;
+int ringnav_row_number(const char *s);
+/* Most songs have two zero CUE times. A missing time also means zero. */
+static inline int library_number(const char *s) {
+    return !s || (*s == '0' && !s[1]) ? 0 : ringnav_row_number(s);
+}
+
 extern void coverflow_paint(widget_t *w, canvas_t *canvas);
 int drill(widget_t *w);
 int into_mark(widget_t *w);

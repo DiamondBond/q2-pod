@@ -927,9 +927,9 @@ static int rc_append(unsigned **words, unsigned *n, unsigned word) {
 }
 
 static int rc_row(void *ctx, int n, char **v, char **c) {
-    rc.last = atoi(v[0]), rc.rows++;
+    rc.last = library_number(v[0]), rc.rows++;
     if (!v[1]) return 0;
-    int cue = v[2] ? atoi(v[2]) : 0, hearts;
+    int cue = library_number(v[2]), hearts;
     if (rc.table == RC_KEYS) /* My Fav's keys, for the card's lines */
         return !rc_append(&rc.fav, &rc.favs, listen_path(v[1], cue) | 7);
     if (rc.table == RC_MYFAV) { /* My Fav's: 5, whatever is kept for it */
