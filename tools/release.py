@@ -86,7 +86,7 @@ def package(stock, out):
     check(version_ok(VERSION, BETA), f'VERSION must be three single digits (x.y.z) and BETA 0-9: {VERSION}, {BETA}')
     check(not out.exists(), 'Release output must be a fresh directory')
     text = notes()  # its changelog entry is the newest, before anything is built
-    check(not run('git', '-C', ROOT, 'status', '--porcelain', '--', 'patch', 'tools', 'assets', 'docs', 'test', 'requirements.txt').strip(),
+    check(not run('git', '-C', ROOT, 'status', '--porcelain', '--', 'patch', 'tools', 'assets', 'docs', 'test', 'LICENSE', 'requirements.txt').strip(),
           'Commit the build inputs before packaging')
     out.mkdir(parents=True)
     source = source_sha256()
