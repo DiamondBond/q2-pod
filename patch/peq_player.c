@@ -264,6 +264,7 @@ static struct {
     unsigned cap;         /* frames per version, sharing the allocation for short fades */
     unsigned head, len;   /* frames held from head */
     unsigned rendered;    /* through the last frame of a room still in the local hold */
+    float cut;            /* software attenuation allowed for in the held room */
     unsigned total, left; /* the mix: its frames at the next track's rate, and those still to go */
     double pos, step;     /* its read position in the held frames, and held frames per frame out */
     int out, mixer;       /* the mix's output rate, and the instance that mixed last */
@@ -1037,6 +1038,11 @@ static af_data *play(af_instance *af, af_data *data) {
          * tap comes before that volume. */
         float room = cast ? 1 : volume_after(af);
         s->stereo.cut = 1 - room;
+        /* A volume rise can expose peaks between the held samples.
+         * Catch the added gain at readout. Keep the room rendering to
+         * the old ceiling so the same rise never gets limited twice. */
+        int louder = want && xf.rendered && s->stereo.cut < xf.cut;
+        if (louder && surround && !mixed) s->stereo.cut = xf.cut;
         if (stereo && !skip) stereo_run(&s->stereo, data->audio, frames, mixed ? 0 : level);
         if (data->nch == 1 && !skip) mono_run(&s->stereo, data->audio, frames, level);
         /* A retry can restore the room without a change of track or format. */
@@ -1053,7 +1059,12 @@ static af_data *play(af_instance *af, af_data *data) {
         float *ring = mute || !xf.local ? xf.ring : xf.local;
         /* A room in the tail can outlive the setting. The speaker uses
          * the original ring and never inherits the headphone ceiling. */
-        if (want && xf.local && s->stereo.room) xf.rendered = xf.len + frames;
+        if (want && xf.local && s->stereo.room) {
+            xf.rendered = xf.len + frames;
+            if (!louder) xf.cut = s->stereo.cut;
+        }
+        unsigned recheck = louder && !mute ? xf.rendered : 0;
+        if (want && !recheck) xf.first_peak = 1;
         int dse = !mute && (s->stereo.room || (xf.total && xf.pos < xf.rendered));
         frames = crossfade(ring, data->audio, frames, data->nch, eq || s->stereo.cut > 0, want,
                            &mix_left);
@@ -1061,6 +1072,7 @@ static af_data *play(af_instance *af, af_data *data) {
         data->len = (int)(frames * 4 * data->nch);
         /* EQ may be off or volume higher by the time a held frame plays. */
         if (!mute && !mix_left && xf.len && xf.over) enabled = frames;
+        if (recheck) mix_left = recheck, dse = 1;
         eq_limit(data->audio, frames, data->nch, data->rate, room, enabled, mix_left,
                  !s->stereo.unavailable, mix_left && dse);
         if (cast) cast_tap_block(cast, s, data->audio, frames, data->nch, data->rate);

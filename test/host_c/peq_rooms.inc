@@ -1278,6 +1278,33 @@ static void crossfade_peak(int id, const float *wave, int dry, float volume) {
     peq_volume = 1;
 }
 
+/* A volume rise during the hold exposes a peak between samples before
+ * the next track starts. It must stay level as newer renders arrive. */
+static void hold_peak(int id, const float *wave) {
+    *fade = 1000;
+    track(48000, mode(id));
+    peq_pts = 6;
+    for (int block = 0; block < 44; ++block) {
+        peq_volume = block < 15 ? .5f : 1;
+        for (int i = 0; i < 4096; ++i) pcm[2*i] = wave[i%4], pcm[2*i+1] = 0;
+        peq_pts += 4096.0 / rate;
+        af_data data = {pcm, sizeof pcm, rate, 2, 0x1d, 4};
+        assert(af.play(&af, &data) == &data);
+        if (block == 14) assert(data.len == sizeof pcm / 2);
+        if (block < 12) continue;
+        for (int i = 0; i < data.len / 4; i += 4) {
+            float peak = hypotf(pcm[i], pcm[i+2]);
+            if (block < 15) assert(fabsf(peak - .75f * sqrtf(2)) < 1e-5f);
+            else assert(peak <= x_ceiling && (block < 21 || peak > .88f));
+        }
+    }
+    *fade = 0;
+    sought = 1;
+    quiet();
+    sought = 0;
+    stop();
+}
+
 /* At one quarter the sample rate the peak is the hypotenuse of two
  * successive samples. Phase the left speaker so both samples fall below
  * the ceiling at the near ear, with an overload between them. */
@@ -1312,6 +1339,7 @@ static void intersample(int id) {
     crossfade_peak(id, wave, 0, 1);
     crossfade_peak(id, wave, 1, 1);
     crossfade_peak(id, wave, 0, .5f);
+    hold_peak(id, wave);
 }
 
 /* A hot transient in the right ear must not step the gain of the
