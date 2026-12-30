@@ -473,9 +473,16 @@ for i in $(seq 100); do [ -s /tmp/late.out ] && break; sleep 0.05; done; OUT=$(c
 [ "$(status)" = 503 ] && [ ! -e /mnt/mmc/Late.txt ] && ! ls /mnt/mmc/.q2upload/out.* > /dev/null 2>&1 && ok "503, no file and no work file" || bad "started without its server ($(status)): $(ls -A /mnt/mmc)"
 rm -f /tmp/late.fifo /tmp/late.out
 # thttpd closed the reply pipe while the upload was a byte short. Even the failed reply must leave no work file.
-env -i PATH="$DEVPATH" "${PAGE_ENV[@]}" SCRIPT_NAME=/upload REQUEST_METHOD=POST CONTENT_TYPE='multipart/form-data; boundary=----q2c1' \
-  CONTENT_LENGTH="$(($(stat -c %s /tmp/mp_c1) + 1))" $SH "$CGI" < /tmp/mp_c1 2>/dev/null | :
-{ [ "${PIPESTATUS[0]}" = 1 ] && [ ! -e /mnt/mmc/Late.txt ] && ! ls /mnt/mmc/.q2upload/out.* > /dev/null 2>&1; } && ok "closed reply pipe, no work file" || bad "cleanup after the reply pipe closed"
+# Close the reader before ash starts. subprocess restores SIGPIPE even when the runner ignores it.
+python3 -c '
+import os, subprocess, sys
+reader, writer = os.pipe()
+os.close(reader)
+rc = subprocess.call(sys.argv[1:], stdout=writer, stderr=subprocess.DEVNULL)
+if rc != 1: sys.exit(f"expected exit 1 on a closed pipe, got {rc}")
+' env -i PATH="$DEVPATH" "${PAGE_ENV[@]}" SCRIPT_NAME=/upload REQUEST_METHOD=POST CONTENT_TYPE='multipart/form-data; boundary=----q2c1' \
+  CONTENT_LENGTH="$(($(stat -c %s /tmp/mp_c1) + 1))" $SH "$CGI" < /tmp/mp_c1 &&
+  [ ! -e /mnt/mmc/Late.txt ] && ! ls /mnt/mmc/.q2upload/out.* > /dev/null 2>&1 && ok "closed reply pipe, no work file" || bad "cleanup after the reply pipe closed"
 
 echo; echo "############ UPLOAD FLUSH: the file is on the card before it replaces another"
 # dd as on a card that answers an fsync with an error: the cut is made, the status is dd's own for that.
