@@ -1317,6 +1317,10 @@ def validate_assets(directory):
         assert read('rootfs.squashfs', path) == script
         mode = next(l for l in run('unsquashfs', '-lls', directory/'rootfs.squashfs', path).splitlines() if l.endswith('/'+path)).split()[0]
         assert mode.startswith('-rwx') and mode[9] == 'x', mode
+    # No file of the image makes its caller root: stock's busybox was the one that did
+    raised = [[l.split()[-1] for l in run('unsquashfs', '-lls', directory/image).splitlines() if 's' in l.split(' ')[0].lower()[1:]]
+              for image in ('stock.squashfs', 'rootfs.squashfs')]
+    assert raised == [['squashfs-root/bin/busybox'], []], raised
     assert demo[fileoff(demo, CARD_MOUNT_FMT):][:20] == CARD_MOUNT_LINE[1]
     assert read('rootfs.squashfs', BLUEALSA2) == read('stock.squashfs', BLUEALSA2).replace(*BT_KEEPALIVE)  # keep-alive 5 s, Receive Audio
     daemon = read('stock.squashfs', BLUETOOTHD)  # a connection the other side opens: 30 s to 1 s

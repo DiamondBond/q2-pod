@@ -318,6 +318,7 @@ REMOTE = 'usr/bin/q2remote'
 MPRIS = 'usr/bin/q2mpris'
 MPRIS_LIBS = ['lib/libc-2.28.so', 'lib/libpthread-2.28.so', 'usr/lib/libdbus-1.so.3.19.15']
 S90PLAY = 'etc/init.d/S90play'
+BUSYBOX = b'bin/busybox'
 TAKEOVER_FLAG = '/tmp/q2pod-takeover'
 # Startup Screen. The picker saves a display-ready JPEG for both a picture and a clip's first
 # frame. Both boot scripts use the same slot and skip the whole clip under Reduce Motion.
@@ -4526,6 +4527,14 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
         line = need(re.search(rb'^'+re.escape(path.encode())+rb' R .+\n', p, re.M), f'Missing stock inode {path}')
         removed.append(line.group().split()[:6])
         p = p[:line.start()]+p[line.end():]
+    # Stock's one setuid root file. All that starts busybox runs as root but a card app without root (app_user.c), whose
+    # shell and applets are then no more than the app is.
+    line = need(inode(p, BUSYBOX), 'Missing busybox pseudo inode')
+    check(line[2] == b'4755', 'Unexpected busybox mode')
+    stock_row = line.group().split()[:6]
+    removed.append(stock_row)
+    added.append([*stock_row[:3], b'755', *stock_row[4:]])
+    p = p[:line.start(2)]+b'755'+p[line.end(2):]
     for path, fix, name in ((TAG_C, lambda d: zero_pdr(patch_m4b_cover(d), TAG_C), 'libtag_c.so.2.0.1'), (TAGLIB, patch_id3_frames, 'libtag.so.2.0.1'), (FONT, lambda d: cjk_default, 'default.ttf'),
                             (BLUEALSA_APLAY, patch_bt_receive, 'bluealsa-aplay'),
                             (AIC, patch_aic_clocks, 'soc_aic.ko'),
