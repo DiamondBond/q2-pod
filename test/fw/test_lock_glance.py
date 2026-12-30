@@ -650,13 +650,13 @@ def test_the_shine_repaints_only_near_the_words(fw, mcl, now):
 
 def test_the_shine_repaints_the_words_under_its_bands_alone(fw, mcl, now):
     """A step repaints from the bands' old left edge to their new right one, clipped to the words, not the slider."""
-    parts = []
+    parts: list[tuple[int, ...]] = []  # () for the whole slider
     g = Glance(fw, mcl, queue=1, LOCKSLIDER='1')
     Lcd(fw).paint(fw, g['slider'])
-    fw.mock('widget_invalidate_force', lambda w, r, *_: parts.append(tuple((C.c_int * 4).from_address(r)) if r else None))
+    fw.mock('widget_invalidate_force', lambda w, r, *_: parts.append(tuple((C.c_int * 4).from_address(r)) if r else ()))
     for _ in range(60):  # one run
         shine(fw)
-    assert parts and None not in parts
+    assert parts and () not in parts
     assert all(WORDS_X <= x and x + w <= WORDS_X + 150 and w <= 96 + 7 for x, _, w, _ in parts)
     assert min(x for x, *_ in parts) == WORDS_X and max(x + w for x, _, w, _ in parts) == WORDS_X + 150
 

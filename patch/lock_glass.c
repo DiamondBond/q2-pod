@@ -88,8 +88,7 @@ int lock_glass(void **kept, canvas_t *canvas, int w, int h, int again, int soft,
                 int in =
                     x && y && x < w - 1 && y < h - 1 ? pill_cover(x - 1, y - 1, w - 2, h - 2) : 0;
                 unsigned c = mix(0, to[y * row + x], keep, 256), under = fb[y * 375 + x];
-                int rim =
-                    pale ? PALE_RIM : GLASS_RIM_TOP + (GLASS_RIM - GLASS_RIM_TOP) * y / (h - 1);
+                int rim = pale ? PALE_RIM : GLASS_RIM_TOP + (GLASS_RIM - GLASS_RIM_TOP) * y / h;
                 c = mix(c, 0xffffff, white, 255);
                 c = mix(c, pale ? 0x101820 : 0xffffff, rim * (255 - in) / 255, 255);
                 to[y * row + x] = 0xff000000u | mix(under & 0xffffff, c & 0xffffff, a, 255);
