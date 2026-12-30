@@ -418,7 +418,6 @@ typedef struct {
     float *dry;       /* input peaks still allowed through as Smart Width slides to or from Off */
     int smart, left;  /* target on, frames until Off */
     float cut;        /* 1 - the gain of a software volume after the filter, 0 without one */
-    int shared_width; /* plain width has already run on the input to both paths */
 } stereo_output;
 unsigned xfeed_run(xfeed_dsp *d, float *audio, unsigned frames, int want, stereo_output *out);
 static inline void stereo_limit(xfeed_dsp *d, stereo_output *out, float *a, float dry, float bypass,
@@ -476,8 +475,8 @@ typedef struct {
     float edge, want_edge, edge_mix;
     /* 5 ms each, at most 1920 frames at 384 kHz. */
     unsigned short measured, silent;
-    peak_window peaks;
-    float reserve;    /* peak protection for added width */
+    peak_window peaks[2];
+    float reserve[2]; /* independent peak protection for plain and Smart Width */
     float peak, body; /* Dynamics' linked envelopes */
     float hit, wide;  /* highest peaks of this attack before and after Smart Width */
     int wait;         /* frames left before their fast release */
@@ -493,6 +492,7 @@ typedef struct {
     int started, unavailable, load_failed;
     stereo_ramp fallback;     /* room attenuation when the renderer is unavailable */
     stereo_ramp width, cross; /* cut from this channel and signed mix from the other */
+    int shared_width;         /* plain width applies to both the room and dry input */
     stereo_history history;
     float shelf, norm, detector, detector_norm;
     float follow, cut; /* cut: stereo_output's */
@@ -528,6 +528,7 @@ static inline int ramp_on(const stereo_ramp *r) { return r->choice || r->left; }
 void stereo_reset(stereo_dsp *d, int rate);
 void mono_run(stereo_dsp *d, float *a, unsigned frames, int setting);
 void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting);
+void width_run(stereo_dsp *d, float *a, unsigned frames);
 void stereo_shape(stereo_dsp *d, float *a, unsigned frames, const stereo_output *out);
 unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stereo_output *out);
 enum { MIX_BATCH = 32 };

@@ -11,6 +11,7 @@
 
 /* Modified for adaptive width, peak holds, Dynamics outside DSE, room fallback
  * gain including mono, the inlined width matrix and separate dry processing on room changes.
+ * Preserve a running room's plain width slide through neutral.
  * The stereo stage in hciplayer, after EQ, Mono Audio and Swap L/R. */
 #include "peq.h"
 #include "width.h"
@@ -54,20 +55,21 @@ static inline float peak(float l, float r) {
 }
 
 /* Give up only the extra gain a peak cannot fit. Recover over 100 ms,
- * linked across both ears. Account for software volume just as stereo_limit does. */
-static inline float headroom(stereo_dsp *d, float top, float extra) {
-    float held = d->history.reserve, need = 0;
+ * linked across both ears. During a switch the matrix can run a block
+ * ahead of Smart Width. Keep their peak holds on their own timelines. */
+static inline float headroom(stereo_dsp *d, int smart, float top, float extra) {
+    float held = d->history.reserve[smart], need = 0;
     float volume = 1 - d->cut;
     if (extra > 0 && (top + extra) * volume > 1) {
         float room = 1 - top * volume;
         need = room > 0 ? 1 - room / (extra * volume) : 1;
     }
     if (!held && !need) return 1;
-    if (!held) d->history.peaks = (peak_window){ 0 };
-    need = window_peak(&d->history.peaks, need, d->feed.rate / 40, 1);
+    if (!held) d->history.peaks[smart] = (peak_window){ 0 };
+    need = window_peak(&d->history.peaks[smart], need, d->feed.rate / 40, 1);
     held *= d->feed.release;
     if (need > held) held = need;
-    d->history.reserve = held > 1e-6f ? held : 0;
+    d->history.reserve[smart] = held > 1e-6f ? held : 0;
     return 1 - held;
 }
 
@@ -82,13 +84,13 @@ static inline __attribute__((always_inline)) void widen(stereo_dsp *d, float *a,
      * the full makeup gain. Only a peak that needs it should hold it back. */
     if (mix < 0) {
         float top = peak(a[0], a[1]);
-        float extra = -mix * headroom(d, top, -mix * top);
+        float extra = -mix * headroom(d, 0, top, -mix * top);
         a[0] += a[0] * extra;
         a[1] += a[1] * extra;
     }
 }
 
-static void width_run(stereo_dsp *d, float *a, unsigned frames) {
+void width_run(stereo_dsp *d, float *a, unsigned frames) {
     for (; frames && (d->width.left || d->cross.left); --frames, a += 2)
         widen(d, a, 1 - advance(&d->width), advance(&d->cross));
     if (!d->width.mix) return;
@@ -276,7 +278,7 @@ static inline void smart_frame(stereo_dsp *d, float *a, float *dry) {
     float side = ambience(d, l, r);
     /* 2 * (sqrt(3) - sqrt(2)) */
     float extra = amount * upper(&h->shelf, side, d->shelf, d->norm, .63567449f);
-    extra *= headroom(d, top, __builtin_fabsf(extra));
+    extra *= headroom(d, 1, top, __builtin_fabsf(extra));
     if (dry) { *dry = amount < 0.04f && top > 1 ? 1 + (top - 1) * (1 - 25 * amount) : 0; }
     a[0] = l + extra, a[1] = r - extra;
 }
@@ -321,7 +323,7 @@ void stereo_shape(stereo_dsp *restrict d, float *restrict a, unsigned frames,
             a[0] *= 1 + lift;
             a[1] *= 1 + lift;
         }
-        if (!out->shared_width && ramp_on(&d->width))
+        if (!d->shared_width && ramp_on(&d->width))
             widen(d, a, 1 - advance(&d->width), advance(&d->cross));
         if (smart) {
             smart_frame(d, a, dry);
@@ -333,8 +335,9 @@ void stereo_shape(stereo_dsp *restrict d, float *restrict a, unsigned frames,
             }
         }
     }
-    if (!out->shared_width && ramp_on(&d->width)) width_run(d, a, frames);
-    if (!ramp_on(&h->smart) && d->cross.mix >= 0) h->reserve = 0;
+    if (!d->shared_width && ramp_on(&d->width)) width_run(d, a, frames);
+    if (d->cross.mix >= 0) h->reserve[0] = 0;
+    if (!ramp_on(&h->smart)) h->reserve[1] = 0;
 }
 
 /* Fade out the old room in 10 ms. Give the incoming room 80 ms to build its reflections
@@ -363,11 +366,8 @@ static void room_dip(stereo_dsp *d, float *a, unsigned frames, int room) {
 static void output(stereo_dsp *d, float *a, unsigned frames, int level, float *dry) {
     float *start = a;
     stereo_ramp *r = &d->history.smart;
-    stereo_output out = { dry, r->choice, r->choice ? 0 : r->left, d->cut, d->room && d->width.to };
+    stereo_output out = { dry, r->choice, r->choice ? 0 : r->left, d->cut };
     int room = level == FEED_SURROUND;
-    /* A selected plain matrix belongs to both paths. A matrix fading
-     * out to Smart Width belongs only to the old stereo signal. */
-    if (out.shared_width) width_run(d, a, frames);
     unsigned n = 0;
     if (d->room) n = surround_run(d, a, frames, level, &out);
     if (n < frames) stereo_shape(d, a + 2 * n, frames - n, &out);
@@ -480,7 +480,7 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
             h->smart.step = 0;
         }
     }
-    if (!d->started) d->feed.peak = h->reserve = 0; /* seek, including when Crossfeed was off */
+    if (!d->started) d->feed.peak = h->reserve[0] = h->reserve[1] = 0; /* seek */
     /* Even 105% adds 0.05. Below 0.04, keep the original peaks for the part
      * of the slide that can still pass an overload through from the input. */
     while (frames && h->smart.left && (!smart || h->smart.mix < 0.04f)) {

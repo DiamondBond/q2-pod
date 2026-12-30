@@ -1118,6 +1118,66 @@ static void live_controls(int id) {
     stop();
 }
 
+/* A running room must hear the whole slide from plain width to neutral
+ * or Smart Width. Compare with the matrix applied separately upstream. */
+static void room_width_slide(int hz, int id, int from, int to) {
+    stereo_dsp matrix, ref;
+    stereo_reset(&matrix, hz);
+    stereo_reset(&ref, hz);
+    ref.room = room_prepare(room_key(hz, id));
+    assert(ref.room);
+    track(hz, mode(id) | from);
+    float audio[4096 * 2];
+    for (int block = 0; block < 4; ++block) {
+        int n = block == 1 ? 317 : 4096;
+        for (int i = 0; i < n; ++i) {
+            pcm[2*i] = .25f * cos(.03 * i);
+            pcm[2*i+1] = .15f * sin(.13 * i);
+        }
+        memcpy(audio, pcm, 8 * n);
+        stereo_run(&matrix, audio, n, block ? 0 : from);
+        stereo_run(&ref, audio, n, mode(id) | (block ? to : 0));
+        stereo_run(d, pcm, n, mode(id) | (block ? to : from));
+        assert(!memcmp(audio, pcm, 8 * n));
+    }
+    checked_free(ref.room);
+    stop();
+}
+
+/* Enter with a hot side peak while Smart Width is fading. Leave with
+ * a centre attack after the room has retired, still in the same read. */
+static void width_reads(void) {
+    int width = 11 << WIDTH_SHIFT, room = mode(ROOM_DIRECT) | width;
+    static float ref[2][4096 * 2];
+    for (int pass = 0; pass < 2; ++pass) {
+        int step = pass ? 128 : 4096;
+        track(48000, width | WIDTH_SMART);
+        for (int i = 0; i < 4096; ++i) {
+            float mid = .2f * sin(.11 * i), side = .09f * cos(.29 * i);
+            pcm[2*i] = mid + side;
+            pcm[2*i+1] = mid - side;
+        }
+        stereo_run(d, pcm, 4096, *feed);
+        d->room = room_prepare(room_key(rate, ROOM_DIRECT));
+        assert(d->room);
+        reset_room(d->room, rate, 1);
+        for (int off = 0; off <= 1; ++off) {
+            for (int i = 0; i < 4096; ++i) {
+                float mid = off ? (i < 3000 ? .01f : .8f) : .2f * sin(.11 * i);
+                float side = off ? 0 : .09f * cos(.29 * i);
+                pcm[2*i] = mid + side;
+                pcm[2*i+1] = mid - side;
+            }
+            if (!off) pcm[800] = 1, pcm[801] = -1;
+            int setting = off ? width | (2 << DYNAMICS_SHIFT) : room;
+            for (int i = 0; i < 4096; i += step) stereo_run(d, pcm + 2*i, step, setting);
+            if (!pass) memcpy(ref[off], pcm, sizeof pcm);
+            else assert(!memcmp(ref[off], pcm, sizeof pcm));
+        }
+        stop();
+    }
+}
+
 /* The room filters survive a seek. Nothing from
  * the preceding recording should survive in their first output. */
 static void room_reset(int hz, int id) {
@@ -1639,8 +1699,11 @@ int main(void) {
         }
     }
     stacked_shelves();
+    width_reads();
     for (int id = ROOM_SPATIAL; id < ROOM_LIMIT; ++id) {
         live_controls(id);
+        room_width_slide(44100, id, 1 << WIDTH_SHIFT, 0);
+        room_width_slide(96000, id, 11 << WIDTH_SHIFT, WIDTH_SMART | (WIDTH_AUTO << WIDTH_SHIFT));
         for (unsigned i = 0; i < sizeof rates / sizeof *rates; ++i) room_reset(rates[i], id);
         intersample(id);
     }

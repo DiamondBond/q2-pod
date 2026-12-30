@@ -11,6 +11,7 @@
 
 /* Modified for Spatial and Studio room responses, adaptive Dynamics, live delay changes,
  * 44.1 kHz conversion, recovery from missing rooms, natural endings and clean room input.
+ * Keep plain width slides on the frames rendered by the room.
  * Split the long response into blocks so we can use the whole recording
  * without waiting for future samples. No allocation or file access in steady playback. */
 #include "peq.h"
@@ -1074,6 +1075,7 @@ static void consume(struct surround *s, unsigned n) {
 static void replace_room(stereo_dsp *d, struct surround *s) {
     room_retire(d->room);
     d->room = s;
+    d->shared_width = 0;
     d->incoming = 0;
 }
 
@@ -1196,6 +1198,11 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
         if (n > frames) n = frames;
         if (!toward && n >= (unsigned)s->wet) n = s->wet - 1;
         int settled = toward && s->wet == fade;
+        /* Finish a plain width slide on both paths only if the room
+         * already heard it. Leave the dry frames after the switch to
+         * stereo_shape, which detects attacks before the matrix. */
+        d->shared_width = d->width.to || (d->shared_width && d->width.left);
+        if (d->shared_width) width_run(d, a, n);
         render(s, a, n, fade);
         /* The renderer has taken its input. Only the dry side of the
          * blend should hear the broadband Smart Width and Dynamics ramps. */
