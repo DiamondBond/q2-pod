@@ -1173,6 +1173,9 @@ STREAM_POLL_CALLS = ((0x480738, 'ringnav_baidu_poll'), (0x487324, 'ringnav_tidal
 # and while a computer has the card: each jalr goes to system.c's ringnav_card_umount, the command still in $a0 from
 # the delay slot.
 CARD_UMOUNTS = (0x505e5c, 0x546b48)
+# switch_wifitransport's system("killall -9 thttpd"), as the Wi-Fi transfer page closes: its jalr goes to system.c's
+# ringnav_transfer_close, the command still in $a0 from the delay slot.
+TRANSFER_CLOSE = 0x51d638
 # The Tidal stream thread's strcpy of the manifest's urls[0] (jalr $25, $a0 = its 1,024-byte buffer, the buffer's first
 # byte cleared in the delay slot) goes to tidal.c's ringnav_tidal_url, which leaves a URL too long for the player empty.
 TIDAL_URL_COPY = 0x487c48
@@ -4157,6 +4160,7 @@ def patch_demo(raw_demo, ps, syms, lw):  # pragma: no mutate block
                'DLNA disconnect waits for the receiver on a worker')
     for address in CARD_UMOUNTS:
         patch_word(patched, address, 0x0320f809, jal(ps['ringnav_card_umount']), "the card's unmount waits for it")
+    patch_word(patched, TRANSFER_CLOSE, 0x0320f809, jal(ps['ringnav_transfer_close']), "the transfer page's close ends its uploads")
     check(word(raw_demo, COVERINFO_CALL[0] + 4) == COVERINFO_CALL[1],
           "online id3: expected the REC_COVER load in the cover call's delay slot")
     patch_word(patched, COVERINFO_CALL[0], 0x0320f809, jal(ps[COVERINFO_CALL[2]]), "a card app's cover by URL")

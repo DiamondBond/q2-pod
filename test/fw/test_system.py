@@ -754,6 +754,15 @@ def test_an_upload_that_starts_writing_during_the_unmount_is_ended(fw, usb):
         assert log.count('umount /mnt/mmc') == 20 and log[-1] == 'umount -l /mnt/mmc' and 'killall -q head' not in log
 
 
+def test_the_transfer_page_s_close_ends_its_server_then_its_uploads(fw):
+    """In that order: a server still up would start another upload for the browser's next file."""
+    log = []
+    fw.mock('fw_system', lambda cmd, *_: log.append(C.string_at(cmd)) or 256 * len(log))
+    assert fw.fn('ringnav_transfer_close', C.c_int, C.c_char_p)(b'killall -9 thttpd') == 256  # stock's own result
+    assert log == [b'killall -9 thttpd', b'for p in $(pidof head); do case $(readlink /proc/$p/fd/1) in '
+                   b'/mnt/mmc/.q2upload/out.*) kill "$p";; esac; done']
+
+
 @pytest.mark.parametrize('end', ['busy', 'mounted', 'removed', 'idle', 'writer', 'standby'])
 def test_only_a_reader_outlasting_usb_storage_needs_another_mount(fw, end):
     """A detached read-only volume refuses the usual read-write mount until its last reader closes."""

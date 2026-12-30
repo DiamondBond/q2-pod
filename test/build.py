@@ -1431,6 +1431,11 @@ def validate_assets(directory):
         off = fileoff(stock, address)
         assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809
         assert struct.unpack_from('<I', demo, off)[0] == jal(payload_symbols['ringnav_card_umount'])
+    # The transfer page's close (system, jalr $25, its killall of thttpd in $a0) is system.c's, which ends its uploads too.
+    from build import TRANSFER_CLOSE
+    off = fileoff(stock, TRANSFER_CLOSE)
+    assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809
+    assert struct.unpack_from('<I', demo, off)[0] == jal(payload_symbols['ringnav_transfer_close'])
     # The stream thread's copy of a Tidal URL (strcpy, jalr $25) is tidal.c's, which bounds it.
     off = fileoff(stock, TIDAL_URL_COPY)
     assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809

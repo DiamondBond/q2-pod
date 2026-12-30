@@ -4,6 +4,7 @@
   - With **Wheel Typing**, turning to the next key keeps the text cursor in place. The cursor appears to the left of the last letter you type in Arabic or Persian.
   - **Bluetooth AAC** uses the same timing as 2.1.3 when you resume music. Some earbuds stayed connected but silent after you paused, took them out and put them back in.
   - A scrobble log cut short by a power loss, or saved on a computer without its last line break, no longer costs you the next listen.
+  - Leaving **Wi-Fi Transfer** on the Q2 stops uploads still in progress.
   - In **EQ → Advanced → Presets → Save editor preset**, save **Studio**, **Spatial** or **Presets Off** with each EQ. **Keep current** leaves the DSE preset alone. The editor and shortcut now call Realistic Surround **DSE**.
   - Under **Lock Screen → At a Glance**, **Slider** is now **Style**. Choose **Glass** for a translucent slider, larger clock and song text, and a soft shade behind the clock over a picture. **Flat** stays the default. **Off** is now **No Slider**. Your saved choice carries over.
   - When you switch **At a Glance** to the picture or large clock, the cover and title no longer flash over it when the song changes.

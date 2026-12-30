@@ -692,6 +692,16 @@ int ringnav_card_umount(const char *cmd) {
     pw.usb_retry = g_usblink_status == 2 && readonly && !result;
     return result;
 }
+
+/* Stop thttpd first so it starts no more uploads. Each q2cgi runs head with its work file on
+ * stdout. Leave other uses of head alone, including Bluetooth handover's pipe to aplay. */
+int ringnav_transfer_close(const char *cmd) {
+    int result = system(cmd);
+    system("for p in $(pidof head); do case $(readlink /proc/$p/fd/1) in " SD_ROOT
+           "/.q2upload/out.*) kill \"$p\";; esac; done");
+    return result;
+}
+
 /* User boot logo (docs/boot.md): the card's LOGO_SRC is kept as LOGO_DST, which the splash shows at
  * power-on, each time the card is mounted (boot, the end of USB storage). A 375x320 one is turned
  * upright by stock ffmpeg; anything but a 320x375 baseline JPEG is refused and LOGO_DST kept. No
