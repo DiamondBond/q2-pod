@@ -470,7 +470,7 @@ void np_theme(void) {
     for (unsigned i = 0; st.np_slider && i < sizeof radius / sizeof *radius; ++i)
         widget_set_prop_int(st.np_slider, radius[i], h / 2);
     if (st.np_slider) widget_set_prop_int(st.np_slider, "bar_size", h);
-    if (glyph) widget_set_opacity(glyph, card_rules_art_hidden() ? 0 : T->np_state_op);
+    if (glyph) widget_set_opacity(glyph, card_rules_art_hidden() ? 0 : card_theme_state_op(T->np_state_op));
     if (np_centred() && card_theme_glass()) {
         if (st.np_elapsed) face_states(st.np_elapsed, "default", card_rule_px(st.np_elapsed, 16));
         if (st.np_remain) face_states(st.np_remain, "default", card_rule_px(st.np_remain, 16));

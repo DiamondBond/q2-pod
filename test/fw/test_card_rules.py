@@ -448,6 +448,26 @@ def test_a_hidden_art_hides_its_glyph_through_np_theme(fw, page):
     assert p.calls('widget_set_opacity', 'img_playstate')[-1] == 0
 
 
+@pytest.mark.parametrize('base, flag, extra, want', [
+    (MODERN, b'playing state off', (), 0),
+    (MINIMAL, b'playing state on', (), 255),
+    (MODERN, b'playing state on', (b'hide img_cover',), 0),
+])
+def test_playing_state_controls_glyph_opacity_without_disabling_tap(fw, ui, mcl, st, card, base, flag, extra, want):
+    card.files[DST] = theme_file(flag, b'page playing_page', *extra) if extra else theme_file(flag)
+    theme(fw, st, base)
+    Now(fw, ui, mcl, st, opened=False)
+    win = ui.top = ui.widget(ui.wm, 'playing_page', 0, 0, 375, 320, kind='window')
+    w = {'win': win}
+    for parent, name, box in PLAYING:
+        w[name] = ui.widget(w[parent], name, *box)
+    assert fw.fn('ringnav_playing', C.c_int, C.c_void_p, C.c_void_p)(win, 0x77) == 41
+    ops = [args[1] for _, args in fw.calls('widget_set_opacity') if args[0] == w['img_playstate']]
+    assert ops[-1] == want
+    sens = [args[1] for _, args in fw.calls('widget_set_sensitive') if args[0] == w['img_playstate']]
+    assert sens == ([0] if extra else [])
+
+
 def test_the_heart_moves_before_its_fill(page):
     p = page(b'move img_fav 20 100')
     fill = [w for w in p.ui.kids[p.w['view_album']] if p.ui.names[w] == 'rate_fill']
