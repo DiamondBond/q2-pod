@@ -203,7 +203,12 @@ def test_room_off_keeps_its_edits_through_power_and_crossfeed(fw, width, dynamic
         assert step(POD[leave]) and shared['/tmp/q2crossfeed'] == (0 if width == 5 else (width + 1) << 3) | 3
         assert step(POD['POD_SURROUND']) and shared['/tmp/q2crossfeed'] == direct
         assert mix(fw) == (width, 0, dynamics)
-    assert step(POD['POD_ROOM']) and mix(fw) == (width, 0, 1)  # Studio starts with Dynamics Low
+    # Enter Studio, then Spatial. High returns to Low, Off stays Off.
+    for room in (4, 3):
+        assert step(POD['POD_ROOM']) and pod_value(fw, 'POD_ROOM') == room
+        assert mix(fw) == (width, 0, 1 if dynamics else 0)
+        assert step(POD['POD_SURROUND']) and step(POD['POD_SURROUND'])
+        assert mix(fw) == (width, 0, 1 if dynamics else 0)
 
 
 @pytest.mark.parametrize('left, level', [(0, None), (1, 0)])
@@ -306,7 +311,7 @@ def test_changing_an_inactive_room_keeps_its_dynamics_separate_from_stereo(fw, l
     assert mix(fw) == (first, 2, dyn)
     assert step(POD[leave]) and mix(fw) == (17, 2, 2)
     assert step(POD['POD_ROOM']) and mix(fw) == (17, 2, 2)
-    expected = dyn if room == 3 or dyn == 3 else 1
+    expected = dyn if room == 3 or dyn in (0, 3) else 1
     assert step(POD['POD_SURROUND']) and mix(fw) == (second, 2, expected)
 
 

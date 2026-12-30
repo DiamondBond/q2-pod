@@ -11,7 +11,7 @@
 
 /* Modified for shared analysis, quiet gaps, treble attacks, reflections,
  * stereo placement, Smart Width pan protection, close pitches and packed gain
- * and angle loads, Spatial depth and quiet treble decays. */
+ * and angle loads, Spatial depth, quiet treble decays and unequal or centred pairs. */
 
 /* The bass drum needn't make the voice louder to count as an attack.
  * A decaying peak rejects repeated cycles. A note sliding between bands
@@ -66,16 +66,14 @@ static float studio_side_rise(spatial *x) {
     return extra > 1e-8f * scale ? smooth_level(extra / scale) : 0;
 }
 
-/* A close pair in the bass can rotate through both ears without either
- * note moving. Check the balance across the whole pair, including when
- * it straddles a band edge. Average over several periods of the low note. */
+/* Two fixed bass notes can rotate in phase even when one is panned and
+ * the other centred. Follow the whole pair across band edges. A single
+ * source moving between ears changes levels without rotating in phase. */
 static float bass_pair(spatial *x) {
     spatial_stream *v = &x->stream;
     const double *p = x->power[12];
     float l = p[0] - .5f * x->dc.l, r = p[1] - .5f * x->dc.r;
-    v->bass_l = track_power(v->bass_l, l, .06f);
-    v->bass_r = track_power(v->bass_r, r, .06f);
-    float energy = v->bass_l + v->bass_r;
+    v->bass_power = track_power(v->bass_power, l + r, .06f);
     /* A constant interchannel delay also has quadrature energy. Only
      * follow a changing phase in a sustained, narrow group of lines. */
     float phase = p[3] / (l + r + 1e-15f);
@@ -89,9 +87,8 @@ static float bass_pair(spatial *x) {
     }
     float focus = peak / (p[0] + p[1] + 1e-15);
     v->bass_focus = track_power(v->bass_focus, focus, .06f);
-    if (energy < 1e-12f) return 0;
-    float equal = 1 - smooth_level((__builtin_fabsf(v->bass_l - v->bass_r) / energy - .04f) * 12);
-    return equal * smooth_level((v->bass_turn - .001f) * 250) *
+    if (v->bass_power < 1e-12f) return 0;
+    return smooth_level((v->bass_turn - .001f) * 250) *
            smooth_level((v->bass_focus - .94f) * 25);
 }
 
@@ -110,6 +107,20 @@ static float close_pair(spatial *x, spatial_bin *b, unsigned lo, unsigned hi, fl
     /* Release immediately for a new broadband attack. */
     return smooth_level((b->turn - .001f) * 250) * smooth_level((b->focus - .87f) * 14) *
            smooth_level((focus - .5f) * 4);
+}
+
+/* Centred notes beat without changing phase between ears. On the way
+ * out of each dip the power overtakes its fast average before reaching
+ * the slow one. Count those hops only in a sustained narrow band.
+ * A fresh attack well above the slow mean clears the history at once. */
+static float beat_recovery(spatial_bin *b, float power, float focus) {
+    if (focus < .87f || power > 3 * b->mid) {
+        b->rebound = 0;
+        return 0;
+    }
+    float rising = power > 1.10f * b->energy && power < b->mid;
+    b->rebound = track_power(b->rebound, rising, .01f);
+    return smooth_level((b->rebound - .01f) * 40) * smooth_level((focus - .87f) * 14);
 }
 
 /* Use repeated broad attacks as evidence of a dry recording only while
@@ -211,11 +222,12 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
     four last = { 0 }, prior = { 0 };
     unsigned at = 0;
     float left = 0, solo = 0, prior_pan = 0, prior_send = 0;
-    float pair_gain = id == ROOM_DIRECT ? 0 : bass_pair(x);
+    int check_pairs = id != ROOM_DIRECT || x->dynamics;
+    float pair_gain = check_pairs ? bass_pair(x) : 0;
     /* Find each three-line peak once and share it across adjacent bands.
      * The bass detector already covers the first two bands. */
     float peaks[COUNT + 1] = { 0 };
-    if (id != ROOM_DIRECT) {
+    if (check_pairs) {
         for (unsigned j = 1; j < COUNT; ++j) {
             unsigned end = j + 1 < COUNT ? edges[j + 1] : FREQ - 1;
             for (unsigned k = edges[j]; k < end; ++k) {
@@ -239,14 +251,21 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         left = b->energy;
         float rise = studio_attack(b, p, total, !j, v->impact, j > 1 ? adjacent : 0);
         float steady = 0;
-        if (id != ROOM_DIRECT && j >= 2) {
+        if (check_pairs && j >= 2) {
             float peak = peaks[j - 1] > peaks[j] ? peaks[j - 1] : peaks[j];
             if (peak < peaks[j + 1]) peak = peaks[j + 1];
             unsigned end = j + 2 < COUNT ? edges[j + 2] + 1 : FREQ;
             steady = close_pair(x, b, edges[j - 1] - 1, end, peak);
-            /* The width onset below squares the remaining rise. */
-            rise = analysis_sample(rise * (1 - steady));
         }
+        /* Only Dynamics needs the envelope check. A shared beat alone
+         * says nothing about the stereo image or the bass pan. */
+        float focus = j < 2 ? v->bass_focus : b->focus;
+        float beat = beat_recovery(b, p, check_pairs ? focus : 0);
+        float sustain = beat > steady ? beat : steady;
+        float onset_gain = analysis_sample(rise * (1 - sustain));
+        if (id == ROOM_DIRECT) steady = 0;
+        /* The width onset below squares the remaining rise. */
+        rise = analysis_sample(rise * (1 - steady));
         width_image image = width_analyse(b->band.l, b->band.r, b->band.re, b->band.im);
         float common = image.common, rank = image.rank;
         /* A single pan can straddle two bands. Count only adjacent
@@ -278,7 +297,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         float high = smooth_level((lo + hi) * treble - 1);
         float attack = id == ROOM_SPATIAL ? high : 0;
         /* Stop before squaring a vanishing release at the foot of the ramp. */
-        float wet = 1 - .18f * attack * smooth_level(rise > 1e-6f ? 8 * rise : 0);
+        float wet = 1 - .18f * attack * smooth_level(onset_gain > 1e-6f ? 8 * onset_gain : 0);
         /* A new sound fills the long average gradually. For a steady note,
          * squared mean amplitude over mean power estimates the fraction filled.
          * Allow a gentler early fade once the first part of the note has passed.
@@ -292,7 +311,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
             if (early > fall) fall = early;
             fall /= .47f * b->mid + .0007f * total + 1e-12f;
             if (fall > 1e-5f) {
-                float cut = .055f * high * (1 - rise) * smooth_level(fall) * (1 - steady);
+                float cut = .055f * high * (1 - onset_gain) * smooth_level(fall) * (1 - sustain);
                 /* Back off the cut as quiet detail fades under the mix.
                  * Use the slow band power so individual windows cannot
                  * open and close the gain. Keep the attack path intact. */
@@ -359,7 +378,8 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
             applied = held > applied ? applied + (held - applied) * (1 - rise) : held;
         } else
             b->width_power = squared;
-        float lift = 1 + lift_limit * rise * (j < 4 ? 1.09f : j < 13 ? .94f : .66f - .26f * attack);
+        float lift = 1 + lift_limit * onset_gain *
+                         (j < 4 ? 1.09f : j < 13 ? .94f : .66f - .26f * attack);
         /* Restore bass lost to crossfeed. For a pan, compensate both
          * components equally. A wide backing under a centred source
          * needs the correction on the difference component alone. */

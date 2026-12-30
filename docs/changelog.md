@@ -6,6 +6,7 @@
     - **Smart Width Auto** keeps vocals centred. **Dynamics Auto** brings out softer drum hits and eases off on stronger ones. Spatial adds less reverb when notes already linger.
     - **Smart Width Auto** locks the width slider but keeps your manual setting. Turning on or resuming DSE switches off **Mono Audio** and **Night Listening**.
     - **Studio** and **Spatial** keep closely spaced notes steadier and centred vocals more even between ears. The last reflections fade out at a natural stop, and 44.1 kHz tracks retain more treble.
+    - **Dynamics** stays **Off** when you switch rooms or resume DSE. Nearby bass notes and centred harmonies produce fewer extra tones.
   - **Playback and controls**
     - In an album or **Library → Songs**, turn the wheel up from the first song to select **Play All**.
     - From settings opened via **Quick Settings** or the **DSP Panel**, hold **Return** to go back to Now Playing or Home.

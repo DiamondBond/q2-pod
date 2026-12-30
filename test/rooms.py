@@ -720,6 +720,27 @@ def sidebands(process, rate, room):
         bins[carriers] = 0
         return np.linalg.norm(bins[20:20001])/level
 
+    # Unequal bass pans still beat. Two centred notes beat without any
+    # phase motion between ears, including in the treble decay bands.
+    for hz, pan in ((80, [1, 0]), (440, [1, 1]), (9100, [1, 1])):
+        pair = (np.sin(2*np.pi*hz*t)[:, None]*pan +
+                np.sin(2*np.pi*(hz+3)*t+.75)[:, None])
+        for setting in (0, flags):
+            ratio = residual(.18*pair, [hz, hz+3], setting)
+            assert ratio < .001, (rate, room, hz, pan, setting, ratio)
+
+    # A new hit in the same band must still get its attack lift.
+    u = np.maximum(0, t-1)
+    bed = .025*(np.sin(2*np.pi*440*t) + np.sin(2*np.pi*443*t+.75))
+    x = bed + .21*np.sin(2*np.pi*440*u)*np.exp(-50*u)
+    start = rate + (1428 if rate == 48000 else 1427)
+    hit = slice(start, start+rate//100)
+    off, auto = (process(np.column_stack((x, x)), rate, room, mode, check_fp=True)[hit]
+                 for mode in (flags & ~(3 << 9), flags))
+    assert np.all(np.linalg.norm(auto, axis=0) > 1.02*np.linalg.norm(off, axis=0)), (rate, room)
+    if room == 5:
+        return
+
     a, b = np.cos(np.pi/8), np.sin(np.pi/8)
     for hz, gap in ((350, 4), (485, 8), (600, 12), (997, 4), (3100, 20), (6000, 12),
                     (7950, 2), (8200, 8), (14888, 16)):
@@ -1092,7 +1113,6 @@ def check(process, old=None):
             if rate in RATES[:2]:
                 balance(process, rate, room)
                 close_pitches(process, rate, room)
-                sidebands(process, rate, room)
                 reflections(process, rate, room)
                 for speaker in (0, 1):
                     intersample(process, rate, speaker, room)
@@ -1106,6 +1126,7 @@ def check(process, old=None):
             width_dynamics(process, rate, room, noise)
             delayed_side(process, rate, room)
             if rate in RATES[:2]:
+                sidebands(process, rate, room)
                 mixed_delay(process, rate, room)
                 width_onset(process, rate, room)
                 panning(process, rate, room)

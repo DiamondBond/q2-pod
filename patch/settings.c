@@ -483,7 +483,7 @@ static int room_width(int room, int width) {
 }
 
 static int room_dynamics(int room, int dyn) {
-    return room == ROOM_DIRECT || dyn == DYNAMICS_AUTO ? dyn : 1;
+    return room == ROOM_DIRECT || !dyn || dyn == DYNAMICS_AUTO ? dyn : 1;
 }
 
 static int remembered_mix(int room) {

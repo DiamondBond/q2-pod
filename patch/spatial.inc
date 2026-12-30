@@ -11,7 +11,7 @@
 
 /* Modified for Spatial, Studio, adaptive Dynamics, quiet gaps, stereo placement,
  * long decay detection, the grouped delay search, smoother synthesis and
- * a wider 44.1 kHz passband. Includes Spatial depth and gap history.
+ * a wider 44.1 kHz passband. Includes Spatial depth, gap and beat history.
  * Included by surround.c for its packed stereo FFT.
  * Separate the front and surrounding speakers before either room response.
  * Four overlapping window products sum to unity. One pair of hops
@@ -35,7 +35,7 @@ typedef struct {
     covariance band;
     float energy, mid, side, width, width_power, rise, detail;
     float side_send, motion, last_phase, turning;
-    float phase, turn, focus;
+    float phase, turn, focus, rebound;
 } spatial_bin;
 /* Whole bands from roughly 500 Hz to 8 kHz at either base rate. */
 enum { ROOM_BANDS = 23, COPY_FIRST = 11, COPY_END = 190 };
@@ -66,7 +66,7 @@ typedef struct {
     float floor[3], impact;
     float wet_early[2 * EARLY], wet_late[2 * BLOCK];
     float side_body;
-    float bass_l, bass_r, bass_phase, bass_turn, bass_focus;
+    float bass_power, bass_phase, bass_turn, bass_focus;
     unsigned pan_hold, closed;
     width_meter meter;
     dynamics_meter crest;
