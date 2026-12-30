@@ -101,7 +101,7 @@ The [Diamond Sound Engine™ (DSE) notice](assets/surround/dse-notice.txt) cover
 
 Under GPLv3 sections 7(b) and 7(c), preserve the notice and credit in the code and in any Appropriate Legal Notices the work displays. Mark modified versions and identify their origin accurately.
 
-> Contains the Diamond Sound Engine (DSE) by Diamond Bond, https://github.com/DiamondBond/q2-pod
+> Contains the Diamond Sound Engine (DSE) by Diamond Bond, https://github.com/DiamondBond/libdse
 
 The Shanling firmware included in release images remains Shanling's. Q2 Pod is an independent project and is not affiliated with Shanling, Apple or Google. Cover Flow, iPod, iPhone, AirPods and AirPlay are trademarks of Apple Inc. Google Cast is a trademark of Google LLC. Cover Flow in Q2 Pod is Q2 Pod's own software. It contains no software or artwork from Apple.
 

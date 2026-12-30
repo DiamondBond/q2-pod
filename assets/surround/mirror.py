@@ -7,7 +7,7 @@
 # do not misrepresent their origin.
 #
 # "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
-# https://github.com/DiamondBond/q2-pod"
+# https://github.com/DiamondBond/libdse"
 """Rebuild the reflection edit from the recentered responses. See surround-notice.txt.
 
 This is an offline fit. The player and firmware builder use the finished WAVs.

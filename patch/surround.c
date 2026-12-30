@@ -7,7 +7,7 @@
  * do not misrepresent their origin.
  *
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
- * https://github.com/DiamondBond/q2-pod" */
+ * https://github.com/DiamondBond/libdse" */
 
 /* Modified for Spatial and Studio room responses, adaptive Dynamics, live delay changes,
  * 44.1 kHz conversion, recovery from missing rooms, natural endings and clean room input.

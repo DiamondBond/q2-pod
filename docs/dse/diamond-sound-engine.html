@@ -1,9 +1,9 @@
 <!doctype html>
-<!-- Build the PDF from this folder: weasyprint --pdf-tags diamond-sound-engine.html diamond-sound-engine.pdf (WeasyPrint 70, Lato, Noto Serif and Source Code Pro). -->
+<!-- For the PDF, stage this HTML with the five linked DSE 1.0 companion files from Table 11, using the original measure.py and timing.c at 5507f68. Run weasyprint --pdf-tags diamond-sound-engine.html diamond-sound-engine.pdf (WeasyPrint 70, Lato, Noto Serif and Source Code Pro). -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Diamond Sound Engine | Technical white paper</title>
+<title>DSE 1.0 · Technical white paper</title>
 <meta name="author" content="Diamond Bond · Q2 Pod project">
 <meta name="description" content="Binaural room correction and stereo processing for portable headphone playback. A four-path reflection fit, controls and reproducible host measurements for the Shanling Q2’s DSE 1.0 processor.">
 <link rel="attachment" href="iacc.csv" title="Figure 8. Anonymised excerpt measurements and folder groups">
@@ -119,7 +119,7 @@ ol.refs li::marker { font-weight: 700; color: #54545b; }
 <section id="summary" style="break-before: auto">
 <h1 class="mark"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 14" width="24pt" height="24pt" aria-hidden="true"><path d="M1 5.5v3M4 3v8M7 .9v12.2M10 3v8M13 5.5v3" stroke="#3d424b" stroke-width="1.7" stroke-linecap="round"/></svg>Diamond Sound Engine</h1>
 <p class="title">Binaural room correction and stereo processing<br>for portable headphone playback</p>
-<p class="meta"><b>Diamond Bond</b> · Q2 Pod project · 27 December 2026 · DSE 1.0 · <a href="https://github.com/DiamondBond/q2-pod/tree/5507f6838c56b31d8e0e32d067544f3209747066">Source code</a> · <a href="https://diamondbond.github.io/q2-pod/#dsp">Demo</a></p>
+<p class="meta"><b>Diamond Bond</b> · Q2 Pod project · 27 December 2026 · DSE 1.0 · <a href="https://github.com/DiamondBond/q2-pod/tree/5507f6838c56b31d8e0e32d067544f3209747066">Source code</a> · <a href="https://diamondbond.github.io/dse/">Demo</a></p>
 
 <h3>Abstract</h3>
 <div class="abstract">
@@ -712,11 +712,11 @@ ol.refs li::marker { font-weight: 700; color: #54545b; }
 <section id="credits">
 <h2><small>10</small>Credits and references</h2>
 <p>The Realistic Surround responses are credited to <b>Joe0Bloggs</b>. <b>JamesDSP</b> and <b>RootlessJamesDSP</b> supplied the four paths and their gains. JamesDSP credits Joseph Young for impulse responses. Q2 Pod added alignment, the reflection fit and treble equalisation. Crossfeed uses <b>Boris Mikhaylov’s</b> bs2b design as adapted by Xin for M1+ Music.</p>
-<p>The room files carry the <a href="https://github.com/DiamondBond/q2-pod/blob/5507f6838c56b31d8e0e32d067544f3209747066/assets/surround/surround-license.txt">GNU GPL version 2</a> and a <a href="https://github.com/DiamondBond/q2-pod/blob/5507f6838c56b31d8e0e32d067544f3209747066/assets/surround/surround-notice.txt">change notice</a>. The DSE code carries the GNU GPL version 3 with additional attribution and origin terms. Its credit line reads “Contains the Diamond Sound Engine (DSE) by Diamond Bond, <a href="https://github.com/DiamondBond/q2-pod">https://github.com/DiamondBond/q2-pod</a>”.</p>
+<p>The room files carry the <a href="https://github.com/DiamondBond/q2-pod/blob/5507f6838c56b31d8e0e32d067544f3209747066/assets/surround/surround-license.txt">GNU GPL version 2</a> and a <a href="https://github.com/DiamondBond/q2-pod/blob/5507f6838c56b31d8e0e32d067544f3209747066/assets/surround/surround-notice.txt">change notice</a>. The DSE code carries the GNU GPL version 3 with additional attribution and origin terms. Its credit line reads “Contains the Diamond Sound Engine (DSE) by Diamond Bond, <a href="https://github.com/DiamondBond/libdse">https://github.com/DiamondBond/libdse</a>”.</p>
 <p>For independent implementations, the requested credit is “Based on the Diamond Sound Engine”. The DSE 1.0 designation requires all applicable <a href="#vectors">reference tests</a>, including Crossfeed Medium when present.</p>
 <div class="note">
 <h3>Suggested citation</h3>
-<p>Diamond Bond. <a href="https://diamondbond.github.io/q2-pod/dse/diamond-sound-engine.pdf"><i>Diamond Sound Engine</i> — Binaural room correction and stereo processing for portable headphone playback</a>. Q2 Pod project technical white paper, DSE 1.0, 27 December 2026.</p>
+<p>Diamond Bond. <a href="https://diamondbond.github.io/dse/reference/publications/diamond-sound-engine.pdf"><i>Diamond Sound Engine</i> — Binaural room correction and stereo processing for portable headphone playback</a>. Q2 Pod project technical white paper, DSE 1.0, 27 December 2026.</p>
 </div>
 
 <h3>References</h3>
@@ -753,7 +753,7 @@ ol.refs li::marker { font-weight: 700; color: #54545b; }
 
 <section id="appendix">
 <h2><small>Appendix A</small>Reproducibility</h2>
-<p>Use <a href="https://github.com/DiamondBond/q2-pod/tree/5507f6838c56b31d8e0e32d067544f3209747066">Q2 Pod commit <code>5507f6838c56b31d8e0e32d067544f3209747066</code></a> for the player, prepared responses and experiments. The PDF embeds the five companion files listed below. Each file name also links to its source. The player and the WAVs are required separately.</p>
+<p>Use <a href="https://github.com/DiamondBond/q2-pod/tree/5507f6838c56b31d8e0e32d067544f3209747066">Q2 Pod commit <code>5507f6838c56b31d8e0e32d067544f3209747066</code></a> for the player, prepared responses and experiments. The PDF embeds the five companion files listed below. The reference and mirror scripts carry updated DSE credits. The player and the WAVs are required separately.</p>
 
 <h3 id="run">Running the measurements</h3>
 <p>Start with a full clone containing the histories of <code>main</code> and <code>gh-pages</code>. From the root of a clean working tree, run the reference tests followed by the full suite.</p>
@@ -772,11 +772,11 @@ OPENBLAS_NUM_THREADS=1 python3 docs/dse/measure.py --jobs 8</pre>
 <tr><td><a href="https://github.com/DiamondBond/q2-pod/blob/72a93541884f06c1a935c144665b32db62f674d7/audio/side-street.flac">Side Street</a></td><td>6f9f926c846dc82738efbf6bfe4617e514d493ea2bf6a8d7c52a634f2b670902</td></tr>
 <tr><td><a href="https://github.com/DiamondBond/q2-pod/blob/5507f6838c56b31d8e0e32d067544f3209747066/assets/surround/surround-44100.wav">DSE 44.1 kHz</a></td><td>f4edf26a5fb2a5ebe5d26da3df3e0bad648f28ebe8a584fd9224d18cfe21cf05</td></tr>
 <tr><td><a href="https://github.com/DiamondBond/q2-pod/blob/5507f6838c56b31d8e0e32d067544f3209747066/assets/surround/surround-48000.wav">DSE 48 kHz</a></td><td>88d15c2513e0dd3e899928e9b0b34b0e7a2a0197bf1d77cc0a2658af5b68b2c9</td></tr>
-<tr><td><a href="https://github.com/DiamondBond/q2-pod/blob/5507f6838c56b31d8e0e32d067544f3209747066/docs/dse/measure.py">measure.py</a></td><td>b7c170de9dbaea17f2f2fefbeffff56edbb3f6e602026d38f1cf4774c352dcf0</td></tr>
-<tr><td><a href="https://github.com/DiamondBond/q2-pod/blob/5507f6838c56b31d8e0e32d067544f3209747066/docs/dse/reference.py">reference.py</a></td><td>71a5a99471afc956dd84083b2488cb40bd2f4a5f09a3af4ff4d87aa95b50deae</td></tr>
-<tr><td><a href="https://github.com/DiamondBond/q2-pod/blob/5507f6838c56b31d8e0e32d067544f3209747066/assets/surround/mirror.py">mirror.py</a></td><td>81745f56bed7142472639483d2e63ed9e87c992537702deb025c50582181c42a</td></tr>
-<tr><td><a href="https://github.com/DiamondBond/q2-pod/blob/5507f6838c56b31d8e0e32d067544f3209747066/docs/dse/iacc.csv">iacc.csv</a></td><td>96a37d7838d8a209e111b4828b280a6eb26cfef29fdddecdaa08a084a91e32aa</td></tr>
-<tr><td><a href="https://github.com/DiamondBond/q2-pod/blob/5507f6838c56b31d8e0e32d067544f3209747066/docs/dse/timing.c">timing.c</a></td><td>612bf0834dc0d63ac19dda3d3a52104ef20d4b94be6f192a3dea07bccda660b4</td></tr>
+<tr><td><a href="https://diamondbond.github.io/dse/reference/publications/measure.py">measure.py</a></td><td>b7c170de9dbaea17f2f2fefbeffff56edbb3f6e602026d38f1cf4774c352dcf0</td></tr>
+<tr><td><a href="https://diamondbond.github.io/dse/reference/publications/reference.py">reference.py</a></td><td>434610bb07dbbd285e2f83ab1b56f5971aff1283f42ded24a91f768659e20a0f</td></tr>
+<tr><td><a href="https://diamondbond.github.io/dse/reference/publications/mirror.py">mirror.py</a></td><td>6c4499fbb88a5a1a5d1773a218f60ec080adb300eaf0a17a7aeb82e12359fb64</td></tr>
+<tr><td><a href="https://diamondbond.github.io/dse/reference/publications/iacc.csv">iacc.csv</a></td><td>96a37d7838d8a209e111b4828b280a6eb26cfef29fdddecdaa08a084a91e32aa</td></tr>
+<tr><td><a href="https://diamondbond.github.io/dse/reference/publications/timing.c">timing.c</a></td><td>612bf0834dc0d63ac19dda3d3a52104ef20d4b94be6f192a3dea07bccda660b4</td></tr>
 </table>
 
 <h3>Build and numerical conventions</h3>
@@ -784,7 +784,7 @@ OPENBLAS_NUM_THREADS=1 python3 docs/dse/measure.py --jobs 8</pre>
 <p>Use 48 kHz unless specified, count frames from zero and start with clear filter history. For each numbered random seed start a fresh NumPy <code>default_rng</code> (PCG64). The timing harness has a separate input generator.</p>
 
 <h3 class="newpage" id="vectors">Reference tests at 48 kHz</h3>
-<p>Start from rest with settled settings, unlisted effects off and width at 100% unless specified. Five tests apply to all versions. Crossfeed Medium applies when supported. Q2 Pod uses all six tests in <a href="https://github.com/DiamondBond/q2-pod/blob/5507f6838c56b31d8e0e32d067544f3209747066/docs/dse/reference.py"><code>reference.py</code></a>.</p>
+<p>Start from rest with settled settings, unlisted effects off and width at 100% unless specified. Five tests apply to all versions. Crossfeed Medium applies when supported. Q2 Pod uses all six tests in <a href="https://diamondbond.github.io/dse/reference/publications/reference.py"><code>reference.py</code></a>.</p>
 
 <h3>Width, Dynamics, limiter and Crossfeed</h3>
 <p>Test 4,800 frames. A left impulse is (0.5, 0) then silence. Prime Crossfeed with 960 silent frames before frame 0. Use absolute tolerance 2 × 10<sup>−5</sup> per unrounded sample and no relative tolerance.</p>
@@ -859,7 +859,7 @@ OPENBLAS_NUM_THREADS=1 python3 docs/dse/measure.py --jobs 8</pre>
 
 <h3 id="sampling">Local excerpts and uncertainty · Figure 8</h3>
 <p>Sort FLAC and MP3 paths of at least 1,000,000 bytes, skipping symbolic links. With seed 9, shuffle folders, then their files. Take one file per folder in rotation. Decode seconds 30–50 with FFmpeg to stereo float32 at 48 kHz. Keep the first 32 complete stereo excerpts, excluding errors, identical channels and duplicate decoded audio. Reset states at each width and use the same chain as for the demo.</p>
-<p>The <a href="https://github.com/DiamondBond/q2-pod/blob/5507f6838c56b31d8e0e32d067544f3209747066/docs/dse/iacc.csv">CSV</a> gives IACC at 120% minus IACC at 100%, computed before rounding and sorted by change. For each of 50,000 bootstrap replicates (seed 10), draw eight folder IDs with replacement. Pool all paired changes from each draw, including repeats. Take the 2.5 and 97.5 percentiles of the medians. Omitting one folder at a time gave medians from −0.0605 to −0.0555.</p>
+<p>The <a href="https://diamondbond.github.io/dse/reference/publications/iacc.csv">CSV</a> gives IACC at 120% minus IACC at 100%, computed before rounding and sorted by change. For each of 50,000 bootstrap replicates (seed 10), draw eight folder IDs with replacement. Pool all paired changes from each draw, including repeats. Take the 2.5 and 97.5 percentiles of the medians. Omitting one folder at a time gave medians from −0.0605 to −0.0555.</p>
 
 <h3 class="newpage" id="player-checks">Player checks</h3>
 <p>These tests use the same C stereo stage as the comparison. Unless specified, each trial starts with cleared history, neutral width, Dynamics off, and both headphone effects off.</p>
@@ -888,7 +888,7 @@ OPENBLAS_NUM_THREADS=1 python3 docs/dse/measure.py --jobs 8</pre>
 </table>
 
 <h3 class="newpage" id="timing">Processing time and headroom</h3>
-<p>The standalone <a href="https://github.com/DiamondBond/q2-pod/blob/5507f6838c56b31d8e0e32d067544f3209747066/docs/dse/timing.c"><code>timing.c</code></a> harness calls the same <code>stereo_run</code> as the player. This run used a Linux PC with an AMD Ryzen 9 7900X. No Shanling Q2 was available. The figures below characterise this host run only.</p>
+<p>The standalone <a href="https://diamondbond.github.io/dse/reference/publications/timing.c"><code>timing.c</code></a> harness calls the same <code>stereo_run</code> as the player. This run used a Linux PC with an AMD Ryzen 9 7900X. No Shanling Q2 was available. The figures below characterise this host run only.</p>
 <h3>Host procedure</h3>
 <p>Run from the source root with the two WAVs present. The temporary directory supplies the host build’s private path to the response files.</p>
 <pre>tmp=$(mktemp -d)
@@ -920,7 +920,7 @@ cc -O2 -ffp-contract=off -fno-fast-math -DPEQ_HOST -DPEQ_ROOT="\"$tmp\"" \
 
 <section id="fit">
 <h2><small>Appendix B</small>Reflection fit</h2>
-<p>The <a href="https://github.com/DiamondBond/q2-pod/blob/5507f6838c56b31d8e0e32d067544f3209747066/assets/surround/mirror.py">offline solver</a> fits each base rate separately. Start from the bass-aligned responses. Transform the four columns to the mid–side basis at both input and output. The same transform maps an edit back to speaker–ear paths.</p>
+<p>The <a href="https://diamondbond.github.io/dse/reference/publications/mirror.py">offline solver</a> fits each base rate separately. Start from the bass-aligned responses. Transform the four columns to the mid–side basis at both input and output. The same transform maps an edit back to speaker–ear paths.</p>
 <div class="eq" id="eq13"><span class="pair"><i>m</i><sub>a</sub> = (LL + LR + RL + RR) / 2</span><span class="pair"><i>m</i><sub>b</sub> = (LL − LR + RL − RR) / 2</span><br>
 <span class="pair"><i>m</i><sub>c</sub> = (LL + LR − RL − RR) / 2</span><span class="pair"><i>m</i><sub>d</sub> = (LL − LR − RL + RR) / 2</span><span class="tag">(13)</span></div>
 <p>The first two sequences describe the response to mid input, the last two to side input. The spectra of the four sequences after adding a trial edit are <i>a</i>, <i>b</i>, <i>c</i> and <i>d</i> in <a href="#eq5">equation (5)</a>.</p>

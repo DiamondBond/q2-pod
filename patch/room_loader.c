@@ -7,7 +7,7 @@
  * do not misrepresent their origin.
  *
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
- * https://github.com/DiamondBond/q2-pod" */
+ * https://github.com/DiamondBond/libdse" */
 
 /* Modified to report failed reads after the retry.
  * Only hciplayer's audible filter requests a change.

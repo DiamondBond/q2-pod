@@ -7,7 +7,7 @@
  * do not misrepresent their origin.
  *
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
- * https://github.com/DiamondBond/q2-pod" */
+ * https://github.com/DiamondBond/libdse" */
 
 /* Modified for shared analysis, dithered pauses, the Smart Width taper and room timing. */
 #ifndef Q2_WIDTH_H

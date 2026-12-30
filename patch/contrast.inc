@@ -7,7 +7,7 @@
  * do not misrepresent their origin.
  *
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
- * https://github.com/DiamondBond/q2-pod" */
+ * https://github.com/DiamondBond/libdse" */
 
 /* Spectral Contrast, modified for softer peaks in the vocal range.
  * Both ears and both room sends get the same real gain.

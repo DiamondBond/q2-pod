@@ -7,7 +7,7 @@
 # do not misrepresent their origin.
 #
 # "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
-# https://github.com/DiamondBond/q2-pod"
+# https://github.com/DiamondBond/libdse"
 """Prepare the measured loudspeaker pair shared by Studio and Spatial.
 
 Modified to support a separate centre limit at the final reflection level.

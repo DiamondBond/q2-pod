@@ -7,7 +7,7 @@
 # do not misrepresent their origin.
 #
 # "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
-# https://github.com/DiamondBond/q2-pod"
+# https://github.com/DiamondBond/libdse"
 """Shared input and output for the offline listening room fit."""
 from hashlib import sha256
 import struct

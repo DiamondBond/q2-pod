@@ -7,7 +7,7 @@ displayed by works containing it. Mark changed versions as changed, and
 do not misrepresent their origin.
 
 "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
-https://github.com/DiamondBond/q2-pod"
+https://github.com/DiamondBond/libdse"
 
 These terms apply to the DSE code that carries this notice, including
 the Studio and Spatial renderer, Spectral Contrast, the room loader,
@@ -22,4 +22,4 @@ adapted room responses. See studio-notice.txt and spatial-notice.txt for
 the sources and changes to each room.
 
 The firmware includes the GNU GPL version 3 in /etc/q2-pod-license.txt.
-https://github.com/DiamondBond/q2-pod/blob/main/LICENSE
+https://github.com/DiamondBond/libdse/blob/main/LICENSE

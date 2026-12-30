@@ -7,7 +7,7 @@
  * do not misrepresent their origin.
  *
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
- * https://github.com/DiamondBond/q2-pod" */
+ * https://github.com/DiamondBond/libdse" */
 
 /* Modified for adaptive width, peak holds, Dynamics outside DSE, room fallback
  * gain including mono, the inlined width matrix and separate dry processing on room changes.
