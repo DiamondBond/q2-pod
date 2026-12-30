@@ -10,8 +10,8 @@
  * https://github.com/DiamondBond/q2-pod" */
 
 /* Modified for adaptive width, peak holds, Dynamics outside DSE, room fallback
- * gain including mono and the inlined width matrix. The stereo stage in hciplayer, after
- * EQ, Mono Audio and Swap L/R. */
+ * gain including mono, the inlined width matrix and separate dry processing on room changes.
+ * The stereo stage in hciplayer, after EQ, Mono Audio and Swap L/R. */
 #include "peq.h"
 #include "width.h"
 
@@ -296,7 +296,9 @@ static inline float shared_gain(stereo_history *h, float lift, float top) {
 
 /* Detect a hit on the input. Plain width budgets for the lifted peak.
  * Smart Width and Dynamics share the lift after widening. */
-static void shape_run(stereo_dsp *restrict d, float *restrict a, unsigned frames, float *dry) {
+void stereo_shape(stereo_dsp *restrict d, float *restrict a, unsigned frames,
+                  const stereo_output *out) {
+    float *dry = out->dry;
     stereo_history *h = &d->history;
     for (; frames && (ramp_on(&h->dynamics) || ramp_on(&h->smart)); --frames, a += 2) {
         float lift = 0;
@@ -319,7 +321,8 @@ static void shape_run(stereo_dsp *restrict d, float *restrict a, unsigned frames
             a[0] *= 1 + lift;
             a[1] *= 1 + lift;
         }
-        if (ramp_on(&d->width)) widen(d, a, 1 - advance(&d->width), advance(&d->cross));
+        if (!out->shared_width && ramp_on(&d->width))
+            widen(d, a, 1 - advance(&d->width), advance(&d->cross));
         if (smart) {
             smart_frame(d, a, dry);
             if (dry) ++dry;
@@ -330,7 +333,7 @@ static void shape_run(stereo_dsp *restrict d, float *restrict a, unsigned frames
             }
         }
     }
-    if (ramp_on(&d->width)) width_run(d, a, frames);
+    if (!out->shared_width && ramp_on(&d->width)) width_run(d, a, frames);
     if (!ramp_on(&h->smart) && d->cross.mix >= 0) h->reserve = 0;
 }
 
@@ -360,11 +363,14 @@ static void room_dip(stereo_dsp *d, float *a, unsigned frames, int room) {
 static void output(stereo_dsp *d, float *a, unsigned frames, int level, float *dry) {
     float *start = a;
     stereo_ramp *r = &d->history.smart;
-    stereo_output out = { dry, r->choice, r->choice ? 0 : r->left, d->cut };
+    stereo_output out = { dry, r->choice, r->choice ? 0 : r->left, d->cut, d->room && d->width.to };
     int room = level == FEED_SURROUND;
-    shape_run(d, a, frames, dry);
+    /* A selected plain matrix belongs to both paths. A matrix fading
+     * out to Smart Width belongs only to the old stereo signal. */
+    if (out.shared_width) width_run(d, a, frames);
     unsigned n = 0;
     if (d->room) n = surround_run(d, a, frames, level, &out);
+    if (n < frames) stereo_shape(d, a + 2 * n, frames - n, &out);
     /* Keep the gain slide out of the Dynamics detector and the room input. */
     for (unsigned i = n; i < frames && ramp_on(&d->fallback); ++i) {
         float gain = 1 - advance(&d->fallback);

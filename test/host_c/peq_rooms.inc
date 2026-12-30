@@ -1373,6 +1373,49 @@ static void live_delay(void) {
     }
 }
 
+/* While the room fills, the old effects must still fade on the dry path.
+ * Once fully wet, compare against a room fed the same unshaped input. */
+static void clean_handover(int hz, int id, int from, int to) {
+    stereo_dsp live, clean, dry;
+    stereo_reset(&live, hz);
+    stereo_reset(&clean, hz);
+    int fade = hz / 50, key = room_key(hz, id);
+    for (int i = 0; i < 4096; ++i) {
+        float mid = .04f * sin(.11 * i), side = .018f * cos(.29 * i);
+        pcm[2*i] = mid + side;
+        pcm[2*i+1] = mid - side;
+    }
+    stereo_run(&live, pcm, 4096, from);
+    dry = live;
+    clean.started = 1;
+    live.room = room_prepare(key);
+    clean.room = room_prepare(key);
+    assert(live.room && clean.room);
+    reset_room(live.room, hz, 1);
+    reset_room(clean.room, hz, 1);
+    int setting = mode(id) | to, frames = 4 * fade;
+    static float audio[2 * 4 * (96000 / 50)], ref[2 * 4 * (96000 / 50)];
+    assert(hz <= 96000);
+    for (int i = 0; i < frames; ++i) {
+        float mid = (i < fade / 2 ? .04f : .25f) * sin(.11 * i);
+        float side = .055f * cos(.29 * i);
+        audio[2*i] = mid + side;
+        audio[2*i+1] = mid - side;
+    }
+    memcpy(pcm, audio, 8 * fade);
+    stereo_run(&dry, pcm, fade, from & ((1 << WIDTH_SHIFT) - 1));
+    assert(memcmp(pcm, audio, 8 * fade));
+    memcpy(ref, audio, 8 * frames);
+    stereo_run(&clean, ref, frames, setting);
+    stereo_run(&live, audio, 317, setting);
+    stereo_run(&live, audio + 2*317, frames - 317, setting);
+    assert(!memcmp(audio, pcm, 8 * fade));
+    int wet = arrival(live.room, hz) + hz / 200 + fade;
+    assert(!memcmp(audio + 2*wet, ref + 2*wet, 8 * (frames - wet)));
+    checked_free(live.room);
+    checked_free(clean.room);
+}
+
 /* Reverse a slide twice. The very first dry sample must come from the
  * current input, even when the read continues past the end of the slide. */
 static void reverse_delay(int hz, int extra) {
@@ -1602,6 +1645,14 @@ int main(void) {
         intersample(id);
     }
     live_delay();
+    for (int i = 0; i < 4; ++i) {
+        int smart = WIDTH_SMART | (WIDTH_AUTO << WIDTH_SHIFT);
+        int dynamics = 2 << DYNAMICS_SHIFT;
+        clean_handover(rates[i], ROOM_STUDIO, smart, smart);
+        clean_handover(rates[i], ROOM_DIRECT, dynamics, dynamics);
+        clean_handover(rates[i], ROOM_SPATIAL, smart | dynamics | 2, smart | dynamics);
+        clean_handover(rates[i], ROOM_SPATIAL, 9 << WIDTH_SHIFT, smart);
+    }
     linked_attack();
     limiter_batches(44100);
     limiter_batches(384000);

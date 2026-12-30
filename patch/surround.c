@@ -10,7 +10,7 @@
  * https://github.com/DiamondBond/q2-pod" */
 
 /* Modified for Spatial and Studio room responses, adaptive Dynamics, live delay changes,
- * 44.1 kHz conversion, recovery from missing rooms and natural endings.
+ * 44.1 kHz conversion, recovery from missing rooms, natural endings and clean room input.
  * Split the long response into blocks so we can use the whole recording
  * without waiting for future samples. No allocation or file access in steady playback. */
 #include "peq.h"
@@ -1197,6 +1197,9 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
         if (!toward && n >= (unsigned)s->wet) n = s->wet - 1;
         int settled = toward && s->wet == fade;
         render(s, a, n, fade);
+        /* The renderer has taken its input. Only the dry side of the
+         * blend should hear the broadband Smart Width and Dynamics ramps. */
+        stereo_shape(d, a, n, out);
         unsigned i = 0;
         int batch = settled && active == 1 && !d->feed.on && !out->dry && !out->left;
         while (i < n) {

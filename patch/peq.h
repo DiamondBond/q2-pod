@@ -415,9 +415,10 @@ void xfeed_reset(xfeed_dsp *d, int rate);
  * on each frame applies one linked gain. Crossfeed under a room mix gets a null
  * output so the gain is applied only after the two paths meet. */
 typedef struct {
-    const float *dry; /* input peaks still allowed through as Smart Width slides to or from Off */
+    float *dry;       /* input peaks still allowed through as Smart Width slides to or from Off */
     int smart, left;  /* target on, frames until Off */
     float cut;        /* 1 - the gain of a software volume after the filter, 0 without one */
+    int shared_width; /* plain width has already run on the input to both paths */
 } stereo_output;
 unsigned xfeed_run(xfeed_dsp *d, float *audio, unsigned frames, int want, stereo_output *out);
 static inline void stereo_limit(xfeed_dsp *d, stereo_output *out, float *a, float dry, float bypass,
@@ -527,6 +528,7 @@ static inline int ramp_on(const stereo_ramp *r) { return r->choice || r->left; }
 void stereo_reset(stereo_dsp *d, int rate);
 void mono_run(stereo_dsp *d, float *a, unsigned frames, int setting);
 void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting);
+void stereo_shape(stereo_dsp *d, float *a, unsigned frames, const stereo_output *out);
 unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stereo_output *out);
 enum { MIX_BATCH = 32 };
 static const float x_ceiling = .89125094f; /* -1 dBTP for a room and its crossfaded output */
