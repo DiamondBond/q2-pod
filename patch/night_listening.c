@@ -76,10 +76,17 @@ void night_run(night_dsp *d, float *a, unsigned frames, int nch, int rate, int l
     while (frames) {
         unsigned m = frames < step ? frames : step;
         float peak = listen(d, a, m, nch, level, (double)m / rate);
+        frames -= m;
         float cap = d->gain;
         double g = d->gain; /* accumulating in float can slide past the peak's cap */
-        int limit = peak * g > NL_LOUD;
         d->gain = d->lift < d->room ? d->lift : d->room;
+        /* listen() has already cleaned the samples and followed the level.
+         * The peak cap can only take the lift back to unity. */
+        if (cap == 1 && d->gain == 1) {
+            a += m * nch;
+            continue;
+        }
+        int limit = peak * g > NL_LOUD;
         double slide = (d->gain - g) / m;
         for (float *end = a + m * nch; a < end; a += nch) {
             float now = g += slide;
@@ -92,9 +99,11 @@ void night_run(night_dsp *d, float *a, unsigned frames, int nch, int rate, int l
                 if (top * cap > NL_LOUD) cap = top < NL_LOUD ? NL_LOUD / top : 1;
                 if (now > cap) now = cap;
             }
-            for (int c = 0; c < nch; ++c) a[c] *= now;
+            if (nch == 2)
+                a[0] *= now, a[1] *= now;
+            else
+                for (int c = 0; c < nch; ++c) a[c] *= now;
         }
-        frames -= m;
     }
     if (!level && d->gain < 1.0005f) d->on = 0;
 }

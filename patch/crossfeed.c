@@ -82,9 +82,11 @@ static void flush(xfeed_dsp *d) {
  * The slide to Off ends on the identity and drops the memory. Playback loop, from play()
  * in peq_player.c, after the EQ, Mono Audio and Swap L/R, before crossfade() (so a held tail is
  * not crossfed a second time). */
-unsigned xfeed_run(xfeed_dsp *d, float *a, unsigned frames, int want, stereo_output *out) {
+unsigned xfeed_run(xfeed_dsp *restrict d, float *restrict a, unsigned frames, int want,
+                   stereo_output *restrict out) {
     if (!d->rate || !a) return 0;
     if (want < 0 || want > 3) want = 0;
+    int length = d->rate / XF_RAMP_HZ;
     if (want != d->to) {
         d->to = want;
         if (want) design(d->to_c, want, d->rate);
@@ -93,16 +95,19 @@ unsigned xfeed_run(xfeed_dsp *d, float *a, unsigned frames, int want, stereo_out
         if (out || d->on || d->mix != 1) {
             d->from = d->on ? d->mix : 0;
             memcpy(d->from_c, d->c, sizeof d->c);
-            d->ramp = d->rate / XF_RAMP_HZ;
+            d->ramp = length;
         }
         d->on = 1;
     }
     if (!d->on) return 0; /* Off and settled: bit-exact */
+    /* Without a Smart Width slide, only a peak above full scale or a
+     * cut still releasing needs stereo_limit to advance its state. */
+    int fixed = out && !out->dry && !out->left;
     for (unsigned i = 0; i < frames; ++i, a += 2) {
         if (!(i & (XF_BLOCK - 1))) flush(d);
         if (d->ramp) {
             if (--d->ramp) {
-                float t = 1 - (float)d->ramp / (d->rate / XF_RAMP_HZ);
+                float t = 1 - (float)d->ramp / length;
                 float w = t * t * (3 - 2 * t);
                 d->mix = d->from + (!!d->to - d->from) * w;
                 if (d->to)
@@ -137,6 +142,7 @@ unsigned xfeed_run(xfeed_dsp *d, float *a, unsigned frames, int want, stereo_out
         a[0] = (float)(__builtin_fabs(left) < 0x1p-126 ? 0 : left);
         a[1] = (float)(__builtin_fabs(right) < 0x1p-126 ? 0 : right);
         if (!out) continue; /* the room limits its mix */
+        if (fixed && !d->peak && __builtin_fabsf(a[0]) <= 1 && __builtin_fabsf(a[1]) <= 1) continue;
         float dry = 0;
         if (d->ramp)
             dry = __builtin_fabs(l) > __builtin_fabs(r) ? __builtin_fabs(l) : __builtin_fabs(r);

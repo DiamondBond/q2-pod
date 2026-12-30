@@ -10,7 +10,7 @@
  * https://github.com/DiamondBond/q2-pod" */
 
 /* Modified for shared analysis, quiet gaps, treble attacks, reflections,
- * stereo placement and Smart Width Auto smoothing. */
+ * stereo placement, Smart Width Auto smoothing and packed gain and angle loads. */
 
 /* The bass drum needn't make the voice louder to count as an attack.
  * A decaying peak rejects repeated cycles. A note sliding between bands
@@ -290,10 +290,14 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         float scale = 1.f / (end - at);
         four step = (next - last) * scale, change = (source - prior) * scale;
         for (unsigned k = at; k < end; ++k) {
-            x->gain[k] = last + step * (float)(k - at);
-            x->angle[k] = prior + change * (float)(k - at);
-            x->gain[k][2] *= x->taper[k];
-            x->reflected_side[k] = prior_send + (stable_send - prior_send) * scale * (float)(k - at);
+            /* The offset is at most one FFT wide. A signed conversion
+             * avoids the MIPS unsigned-to-float fixup in every bin. */
+            float offset = (float)(int)(k - at);
+            four g = last + step * offset;
+            g[2] *= x->taper[k];
+            STORE(&x->gain[k], g);
+            STORE(&x->angle[k], prior + change * offset);
+            x->reflected_side[k] = prior_send + (stable_send - prior_send) * scale * offset;
         }
         at = end;
         prior_send = stable_send;
@@ -331,18 +335,19 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
     }
 
     for (unsigned k = 0; k < SHORT_BINS; ++k) {
-        four wet = x->angle[k], d = x->angle[HOP + k], re = x->angle[2 * HOP - k],
-             im = x->angle[HOP - k];
+        four wet = LOAD(&x->angle[k]), d = LOAD(&x->angle[HOP + k]);
+        four re = LOAD(&x->angle[2 * HOP - k]), im = LOAD(&x->angle[HOP - k]);
         transpose(&wet, &d, &re, &im);
         /* The last two lanes represent negative frequencies. */
         im *= (four){ k ? 1.f : 0, 1, k ? -1.f : 0, -1 };
-        four send = x->gain[k], body = x->gain[HOP + k], width = x->gain[2 * HOP - k],
-             edge = x->gain[HOP - k];
+        four send = LOAD(&x->gain[k]), body = LOAD(&x->gain[HOP + k]);
+        four width = LOAD(&x->gain[2 * HOP - k]), edge = LOAD(&x->gain[HOP - k]);
         transpose(&send, &body, &width, &edge);
         vector l = unpack(&front[k].l), r = unpack(&front[k].r);
         if (x->response) {
-            l = spatial_scale(l, x->response[k]);
-            r = spatial_scale(r, x->response[k]);
+            four response_gain = LOAD(&x->response[k]);
+            l = spatial_scale(l, response_gain);
+            r = spatial_scale(r, response_gain);
         }
         vector mid = spatial_scale(add(l, r), (four){ .5f, .5f, .5f, .5f });
         vector side = spatial_scale(sub(l, r), (four){ .5f, .5f, .5f, .5f });

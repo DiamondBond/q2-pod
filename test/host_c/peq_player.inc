@@ -2629,6 +2629,18 @@ static void eq_limit_check(void) {
     burst[2 * 882] = 1.25f;
     assert(a.play(&a, &d) == &d && burst[2 * 882] == 1.25f);
     a.uninit(&a);
+    /* The first overload is the unpaired last sample. Only its frame
+     * gets the cut, including the two channels already checked. */
+    active(0, 0);
+    track(&a, 44100);
+    float odd[] = {.5f, .5f, .5f, .5f, .5f, .5f, .5f, -.5f, 2};
+    af_data three = {odd, sizeof odd, 44100, 3, 0x1d, 4};
+    assert(negotiate(&a, &three) == 1 && a.play(&a, &three) == &three);
+    for (int i = 0; i < 6; ++i) assert(odd[i] == .5f);
+    assert(odd[8] > .99f && odd[8] <= 1 && odd[6] * 4 == odd[8] && odd[7] == -odd[6]);
+    peq_next_flag = 1; /* Don't carry this cut into the gapless check. */
+    a.uninit(&a);
+    peq_next_flag = 0;
 }
 
 /* A steady bass overload in one ear must not modulate the other at twice

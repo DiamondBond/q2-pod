@@ -9,7 +9,8 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Modified for Spatial, Studio, adaptive Dynamics, quiet gaps, stereo placement and long decays.
+/* Modified for Spatial, Studio, adaptive Dynamics, quiet gaps, stereo placement,
+ * long decays and the grouped delay search.
  * Included by surround.c for its packed stereo FFT.
  * Separate the front and surrounding speakers before either room response.
  * Four overlapping sine windows have unit summed square. One pair of hops
@@ -271,35 +272,46 @@ static float delay_score(spatial *x, const float *input, int sides, int step, fl
         if (sides) b -= lag_sample(p, sides);
         x->right[i] = analysis_sample(b);
     }
-    /* Test four delays in parallel without changing the order of any
-     * dot product. Start with zero for mono. At 44.1 and 48 kHz a side
-     * of the search is exactly 55 or 60 full vectors. */
-    for (int k = 0; k <= 2 * lag; k += 4) {
-        int d = !k ? 0 : k <= lag ? -k : k - lag - 3;
-        four right = { 0 }, product = { 0 };
-#ifdef __clang__
-#pragma clang loop unroll_count(4)
-#endif
+    /* Share each point across five vectors of delays. Test zero on its
+     * own so a centred source can finish immediately. At 44.1 and 48 kHz
+     * each side is exactly 11 or 12 groups. Keep the order within each
+     * dot product and stop at the same four-delay boundary as before. */
+    enum { GROUP = 5 };
+    for (int k = 0; k <= 2 * lag; k += k ? 4 * GROUP : 4) {
+        int d = k <= lag ? -k : k - lag - 3;
+        int stride = k <= lag ? -4 : 4;
+        four right[GROUP] = { 0 }, product[GROUP] = { 0 };
         for (int i = 0; i < count; ++i) {
-            four b = LOAD(x->point[i].right + d);
-            right += b * b;
-            product += b * x->point[i].sample;
-        }
-        for (int j = 0; j < 4; ++j) {
-            /* Even the smallest denominator caps these scores at .64,
-             * below either threshold. Avoid both tiny products. */
-            float p = product[j];
-            if (__builtin_fabsf(p) < 8e-16f) continue;
-            float score = p * p / (left * right[j] + 1e-30f);
-            /* At zero delay a centre matches L/R and a hard pan matches
-             * mid/side. Keep the match, but distinguish it from an echo. */
-            if (!k && !j) *zero = smooth_level((score - .55f) / .24f);
-            if (score > maximum) {
-                maximum = score;
-                if (sides) x->stream.copies.delay = 2 * (d + j) + (p < 0);
+            const float *p = x->point[i].right + d;
+            for (int g = 0; g < GROUP; ++g) {
+                four b = LOAD(p + stride * g);
+                right[g] += b * b;
+                product[g] += b * x->point[i].sample;
+                if (!k) break;
             }
         }
-        if (maximum >= (sides ? .84f : .98f)) return 1;
+#ifdef __clang__
+#pragma clang loop unroll(disable)
+#endif
+        for (int g = 0; g < GROUP; ++g) {
+            for (int j = 0; j < 4; ++j) {
+                /* Even the smallest denominator caps these scores at .64,
+                 * below either threshold. Avoid both tiny products. */
+                float p = product[g][j];
+                if (__builtin_fabsf(p) < 8e-16f) continue;
+                float score = p * p / (left * right[g][j] + 1e-30f);
+                /* At zero delay a centre matches L/R and a hard pan matches
+                 * mid/side. Keep the match, but distinguish it from an echo. */
+                if (!k && !j) *zero = smooth_level((score - .55f) / .24f);
+                if (score > maximum) {
+                    maximum = score;
+                    if (sides)
+                        x->stream.copies.delay = 2 * (d + stride * g + j) + (p < 0);
+                }
+            }
+            if (maximum >= (sides ? .84f : .98f)) return 1;
+            if (!k) break;
+        }
     }
     /* A double between lags can peak below a whole-frame copy. */
     return sides ? raised((maximum - .72f) / .12f) : raised((maximum - .76f) / .22f);

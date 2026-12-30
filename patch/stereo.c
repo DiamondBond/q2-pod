@@ -9,8 +9,8 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Modified for adaptive width, peak holds and Dynamics outside DSE. The stereo stage in hciplayer,
- * after EQ, Mono Audio and Swap L/R. */
+/* Modified for adaptive width, peak holds, Dynamics outside DSE and the
+ * inlined width matrix. The stereo stage in hciplayer, after EQ, Mono Audio and Swap L/R. */
 #include "peq.h"
 #include "width.h"
 
@@ -70,7 +70,8 @@ static inline float headroom(stereo_dsp *d, float top, float extra) {
     return 1 - held;
 }
 
-static inline void widen(stereo_dsp *d, float *a, float own, float mix) {
+static inline __attribute__((always_inline)) void widen(stereo_dsp *d, float *a, float own,
+                                                        float mix) {
     float l = a[0], r = a[1];
     if (!__builtin_isfinite(l)) l = 0;
     if (!__builtin_isfinite(r)) r = 0;
@@ -294,7 +295,7 @@ static inline float shared_gain(stereo_history *h, float lift, float top) {
 
 /* Detect a hit on the input. Plain width budgets for the lifted peak.
  * Smart Width and Dynamics share the lift after widening. */
-static void shape_run(stereo_dsp *d, float *a, unsigned frames, float *dry) {
+static void shape_run(stereo_dsp *restrict d, float *restrict a, unsigned frames, float *dry) {
     stereo_history *h = &d->history;
     for (; frames && (ramp_on(&h->dynamics) || ramp_on(&h->smart)); --frames, a += 2) {
         float lift = 0;

@@ -4,7 +4,8 @@ the filter, as test/peq.py's crossfade_check drives the host build.
 
 A track's last seconds are held back (half of each block put out once the hold window opens) and
 mixed, equal power, under the next instance's first frames, at that track's rate; no fade asked
-plays every block whole. Last, the EQ's cost: a settled 10-band block's instructions (peq_process).
+plays every block whole. Count instructions for a rate change and for the EQ with shared bands,
+split bands and a live edit.
 Usage: test/xfade_player.py BUILD_DIR"""
 import math, pathlib, struct, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]/'tools'))
@@ -67,6 +68,7 @@ def libc(u, address, size, _):
     elif n == 'open': result = 5 if cstr(a(0)) == b'/tmp/q2xfade' else -1
     elif n == 'lseek64': result = 4; u.reg_write(UC_MIPS_REG_V1, 0)  # its end: demo's one int, whole
     elif n == 'mmap64': result = flag
+    elif n == 'munmap': assert (a(0), a(1)) == (flag, 4)
     elif n == 'close': pass
     elif n in ('sinf', 'cosf'): ret_f(getattr(math, n[:3])(f12s()))
     elif n in ('sin', 'cos', 'exp', 'log', 'sqrt'): ret_d(getattr(math, n)(f12()))
@@ -137,14 +139,27 @@ def hold(rate, length, fade_ms, start, block_frames=1024, smooth=False):
     uninit(af)
     return out, n - out
 
-def mix(rate, held, out, seconds=2, block_frames=1024, step=1.0, smooth=False):
+def within_budget(limit, fn, *args):
+    steps = [0]
+    hook = u.hook_add(UC_HOOK_CODE, lambda *_: steps.__setitem__(0, steps[0] + 1), begin=PLAYER_BASE, end=ps['__end'] - 1)
+    try:
+        result = fn(*args)
+    finally:
+        u.hook_del(hook)
+    assert steps[0] < limit, (steps[0], limit)
+    return result
+
+def mix(rate, held, out, seconds=2, block_frames=1024, step=1.0, smooth=False, budget=0):
     """The next track's first seconds: the tail (step held frames a frame) under it, equal power, then
     alone, every frame out."""
     af = track(rate)
     w(flag, 0)  # the next fade switched off must still finish this one
     m = mixed = 0
     while m < seconds * rate:
-        k, got = block(af, block_frames, m, 0.0, rate)
+        if budget and m == block_frames:  # second block, after the kernel is built
+            k, got = within_budget(budget, block, af, block_frames, m, 0.0, rate)
+        else:
+            k, got = block(af, block_frames, m, 0.0, rate)
         assert k == block_frames, (m, k)
         for i, (c0, c1) in enumerate(got):
             if mixed < held:
@@ -178,7 +193,7 @@ assert held == 15 * 48000, held
 mix(48000, held, out, seconds=16, block_frames=333)
 # The next track at another rate: the 48 kHz tail plays over 44100 frames at 44.1 kHz, interpolated.
 out, held = hold(48000, 10, 1000, 0)
-mix(44100, 44100, out, step=48000 / 44100)
+mix(44100, 44100, out, step=48000 / 44100, budget=1_000_000)
 def alone(rate):
     """The next track with nothing under it: its first block whole."""
     af = track(rate)
@@ -437,24 +452,40 @@ for i in range(8):
     else:
         assert all(right == 0 for _, right in got), i
 skipped(af)
-# The EQ: a 10-band PEQ's 1,024 stereo frames, its memory settled, go through in runs with both channels in step and
-# two bands a pass (patch/peq.c stereo) rather than a channel and a band at a time, or sample()'s tests at each.
-preset, eq = alloc(992), alloc(15720)  # a peq_preset, a peq_dsp
+# One left-only band mustn't take the other nine out of the paired stereo loop.
+eq_size = 15720
+preset, eq = alloc(992), alloc(eq_size)  # a peq_preset, a peq_dsp
 u.mem_write(preset, struct.pack('<iid', 10, 0, -6.0))
 for i, (f, gain) in enumerate(zip((31, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000), (3, 2.5, -1, -2, 1.5, -3, 2, 4, -2.5, 3.5))):
     u.mem_write(preset + 16 + 32 * i, struct.pack('<iiddd', 1, 0, f, gain, 1.41))
 w(preset + 984, 2)  # automatic: the picked preamp
-call(ps['peq_reset'], eq, 44100, 2, preset)
 pcm = struct.pack('<2048f', *(0.5 * math.sin(0.031 * k) for k in range(2048)))
-for _ in range(3):
-    u.mem_write(BUF, pcm), call(ps['peq_process'], eq, BUF, 1024)
-steps = [0]
-hook = u.hook_add(UC_HOOK_CODE, lambda *_: steps.__setitem__(0, steps[0] + 1), begin=PLAYER_BASE, end=ps['__end'] - 1)
-u.mem_write(BUF, pcm), call(ps['peq_process'], eq, BUF, 1024)
-u.hook_del(hook)
-assert bytes(u.mem_read(BUF, len(pcm))) != pcm  # the EQ ran: a bypassed block would pass the budget too
-assert steps[0] < 420_000, steps[0]  # 290,616 measured (clang 23), 535,530 a channel and a band at a time: losing stereo() fails
+
+def eq_block(budget):
+    u.mem_write(BUF, pcm)
+    within_budget(budget, call, ps['peq_process'], eq, BUF, 1024)
+    got = bytes(u.mem_read(BUF, len(pcm)))
+    assert got != pcm  # a bypassed block would pass the budget too
+    return struct.unpack('<2048f', got)
+
+third = preset + 16 + 2 * 32
+def settled(scope):
+    w(third, scope)
+    call(ps['peq_reset'], eq, 44100, 2, preset)
+    for _ in range(3):
+        u.mem_write(BUF, pcm), call(ps['peq_process'], eq, BUF, 1024)
+    return eq_block(420_000)
+
+shared, split = settled(1), settled(2)
+assert shared[::2] == split[::2] and shared[1::2] != split[1::2]
+state = bytes(u.mem_read(eq, eq_size))
+unchanged = eq_block(420_000)
+u.mem_write(eq, state)
+w(third, 1)
+assert call(ps['peq_update'], eq, preset)
+edited = eq_block(840_000)  # both cascades run during the 20 ms slide
+assert edited[::2] == unchanged[::2] and edited[1::2] != unchanged[1::2]
 print('Player crossfade (MIPS build): the hold window, half-rate emission in order, the equal-power '
       'mix at the same and another rate and between mono and stereo, after a cold start, through a pause and a skip, '
       'a hold finished after the flag clears, the ring cap, a short track, DSD out, the stop, stale and mid-mix '
-      'drops and whole blocks with no fade, and the EQ\'s settled block within its instruction budget passed.')
+      'drops and whole blocks with no fade, and the EQ instruction budgets for shared bands, split bands and edits passed.')

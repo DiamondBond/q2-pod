@@ -94,12 +94,16 @@ static void leave(player_state *s) {
     memcpy(carry.z, s->dsp.current.z, sizeof carry.z), carry.p = s->preset;
     carry.rate = s->dsp.rate, carry.channels = s->dsp.channels, carry.id = s->id;
 }
+static int preset_matches(const peq_preset *a, const peq_preset *b) {
+    /* NOLINTNEXTLINE(bugprone-suspicious-memory-comparison): the saved preset has no padding */
+    return !memcmp(a, b, sizeof *a);
+}
 static void adopt(player_state *s) {
     feed_adopt(s);
     int id = carry.id;
     s->fresh = 0, carry.id = 0; /* one track takes it */
     if (id && id == last_id && carry.rate == s->dsp.rate && carry.channels == s->dsp.channels &&
-        !memcmp(&carry.p, &s->preset, sizeof carry.p) && now_ns() - last_at < CARRY_STALE_NS)
+        preset_matches(&carry.p, &s->preset) && now_ns() - last_at < CARRY_STALE_NS)
         memcpy(s->dsp.current.z, carry.z, sizeof carry.z);
 }
 
@@ -152,7 +156,7 @@ static int control(af_instance *af, int command, void *arg) {
         } else if (!ext->channel) {
             peq_preset p;
             /* Control executes on the playback loop, outside the PCM callback. */
-            if (peq_load_active(&p) && memcmp(&p, &s->preset, sizeof(p)) && peq_update(&s->dsp, &p))
+            if (peq_load_active(&p) && !preset_matches(&p, &s->preset) && peq_update(&s->dsp, &p))
                 s->preset = p;
         }
         return 1; /* Stock graphic gains never reach the replacement DSP. */
@@ -288,7 +292,14 @@ static int watch(player_setting *w, const char *path, int rate, unsigned frames)
 /* A sample past any sound (a damaged float file, or other data named one)
  * could overflow a mix or hold down later audio in a filter's memory. */
 static void clean_pcm(float *a, unsigned frames, int nch) {
-    for (float *end = a + frames * nch; a < end; ++a)
+    unsigned n = frames * nch;
+    for (; n >= 4; n -= 4, a += 4) {
+        if (!(__builtin_fabsf(a[0]) < 1e6f)) a[0] = 0;
+        if (!(__builtin_fabsf(a[1]) < 1e6f)) a[1] = 0;
+        if (!(__builtin_fabsf(a[2]) < 1e6f)) a[2] = 0;
+        if (!(__builtin_fabsf(a[3]) < 1e6f)) a[3] = 0;
+    }
+    for (; n; --n, ++a)
         if (!(__builtin_fabsf(*a) < 1e6f)) *a = 0;
 }
 
@@ -332,7 +343,8 @@ static channel_route route, hold_route;
 
 static shares route_at(const channel_route *r, unsigned i) {
     if (i >= r->left) return r->to;
-    float t = 1 - (float)(r->left - i) / (r->rate / 200);
+    int length = r->rate / 200;
+    float t = 1 - (float)(r->left - i) / length;
     t *= t * (3 - 2 * t);
     return (shares){ r->from.l + (r->to.l - r->from.l) * t, r->from.r + (r->to.r - r->from.r) * t };
 }
@@ -390,19 +402,27 @@ static void resample_tail(const float *ring, float *out, unsigned cap, unsigned 
     float f = (float)(phase - j);
     int k = j + (xf.half - 1) * xf.phases;
     double sum = 0;
-    /* Most windows are contiguous stereo. Keep both sums in registers. */
-    if (hn == 2 && at >= xf.half - 1 && at + xf.half < (int)xf.len &&
+    /* Keep the sums in registers for a contiguous mono or stereo window. */
+    if (hn <= 2 && at >= xf.half - 1 && at + xf.half < (int)xf.len &&
         pos >= (unsigned)xf.half - 1 && pos + xf.half < cap) {
-        const float *p = ring + 2 * (pos + 1 - xf.half);
+        const float *p = ring + hn * (pos + 1 - xf.half);
         double l = 0, r = 0;
-        for (int i = 0; i < 2 * xf.half; ++i, k -= xf.phases, p += 2) {
-            double c = tail_weight(k, f);
-            sum += c;
-            l += p[0] * c;
-            r += p[1] * c;
+        /* k is nonnegative for the first half, then negative. Walk each
+         * half in order without taking two absolute values per tap. */
+#ifdef __clang__
+#pragma clang loop unroll(full)
+#endif
+        for (int side = 1; side >= -1; side -= 2) {
+            for (int i = 0; i < xf.half; ++i, k -= xf.phases, p += hn) {
+                const float *q = xf.kernel + side * k;
+                double c = q[0] + f * (q[side] - q[0]);
+                sum += c;
+                l += p[0] * c;
+                if (hn == 2) r += p[1] * c;
+            }
         }
         out[0] = (float)(l / sum);
-        out[1] = (float)(r / sum);
+        if (hn == 2) out[1] = (float)(r / sum);
         return;
     }
     double v[PEQ_CHANNELS] = { 0 };
@@ -506,7 +526,7 @@ static unsigned hold_source(float *a, unsigned frames, int nch, int effects, uns
     }
     /* A longer fade or an effect enabled after a plain hold began. Only
      * these live edits can require moving samples already in the ring. */
-    int grow = xf.cap < cap && (want + slack > xf.cap || xf.len + frames > xf.cap);
+    int grow = xf.local && xf.cap < cap && (want + slack > xf.cap || xf.len + frames > xf.cap);
     if (grow || (effects && !xf.local)) {
         float *local = calloc(XF_FLOATS, sizeof(float));
         if (local) {
@@ -573,9 +593,10 @@ static unsigned crossfade(float *ring, float *a, unsigned frames, int nch, int o
                     tail = pair;
                 }
                 for (int c = 0; c < nch; ++c) {
-                    /* stereo under mono is its mean, as Mono Audio's; mono is both sides */
-                    int l = hn > nch ? 0 : c % hn, r = hn > nch ? 1 : l;
-                    float x = (tail[l] + tail[r]) * 0.5f;
+                    /* Stereo under mono is its mean. Mono fills both sides. */
+                    float x = hn == nch  ? tail[c]
+                              : hn > nch ? (tail[0] + tail[1]) * .5f
+                                         : tail[c % hn];
                     a[i * nch + c] = a[i * nch + c] * fi + x * fo;
                 }
                 double t = in * cd + out * sd;
@@ -680,7 +701,8 @@ short s16(float x) {
     return v >= 32767.0f ? 32767 : v <= -32768.0f ? -32768 : (short)(v + (v >= 0 ? 0.5f : -0.5f));
 }
 
-static void cast_put(cast_tap *t, unsigned seq, float l, float r) {
+static inline __attribute__((always_inline)) void cast_put(cast_tap *t, unsigned seq, float l,
+                                                           float r) {
     short *o = t->ring[seq & (CAST_RING - 1)];
     o[0] = s16(l), o[1] = s16(r);
 }
@@ -721,11 +743,17 @@ static unsigned cast_copy(cast_tap *t, const float *a, unsigned frames, int nch,
         float ff = (float)(x - jf);
         const float *p = cs.buf + 2 * (i - half + 1), *q;
         float l = 0, rr = 0;
+#ifdef __clang__
+#pragma clang loop unroll_count(4)
+#endif
         for (int d = half - 1; d >= 0; --d, p += 2) { /* frames at and before the point */
             q = k + d * RS_PHASES + jf;
             float c = q[0] + ff * (q[1] - q[0]);
             l += p[0] * c, rr += p[1] * c;
         }
+#ifdef __clang__
+#pragma clang loop unroll_count(4)
+#endif
         for (int d = 1; d <= half; ++d, p += 2) { /* after it */
             q = k + d * RS_PHASES - jf - 1;
             float c = q[0] + (1 - ff) * (q[1] - q[0]);
@@ -790,6 +818,22 @@ static void eq_limit(float *a, unsigned frames, int nch, int rate, float room, u
         eq_peaks = (peak_window){ 0 };
         peak_rate = rate;
     }
+    /* With no cut to release, scan pairs of samples until the first
+     * overload or both EQ and Crossfade detection end. Resume at the
+     * start of the affected frame even for an odd channel count. */
+    if (!eq_over) {
+        unsigned active = enabled > mix_left ? enabled : mix_left;
+        unsigned samples = (active < frames ? active : frames) * nch, i = 0;
+        while (i + 1 < samples && __builtin_fabsf(a[i]) * room <= 1 &&
+               __builtin_fabsf(a[i + 1]) * room <= 1)
+            i += 2;
+        if (i == samples || (i + 1 == samples && __builtin_fabsf(a[i]) * room <= 1)) return;
+        unsigned done = i / nch;
+        enabled = enabled > done ? enabled - done : 0;
+        mix_left = mix_left > done ? mix_left - done : 0;
+        a += done * nch;
+        frames -= done;
+    }
     float release = 1 - 10.0f / rate;
     for (float *end = a + frames * nch; a < end; a += nch) {
         float top = 0;
@@ -797,9 +841,19 @@ static void eq_limit(float *a, unsigned frames, int nch, int rate, float room, u
         if (on) --enabled;
         unsigned left = mix_left;
         if (mix_left) --mix_left;
-        for (int c = 0; (on || left) && c < nch; ++c) {
-            float v = __builtin_fabsf(a[c]) * room;
-            if (v > top) top = v;
+        if (on || left) {
+            if (nch == 2) {
+                float l = __builtin_fabsf(a[0]) * room, r = __builtin_fabsf(a[1]) * room;
+                if (l > top) top = l;
+                if (r > top) top = r;
+            } else {
+                for (int c = 0; c < nch; ++c) {
+                    float v = __builtin_fabsf(a[c]) * room;
+                    if (v > top) top = v;
+                }
+            }
+        } else if (!eq_over) {
+            return;
         }
         if (top <= 1 && !eq_over) continue;
         /* Leave the last 50 ms of a mix free to return to unity. */
@@ -809,7 +863,10 @@ static void eq_limit(float *a, unsigned frames, int nch, int rate, float room, u
         else
             eq_peaks = (peak_window){ 0 };
         float gain = peak_gain(&eq_over, top, release, on ? 0 : left, crest);
-        for (int c = 0; c < nch; ++c) a[c] *= gain;
+        if (nch == 2)
+            a[0] *= gain, a[1] *= gain;
+        else
+            for (int c = 0; c < nch; ++c) a[c] *= gain;
     }
 }
 
@@ -847,13 +904,13 @@ static af_data *play(af_instance *af, af_data *data) {
         if (sought || !last_id) reset_levels();
         if (fresh) adopt(s);
         int level = watch(&s->feed, CROSSFEED_FILE, data->rate, frames);
-        if (!s->dsp.current.bypass || s->dsp.ramp || s->dsp.waiting || level ||
-            stereo_on(&s->stereo)) {
+        int filtering = !s->dsp.current.bypass || s->dsp.ramp || s->dsp.waiting || level ||
+                        stereo_on(&s->stereo);
+        if (filtering) {
             double pts = decoded();
             if (sought || (fresh && xf.len)) drop_history(s);
             s->ending = LENGTH > 0 && pts >= 0 && pts > LENGTH - XF_LEAD_S;
             if (s->ending) last_at = now_ns();
-            clean_pcm(data->audio, frames, data->nch);
         }
         /* AirPlay: the EQ is for the Q2's own output, so a speaker gets the song without it */
         cast_tap *cast = cast_live(data->rate, frames);
@@ -892,6 +949,8 @@ static af_data *play(af_instance *af, af_data *data) {
             int effects = eq || quiet || night.on || (stereo && (level || stereo_on(&s->stereo)));
             want = hold_source(data->audio, frames, data->nch, effects, want);
         }
+        /* A successful hold already cleaned the source before copying it. */
+        if (filtering && !want) clean_pcm(data->audio, frames, data->nch);
         int skip = mute && !want;
         cs.skipped = skip;
         if (skip) quiet = night.on = 0;
@@ -900,7 +959,7 @@ static af_data *play(af_instance *af, af_data *data) {
          * slide can add new EQ peaks, even on a large decoder block. */
         if (enabled && (s->dsp.waiting ? s->dsp.pending.bypass : s->dsp.ramp && s->dsp.next.bypass))
             enabled = s->dsp.ramp + (s->dsp.waiting ? s->dsp.ramp_length : 0);
-        if (!skip) peq_process(&s->dsp, data->audio, frames);
+        if (eq && !skip) peq_process(&s->dsp, data->audio, frames);
         if (stereo && want) {
             /* Keep the room's input order fixed during the hold. Preserve
              * Night's mono detector if already selected. A change reopens
@@ -931,7 +990,7 @@ static af_data *play(af_instance *af, af_data *data) {
          * tail isn't lifted twice. One lift for every instance: a gapless join carries on.
          * ponytail: as Crossfeed, a station and a source app (q2video) get none, nor do DSD and
          * DoP; their loud parts play no louder than a filtered song's. */
-        night_run(&night, data->audio, frames, data->nch, data->rate, quiet);
+        if (quiet || night.on) night_run(&night, data->audio, frames, data->nch, data->rate, quiet);
         unsigned mix_left = 0;
         float *ring = mute || !xf.local ? xf.ring : xf.local;
         frames = crossfade(ring, data->audio, frames, data->nch, eq || s->stereo.cut > 0, want,
@@ -1666,25 +1725,27 @@ static void ps_scale(unsigned char *p, unsigned w, int format, double gain) {
  * place: a second pause could only reach them again by going back as far, and then they fade again.
  */
 static void ps_write(void *pcm, unsigned n) {
-    unsigned left = n * ps.frame, at = ps.at >= left ? ps.at - left : ps.at + ps.cap - left;
+    unsigned frame = ps.frame;
+    if (!frame) return;
+    unsigned left = n * frame, at = ps.at >= left ? ps.at - left : ps.at + ps.cap - left;
     if (!dsd()) {
         unsigned fade = (unsigned)ps.rate / 1000 * PS_FADE_MS, w = (AO_FORMAT >> 3 & 3) + 1;
         if (fade > n) fade = n;
         for (unsigned i = 0, p = at; i < fade;
-             ++i, p = p + ps.frame >= ps.cap ? p + ps.frame - ps.cap : p + ps.frame)
-            for (unsigned b = 0; b + w <= ps.frame; b += w)
+             ++i, p = p + frame >= ps.cap ? p + frame - ps.cap : p + frame)
+            for (unsigned b = 0; b + w <= frame; b += w)
                 ps_scale((unsigned char *)ps_ring + p + b, w, AO_FORMAT, (double)i / fade);
     }
     while (left) {
         unsigned m = left < ps.cap - at ? left : ps.cap - at;
-        long r = PCM_WRITEI(pcm, ps_ring + at, m / ps.frame);
+        long r = PCM_WRITEI(pcm, ps_ring + at, m / frame);
         if (r == -4) continue; /* EINTR, as stock's play loop */
         if (r <= 0) {
             ps.fill = 0; /* a partial replay no longer ends at ps.at */
             return;
         }
-        at = at + (unsigned)r * ps.frame >= ps.cap ? 0 : at + (unsigned)r * ps.frame;
-        left -= (unsigned)r * ps.frame;
+        at = at + (unsigned)r * frame >= ps.cap ? 0 : at + (unsigned)r * frame;
+        left -= (unsigned)r * frame;
     }
 }
 

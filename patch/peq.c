@@ -639,22 +639,31 @@ static inline __attribute__((always_inline)) double biquad(const peq_coeff *c, d
     return y;
 }
 
-/* The bands sample can act on, in order: identity bands with zero memory stay so until an update.
- */
-static int live(const peq_engine *e, int *list) {
+/* Identity bands with zero memory stay idle until an update. Either side
+ * of a slide can set draining when a band could fall idle mid-block. */
+static int live(peq_engine *e, int *list, int *draining, int channels) {
+    if (e->bypass) return 0;
     int n = 0;
     for (int i = 0; i < e->used; ++i) {
-        int on = !identity(&e->c[i]);
-        for (int ch = 0; ch < PEQ_CHANNELS && !on; ++ch) on = e->z[ch][i][0] || e->z[ch][i][1];
-        if (on) list[n++] = i;
+        if (identity(&e->c[i])) {
+            int ch = 0;
+            while (ch < PEQ_CHANNELS && !e->z[ch][i][0] && !e->z[ch][i][1]) ++ch;
+            if (ch == PEQ_CHANNELS) continue;
+            *draining = 1;
+        }
+        /* Drop delays carried from a shared version once per block. */
+        if (e->only[i])
+            for (int ch = 0; ch < channels; ++ch)
+                if (ch + 1 != e->only[i]) e->z[ch][i][0] = e->z[ch][i][1] = 0;
+        list[n++] = i;
     }
     return n;
 }
 
-static double sample(peq_engine *e, const int *list, int n, double x, int ch) {
+/* A single frame or the last two samples of an identity's memory. */
+static double sample(peq_engine *e, double x, int ch) {
     if (e->bypass) return x;
-    for (int k = 0; k < n; ++k) {
-        int i = list[k];
+    for (int i = 0; i < e->used; ++i) {
         const peq_coeff *c = &e->c[i];
         double *z = e->z[ch][i];
         /* The other channel's band: drop memory carried from a both-channel version. */
@@ -669,24 +678,26 @@ static double sample(peq_engine *e, const int *list, int n, double x, int ch) {
     return x * e->gain[ch]; /* after the cascade, so filter memory is independent of preamp */
 }
 
-/* A band's coefficients and both channels' memory, in registers while it runs over a run. */
+/* One band's coefficients and two adjacent channels' delays. */
 typedef struct {
     peq_coeff c;
     double z[2][2];
 } pair;
 
-static inline __attribute__((always_inline)) pair take(const peq_engine *e, int i) {
+static inline __attribute__((always_inline)) pair take(const peq_engine *e, int i, int start) {
     return (pair){ e->c[i],
-                   { { e->z[0][i][0], e->z[0][i][1] }, { e->z[1][i][0], e->z[1][i][1] } } };
+                   { { e->z[start][i][0], e->z[start][i][1] },
+                     { e->z[start + 1][i][0], e->z[start + 1][i][1] } } };
 }
 
-static inline __attribute__((always_inline)) void keep(peq_engine *e, int i, const pair *p) {
-    for (int ch = 0; ch < 2; ++ch) e->z[ch][i][0] = p->z[ch][0], e->z[ch][i][1] = p->z[ch][1];
+static inline __attribute__((always_inline)) void keep(peq_engine *e, int i, int start,
+                                                       const pair *p) {
+    for (int ch = 0; ch < 2; ++ch)
+        e->z[start + ch][i][0] = p->z[ch][0], e->z[start + ch][i][1] = p->z[ch][1];
 }
 
 /* The band's step on the stereo frame at t. */
 static inline __attribute__((always_inline)) void frame(pair *p, double *t) {
-    /* NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage): stereo() fills t[0..run * 2) first */
     t[0] = biquad(&p->c, p->z[0], t[0]), t[1] = biquad(&p->c, p->z[1], t[1]);
 }
 
@@ -721,95 +732,250 @@ static inline __attribute__((always_inline)) void pcm_frame(float *audio, double
     }
 }
 
-/* steady() for two channels with every listed band on both. The X2000's FPU takes five cycles for a
- * multiply or an add, and ones that don't wait on each other overlap, so a run of 64 frames goes
- * through as four such chains: both channels in step, and two bands a pass, the second a frame
- * behind the first. Each band still gets its channel's samples in order, so the bits are the
- * same. */
-static void stereo(peq_engine *e, const int *list, int n, float *audio, unsigned frames) {
-    enum { RUN = 64 };
-    double t[RUN * 2], left = e->gain[0], right = e->gain[1];
-    for (unsigned run; frames; frames -= run, audio += run * 2) {
-        run = frames < RUN ? frames : RUN;
-        for (unsigned i = 0; i < run * 2; ++i) {
-            double x = audio[i];
-            t[i] = __builtin_isfinite(x) ? x : 0;
+/* One channel at a time. Keep the coefficients and delays in registers.
+ * With a second band, run it a frame behind the first on the previous result. */
+static void channel_bands(peq_engine *e, int i, int j, double *t, unsigned run, int channels,
+                          int ch) {
+    double *z = e->z[ch][i];
+    peq_coeff c = e->c[i];
+    double state[2] = { z[0], z[1] };
+    double *x = t + ch;
+    if (j < 0) {
+        for (unsigned k = 0; k < run; ++k) {
+            double *v = x + k * channels;
+            *v = biquad(&c, state, *v);
         }
-        for (int k = 0; k < n; k += 2) {
-            pair p = take(e, list[k]);
-            if (k + 1 == n) { /* the odd band, on its own */
-                for (unsigned i = 0; i < run; ++i) frame(&p, t + i * 2);
-            } else {
-                pair q = take(e, list[k + 1]);
-                frame(&p, t);
-                for (unsigned i = 1; i < run; ++i) frame(&p, t + i * 2), frame(&q, t + i * 2 - 2);
-                frame(&q, t + run * 2 - 2);
-                keep(e, list[k + 1], &q);
+    } else {
+        peq_coeff b = e->c[j];
+        double *w = e->z[ch][j];
+        double second[2] = { w[0], w[1] };
+        double prev = biquad(&c, state, *x);
+        for (unsigned k = 1; k < run; ++k) {
+            double *v = x + k * channels;
+            double y = biquad(&c, state, *v);
+            v[-channels] = biquad(&b, second, prev);
+            prev = y;
+        }
+        x[(run - 1) * channels] = biquad(&b, second, prev);
+        w[0] = second[0], w[1] = second[1];
+    }
+    z[0] = state[0], z[1] = state[1];
+}
+
+/* The X2000 takes five cycles for a multiply or add. Step two channels
+ * together, with a second band a frame behind, for four independent
+ * chains. Inlining keeps the stride constant for ordinary stereo. */
+static inline __attribute__((always_inline)) void
+together(peq_engine *e, int i, int other, double *t, unsigned run, int channels, int ch) {
+    pair p = take(e, i, ch);
+    double *x = t + ch;
+    if (other < 0) {
+        for (unsigned j = 0; j < run; ++j) frame(&p, x + j * channels);
+    } else {
+        pair q = take(e, other, ch);
+        frame(&p, x);
+        for (unsigned j = 1; j < run; ++j) {
+            frame(&p, x + j * channels);
+            frame(&q, x + (j - 1) * channels);
+        }
+        frame(&q, x + (run - 1) * channels);
+        keep(e, other, ch, &q);
+    }
+    keep(e, i, ch, &p);
+}
+
+/* On a single stream a third section can run two frames behind the
+ * first. This keeps three independent chains busy and saves a pass. */
+static __attribute__((noinline)) void mono_three(peq_engine *e, int i, int j, int k, double *t,
+                                                 unsigned run) {
+    pair a = take(e, i, 0), b = take(e, j, 0), c = take(e, k, 0);
+    double x = biquad(&a.c, a.z[0], t[0]);
+    double y = biquad(&b.c, b.z[0], x);
+    x = biquad(&a.c, a.z[0], t[1]);
+    for (unsigned m = 2; m < run; ++m) {
+        t[m - 2] = biquad(&c.c, c.z[0], y);
+        y = biquad(&b.c, b.z[0], x);
+        x = biquad(&a.c, a.z[0], t[m]);
+    }
+    t[run - 2] = biquad(&c.c, c.z[0], y);
+    t[run - 1] = biquad(&c.c, c.z[0], biquad(&b.c, b.z[0], x));
+    keep(e, i, 0, &a);
+    keep(e, j, 0, &b);
+    keep(e, k, 0, &c);
+}
+
+/* Pair consecutive bands without changing any channel's filter order.
+ * On mono, left and shared bands form one cascade and right bands do
+ * nothing. On a wider stream, pair channels and handle any odd one last. */
+static void cascade(peq_engine *e, const int *list, int n, double *t, unsigned run, int channels) {
+    for (int k = 0; k < n;) {
+        int i = list[k++], only = e->only[i];
+        if (channels == 1) {
+            if (only == 2) continue;
+            while (k < n && e->only[list[k]] == 2) ++k;
+            /* With four bands left, two pairs avoid a final pass for just one. */
+            if (run >= 3 && n - k != 3 && k + 1 < n && e->only[list[k + 1]] != 2) {
+                mono_three(e, i, list[k], list[k + 1], t, run);
+                k += 2;
+            } else
+                channel_bands(e, i, k < n ? list[k++] : -1, t, run, 1, 0);
+            continue;
+        }
+        int other = k < n ? list[k] : -1;
+        if (other >= 0 && only == e->only[other]) {
+            ++k;
+        } else if (only && other >= 0 && e->only[other]) {
+            /* Adjacent bands on opposite ears run independently. */
+            ++k;
+            int left = only == 1 ? i : other, right = only == 1 ? other : i;
+            pair l = take(e, left, 0), r = take(e, right, 0);
+            for (unsigned m = 0; m < run; ++m) {
+                t[channels * m] = biquad(&l.c, l.z[0], t[channels * m]);
+                t[channels * m + 1] = biquad(&r.c, r.z[1], t[channels * m + 1]);
             }
-            keep(e, list[k], &p);
+            keep(e, left, 0, &l);
+            keep(e, right, 0, &r);
+            continue;
+        } else {
+            other = -1;
         }
-        for (unsigned i = 0; i < run; ++i) {
-            /* NOLINTNEXTLINE(clang-analyzer-core.UndefinedBinaryOperatorResult): as frame() */
-            double l = t[i * 2] * left, r = t[i * 2 + 1] * right;
-            if (__builtin_fabs(l) <= pcm_peak && __builtin_fabs(r) <= pcm_peak)
-                audio[i * 2] = (float)l, audio[i * 2 + 1] = (float)r;
-            else
-                trim_frame(audio + 2 * i, (double[]){ l, r }, 2);
+        if (only)
+            channel_bands(e, i, other, t, run, channels, only - 1);
+        else if (channels == 2)
+            together(e, i, other, t, run, 2, 0);
+        else {
+            int ch = 0;
+            for (; ch + 1 < channels; ch += 2) together(e, i, other, t, run, channels, ch);
+            if (ch < channels) channel_bands(e, i, other, t, run, channels, ch);
         }
     }
 }
 
-/* With no ramp or update waiting, select each channel's bands once per block.
- * Return 0 for sample() to handle a band still draining through the identity.
- * ponytail: mono, more than two channels and a preset with a one-channel band take the loop below,
- * which waits on each multiply and add in turn, about 80% more time a sample than stereo(); give
- * each channel stereo()'s runs, two bands a pass, if such music is common. */
-static int steady(peq_engine *e, const int *list, int n, float *audio, unsigned frames,
-                  int channels) {
-    int both = channels == 2;
-    for (int k = 0; k < n; ++k) {
-        if (identity(&e->c[list[k]])) return 0;
-        both &= !e->only[list[k]];
+static inline double input_sample(double x) { return __builtin_isfinite(x) ? x : 0; }
+
+static inline __attribute__((always_inline)) double progress(int length, int left, int fade) {
+    double mix = (double)(length - left + 1) / length;
+    if (fade) mix *= mix * (3 - 2 * mix);
+    return mix;
+}
+
+static inline double blend(double y, double z, double mix, int fade) {
+    return fade ? (1 - mix) * y + z : y + (z - y) * mix;
+}
+
+/* The active engines stay the same through this block. Keep both sides
+ * of a slide in double until after the mix and common peak check. */
+static unsigned process_block(peq_dsp *d, float *audio, unsigned frames) {
+    int channels = d->channels, ramp = d->ramp;
+    int cur[PEQ_BANDS], nxt[PEQ_BANDS], draining = 0;
+    int single = frames == 1 && !ramp;
+    int nc = single ? 0 : live(&d->current, cur, &draining, channels);
+    int nn = ramp ? live(&d->next, nxt, &draining, channels) : 0;
+    /* An identity can drain mid-run. At the 60 dB preamp limit a cold
+     * cascade can ring above full scale, so fade into its input instead. */
+    int fade = d->fade_input && nn > 1;
+    if (draining || single) {
+        /* An identity shifts its last two delays out in two frames.
+         * Keep a cold input fade on the same curve for the whole block. */
+        if (!fade && frames > 2) frames = 2;
+        for (unsigned i = 0; i < frames; ++i, audio += channels) {
+            double v[PEQ_CHANNELS];
+            double mix = ramp ? progress(d->ramp_length, ramp - i, fade) : 0;
+            for (int ch = 0; ch < channels; ++ch) {
+                double x = input_sample(audio[ch]);
+                double y = sample(&d->current, x, ch);
+                if (ramp) {
+                    double z = sample(&d->next, fade ? x * mix : x, ch);
+                    y = blend(y, z, mix, fade);
+                }
+                v[ch] = y;
+            }
+            pcm_frame(audio, v, channels);
+        }
+        return frames;
     }
-    if (both) return stereo(e, list, n, audio, frames), 1;
-    typedef struct {
-        const peq_coeff *c;
-        double *z;
-    } section;
-    section bands[PEQ_CHANNELS][PEQ_BANDS];
-    int count[PEQ_CHANNELS] = { 0 };
-    for (int ch = 0; ch < channels; ++ch) {
-        for (int k = 0; k < n; ++k) {
-            int i = list[k];
-            if (e->only[i] && e->only[i] != ch + 1)
-                e->z[ch][i][0] = e->z[ch][i][1] = 0; /* as sample() does at each sample */
-            else
-                bands[ch][count[ch]++] = (section){ &e->c[i], e->z[ch][i] };
+    unsigned processed = frames;
+
+    /* Fit 64 stereo frames, or both halves of a slide. A cold start also
+     * stores one weight per frame for the input fade and the final mix. */
+    enum { SAMPLES = 128 };
+    double t[SAMPLES];
+    peq_engine *e = &d->current;
+    double left = e->gain[0], right = e->gain[1];
+    unsigned limit = (ramp ? SAMPLES / 2 : SAMPLES) / channels;
+    double *next = t + SAMPLES / 2, weight[SAMPLES / 2];
+    for (unsigned run; frames; frames -= run, audio += run * channels) {
+        run = frames < limit ? frames : limit;
+        if (channels == 2) {
+            for (unsigned i = 0; i < run; ++i) {
+                t[2 * i] = input_sample(audio[2 * i]);
+                t[2 * i + 1] = input_sample(audio[2 * i + 1]);
+            }
+        } else if (channels > 2) {
+            for (unsigned i = 0; i < run; ++i)
+                for (int ch = 0; ch < channels; ++ch)
+                    t[i * channels + ch] = input_sample(audio[i * channels + ch]);
+        } else {
+            for (unsigned i = 0; i < run; ++i) t[i] = input_sample(audio[i]);
+        }
+        if (fade) {
+            for (unsigned i = 0; i < run; ++i) {
+                weight[i] = progress(d->ramp_length, ramp - i, 1);
+                for (int ch = 0; ch < channels; ++ch)
+                    next[i * channels + ch] = t[i * channels + ch] * weight[i];
+            }
+        } else if (ramp)
+            memcpy(next, t, sizeof(*t) * run * channels);
+        if (nc) cascade(e, cur, nc, t, run, channels);
+        if (ramp) {
+            if (nn) cascade(&d->next, nxt, nn, next, run, channels);
+            for (unsigned i = 0; i < run; ++i) {
+                double mix = fade ? weight[i] : progress(d->ramp_length, ramp, 0);
+                --ramp;
+                double *v = t + i * channels;
+                for (int ch = 0; ch < channels; ++ch) {
+                    double y = v[ch], z = next[i * channels + ch];
+                    if (!e->bypass) y *= e->gain[ch];
+                    if (!d->next.bypass) z *= d->next.gain[ch];
+                    v[ch] = blend(y, z, mix, fade);
+                }
+                pcm_frame(audio + i * channels, v, channels);
+            }
+        } else if (channels == 2) {
+            for (unsigned i = 0; i < run; ++i) {
+                double l = t[i * 2] * left, r = t[i * 2 + 1] * right;
+                if (__builtin_fabs(l) <= pcm_peak && __builtin_fabs(r) <= pcm_peak)
+                    audio[i * 2] = (float)l, audio[i * 2 + 1] = (float)r;
+                else
+                    trim_frame(audio + 2 * i, (double[]){ l, r }, 2);
+            }
+        } else if (channels == 1) {
+            for (unsigned i = 0; i < run; ++i) {
+                double v = t[i] * left;
+                pcm_frame(audio + i, &v, 1);
+            }
+        } else {
+            for (unsigned i = 0; i < run; ++i) {
+                double *v = t + i * channels;
+                for (int ch = 0; ch < channels; ++ch) {
+                    double x = v[ch] * e->gain[ch];
+                    if (!(__builtin_fabs(x) <= pcm_peak)) {
+                        /* Only an overload needs the whole frame at double precision. */
+                        for (int j = 0; j < channels; ++j) v[j] *= e->gain[j];
+                        trim_frame(audio + i * channels, v, channels);
+                        break;
+                    }
+                    audio[i * channels + ch] = (float)x;
+                }
+            }
         }
     }
-    for (; frames; --frames, audio += channels) {
-        double v[PEQ_CHANNELS];
-        for (int ch = 0; ch < channels; ++ch) {
-            double x = audio[ch];
-            if (!__builtin_isfinite(x)) x = 0;
-            for (int k = 0; k < count[ch]; ++k) x = biquad(bands[ch][k].c, bands[ch][k].z, x);
-            v[ch] = x * e->gain[ch];
-        }
-        pcm_frame(audio, v, channels);
-    }
-    return 1;
+    return processed;
 }
 
 void peq_process(peq_dsp *d, float *audio, unsigned frames) {
     if (!audio || d->channels < 1 || d->channels > PEQ_CHANNELS) return;
-    if (d->current.bypass && !d->ramp && !d->waiting)
-        return; /* steady bypass leaves the whole block untouched */
-    int cur[PEQ_BANDS], nxt[PEQ_BANDS], nc = live(&d->current, cur),
-                                        nn = d->ramp ? live(&d->next, nxt) : 0;
-    if (!d->ramp && !d->waiting && frames &&
-        steady(&d->current, cur, nc, audio, frames, d->channels))
-        return;
-    for (unsigned i = 0; i < frames; ++i) {
+    while (frames) {
         if (!d->ramp && d->waiting) {
             d->next = d->pending;
             d->waiting = 0;
@@ -831,30 +997,17 @@ void peq_process(peq_dsp *d, float *audio, unsigned frames) {
                     z[1] = r * v[1] - j * (v[0] + c * v[1]);
                 }
             }
-            nn = live(&d->next, nxt);
         }
         if (!d->ramp && d->current.bypass) return; /* bit-exact steady bypass */
-        double v[PEQ_CHANNELS];
-        for (int ch = 0; ch < d->channels; ++ch) {
-            double x = audio[ch];
-            if (!__builtin_isfinite(x)) x = 0;
-            double y = sample(&d->current, cur, nc, x, ch);
-            if (d->ramp) {
-                double mix = (double)(d->ramp_length - d->ramp + 1) / d->ramp_length;
-                /* At the 60 dB preamp limit a cold cascade can ring
-                 * above full scale. Fade into its input to avoid a step. */
-                if (d->fade_input && nn > 1) {
-                    mix *= mix * (3 - 2 * mix);
-                    y = (1 - mix) * y + sample(&d->next, nxt, nn, x * mix, ch);
-                } else
-                    y += (sample(&d->next, nxt, nn, x, ch) - y) * mix;
-            }
-            v[ch] = y;
+        /* A queued edit starts on the very next frame, even in this read. */
+        unsigned ramp = d->ramp, n = ramp && ramp < frames ? ramp : frames;
+        n = process_block(d, audio, n);
+        audio += n * d->channels;
+        frames -= n;
+        if (ramp) {
+            d->ramp -= n;
+            if (!d->ramp) d->current = d->next;
         }
-        pcm_frame(audio, v, d->channels);
-        audio += d->channels;
-        /* NOLINTNEXTLINE(clang-analyzer-unix.cstring.UninitializedRead): only cur[0..nc) is read */
-        if (d->ramp && !--d->ramp) d->current = d->next, nc = nn, memcpy(cur, nxt, sizeof(cur));
     }
 }
 
