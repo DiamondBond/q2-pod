@@ -1411,13 +1411,15 @@ def test_row_art_refreshes_only_its_playlist_and_skips_the_picker(classic, ui, f
     for art in arts:
         ui.nodes[art].image = 'old'
     ui.child(p.view, 'list_item')  # a partially built row
+    _, stem = own_picture(fw, card, title='Sleep')
+    card.files[stem + '.jpg'] = b'image'  # ready too, but only Sleep's own notice should show it
     notify(2)  # Road Trip, now without a cover
     assert [ui.nodes[a].image for a in arts] == ['old', 'playlist_default', 'old']
     ui.nodes[arts[0]].visible = 0
     notify(1)
-    _, stem = own_picture(fw, card, title='Sleep')
-    card.files[stem + '.jpg'] = b'image'
+    before = len(fw.calls('image_base_set_image'))
     notify(3)
+    assert [a[0] for _, a in fw.calls('image_base_set_image')[before:]] == [arts[2]]
     assert [ui.nodes[a].image for a in arts] == ['old', 'playlist_default', f'file://{stem}_s.jpg']
     ui.close(p.win)
     card.files.clear()
@@ -1476,10 +1478,12 @@ def test_a_set_with_toolbars_opens_as_covers_over_stocks_rows(fw, ui, recs, st, 
     use_set(st, MINIMAL)
     p = Playlists(fw, ui, recs)
     Config(fw)  # no PLAYLISTCF
+    ready = fw.var('playlist_art_ready', C.c_void_p)
+    ready.value = ui.fn('pl_art_ready')  # left by a page with row art
     p.ring(p.win)
     assert ui.fn('playlists__pl_cf_open') in ui.pending()
-    assert all(ui.handlers(p.playlist(i), EVT_CLICK) == [PLAYLIST_PICK] for i in range(3))
-    assert not fw.var('playlist_art_ready', C.c_void_p).value
+    assert all(ui.handlers(p.playlist(i), EVT_CLICK) == [PLAYLIST_PICK] for i in range(len(p.names)))
+    assert not ready.value
 
 
 def test_a_toolbar_set_s_page_closed_before_its_covers_stops_the_art_builds_too(fw, ui, recs, st, stock_globals):
@@ -1487,9 +1491,11 @@ def test_a_toolbar_set_s_page_closed_before_its_covers_stops_the_art_builds_too(
     p = Playlists(fw, ui, recs)
     Config(fw)  # no PLAYLISTCF
     p.ring(p.win)
+    poll = ui.fn('playlist_art__pl_tick')
+    assert len(fw.calls('fw_pthread_create')) == 1 and poll in ui.pending()
     ui.close(p.win)
-    assert ui.fn('playlists__pl_cf_open') not in ui.pending()  # no covers for a page that went
-    assert len(fw.calls('fw_pthread_join')) == 1  # nor its art: the worker playlist_art_refresh started is joined
+    assert ui.fn('pl_cf_open') not in ui.pending() and poll not in ui.pending()
+    assert len(fw.calls('fw_pthread_join')) == 1
 
 
 def test_an_empty_list_says_so_and_offers_import(classic, ui):
@@ -1548,8 +1554,14 @@ def test_a_playlist_past_the_last_row_returns_to_its_own_list_only(classic, ui, 
     ui.nodes[ui.wm].children = ui.stack
     cf = fw.var('cf', Cf)
     cf.page, cf.scoped = covers, PLAYLISTS
-    fw.fn('playlist_open', None, C.c_void_p, C.c_int)(p.win, 3)
-    assert not ui.dispatched and ui.closed == ([covers] if under == 'playlist_page' else [])
+    centre = fw.fn('playlist_open', None, C.c_void_p, C.c_int)
+    clicks = []
+    if under == 'playlist_page':
+        centre(p.win, 2)  # Road Trip moved to the third row, which still exists
+        clicks = [(p.playlist(2), EVT_CLICK)]
+        assert ui.dispatched == clicks and ui.top() == covers
+    centre(p.win, 3)  # Sleep has no row
+    assert ui.dispatched == clicks and ui.closed == ([covers] if under == 'playlist_page' else [])
 
 
 def test_a_covers_centre_opens_that_playlist_wherever_it_is_in_the_list(classic, ui, fw):
@@ -1562,25 +1574,6 @@ def test_a_covers_centre_opens_that_playlist_wherever_it_is_in_the_list(classic,
     for cd_num in (3, 1):
         fw.fn('playlist_open', None, C.c_void_p, C.c_int)(p.win, cd_num)
     assert clicks == [p.playlist(2), p.playlist(0)]
-
-
-def test_a_covers_centre_on_a_playlist_with_no_row_closes_the_covers_for_the_page(classic, ui, fw, recs):
-    """A playlist added since the rows were built has no row to click: the covers close for the page."""
-    p = classic()
-    p.ring(p.win)
-    for i in range(3):
-        ui.nodes[p.playlist(i)].name = str(i)
-    covers = ui.window('coverflow_page')
-    ui.nodes[ui.wm].children = ui.stack  # the window manager's children are its windows, as the covers walk them
-    cf = fw.var('cf', Cf)
-    cf.page, cf.scoped = covers, PLAYLISTS
-    lists = p.deques[fw.var('fw_ctx_p_deque_playlist', C.c_uint).value]
-    lists.append(recs(name='Zulu', title='Zulu', disc=4, id_=4))  # sorts in last: its place, 3, is past the rows
-    centre = fw.fn('playlist_open', None, C.c_void_p, C.c_int)
-    centre(p.win, 3)  # Sleep: its row opens
-    assert covers in ui.stack and [w for w, _ in ui.dispatched] == [p.playlist(2)]
-    centre(p.win, 4)
-    assert covers not in ui.stack and len(ui.dispatched) == 1
 
 
 def test_a_row_click_runs_stocks_handler_next_pass(classic, ui):
