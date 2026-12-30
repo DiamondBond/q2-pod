@@ -985,10 +985,11 @@ class Copy:
 
 
 def test_a_copy_goes_through_a_part_file(fw):
-    copy = Copy(fw, b'x' * 10000, opens=3)
+    copy = Copy(fw, b'x' * 10000, opens=4)
     assert copy.fn(b'/tmp/oslyric_1', b'/a/1.lrc') == 1
-    assert copy.opened == [b'/tmp/oslyric_1', b'/a/1.lrc.part', b'/a/1.lrc'] and copy.written == b'x' * 10000
-    assert [n for n, _ in fw.calls() if n in ('fw_rename', 'fw_fsync')] == ['fw_rename', 'fw_fsync']
+    assert copy.opened == [b'/tmp/oslyric_1', b'/a/1.lrc.part', b'/a/1.lrc.part', b'/a/1.lrc'] and copy.written == b'x' * 10000
+    # on the card before it takes the name, and the name after
+    assert [n for n, _ in fw.calls() if n in ('fw_rename', 'fw_fsync')] == ['fw_fsync', 'fw_rename', 'fw_fsync']
     assert copy.card.log == [('unlink', b'/a/1.lrc.part'), ('rename', b'/a/1.lrc.part', b'/a/1.lrc')]  # cleared first
 
 
@@ -997,6 +998,14 @@ def test_a_copy_that_fails_leaves_no_part_file(fw):
         copy = Copy(fw, b'x', **kind)
         assert copy.fn(b'/tmp/t', b'/a/1.lrc') == 0
         assert copy.card.log == [('unlink', b'/a/1.lrc.part')] * 2, kind  # cleared, then gone
+
+
+def test_a_copy_the_card_can_t_take_never_replaces_the_lyrics_already_there(fw):
+    """fwrite and fclose only fill the page cache: it is the .part's sync that tells, before the rename."""
+    copy = Copy(fw, b'x', opens=4)
+    fw.mock('fw_fsync', lambda *_: -1)
+    assert copy.fn(b'/tmp/t', b'/a/1.lrc') == 0
+    assert copy.card.log == [('unlink', b'/a/1.lrc.part')] * 2  # cleared, then gone: never renamed
 
 
 def test_a_copy_cut_short_by_a_read_error_leaves_no_file(fw):
@@ -1190,9 +1199,18 @@ def test_an_accepted_match_keeps_the_old_shadow_when_the_final_sync_fails(fw, mc
     Queue(fw, mcl, [records.song(b'/m/song.flac')])
     shadow = '/mnt/mmc/.downpic/song.lrc'
     disk = Disk(fw, {'/tmp/oslyric_1': b'lyrics', shadow: b'previous'})
-    fw.mock('fw_fsync', lambda *_: -1)
+    synced = iter([0, -1])  # the .part's, then the name's
+    fw.mock('fw_fsync', lambda *_: next(synced))
     assert save(fw, b'song.lrc') == (1, ':')
     assert disk.files[shadow] == b'previous' and disk.files['/m/song.lrc'] == b'lyrics'
+
+
+def test_an_accepted_match_a_failing_card_can_t_take_leaves_the_song_s_own_lyrics(fw, mcl, records):
+    Queue(fw, mcl, [records.song(b'/m/song.flac')])
+    kept = {'/tmp/oslyric_1': b'lyrics', '/m/song.lrc': b'timed by hand', '/mnt/mmc/.downpic/song.lrc': b'previous'}
+    disk = Disk(fw, dict(kept))
+    fw.mock('fw_fsync', lambda *_: -1)
+    assert save(fw, b'song.lrc') == (1, ':') and disk.files == kept and not disk.open
 
 
 def test_an_accepted_match_for_another_queued_song_goes_beside_it(fw, mcl, records):
