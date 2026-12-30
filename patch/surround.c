@@ -874,6 +874,29 @@ static float measure_peak(true_peak *p, int mix) {
     return peak;
 }
 
+/* A flat extension of a steady tone rings at every decoder boundary.
+ * When the last eight frames follow a sinusoid, continue it in the
+ * detector only. Otherwise hold the last sample. */
+static void mix_edge(float *tail, int frames) {
+    /* x[n-1] + x[n+1] = 2 cos(w) x[n]. Avoid zero crossings and
+     * nearly repeated roots, where extrapolation is ill-conditioned. */
+    const float *p = tail - (__builtin_fabsf(tail[-4]) > __builtin_fabsf(tail[-6]) ? 4 : 6);
+    float size = __builtin_fabsf(*p);
+    float c = size > .01f ? (p[-2] + p[2]) / *p : 2;
+    if (__builtin_fabsf(c) < 1.99f) {
+        int i;
+        for (i = 2; i < 8; ++i) {
+            const float *x = tail - 2 * i;
+            if (__builtin_fabsf(x[-2] + x[2] - c * *x) >= .002f * size) break;
+        }
+        if (i == 8) {
+            for (i = 0; i < 2 * frames; i += 2) tail[i] = c * tail[i - 2] - tail[i - 4];
+            return;
+        }
+    }
+    for (int i = 0; i < 2 * frames; i += 2) tail[i] = tail[-2];
+}
+
 /* Crossfade already has the mixed samples in hand. Centre the same 8x
  * detector on the next batch without delaying playback or allocating
  * a room. Keep the original, unattenuated history across decoder reads. */
@@ -893,9 +916,9 @@ float mix_peak(const float *a, unsigned frames, int nch, int start) {
         memcpy(next, a, 2 * n * sizeof(float));
     else
         for (unsigned i = 0; i < n; ++i) next[2 * i] = next[2 * i + 1] = a[i];
-    for (unsigned i = n; i < AHEAD; ++i) {
-        next[2 * i] = next[2 * i - 2];
-        next[2 * i + 1] = next[2 * i - 1];
+    if (n < AHEAD) {
+        mix_edge(next + 2 * n, AHEAD - n);
+        mix_edge(next + 2 * n + 1, AHEAD - n);
     }
     /* A flat or slowly rising mix already has its crest at the samples.
      * Let the per-frame limiter follow it without stepping ahead. */
