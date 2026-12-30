@@ -2472,7 +2472,7 @@ def test_now_playing_enlarged_art_is_stocks_switch(fw):
 @pytest.mark.parametrize('group, order', [
     ('Resume & Skip', ['s6', 'Resume Songs', 's12', 'Album Skip']),
     ('Volume', ['playset_maxvol', 'playset_bootvol', 's0', 's9', 'Night Listening']),
-    ('DSE', ['DSE', 'Room', 'Stereo Width', 'Smart Width', 'Dynamics', 'Spectral Contrast']),
+    ('DSE', ['DSE', 'Presets', 'Stereo Width', 'Smart Width', 'Dynamics', 'Spectral Contrast']),
     ('Channels', ['s10', 'Mono Audio', 'Crossfeed', 'Stereo Width', 'Swap L/R']),
     ('Audio Output', ['s8', 's1', 'DAC Boost (+1 dB)', 's4', 's5']),
     ('Library & Folders', ['Album View', 'Artist View', 'Playlist View', 'Recently Added', 'Show in Library',
@@ -2509,16 +2509,16 @@ def test_playback_group_opens_stocks_page_again_and_keeps_stock_button_ids(fw, g
         assert value(ui, power) == 'Off' and value(ui, room) == 'Spatial'
         assert value(ui, contrast) == 'Full range' and value(ui, width) == '100%'
         assert value(ui, smart) == value(ui, dynamics) == 'Off'
-        for choice, on, selected in [(power, True, 'Spatial'), (room, True, 'Off'), (room, True, 'Studio'),
+        for choice, on, selected in [(power, True, 'Spatial'), (room, True, 'Studio'),
                                      (power, False, 'Studio')]:
             click(ui, choice)
             assert value(ui, power) == ('On' if on else 'Off') and value(ui, room) == selected
             assert value(ui, width) == value(ui, smart) == 'Auto'
-            assert value(ui, dynamics) == ('Auto' if on else 'Off')
-            assert contrast.visible
+            assert value(ui, dynamics) == ('Auto' if selected == 'Spatial' else 'Off')
+            assert contrast.visible and value(ui, contrast) == ('Full range' if selected == 'Spatial' else 'Off')
         assert settings.written == [('DSEXROOM', 3), ('SURROUND', 1), ('STEREOWIDTH', 21), ('DSEFDSP', 155),
-                                    ('WIDTHMODE', 2), ('DSEDIRECT', 164), ('DSEXROOM', 7), ('DSESTDSP', 164),
-                                    ('DSEXROOM', 4), ('SURROUND', 0)]
+                                    ('WIDTHMODE', 2), ('DSESTDSP', 38), ('DSEXROOM', 4), ('DSECONTRAST', 0),
+                                    ('SURROUND', 0)]
     if group == 'Library & Folders':
         art = rows[-1]
         assert icon(art) == 'playset_foldercover' and C.string_at(fw.calls('widget_set_tr_text')[-1][1][1]) == b'playset_foldercover'
@@ -2560,16 +2560,17 @@ def test_panel_dse_hold_restores_the_original_width_row(fw, group):
     fw.mock('navigator_to', open_page)
     fw.fn('playback_dse_open', None)()
     second = ui.top.child('scroll_view_playset')
-    click(ui, row(ui, second, 'Room'))
-    click(ui, row(ui, second, 'Smart Width'))
+    click(ui, row(ui, second, 'Presets'))
     for child in ui.top.walk():
         ui.fire(child, EVT_DESTROY)
     ui.top = win
     ui.fire(win, O['EVT_WINDOW_FOREGROUND'])
     assert value(ui, width) == 'Auto'
     if group == 'PLAY_DSE':
-        assert value(ui, row(ui, view, 'Room')) == 'Spatial'
+        assert value(ui, row(ui, view, 'Presets')) == 'Spatial'
         assert value(ui, row(ui, view, 'Smart Width')) == 'Auto'
+        assert value(ui, row(ui, view, 'Dynamics')) == 'Auto'
+        assert value(ui, row(ui, view, 'Spectral Contrast')) == 'Full range'
     assert fw.fn('channel_step', C.c_int, C.c_int)(POD['POD_WIDTH_MODE'])
     assert value(ui, width) == '130%'
 

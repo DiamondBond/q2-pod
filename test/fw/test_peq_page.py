@@ -9,7 +9,7 @@ import struct
 
 import pytest
 
-from conftest import Config, Dirent, O
+from conftest import Config, Dirent, O, POD
 from test_language import COPY, lang, lines  # noqa: F401
 from test_nav_paint import rgb_of as rgb
 from test_nav_painters import bright, i32
@@ -3017,7 +3017,7 @@ def test_dynamics_during_a_width_preview_preserves_the_room_default(fw):
     assert p.config == [('Q2POD', 'STEREOWIDTH', 21), ('Q2POD', 'DSESTDSP', 122)]
     fw.fn('width_preview', None, C.c_int)(17)  # cancel the preview
     xf(fw).ctx = 0
-    assert fw.fn('room_step', C.c_int, C.c_int)(0)
+    assert fw.fn('channel_step', C.c_int, C.c_int)(POD['POD_ROOM'])
     assert ask(fw, p.card, b'c\ndsp get').startswith(b'c ok\ndsp width=130 ')
 
 

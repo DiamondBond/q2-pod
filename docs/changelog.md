@@ -2,11 +2,12 @@
 
 - **2.1.5**:
   - **Diamond Sound Engine (DSE)**
-    - [**Playback → DSE**](https://diamondbond.github.io/q2-pod/guide/#dse) now defaults to **Spatial** with **Smart Width** and **Dynamics** on **Auto**. Saved settings take priority. Hold **DSE** on the **DSP Panel** to open its settings.
+    - [**Playback → DSE**](https://diamondbond.github.io/q2-pod/guide/#dse) has two **Presets**. **Studio** is the reference setting with **Smart Width Auto**, **Dynamics Off** and **Spectral Contrast Off**. **Spatial** remains the default with **Smart Width Auto**, **Dynamics Auto** and **Spectral Contrast Full range**.
+    - Tap **DSE** on the **DSP Panel** to compare presets. Hold it to open settings. If you had **Room** set to **Off**, DSE starts off with **Spatial** selected.
     - **Smart Width Auto** keeps vocals centred. **Dynamics Auto** brings out softer drum hits and eases off on stronger ones. Spatial adds less reverb when notes already linger.
     - **Smart Width Auto** locks the width slider but keeps your manual setting. Turning on or resuming DSE switches off **Mono Audio** and **Night Listening**.
     - **Studio** and **Spatial** keep closely spaced notes steadier and centred vocals more even between ears. The last reflections fade out at a natural stop, and 44.1 kHz tracks retain more treble.
-    - **Dynamics** stays **Off** when you switch rooms or resume DSE. Nearby bass notes and centred harmonies produce fewer extra tones.
+    - Switching presets loads their settings and keeps your manual width. If you turn **Dynamics** off in **Spatial**, it stays off when you return. Nearby bass notes and centred harmonies produce fewer extra tones.
     - **Dynamics Auto** keeps closely spaced high notes steady while letting new cymbal hits stand out.
   - **Playback and controls**
     - In an album or **Library → Songs**, turn the wheel up from the first song to select **Play All**.

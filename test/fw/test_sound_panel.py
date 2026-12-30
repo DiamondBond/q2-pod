@@ -116,7 +116,7 @@ def test_panel_keeps_the_caller_and_visits_four_buttons_clockwise(fw):
     p.pressed = 0
     p.window('equalizer_page')
     p.click(1)
-    assert not p.key('NEXT') and pod_value(fw, 'POD_WIDTH_MODE') == 1
+    assert not p.key('NEXT') and pod_value(fw, 'POD_WIDTH_MODE') == 2
 
 
 @pytest.mark.parametrize('theme', [CLASSIC, MINIMAL, MODERN])
@@ -250,21 +250,23 @@ def test_auto_compares_with_off_and_keeps_the_manual_slider_closed(fw):
 
 
 @pytest.mark.parametrize('saved, spatial, studio', [({}, 130, 115), ({'STEREOWIDTH': 6}, 110, 110)])
-def test_centre_starts_in_spatial_and_keeps_both_autos_across_rooms(fw, saved, spatial, studio):
+def test_centre_starts_in_spatial_and_loads_both_presets(fw, saved, spatial, studio):
     p = Panel(fw, **saved)
     assert p.labels(3) == ['DSE', 'Off'] and p.key('PREV')
     for seq, (room, width) in enumerate([('Spatial', spatial), ('Studio', studio), ('Spatial', spatial)]):
         assert p.key('CENTER')
-        assert [p.labels(i)[1] for i in (1, 2, 3)] == ['Auto', 'Auto', room]
+        dynamics = 'Off' if room == 'Studio' else 'Auto'
+        assert [p.labels(i)[1] for i in (1, 2, 3)] == ['Auto', dynamics, room]
+        assert pod_value(fw, 'POD_CONTRAST') == (room == 'Spatial')
         reply = ask(fw, p.card, f'{seq}\ndsp get'.encode())
-        assert reply == f'{seq} ok\ndsp width={width} smart=auto dynamics=auto crossfeed=off surround=on\n'.encode()
+        assert reply == f'{seq} ok\ndsp width={width} smart=auto dynamics={dynamics.lower()} crossfeed=off surround=on\n'.encode()
 
 
 def test_dynamics_off_from_an_app_survives_panel_room_changes_and_resume(fw):
     p = Panel(fw, DYNAMICS=2)
     assert ask(fw, p.card, b'a\ndsp set surround=on dynamics=off') == (
         b'a ok\ndsp width=130 smart=auto dynamics=off crossfeed=off surround=on\n')
-    for seq, room in enumerate(('Spatial', 'Studio')):
+    for seq, room in enumerate(('Spatial', 'Studio', 'Spatial')):
         if seq:
             p.click(3)
         assert [p.labels(i)[1] for i in (1, 2, 3)] == ['Auto', 'Off', room]
@@ -287,7 +289,9 @@ def test_auto_compares_at_the_room_default_until_a_percentage_is_saved(fw):
     assert p.labels(1) == ['Smart Width', 'Off', 'Hold · 115%']
     assert p.label_rows(1) == p.label_rows(0)
     p.click(3)
-    assert p.labels(3) == ['DSE', 'Spatial'] and p.labels(1) == ['Smart Width', 'Off', 'Hold · 130%']
+    assert p.labels(3) == ['DSE', 'Spatial'] and p.labels(1) == ['Smart Width', 'Auto']
+    p.click(1)
+    assert p.labels(1) == ['Smart Width', 'Off', 'Hold · 130%']
     p.click(1)
     assert p.labels(1) == ['Smart Width', 'Auto']
     assert p.label_rows(1) == p.label_rows(3)
@@ -466,7 +470,7 @@ def test_touch_and_hold_opens_its_page_once_without_toggling(fw, i, page):
 
 @pytest.mark.parametrize('how', ['centre', 'touch'])
 @pytest.mark.parametrize('settings, before, first, second', [
-    (dict(SURROUND=1, DSEXROOM=7), 'On', 'Off', 'On'), ({}, 'Off', 'Spatial', 'Off'),
+    (dict(SURROUND=1, DSEXROOM=7), 'Off', 'Spatial', 'Off'), ({}, 'Off', 'Spatial', 'Off'),
     (dict(SURROUND=0), 'Off', 'Studio', 'Off'),
     (dict(SURROUND=2, CROSSFEED=2), 'Paused', 'Studio', 'Off'),
     (dict(SURROUND=1, MONO=1), 'Bypassed', 'Bypassed', 'Studio'),
@@ -800,7 +804,12 @@ def test_surround_tile_cycles_both_rooms_and_only_announces_crossfeed_changes(fw
             assert p.text(p.dialog.children[-1]) == 'Crossfeed: Paused'
         else:
             assert len(fw.calls('timer_add')) == timers
-        assert p.labels(1)[1:] == ['On', 'Hold · 110%'] and p.labels(2)[1] == 'Low'
+        if i == 0:  # Resuming keeps the saved controls.
+            assert p.labels(1)[1:] == ['On', 'Hold · 110%'] and p.labels(2)[1] == 'Low'
+        else:
+            assert p.labels(1)[1:] == ['Auto'] and p.labels(2)[1] == ('Off' if name == 'Studio' else 'Auto')
+            assert pod_value(fw, 'POD_CONTRAST') == (name == 'Spatial')
+        assert pod_value(fw, 'POD_WIDTH') == 6
         assert pod_value(fw, 'POD_ROOM') == (3 if name == 'Spatial' else 4)
         assert pod_value(fw, 'POD_SURROUND') == 1
 
