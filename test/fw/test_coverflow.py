@@ -3853,59 +3853,24 @@ def test_the_covers_wait_for_a_scrub_s_lift_to_follow_the_queue(fw, mcl):
     assert s.goals == [-220]
 
 
-# The queue past its end has no song at its place: the covers stay, and the song after it has nothing to follow from.
-def test_the_covers_stay_for_a_queue_past_its_end_and_the_next_song_has_nothing_to_follow_from(fw, mcl):
-    q = Deques(fw)
-    albums = [Rec(a, path=f'/m/{a}/1.flac') for a in 'ABCDEF']
-    s = Shelf(fw, n=len(albums) + 1, index=0, scoped=0)
-    cf(fw).albums = q.new([r.p for r in albums])
-    fw.var('fw_ctx_mcl_pdeqplaylist', C.c_void_p).value = q.new([albums[0].p, albums[2].p])
-    tail = fw.fn('coverflow_tail', None)
-    tail()  # first sight: album A
-    mcl.pos = 2  # past the queue's end
-    tail()
-    assert not s.goals and not fw.calls('slide_menu_set_value')
-    mcl.pos = 1
-    tail()  # album C, with no last album to follow from
-    assert not s.goals and not fw.calls('slide_menu_set_value')
-
-
-# A song with no album tag is never looked for, as at open: not even where album_cmp would match it to its folder's
-# untagged album.
-@pytest.mark.parametrize('tag', [None, ''], ids=['no album tag', 'an empty album tag'])
-def test_the_covers_never_look_for_a_song_with_no_album_tag(fw, mcl, tag):
+# None of these positions gives the covers an album to follow from when the queue reaches C.
+@pytest.mark.parametrize('pos, tag', [(3, 'B'), (1, None), (1, ''), (1, 'Z')],
+                         ids=['past the end', 'no album tag', 'empty album tag', 'album off the shelf'])
+def test_the_covers_stay_when_the_queue_has_no_album_on_the_shelf(fw, mcl, pos, tag):
     q = Deques(fw)
     albums = [Rec(a, path=f'/m/{a}/1.flac') for a in 'ABC']
-    albums.append(Rec(tag, path='/m/U/1.flac'))  # D: the untagged album of folder U
-    untagged = Rec(tag, path='/m/U/2.flac')
-    s = Shelf(fw, n=len(albums) + 1, index=0, scoped=0)
-    cf(fw).albums = q.new([r.p for r in albums])
-    fw.var('fw_ctx_mcl_pdeqplaylist', C.c_void_p).value = q.new([albums[0].p, untagged.p, albums[2].p])
-    tail = fw.fn('coverflow_tail', None)
-    tail()  # first sight: album A
-    mcl.pos = 1
-    tail()  # D is three albums on
-    assert not s.goals and not fw.calls('slide_menu_set_value')
-    mcl.pos = 2
-    tail()  # album C, with no last album to follow from
-    assert not s.goals and not fw.calls('slide_menu_set_value')
-
-
-# An album among none of the covers is not followed to, and the song after it has no album to follow from either.
-def test_the_covers_stay_for_an_album_not_among_them_and_the_next_song_has_nothing_to_follow_from(fw, mcl):
-    q = Deques(fw)
-    albums = [Rec(a, path=f'/m/{a}/1.flac') for a in 'ABCDEF']
-    other = Rec('Z', path='/m/Z/1.flac')
+    albums.append(Rec(path='/m/U/1.flac'))  # album_cmp would match an untagged song in this folder
+    other = Rec(tag, path='/m/U/2.flac')
     s = Shelf(fw, n=len(albums) + 1, index=0, scoped=0)
     cf(fw).albums = q.new([r.p for r in albums])
     fw.var('fw_ctx_mcl_pdeqplaylist', C.c_void_p).value = q.new([albums[0].p, other.p, albums[2].p])
     tail = fw.fn('coverflow_tail', None)
     tail()  # first sight: album A
-    mcl.pos = 1
-    tail()  # Z is not among them
+    mcl.pos = pos
+    tail()
     assert not s.goals and not fw.calls('slide_menu_set_value')
     mcl.pos = 2
-    tail()  # album C, with no last album to follow from
+    tail()  # album C
     assert not s.goals and not fw.calls('slide_menu_set_value')
 
 
@@ -3919,9 +3884,13 @@ def test_the_covers_leave_a_glide_in_flight_alone_when_the_queue_moves(fw, mcl, 
     fw.var('fw_ctx_mcl_pdeqplaylist', C.c_void_p).value = q.new([albums[0].p, albums[to].p])
     tail = fw.fn('coverflow_tail', None)
     tail()  # first sight: album A
-    struct.pack_into('<Q', s.raw, O['SLIDE_ANIMATOR'], C.addressof(s.anim))  # the glide stands
+    animator = C.c_void_p.from_address(s.p + O['SLIDE_ANIMATOR'])
+    animator.value = C.addressof(s.anim)
     mcl.pos = 1
     tail()
+    assert animator.value == C.addressof(s.anim) and not s.goals and not fw.calls('slide_menu_set_value')
+    animator.value = None
+    tail()  # settling doesn't replay the change that happened during the glide
     assert not s.goals and not fw.calls('slide_menu_set_value')
 
 
