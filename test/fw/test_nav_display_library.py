@@ -785,14 +785,14 @@ def test_a_clip_within_the_limits_fits(fw, data):
     clip(track(), track(kind=b'soun', codec=b'mp4a')), clip(track(kind=b'soun', codec=b'mp4a')), clip(track(), track()), clip(entries=2),
     clip()[:-1], clip(last=True)[:-1], clip()[:-2008], clip(last=True)[:2040], clip(more=atom(b'mvex')), atom(b'moov') + atom(b'mdat', b'x'),
     clip(media=0), clip(times=((1, 0), (1, 2))), clip(times=((0, 1), (125, 1))),
-    clip(edits=((5000, 0), (5000, 0))), clip(edits=((5001, 0),)), clip(edits=((1 << 32, 0),), v1=True),
+    clip(edits=((5000, 0), (5000, 0))), clip(edits=((5001, 0),)), clip(edits=((1 << 32, 0),), v1=True), clip(edits=((0, 0),)),
     clip(scale=1000, times=((100, 10), (1, 4000))), clip(edits=((201, -1), (4800, 0)), times=((120, 1),)),
     clip(edits=((5000, 0),), v1=True).replace(b'elst\1', b'elst\2')],
     ids=['empty', 'a GIF', 'zeros', '375 wide', 'on its side', '640x360', 'HEVC', 'High 10', 'High 4:2:2', 'High 4:4:4', '126 frames',
          '126 in two runs', 'over 5 s', '30 fps', '50 fps', '6 s', 'no times', 'no frame', 'no time scale', 'frames of no time',
          'time past 32 bits', 'a count that wraps', 'sound', 'only sound', 'two videos', 'two descriptions', 'media cut short',
          'header cut short', 'no media', 'no header', 'more in fragments', 'an empty header', 'empty media', 'zero delay', 'empty run',
-         'repeated edit', 'long edit', '64-bit long edit', '100 fps burst', 'gap takes it past 5 s', 'version 2 edit'])
+         'repeated edit', 'long edit', '64-bit long edit', 'edit of no time', '100 fps burst', 'gap takes it past 5 s', 'version 2 edit'])
 def test_a_clip_past_the_limits_or_broken_does_not_fit(fw, data):
     assert clip_fits(fw, data) == 0
 
@@ -912,7 +912,8 @@ def copied(slot):
 
 
 @pytest.mark.parametrize('mark, ticked', [(None, 'Default'), (b'a\nwave.mp4', 'wave.mp4'), (b'b\nZed.MP4', 'Zed.MP4'),
-                                          (b'b\ngone.mp4', None), (b'c\nwave.mp4', 'Default')])
+                                          (b'b\ngone.mp4', None), (b'c\nwave.mp4', 'Default'), (b'a', 'Default'),
+                                          (b'a wave.mp4', 'Default')])
 def test_the_startup_picker_lists_default_then_the_cards_clips_by_name(fw, mark, ticked):
     """The slot names a file on the card. A missing pick ticks nothing."""
     start = Startup(fw, ['wave.mp4', 'notes.txt', '.hidden.mp4', 'Zed.MP4', 'alpha.mp4', 'mp4', 'old.gif',
@@ -1178,6 +1179,29 @@ def test_usb_mode_waits_for_the_killed_child_before_clearing_its_slot(fw):
     assert not any(p.startswith(f'{BOOT_PICK}-a.') for p in start.files)
 
 
+@pytest.mark.parametrize('errno, asked', [(10, 1), (4, 2)], ids=['ECHILD', 'EINTR'])
+def test_usb_mode_waits_on_through_eintr_but_not_for_a_child_that_is_gone(fw, errno, asked):
+    """waitpid failing with EINTR says nothing about the killed child, so it is asked again 20 ms on; any other failure
+    (ECHILD: none to reap) ends the wait at once. The slot is emptied either way."""
+    start = Startup(fw, ['wave.mp4'], {f'{CLIP_DIR}/wave.mp4': clip()})
+    started(Ui(fw), start)
+    start.files[f'{BOOT_PICK}-a.mp4'] = b'partial'
+    waits: list = []
+    sleeps: list = []
+    def waitpid(pid, *_):
+        waits.append(pid)
+        if len(waits) > 1:
+            return pid  # asked again, it is reaped
+        start.disk.errno()[0] = errno
+        return -1
+    fw.mock('fw_waitpid', waitpid)
+    fw.mock('sleep_ms', lambda ms, *_: sleeps.append(ms))
+    fw.mock('stock_usbmode_trampoline', lambda *_: 3)
+    fw.fn('ringnav_usbmode', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_void_p)(None, None, None, None)
+    assert waits == [100] * asked and sleeps == [20] * (asked - 1)
+    assert f'{BOOT_PICK}-a.mp4' not in start.files
+
+
 def test_the_picker_clears_the_slot_no_one_names_when_it_opens(fw):
     start = Startup(fw, ['wave.mp4'], {BOOT_PICK: b'a\nwave.mp4', **copied('a'), **copied('b')})
     start.page(Ui(fw))
@@ -1332,6 +1356,25 @@ def test_a_pick_while_one_is_prepared_waits_for_it(fw):
     page = start.page(ui)
     start.pick(ui, page, 'Default')
     assert start.toasts == ['Preparing startup screen'] and len(fw.calls('fw_fork')) == 1 and start.back == 1
+
+
+@pytest.mark.parametrize('stuck', [f'{BOOT_PICK}-a.mp4', f'{BOOT_PICK}-b.jpg'], ids=['slot a', 'slot b'])
+def test_default_stays_on_the_picker_if_a_slot_cannot_be_cleared(fw, stuck):
+    """After the marker, slot a is cleared, then slot b: a file of either that cannot be removed is told, on the page."""
+    before = {BOOT_PICK: b'a\nwave.mp4', **copied('a'), **picture('b')}
+    start = Startup(fw, ['wave.mp4'], dict(before))
+    def unlink(path, *_):
+        name = C.string_at(path).decode()
+        if name == stuck:
+            start.disk.errno()[0] = 30  # EROFS
+            return -1
+        start.files.pop(name, None)
+        return 0
+    fw.mock('fw_unlink', unlink)
+    ui = Ui(fw)
+    start.pick(ui, start.page(ui), 'Default')
+    assert start.toasts == [FAILED] and not start.back
+    assert start.files == {stuck: before[stuck]}
 
 
 def test_default_removes_the_animation_and_goes_back(fw):
