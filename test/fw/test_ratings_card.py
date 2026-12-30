@@ -347,6 +347,20 @@ def test_an_album_without_its_artist_is_named_by_its_folder(fw, st):
     assert lib.run() and lib.copy() == RC_HEADER + b'album\t5\tSet\t\t/mnt/mmc/Disc Set\n' + RC_END  # disc folders as one
 
 
+def test_an_album_with_no_name_is_named_by_its_folder_and_reads_back(fw, st):
+    lib = Library(fw)
+    path = b'/mnt/mmc/Loose/a.flac'
+    lib.song(path, b'', b'Band')
+    lib.rate_album(b'', b'Band', path, 5)
+    key = lib.album_id(record(lib.keep, path, b'', b'Band'))
+    assert lib.run() and lib.copy() == RC_HEADER + b'album\t5\t\tBand\t/mnt/mmc/Loose\n' + RC_END
+    lib.keep_fn(1, key, 0)  # a reset, the card left in
+    del lib.card.files[RC_MINE]
+    fw.fn('ratings_copy_due', None)()
+    assert lib.kept(1, key) == 0
+    assert lib.run() and lib.kept(1, key) == 5
+
+
 def test_the_unknown_album_card_is_one_album(fw, st):
     lib = Library(fw)
     assert lib.keep_fn(1, lib.album_id(record(lib.keep, rid=-1)), 2) == 1
@@ -364,6 +378,16 @@ def test_a_name_with_a_tab_or_a_line_break_is_named_by_its_key(fw, st):
     assert lib.run()
     song, album = lib.listen_key(record(lib.keep, path)), lib.album_id(record(lib.keep, path, b'X\tY', b'Z\r'))
     assert lib.copy() == RC_HEADER + key_line(1, 0, song) + key_line(3, 1, album) + RC_END
+
+
+@pytest.mark.parametrize('album, artist', [(b'X\tY', b'Z'), (b'X', b'Y\nZ')], ids=['album', 'album artist'])
+def test_an_album_with_one_tag_that_would_break_a_line_is_named_by_its_key(fw, st, album, artist):
+    lib = Library(fw)
+    path = b'/mnt/mmc/a.flac'
+    lib.song(path, album, artist)
+    lib.rate_album(album, artist, path, 3)
+    key = lib.album_id(record(lib.keep, path, album, artist))
+    assert lib.run() and lib.copy() == RC_HEADER + key_line(3, 1, key) + RC_END
 
 
 def test_a_rating_whose_song_left_the_library_is_named_by_its_key(fw, st):
@@ -700,6 +724,23 @@ def test_an_unrecorded_export_is_not_imported_over_a_later_edit(fw, failure):
     assert not lib.words(0)
 
 
+@pytest.mark.parametrize('failure', ['sync', 'record'])
+def test_an_unrecorded_export_edited_on_the_card_since_is_imported(fw, failure):
+    """The record still can't be made: it was for the copy before the edit, so it no longer holds the read off."""
+    lib = Library(fw)
+    a, b = b'/mnt/mmc/a.flac', b'/mnt/mmc/b.flac'
+    lib.song(a), lib.song(b)
+    lib.rate(a, 3)
+    fw.mock('fw_fileno', lambda f, *_: f)
+    if failure == 'sync':
+        fw.mock('fw_fsync', lambda fd, *_: -int(lib.card.open[fd][0] == RC_FILE))
+    else:
+        rename_fails_onto(lib, RC_MINE)
+    assert lib.run() and lib.rc().pending and RC_MINE not in lib.card.files
+    lib.card.files[RC_FILE] = lib.copy().replace(RC_END, b'song\t4\t' + b + b'\t\n' + RC_END)
+    assert lib.run() and lib.kept(0, lib.listen_key(record(lib.keep, b))) == 4
+
+
 class MineFaults:
     """A read error (EIO) at the open of RC_MINE, while bad; every other file as Files has it."""
     def __init__(self, lib):
@@ -836,6 +877,30 @@ def test_another_q2_s_copy_not_read_to_its_end_stays_on_the_card(fw, st, fault):
         fw.fn('ratings_copy_due', None)()
     assert lib.run(100) and lib.words(0) == {lib.listen_key(record(lib.keep, first)) & ~7 | 3, lib.listen_key(record(lib.keep, last)) & ~7 | 4}
     assert lib.copy().startswith(RC_HEADER) and lib.copy().endswith(rc_end(theirs))
+
+
+def test_a_ratings_table_that_cant_be_read_leaves_the_card_s_copy_for_a_later_pass(fw, st):
+    """No line is taken in: not the album's or the artist's either, whose tables could be read."""
+    theirs = RC_HEADER + b'song\t3\t/mnt/mmc/a.flac\t\nalbum\t4\tTheirs\tBand\t\nartist\t5\tBand\n'
+    lib = Library(fw, {RC_FILE: theirs})
+    card = lib.card
+
+    def opened(path, mode, *_):
+        if C.string_at(path) == b'/mnt/data/ringnav-ratings':
+            card.errno()[0] = 5  # EIO
+            return 0
+        return card.fopen(path, mode)
+
+    fw.mock('fw_fopen', opened)
+    assert lib.run() and lib.copy() == theirs and not lib.saves()
+    fw.mock('fw_fopen', card.fopen)
+    fw.fn('ratings_copy_due', None)()
+    assert lib.run()
+    song = lib.listen_key(record(lib.keep, b'/mnt/mmc/a.flac'))
+    album = lib.album_id(record(lib.keep, b'/mnt/mmc/a.flac', b'Theirs', b'Band'))
+    artist = fw.fn('artist_id', C.c_uint, C.c_char_p)(b'Band')
+    assert (lib.kept(0, song), lib.kept(1, album), lib.kept(2, artist)) == (3, 4, 5)
+    assert lib.copy().endswith(rc_end(theirs))
 
 
 def test_a_copy_that_grows_before_its_lines_are_read_is_read_again_by_the_next_pass(fw, st):
@@ -1384,6 +1449,31 @@ def test_a_favourite_whose_file_isnt_on_the_card_stays_after_a_win(fw, st):
     assert b'song\t5\t' + M + b'mine.flac\t\n' in lib.copy() and lib.copy().endswith(rc_end(theirs))
 
 
+def test_a_favourite_stock_s_quoted_copies_would_overrun_stays_after_a_win(fw, st):
+    """With each ' doubled, a name of 0x218 bytes or a path of 0x400 stays; one a byte shorter goes."""
+    kept, image = b'/mnt/mmc/F/00.flac', b'/mnt/mmc/F/01.flac'
+    under = b'/mnt/mmc/' + b"'" * 504 + b'a.flac'  # quoted: 0x3ff bytes
+    over = b'/mnt/mmc/' + b"'" * 505 + b'.flac'  # 0x400
+    theirs = RC_HEADER + b'song\t5\t' + kept + b'\t\n' + rc_end(OLDER)
+    lib = Library(fw, {RC_FILE: theirs, RC_MINE: fnv_mine(OLDER, whole=True)})
+    for path, cue, name in ((kept, 0, None), (image, 1, b"'" * 267 + b'a'), (image, 2, b"'" * 268),  # 0x217, 0x218
+                            (under, 0, b'under'), (over, 0, b'over')):
+        lib.song(path, cue=cue, table=lib.myfav, name=name)
+        lib.file(path)
+    favs = list(lib.myfav)
+    assert lib.run(100) and lib.myfav == [favs[0], favs[2], favs[4]]
+
+
+def test_a_full_page_of_favourites_with_none_to_remove_goes_on_to_the_next(fw, st):
+    path, page = b'/mnt/mmc/F/mix.flac', define('RC_PAGE')  # a CUE sheet's tracks, a row each
+    theirs = RC_HEADER + b''.join(b'song\t5\t%s\t%d\n' % (path, i) for i in range(1, page + 1)) + rc_end(OLDER)
+    lib = Library(fw, {RC_FILE: theirs, RC_MINE: fnv_mine(OLDER, whole=True)})
+    lib.file(path)
+    for i in range(1, page + 2):
+        lib.song(path, cue=i, table=lib.myfav)
+    assert lib.run(100) and [int(f[2]) for f in lib.myfav] == list(range(1, page + 1))
+
+
 def rename_fails_onto(lib, path):
     """rename fails onto path alone (None: onto none)."""
     lib.fw.mock('fw_rename', lambda old, new, *_: -1 if C.string_at(new).decode() == path else lib.card.rename(old, new))
@@ -1547,6 +1637,18 @@ def test_a_ratings_import_keeps_the_first_hearts_across_index_growth(fw):
     lib = Library(fw, {RC_FILE: RC_HEADER + lines})
     assert lib.run(100) and lib.words(0) == {key | 3 for key in keys}
     assert all(lib.kept(0, key) == 3 for key in keys)
+
+
+def test_a_full_ratings_table_takes_no_new_song_from_a_copy_and_the_read_goes_on(fw, st):
+    full = struct.pack(f'<{O["RATE_SLOTS"]}I', *(i * 8 + 1 for i in range(1, O['RATE_SLOTS'] + 1)))
+    theirs = RC_HEADER + b'song\t3\t/mnt/mmc/a.flac\t\nartist\t4\tBand\n'
+    lib = Library(fw, {RC_FILE: theirs, '/mnt/data/ringnav-ratings': full})
+    assert lib.run()
+    assert lib.kept(0, lib.listen_key(record(lib.keep, b'/mnt/mmc/a.flac'))) == 0
+    assert lib.kept(2, fw.fn('artist_id', C.c_uint, C.c_char_p)(b'Band')) == 4
+    saves = lib.saves()  # the stubs' log fills with the copy's key lines, after these
+    assert '/mnt/data/ringnav-artist-ratings.tmp' in saves and '/mnt/data/ringnav-ratings.tmp' not in saves
+    assert lib.card.files['/mnt/data/ringnav-ratings'] == full
 
 
 @pytest.mark.parametrize('marked', [False, True], ids=['adds', 'wins'])
