@@ -2232,6 +2232,41 @@ void hci_command(void *buf) {
     if (before[0] != after[0]) hci_futex((volatile int *)PLAY_FLAG, 129, 1, 0);
 }
 
+/* After an HTTP seek the next read can wait ten seconds, longer than the command
+ * thread gives the player (six missed heartbeats). Keep the read and retry limits.
+ * Only the main thread can report progress, never a preload. Stop or Next abandons
+ * the old stream. A second seek still needs it, so leave that one to the decoder.
+ * This covers the socket reads only. Connection setup can still block. */
+static int stream_stopping(void) {
+    return (NEXT_FLAG || STOP_FLAG) && hci_id(4222) == hci_id(4020);
+}
+static int stream_ready(unsigned fd, unsigned *fds, int seconds) {
+    while (seconds-- > 0 && !stream_stopping()) {
+        long slice[2] = { 1, 0 };
+        fds[fd / 32] = 1u << (fd % 32); /* select clears the single socket on timeout */
+        int ret = select(fd + 1, fds, 0, 0, slice);
+        /* Even a run of short reads can keep the decoder here for six seconds.
+         * Stock's heartbeat takes its own lock. gettid == getpid on the main thread. */
+        if (ret >= 0 && hci_id(4222) == hci_id(4020)) ((int (*)(void))0x42b688u)();
+        if (ret) return ret;
+    }
+    return 0;
+}
+int hci_stream_wait(int n, unsigned *fds, void *w, void *e, long *timeout) {
+    if (n < 1 || n > 1024) return select(n, fds, w, e, timeout);
+    return stream_ready(n - 1, fds, timeout[0]);
+}
+/* The response header, including on a retry, uses recv with a six-second timeout. */
+int hci_stream_header(int fd, void *buf, unsigned count, int flags) {
+    unsigned fds[32] = { 0 };
+    if ((unsigned)fd < 1024 && stream_ready(fd, fds, 6) <= 0) return -1;
+    return recv(fd, buf, count, flags);
+}
+/* A short read normally reconnects. Keep stock's stop_play check on every try. */
+int hci_stream_end(int type) {
+    return *(volatile int *)(MPCTX + 0x14) || (type == 2 && stream_stopping());
+}
+
 /* A bad DSD file: the DSF and DFF checks (0x47ca34, 0x47a69c), past their magic, and the SACD ISO
  * check (0x478934) store the global stop, code 2, and the probe loop (0x4864e4) stops on it. On
  * the preload thread (0x42b930) that stops the song still playing, about 5 s before its end. There
@@ -2452,6 +2487,12 @@ __asm__(".set push\n.set noreorder\n.set noat\n"
         "beqz $v0, 1f\nnop\nj 0x5b7e08\nnop\n"
         /* $s4 is still the packet's size: stock's epilogue returns it. */
         "1:\nj 0x5b8478\nnop\n"
+        /* At 0x48c3e0 the FLAC probe needs two sync bytes. Cancelling an HTTP read can leave
+         * ds_get_packet's pointer ($a0, delay slot) null or its length ($v0) zero or negative.
+         * Stock's bad-header exit returns -1.0f with $v0 set by 0x48c494. */
+        ".globl seek_packet\nseek_packet:\nbeqz $a0, 1f\nslti $v1, $v0, 2\n"
+        "bnez $v1, 1f\nori $a2, $zero, 0xfff8\nj 0x48c3e8\nnop\n"
+        "1:\nj 0x48c4cc\nlui $v0, 0x88\n"
         /* From 0x48e19c: $a0 at $a3 is the scan's end, no sync found; a found one is below it. */
         ".globl seek_nosync\nseek_nosync:\nlw $v0, 0x30($sp)\nbne $a0, $a3, 1f\nnop\n"
         "lui $a1, 1\naddiu $a1, $a1, -1\nsubu $a0, $v0, $a1\n"

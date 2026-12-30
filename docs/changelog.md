@@ -17,6 +17,7 @@
     - A missing or damaged DSE room file no longer makes playback jump in volume.
   - **Playback and controls**
     - **Bluetooth AAC** keeps audio timestamps continuous across pauses to prevent silence when you resume from your earbuds.
+    - If an online song stalls after a seek, the player stays open while it waits for data. You can still stop or skip the song.
     - In an album or **Library → Songs**, turn the wheel up from the first song to select **Play All**.
     - From settings opened via **Quick Settings** or the **DSP Panel**, hold **Return** to go back to Now Playing or Home.
     - Playback buttons now control the player you have open. Switching to **AirPlay** mid-crossfade keeps both songs playing without headphone effects.

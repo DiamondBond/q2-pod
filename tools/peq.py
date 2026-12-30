@@ -16,6 +16,13 @@ CMD_DONE = (0x42d824, 0x0c10afa0)  # jal 0x42be80, the command handler
 # Stopped, the idle loop's usleep(10000) becomes a futex wait on the play flag, which the command handler's
 # wrapper wakes (CMD_DONE; peq_player.c, docs/internals.md#battery).
 IDLE_WAIT = (0x42da28, 0x0c2b71bc)  # jal usleep
+# HTTP's response recv and the single-socket select for later bytes. Wrap the retry
+# loop's load of mpctx->stop_play too, so a skip needn't wait out five reconnects.
+STREAM_HOOKS = ((0x4c2570, jal(0xadd130), 'hci_stream_header'),
+                (0x4c2b84, jal(0xadc450), 'hci_stream_wait'),
+                (0x4a62f4, 0x8e42b270, 'hci_stream_end'))
+STREAM_WORDS = ((0x4a62f8, 0x8c420014, 0x8e040018),  # lw $a0,0x18($s0) passes the stream type in the delay slot
+                (0x4a635c, 0x1622ffe6, 0x1622ffe5))  # include the call on every retry
 # The audio demuxer's seek slot (demuxer_desc_audio at 0x8a1230) holds demux_audio_seek; see docs/internals.md.
 SEEK_SLOT, STOCK_SEEK = 0x8a125c, 0x48dd5c
 # demux_audio_open's calls to the ID3v2 frame walker (0x48f260) that feeds ReplayGain; see docs/internals.md.
@@ -105,6 +112,8 @@ PRELOAD_CLOSE = ((0x42c2c4, 0x24030002, 'preload_close'), (0x42c9f4, 0x24030002,
 # A FLAC seek keeps the file's end (peq_player.c, docs/internals.md#a-flac-seek-near-the-end): the decoder's seek
 # gate's failure exit, and the seek's sync scan finding none in what's left of the file.
 FLAC_GATE = (0x5b9114, 0x1000fd74, 'flac_gate')       # b 0x5b86e8
+# The FLAC probe needs a sync word. An interrupted network seek can return an empty packet.
+SEEK_PACKET = (0x48c3e0, 0x3406fff8, 'seek_packet')  # ori $a2, $zero, 0xfff8
 SEEK_NOSYNC = (0x48e19c, 0x8fa20030, 'seek_nosync')   # lw $v0, 0x30($sp)
 SEEK_WORDS = ((0x48e1a0, 0x00822023, 0),           # subu $a0, $a0, $v0, now in seek_nosync
               (0x48dfc8, 0x03c0a825, 0),           # move $s5, $fp: the probe loop's exit keeps the probed position
@@ -362,8 +371,8 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
                       '.data ALIGN(0x10000) : { __data = .; *(.data*) *(.sdata*) *(.got) } .bss : { *(.bss*) *(.sbss*) } '
                       '__end = .; /DISCARD/ : { *(.comment) *(.note*) *(.pdr) *(.mdebug*) '
                       '*(.MIPS.abiflags) *(.reginfo) } }')
-    jal_hooks = (*DAC_RELEASE, MIXER_VOLUME, PCM16, PRELOAD_FAILED, FORCED_EOF, EXIT_HOLD, *STOP_SITES, *STOP_STORES, COLD_CLEAR)
-    j_hooks = (*PROBE_STOP, PRELOAD_PUBLISH, STOP_FILL, *PRELOAD_CLOSE, FLAC_GATE, SEEK_NOSYNC)
+    jal_hooks = (*STREAM_HOOKS, *DAC_RELEASE, MIXER_VOLUME, PCM16, PRELOAD_FAILED, FORCED_EOF, EXIT_HOLD, *STOP_SITES, *STOP_STORES, COLD_CLEAR)
+    j_hooks = (*PROBE_STOP, PRELOAD_PUBLISH, STOP_FILL, *PRELOAD_CLOSE, FLAC_GATE, SEEK_PACKET, SEEK_NOSYNC)
     run('ld.lld', '-m', 'elf32ltsmip', '--gc-sections', '-T', script, '-e', 'peq_open', '--undefined=mp3_seek', '--undefined=id3_gain',
         '--undefined=mp3_private_alloc', '--undefined=mp3_filter_entry', '--undefined=mp3_close', '--undefined=mp3_read', '--undefined=mp3_fill',
         '--undefined=hci_idle_wait',
@@ -387,7 +396,7 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
     for a, s, n in j_hooks:
         patch_word(data, a, s, j(ps[n]), n)
     for a, s, v in (*EQ_RATE_GATES, *MIXER_WORDS, MQA_OFF, *USB_BUFFER, *PRELOAD_FAIL_STORES, *STOP_NOPS, *SEEK_WORDS, *FLAC_META_EOF,
-                    *MEDIA_INFO_NULL, LAVF_PRIV, MOV_EDITS, VOLUME_FLOAT, PCM16_SCALE):
+                    *STREAM_WORDS, *MEDIA_INFO_NULL, LAVF_PRIV, MOV_EDITS, VOLUME_FLOAT, PCM16_SCALE):
         patch_word(data, a, s, v, 'player word')
     patch_word(data, SEEK_SLOT, STOCK_SEEK, ps['mp3_seek'], 'Audio demuxer seek slot')
     patch_word(data, RS_OPEN_SLOT, RS_OPEN, ps['rs_open'], 'Resampler open slot')
