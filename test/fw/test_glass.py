@@ -19,6 +19,7 @@ from test_theme_pictures import picked
 
 GLASS = (b'controls raised', b'material glass', b'corners 13 6 1', b'accent #3988FF',
          b'accent #3988FF Blue', b'color bg #090B10', b'color text #F7F9FF')
+NO_GLASS = tuple(line for line in GLASS if line != b'material glass')
 
 
 @pytest.mark.parametrize('motion', [False, True])
@@ -267,14 +268,15 @@ def test_cover_flow_keeps_the_theme_inks_through_the_style_hook(fw, card, st, pa
             assert ui[label].props['_final_n'] == 1
 
 
-@pytest.mark.parametrize('blurred', [False, True])
-def test_a_glass_track_panel_keeps_the_shelfs_blur_in_the_gap_and_behind_its_card(fw, card, blurred):
+@pytest.mark.parametrize('glass, blurred', [(True, False), (True, True), (False, True)])
+def test_only_a_glass_track_panel_keeps_the_shelfs_blur_in_the_gap_and_behind_its_card(fw, card, glass, blurred):
     from test_nav_loop import Flip
-    picked(fw, card, {}, lines=GLASS + (b'coverflow popup',))
+    picked(fw, card, {}, lines=(GLASS if glass else NO_GLASS) + (b'coverflow popup',))
     fw.fn('cf_restyle', None)()
     c, fl, fx = cover.cf(fw), fw.var('fl', Flip), fw.var('fx', cover.Fx)
     c.covers, fl.panel, fl.sheet, fl.card = 11, 12, 13, 202
     fx.frame, fx.blur, fx.blurred = 14, 15, blurred
+    kept = glass and blurred
     paint = fw.fn('coverflow_render__flip_paint', C.c_int, C.c_void_p, C.c_void_p)
     canvas = cover.Canvas(fw)
     assert paint(c.covers, canvas.p) == 1
@@ -282,20 +284,20 @@ def test_a_glass_track_panel_keeps_the_shelfs_blur_in_the_gap_and_behind_its_car
     gap = (cover.CX - 24, 0, 48, h)
     assert canvas.images[:2] == [(fx.frame, (24, 0, 163, h), (0, 0, 163, h)),
                                 (fx.frame, (187, 0, 164, h), (211, 0, 164, h))]
-    assert canvas.images[2:] == ([(fx.frame, gap, gap)] if blurred else [])
-    assert (gap in [r[1:] for r in canvas.rects]) == (not blurred)
+    assert canvas.images[2:] == ([(fx.frame, gap, gap)] if kept else [])
+    assert (gap in [r[1:] for r in canvas.rects]) == (not kept)
     assert canvas.fills[-1] == 0x12345678
     canvas.images.clear()
     assert paint(fl.sheet, canvas.p) == 0
     y = 320 - fw.fn('client_h', C.c_int)() + 9
     sample = (fx.blur, (40, y, 294, 208 - y), (0, 0, 294, 208 - y))
-    assert canvas.images == ([sample] if blurred else [])
-    assert paint(fl.panel, canvas.p) == 0 and canvas.images == ([sample] if blurred else [])
+    assert canvas.images == ([sample] if kept else [])
+    assert paint(fl.panel, canvas.p) == 0 and canvas.images == ([sample] if kept else [])
 
 
-@pytest.mark.parametrize('blurred', [False, True])
-def test_the_edge_on_turn_parts_the_covers_and_keeps_the_background(fw, card, blurred):
-    picked(fw, card, {}, lines=GLASS)
+@pytest.mark.parametrize('glass, blurred', [(True, False), (True, True), (False, True)])
+def test_the_edge_on_turn_parts_the_covers_and_only_glass_keeps_a_blur_in_the_gap(fw, card, glass, blurred):
+    picked(fw, card, {}, lines=GLASS if glass else NO_GLASS)
     fw.fn('cf_restyle', None)()
     fw.var('fx', cover.Fx).blurred = blurred
     width, height, pitch = cover.VIEW_W, cover.FLIP_H, cover.VIEW_W + 1
@@ -307,10 +309,35 @@ def test_the_edge_on_turn_parts_the_covers_and_keeps_the_background(fw, card, bl
     render(frame, pitch, cover.ONE // 2, tex)
     paper = frame[(height - 1) * pitch]
     left, right = cover.CX - 12, cover.CX + 12
-    gap = row[left:right] if blurred else [paper] * 24
+    gap = row[left:right] if glass and blurred else [paper] * 24
     assert frame[:width] == row[12:cover.CX] + gap + row[cover.CX:-12]
     assert frame[-pitch:-1] == [paper] * width and paper not in row
     assert not any(frame[width::pitch])  # never into the stride's padding
+
+
+def test_a_glass_track_panel_opened_before_the_shelf_settles_samples_the_cover_it_turns(fw, card):
+    from test_nav_loop import Flip
+    picked(fw, card, {}, lines=GLASS + (b'coverflow blur on',))
+    cover.Shelf(fw, n=1, index=0, scoped=0)
+    c = cover.cf(fw)
+    c.page, c.albums = 0x7000, 0x5000
+    rec = cover.Rec('One', artist='Band')
+    cover.deque_of(fw, [rec])
+    path = cover.art(fw.fn('album_key', C.c_uint, C.c_void_p)(rec.p))
+    card.files.update({path: b'cover', '/proc/meminfo': b'MemAvailable: 64000 kB\n'})
+    images = cover.Bitmaps(fw, {'file://' + path: (16, 16, cover.rgba(16, 16, lambda x, y: (0, 64, 230, 255)))})
+    fw.fn('cf_restyle', None)()
+    assert fw.fn('fx_open', C.c_int)()
+    fx = fw.var('fx', cover.Fx)
+    fw.var('fl', Flip).panel = 0x6000  # the track panel stands
+    assert not fx.blurred
+    fw.fn('flip_sides', None)()
+    assert fx.blurred == 1  # cf.album (0) + 1
+    bar = 320 - fw.fn('client_h', C.c_int)()
+    blur, rows = cover.pixels_of(images, fx.blur), cover.pixels_of(images, fx.frame)
+    for y in (0, 4, 8):  # above the covers
+        assert rows[y] == blur[y + bar] != [0xff090b10] * cover.VIEW_W  # the blur, not the page's paper
+    fw.fn('fx_close', None)()
 
 
 @pytest.mark.parametrize('borrow', [False, True])

@@ -1303,6 +1303,8 @@ def validate_assets(directory):
     from build import MPRIS
     publisher = read('rootfs.squashfs', MPRIS)
     assert sha(publisher) == manifest['q2mpris_sha256'] and publisher[:4] == b'\x7fELF'
+    for name in ('q2video', 'q2boot', 'q2startup', 'q2mpris', *(['q2remote'] if manifest['dev'] else [])):  # the stack guard
+        assert re.search(r' UND __stack_chk_fail\b', run('readelf', '--dyn-syms', '-W', directory/name)), name
     assert read('rootfs.squashfs', S90PLAY) == expected_start
     assert read('rootfs.squashfs', S11LOGO) == read('stock.squashfs', S11LOGO).replace(*LOGO_HOOK)  # the card's logo, if saved
     # Card apps without root (build.py APP_UID): q2mount, executable, from the mdev script and USB storage's end, and
@@ -1310,6 +1312,10 @@ def validate_assets(directory):
     from build import SD_MOUNT, SD_MOUNT_HOOK, WIFI_CONNECT, WPA_HOOK, PASSWD, PASSWD_HOOK, GROUP, GROUP_HOOK, Q2MOUNT, Q2MOUNT_SH, CARD_MOUNT_FMT, CARD_MOUNT_LINE
     assert read('rootfs.squashfs', SD_MOUNT) == read('stock.squashfs', SD_MOUNT).replace(*SD_MOUNT_HOOK)
     assert read('rootfs.squashfs', WIFI_CONNECT) == read('stock.squashfs', WIFI_CONNECT).replace(*WPA_HOOK)
+    from build import THTTPD_CONF, THTTPD_HOOK
+    conf = read('rootfs.squashfs', THTTPD_CONF)  # the transfer page's server: 16 requests at once, no log in RAM
+    assert conf == read('stock.squashfs', THTTPD_CONF).replace(*THTTPD_HOOK)
+    assert {b'cgilimit=16', b'logfile=/dev/null'} <= set(conf.split(b'\n')) and conf.count(b'logfile=') == 1
     for path, hook in ((PASSWD, PASSWD_HOOK), (GROUP, GROUP_HOOK)):  # APP_UID in audio for bluealsa's dbus policy
         assert read('rootfs.squashfs', path) == read('stock.squashfs', path).replace(*hook)
     from build import Q2WLAN, Q2WLAN_SH
@@ -1317,6 +1323,10 @@ def validate_assets(directory):
         assert read('rootfs.squashfs', path) == script
         mode = next(l for l in run('unsquashfs', '-lls', directory/'rootfs.squashfs', path).splitlines() if l.endswith('/'+path)).split()[0]
         assert mode.startswith('-rwx') and mode[9] == 'x', mode
+    # No file of the image makes its caller root: stock's busybox was the one that did
+    raised = [[l.split()[-1] for l in run('unsquashfs', '-lls', directory/image).splitlines() if 's' in l.split(' ')[0].lower()[1:]]
+              for image in ('stock.squashfs', 'rootfs.squashfs')]
+    assert raised == [['squashfs-root/bin/busybox'], []], raised
     assert demo[fileoff(demo, CARD_MOUNT_FMT):][:20] == CARD_MOUNT_LINE[1]
     assert read('rootfs.squashfs', BLUEALSA2) == read('stock.squashfs', BLUEALSA2).replace(*BT_KEEPALIVE)  # keep-alive 5 s, Receive Audio
     daemon = read('stock.squashfs', BLUETOOTHD)  # a connection the other side opens: 30 s to 1 s
@@ -1421,6 +1431,11 @@ def validate_assets(directory):
         off = fileoff(stock, address)
         assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809
         assert struct.unpack_from('<I', demo, off)[0] == jal(payload_symbols['ringnav_card_umount'])
+    # The transfer page's close (system, jalr $25, its killall of thttpd in $a0) is system.c's, which ends its uploads too.
+    from build import TRANSFER_CLOSE
+    off = fileoff(stock, TRANSFER_CLOSE)
+    assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809
+    assert struct.unpack_from('<I', demo, off)[0] == jal(payload_symbols['ringnav_transfer_close'])
     # The stream thread's copy of a Tidal URL (strcpy, jalr $25) is tidal.c's, which bounds it.
     off = fileoff(stock, TIDAL_URL_COPY)
     assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809
@@ -1437,6 +1452,11 @@ def validate_assets(directory):
         off = fileoff(stock, address)
         assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809
         assert struct.unpack_from('<I', demo, off)[0] == jal(payload_symbols[name])
+    # The stack guard: each file that has it checks it, in the payload's own words
+    from build import GUARDED
+    from peq import UI_SOURCES
+    bare = [n for n in GUARDED if '__stack_chk_fail' not in run('readelf', '-sW', directory/(f'{n}.o' if n in UI_SOURCES else f'{n[:-2]}.o'))]
+    assert not bare and {'__stack_chk_guard', '__stack_chk_fail', 'guarded_main'} <= set(payload_symbols), bare
     # The encoder thread's ts_read call goes through ringnav_ts_read (playback.c wheel_sample).
     off = fileoff(stock, WHEEL_TS_READ[0])
     assert struct.unpack_from('<I', stock, off)[0] == WHEEL_TS_READ[1]
@@ -1461,6 +1481,12 @@ def validate_assets(directory):
     ps = symbols(directory/'peq'/'peq.elf')
     flac = flac_words(True, ps)
     gates += [fileoff(old, a) for a, _, _ in flac]
+    # The entry's lui and addiu of main, now guarded_main's, whose object is one that has the stack guard.
+    from peq import MAIN_HI, MAIN_LO
+    gates += [fileoff(old, a) for a, _ in (MAIN_HI, MAIN_LO)]
+    hi, lo = (struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _ in (MAIN_HI, MAIN_LO))
+    assert (hi >> 16, lo >> 16) == (0x3c04, 0x2484) and (hi << 16) + ((lo & 0xffff ^ 0x8000) - 0x8000) & 0xffffffff == ps['guarded_main']
+    assert '__stack_chk_fail' in run('readelf', '-sW', directory/'peq/peq_player.c.o')
     # Lossy gapless: the window's room and the kept edit list.
     from peq import LAVF_PRIV, MOV_EDITS
     gates += [fileoff(old, a) for a, _, _ in (LAVF_PRIV, MOV_EDITS)]

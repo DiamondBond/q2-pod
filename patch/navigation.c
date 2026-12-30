@@ -3647,9 +3647,11 @@ int ringnav_keydown(void *ctx, event_t *event) {
     if (st.tone_key) g_keytone_flag = 0;
     int result = stock_keydown_trampoline(ctx, event);
     if (st.tone_key) g_keytone_flag = tone;
-    /* Coverflow moves on release; stop the press before it navigates the focused list below. */
+    /* Wheel Typing and Coverflow move on release. Stop the press before the focused edit
+     * takes it as Left or Right, or the list behind Coverflow navigates. */
     if (!result && (key == KEY_PREV || key == KEY_NEXT) && top &&
-        !tk_strcmp(widget_get_prop_str(top, "name", ""), "coverflow_page"))
+        ((top == kb_wheel_win && usable()) ||
+         !tk_strcmp(widget_get_prop_str(top, "name", ""), "coverflow_page")))
         return STOP;
     return result;
 }

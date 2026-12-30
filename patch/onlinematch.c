@@ -286,6 +286,7 @@ void album_note(char *out, unsigned n, const lyr_job *job) {
 /* clang-format off */
 #define LRCLIB_MAX (512 << 10)       /* up to 20 results, each with plain and synced text */
 #define COVER_MAX (256 << 10)        /* 10 MusicBrainz releases or 5 iTunes albums: ~15 KB in all */
+#define RESULTS_MAX 20               /* LRCLIB's most; MusicBrainz is asked for 10, iTunes for 5 */
 #define JSON_DEPTH 32                /* a reply's levels; MusicBrainz's, the deepest, has under 10 */
 #define COVER_FILL 10                /* our candidates stop at this list size; stock's sources fill to 12 */
 /* clang-format on */
@@ -360,6 +361,14 @@ static void *json_parse(const char *body) {
     return cJSON_Parse(body);
 }
 
+/* How many of a cJSON array's items to read: a service's own limit at most, whatever it sent.
+ * cJSON_GetArrayItem walks the list from its start each time, so a reply of nothing but commas and
+ * digits would keep the match thread, and USB storage waiting for it, for minutes. */
+static int results(void *list) {
+    int n = list ? cJSON_GetArraySize(list) : 0;
+    return n < RESULTS_MAX ? n : RESULTS_MAX;
+}
+
 /* A string member of a cJSON object, or 0. */
 static const char *str(void *json, const char *name) {
     void *v = json ? cJSON_GetObjectItem(json, name) : 0;
@@ -404,7 +413,7 @@ static int lrclib_search(const char *title, const char *artist, const char *out,
     }
     void *json = json_parse(body);
     const char *synced = 0, *words = 0;
-    for (int i = 0, n = json ? cJSON_GetArraySize(json) : 0; i < n && !synced; ++i) {
+    for (int i = 0, n = results(json); i < n && !synced; ++i) {
         void *r = cJSON_GetArrayItem(json, i);
         const char *s = str(r, "syncedLyrics");
         if (s && *(s = lrc_body(s)))
@@ -487,7 +496,8 @@ static void *lrc_song(const char *name) {
     return 0;
 }
 
-/* tmp copied to lrc through lrc.part, renamed once whole. 1 on success, 0 before rename,
+/* tmp copied to lrc through lrc.part, renamed once whole and, on the card, synced, so lyrics
+ * already at lrc stay until the new ones are safe. 1 on success, 0 before rename,
  * -1 if the final sync failed: leave any previous shadow copy alone. lrc may be as long as the
  * 0x400-byte snprintf stock names a picked cover's .downpic copy with (COPY_CALLS); a longer one
  * copies nothing. Whatever has the .part name is unlinked first and the .part made anew ("x"), so
@@ -502,8 +512,9 @@ static int lrc_copy(const char *tmp, const char *lrc) {
     while (ok && (got = fread(buf, 1, sizeof buf, in))) ok = fwrite(buf, 1, got, out) == got;
     if (in && ferror(in)) ok = 0; /* cut short, not at its end */
     if (in) fclose(in);
-    if (out && fclose(out)) ok = 0; /* a failed write shows at close */
-    if (ok && !rename(part, lrc)) return !strncmp(lrc, "/tmp/", 5) || sync_file(lrc) ? 1 : -1;
+    if (out && fclose(out)) ok = 0;      /* a failed write shows at close */
+    int ram = !strncmp(lrc, "/tmp/", 5); /* nothing to sync */
+    if (ok && (ram || sync_file(part)) && !rename(part, lrc)) return ram || sync_file(lrc) ? 1 : -1;
     unlink(part);
     return 0;
 }
@@ -761,7 +772,7 @@ static void covers(void) {
      * timeout, not two, before stock's sources); ask iTunes anyway if one service is down alone. */
     if (mb && !body) return;
     void *json = json_parse(body), *list = json ? cJSON_GetObjectItem(json, "releases") : 0;
-    n = list ? cJSON_GetArraySize(list) : 0;
+    n = results(list);
     /* a release group's chosen front once; at most 4 groups asked, on one handle */
     void *caa_curl = 0;
     for (int i = 0; i < n && groups < 4 && online_getsize_coverlist() < COVER_FILL; ++i) {
@@ -780,7 +791,7 @@ static void covers(void) {
     body = itunes_url(url, sizeof url, album, artist) ? get(url, COVER_MAX, 0, 0) : 0;
     json = body ? json_parse(body) : 0;
     list = json ? cJSON_GetObjectItem(json, "results") : 0;
-    n = list ? cJSON_GetArraySize(list) : 0;
+    n = results(list);
     for (int i = 0; i < n && online_getsize_coverlist() < COVER_FILL; ++i) {
         const char *art = str(cJSON_GetArrayItem(list, i), "artworkUrl100");
         if (!art || strlen(art) >= 0x200) continue;

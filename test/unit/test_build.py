@@ -1501,15 +1501,16 @@ def test_compile_helper(tmp_path, monkeypatch):
             (tmp_path/'helper').write_bytes(b'linked')
     monkeypatch.setattr(build, 'run', run)
     monkeypatch.setattr(build, 'FLAGS', ['-a', '-mno-abicalls', '-b', '-G0'])
-    cat = {'lib/libc.so': b'libc', 'usr/lib/libz.so': b'libz'}.__getitem__
+    cat = {'lib/libc.so': b'libc', 'usr/lib/libz.so': b'libz', 'lib/ld-2.28.so': b'loader'}.__getitem__
     assert build.compile_helper(tmp_path, cat, 'tool', 'helper', ['lib/libc.so', 'usr/lib/libz.so']) == b'linked'
     assert (tmp_path/'libc.so').read_bytes() == b'libc' and (tmp_path/'libz.so').read_bytes() == b'libz'
+    assert (tmp_path/'ld-2.28.so').read_bytes() == b'loader'  # the stack guard's value
     objs = [tmp_path/'tool.o', tmp_path/'start.o']
-    flags = ('clang', '-a', '-b', '-mnan=2008', '-mabs=2008', '-mabicalls', '-c')
+    flags = ('clang', '-a', '-b', '-mnan=2008', '-mabs=2008', '-mabicalls', '-fstack-protector-strong', '-c')
     assert commands[:2] == [(*flags, build.ROOT/'patch/tool.c', '-o', objs[0]), (*flags, build.ROOT/'patch/start.c', '-o', objs[1])]
     assert commands[2] == ('ld.lld', '-m', 'elf32ltsmip', '-e', '__start', '--dynamic-linker', '/lib/ld-linux-mipsn8.so.1',
                            '--image-base=0x400000', '-z', 'noexecstack', '--gc-sections', '-s', '--hash-style=sysv', '--build-id=none',
-                           *objs, tmp_path/'libc.so', tmp_path/'libz.so', '-o', tmp_path/'helper')
+                           *objs, tmp_path/'libc.so', tmp_path/'libz.so', tmp_path/'ld-2.28.so', '-o', tmp_path/'helper')
 
 
 def test_assemble_commands(monkeypatch):
@@ -1793,10 +1794,11 @@ def test_patch_m4b_cover_names_itself_in_a_mapping_error(monkeypatch):
         build.patch_m4b_cover(bytes(raw))
 
 
-def test_patch_id3_frames_changes_only_the_two_empty_frame_checks_and_the_pic_size(monkeypatch):
-    raw = program((1, 0x1000, 0x50000, 0x50000, 0x21000, 0x21000, 5, 0x1000), size=0x22000)
-    # The three instructions in the file, at a different offset from their loaded addresses.
-    words = [(0xe2a0, 0x0040b825, 0x24570001), (0x13d0c, 0x1040005c, 0), (0x215d4, 0x00402825, 0x2445fffc)]
+def test_patch_id3_frames_changes_only_the_two_empty_frame_checks_the_pic_size_and_the_ape_tag_s(monkeypatch):
+    raw = program((1, 0x1000, 0x50000, 0x50000, 0x4f000, 0x4f000, 5, 0x1000), size=0x50000)
+    # The seven instructions in the file, at a different offset from their loaded addresses.
+    words = [(0xe2a0, 0x0040b825, 0x24570001), (0x13d0c, 0x1040005c, 0), (0x215d4, 0x00402825, 0x2445fffc),
+             (0x4e440, 0x8f998f5c, 0x2442ffdf), (0x4e444, 0x0320f809, 0x3c0301e0), (0x4e448, 0x00408825, 0x0043102b), (0x4e44c, 0x0051102b, 0)]
     expected = raw.copy()
     for offset, old, new in words:
         struct.pack_into('<I', raw, offset, old)

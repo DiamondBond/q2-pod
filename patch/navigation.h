@@ -1102,10 +1102,10 @@ void hires_bind(widget_t *row), hires_pick(int view);
 /* library_lists.c */
 int count_row(void *ctx, int n, char **v, char **c); /* a one-number row into *ctx */
 int album_view_toggle(void);
-/* ringnav_localclass's: Albums' kept list for a load of cls (its size, else 0), and after an Albums
- * load from library_gen gen, whole when no read failed */
+/* Albums or Genres kept for a load of cls (its size, else 0), at the generation it was read from.
+ */
 int albums_again(int cls);
-void albums_made(int whole, unsigned gen);
+void albums_made(int cls, int whole, unsigned gen);
 int era_menu(void *ctx, event_t *event);
 int era_sql(const char *sql, int (*row)(void *, int, char **, char **), void *ctx);
 int long_songs(void *ctx, event_t *event);

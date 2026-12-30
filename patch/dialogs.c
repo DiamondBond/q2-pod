@@ -129,6 +129,9 @@ static void confirm_dress(widget_t *w, canvas_t *canvas, int form) {
     }
     int x = (375 - width[0] - width[1] - gap) / 2,
         y = form == FORM_TRAY ? (flat ? 258 : 265) : (flat ? 250 : 258);
+    if (flat && form == FORM_PAGE && card_theme_glass() &&
+        !tk_strcmp(widget_get_prop_str(cell[1], "tr_text", ""), "Shut Down"))
+        y -= 12;
     widget_move_resize(cell[0], x, y, width[0], cell_h);
     widget_move_resize(cell[1], x + width[0] + gap, y, width[1], cell_h);
 }

@@ -161,18 +161,22 @@ static void undo_append(const char *path, long at, int discard_empty) {
     fclose(f);
 }
 
-/* The UI thread's listen and the upload's rewrite hold the same lock. Return 0 when the card
- * can't take the whole line. */
+/* The UI thread's listen and the upload's rewrite hold the same lock. A log whose last line has no
+ * end (a power cut's, or one saved so on a computer) gets it first, so the listen is a line of its
+ * own. Return 0 when the card can't take the whole line. */
 int scrobble_append(const char *line, unsigned n) {
     pthread_mutex_lock(up.lock);
     const card_files *paths = card_log();
     int missing = card_absent(paths->file);
     if (missing) data_parent(paths);
-    void *f = fopen(paths->file, "ab");
+    void *f = fopen(paths->file, "a+b");
     long at = f && !fseek(f, 0, 2) ? ftell(f) : -1;
+    char last; /* one that can't be read is taken as a line's end */
+    int torn = at > 0 && !fseek(f, -1, 2) && fread(&last, 1, 1, f) == 1 && last != '\n';
+    if (at > 0) fseek(f, 0, 2); /* C wants one between a read and a write */
     /* Only the open log's length tells us it is empty. A failed lookup can precede a good open. */
     int ok = at >= 0 && (at > 0 || fwrite(header, sizeof header - 1, 1, f) == 1) &&
-             fwrite(line, n, 1, f) == 1;
+             (!torn || fwrite("\n", 1, 1, f) == 1) && fwrite(line, n, 1, f) == 1;
     if (f && fclose(f)) ok = 0;
     if (!ok) undo_append(paths->file, at, missing || card_in_data(paths));
     pthread_mutex_unlock(up.lock);

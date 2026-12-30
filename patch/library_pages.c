@@ -515,7 +515,7 @@ static int class_load(int cls) {
 
 int ringnav_localclass(int cls) {
     I(g_artist_type, 0) = I(artist_type, 0) == 1;
-    int n = albums_again(cls); /* library_lists.c: Albums as its last whole load left it */
+    int n = albums_again(cls); /* library_lists.c: Albums or Genres as last loaded */
     if (n) return n;
     unsigned gen = library_gen, failed = library_failed;
     int saved = library_music, stored = cls == 0xf00a || cls == 0xf008 || cls == 0xf007;
@@ -564,7 +564,8 @@ int ringnav_localclass(int cls) {
     if (cls == CLASS_ALBUMS && albums_by_date) music_nagvation_title(0xf009);
     if (cls == CLASS_ALBUMS) album_sort(list, n);
     library_music = saved;
-    if (cls == CLASS_ALBUMS) albums_made(n > 0 && failed == library_failed, gen);
+    if (cls == CLASS_ALBUMS || cls == 0xf006)
+        albums_made(cls, n > 0 && failed == library_failed, gen);
     if (n <= 0) { /* say so, not a black page; once the page that loads it is up */
         lp.empty_kind = cls - CLASS_ALBUMS;
         timer_add(empty_toast, (void *)0, 0);
