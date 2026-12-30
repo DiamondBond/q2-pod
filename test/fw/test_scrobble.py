@@ -1239,6 +1239,21 @@ def test_centre_asks_only_while_lit_and_dark_goes_on_to_wake_the_screen(fw, lit)
     assert len(link.threads) == link.fm.running == lit  # Checking approval's request, lit only
 
 
+@pytest.mark.parametrize('key, answer, leaves', [(O['KEY_RETURN'], 11, 1), (O['KEY_NEXT'], 0, 0)],
+                         ids=['return', 'wheel'])
+def test_return_leaves_the_page_and_the_wheel_is_left_to_stock(fw, key, answer, leaves):
+    """With the screen on, Return's release leaves the page (11, STOP) and the wheel's goes on (0) to stock. Neither
+    asks Last.fm for anything."""
+    fw.var('g_backlight_status', C.c_ubyte).value = 1
+    link = Link(fw, PAIR, running=0, finished=0, session=b'')
+    fw.mock('navigator_back', lambda *_: 0)
+    event = (C.c_uint * 16)()
+    event[O['EVENT_KEY'] // 4] = key
+    assert fw.fn('lastfm_link__link_key', C.c_int, C.c_void_p, C.c_void_p)(None, event) == answer
+    assert len(fw.calls('navigator_back')) == leaves
+    assert not link.threads and link.fm.running == 0
+
+
 @pytest.mark.parametrize('timer, started, removed', [(5, 1, [5]), (0, 0, [])], ids=['no thread', 'no timer'])
 def test_a_request_that_cannot_start_offers_retry_and_leaves_no_timer_behind(fw, timer, started, removed):
     """Retry or Done with no thread to ask Last.fm on (pthread_create refused) or no timer to hear its answer
@@ -1282,6 +1297,7 @@ def test_leaving_the_page_drops_its_reply_and_its_code(fw, running):
 @pytest.mark.parametrize('key, valid', [
     (b'a' * 63, 1), (b'a' * 64, 0), (b'', 0), (None, 0),  # whole in the page's 64-byte token and key, NUL and all
     (b'AZaz09-_', 1),
+    (b'{key}', 0),  # a placeholder's braces left in the INI file, which are past 'z'
     *((b'ab' + c + b'cd', 0) for c in (b'&', b'=', b'?', b'#', b'%', b';', b' ', b'\n', b'"')),  # URL or INI delimiters
 ])
 def test_a_key_must_fit_whole_with_no_url_or_ini_delimiter(fw, key, valid):
