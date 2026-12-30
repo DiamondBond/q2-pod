@@ -159,9 +159,12 @@ def test_long_songs_measures_with_the_switch_off_on_a_lowered_worker(fw, ui, son
 @pytest.mark.parametrize('sec', [225, 0])  # a file measured to no length is not opened again either
 def test_unchanged_file_is_statted_once_not_reparsed_or_rewritten(fw, tmp_path, song, sec):
     up = Update(fw, tmp_path, [b'/m/a'], cache=lengths((b'/m/a', sec)))
+    assert seconds(fw, song(b'/m/a')) == sec
+    table = up.state.blob
     up.probe.seconds[b'/m/a'] = 999
     up.measure()
     assert seconds(fw, song(b'/m/a')) == sec and up.probe.opened == [] and len(fw.calls('ringnav_statx')) == 1
+    assert up.state.blob == table  # no second table for an unchanged library
     assert not fw.calls('fw_fwrite') and up.files.files[LENGTHS] == lengths((b'/m/a', sec))
 
 
@@ -367,7 +370,8 @@ def test_a_file_over_2_gib_is_measured(fw, ui, song):
 
 
 def test_removed_files_are_pruned_after_a_complete_scan(fw, tmp_path, song):
-    up = Update(fw, tmp_path, [b'/m/a'], cache=lengths((b'/m/a', 225), (b'/m/deleted', 900)))
+    # Two tracks from one file: as many jobs as cached records, but one key is gone.
+    up = Update(fw, tmp_path, [b'/m/a', b'/m/a'], cache=lengths((b'/m/a', 225), (b'/m/deleted', 900)))
     up.measure()
     assert seconds(fw, song(b'/m/deleted')) == -1 and up.files.files[LENGTHS] == lengths((b'/m/a', 225))
 
@@ -489,6 +493,16 @@ class TestNoRoom(faults.NoRoom):
         assert not start(fw, ui, [song(b'/m/a'), song(b'/m/b')]) and not probe.threads
         assert faults.failed(fw) == failed
 
+    def test_a_pass_needs_table_space_only_for_distinct_files(self, fw, ui, song):
+        files = Files(fw)
+        a, b = sorted([b'/m/a', b'/m/b'], key=path_key)  # the duplicate precedes a file to keep
+        probe = Probe(fw, {a: 900, b: 300})
+        assert start(fw, ui, [song(a), song(a, cue=500), song(b)])
+        expected = lengths((a, 900), (b, 300))
+        faults.arm(fw, calloc_from=len(expected) + 1)
+        finish(fw, probe)
+        assert files.files[LENGTHS] == expected
+
     def test_no_room_for_a_pass_s_table_keeps_the_cache_it_had(self, fw, ui, song):
         files = Files(fw, {LENGTHS: lengths((b'/m/a', 100))})
         probe = Probe(fw, {b'/m/b': 300})
@@ -501,6 +515,9 @@ class TestNoRoom(faults.NoRoom):
         assert faults.failed(fw) == failed + 1 and busy(fw) == 0  # the table, the one block the worker asks for
         assert seconds(fw, song(b'/m/a')) == 100 and seconds(fw, song(b'/m/b')) == -1
         assert files.files[LENGTHS] == lengths((b'/m/a', 100))
+        assert start(fw, ui, [song(b'/m/a'), song(b'/m/b')])  # retry without another library scan
+        finish(fw, probe)
+        assert seconds(fw, song(b'/m/b')) == 300
 
     def test_a_pass_leaves_the_firmware_holding_its_table_alone(self, fw, ui, song):
         Files(fw, {LENGTHS: lengths((b'/m/a', 100))})
@@ -710,16 +727,19 @@ def test_a_library_over_the_cap_gets_no_pass(fw, tmp_path):
     assert not up.probe.threads and not up.state.jobs and not up.state.total and not up.toasts
 
 
-def test_long_songs_over_the_cap_starts_no_pass_and_keeps_no_jobs(fw, ui):
-    """Long Songs' own walk, as an update's: a library over DUR_SONGS starts no pass and leaves no jobs for the next
-    poll to run."""
+def test_long_songs_starts_no_pass_over_the_cap_and_grows_only_to_the_cap(fw, ui, song):
     Files(fw)
-    probe, keep = Probe(fw, {}), []
-    assert not start(fw, ui, [bare(b'/m/%06d' % i, keep) for i in range(DUR_SONGS + 1)])
+    probe = Probe(fw, {})
+    songs = [song(b'/m/a')] * DUR_SONGS
+    assert not start(fw, ui, songs + [song(b'/m/b')])
     state = fw.var('durations__ds', Ds)
     assert not state.jobs and not state.total
     fw.fn('durations_poll', None)()
     assert not probe.threads
+    assert start(fw, ui, songs)
+    assert state.total == state.cap == DUR_SONGS
+    fw.fn('durations_cancel', None)()
+    finish(fw, probe)
 
 
 def test_a_failed_read_drops_its_jobs(fw, tmp_path):

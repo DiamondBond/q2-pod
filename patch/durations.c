@@ -36,6 +36,7 @@ static unsigned long long duration_key(const char *path) {
     return h;
 }
 static rec_t *duration_find(unsigned long long key) {
+    if (!ds.n) return 0;
     rec_t *tab = (rec_t *)(ds.blob + 8);
     unsigned lo = 0, hi = ds.n;
     while (lo < hi) {
@@ -59,15 +60,18 @@ static void duration_read(void) {
     long unread = data ? 0 : file_size(DUR_FILE);
     ds.writable = unread <= 0 || unread > (long)DUR_MAX;
     if (!data) return;
-    rec_t *tab = (rec_t *)(data + 8);
-    unsigned n = size >= 8 ? (size - 8) / sizeof *tab : 0;
-    int ok = size >= 8 && !memcmp(data, DUR_MAGIC, 8) && (size - 8) % sizeof *tab == 0;
-    for (unsigned i = 0; ok && i < n; ++i)
-        ok = tab[i].sec >= 0 && (!i || tab[i - 1].key < tab[i].key);
-    if (ok)
-        ds.blob = data, ds.n = n;
-    else
+    if (size < 8 || memcmp(data, DUR_MAGIC, 8) || (size - 8) % sizeof(rec_t)) {
         free(data);
+        return;
+    }
+    rec_t *tab = (rec_t *)(data + 8);
+    unsigned n = (size - 8) / sizeof *tab;
+    for (unsigned i = 0; i < n; ++i)
+        if (tab[i].sec < 0 || (i && tab[i - 1].key >= tab[i].key)) {
+            free(data);
+            return;
+        }
+    ds.blob = data, ds.n = n;
 }
 
 int duration_seconds(void *song) {
@@ -125,33 +129,44 @@ static int job_order(const void *a, const void *b) {
     return x->r.key != y->r.key ? (x->r.key > y->r.key) - (x->r.key < y->r.key)
                                 : strcmp(x->path, y->path);
 }
-/* The jobs are the library in its scope: the next cache is every one with a length, a job not
- * reached keeping its seed, so any pass, cancelled or complete, drops songs outside them. Saved
- * here, off the UI thread, when it differs. */
+/* Pack the records alone: an unreached job keeps its seed and its path still needs freeing.
+ * With no new measurements every record came from the cache, so only pruning can change it. */
+static void duration_table(job_t *jobs, unsigned total, int changed) {
+    unsigned n = 0;
+    for (unsigned i = 0; i < total; ++i) {
+        rec_t *r = &jobs[i].r;
+        if (r->sec < 0 || (n && jobs[n - 1].r.key == r->key)) continue;
+        if (n != i) jobs[n].r = *r;
+        ++n;
+    }
+    if (!changed && n == ds.n) return;
+    unsigned size = 8 + n * sizeof(rec_t);
+    char *out = calloc(size, 1);
+    if (!out) {
+        ds.pass = 0; /* no new table: let Long Songs retry missing lengths */
+        return;
+    }
+    memcpy(out, DUR_MAGIC, 8);
+    rec_t *tab = (rec_t *)(out + 8);
+    for (unsigned i = 0; i < n; ++i) tab[i] = jobs[i].r;
+    if (ds.writable) blob_io(DUR_FILE, DUR_FILE ".tmp", out, size, 1);
+    ds.out = out, ds.out_n = n;
+}
 static void *duration_worker(void *unused) {
     thread_lower(1);
     job_t *jobs = ds.jobs;
-    unsigned total = ds.total, n = 0;
+    unsigned total = ds.total;
     int changed = 0;
     qsort(jobs, total, sizeof *jobs, job_order);
     for (unsigned i = 0; i < total && !__atomic_load_n(&ds.cancel, __ATOMIC_ACQUIRE); ++i) {
-        if (i && !strcmp(jobs[i - 1].path, jobs[i].path))
+        if (i && !job_order(&jobs[i - 1], &jobs[i]))
             jobs[i].r = jobs[i - 1].r; /* CUE tracks of one file: measured once */
         else
             changed |= duration_probe(jobs + i);
         if (i) free(jobs[i - 1].path), jobs[i - 1].path = 0; /* compared for the last time */
         __atomic_store_n(&ds.done, (int)i + 1, __ATOMIC_RELEASE);
     }
-    char *out = calloc(8 + total * sizeof(rec_t), 1);
-    if (out) {
-        rec_t *tab = (rec_t *)(out + 8);
-        memcpy(out, DUR_MAGIC, 8);
-        for (unsigned i = 0; i < total; ++i)
-            if (jobs[i].r.sec >= 0 && (!n || tab[n - 1].key != jobs[i].r.key)) tab[n++] = jobs[i].r;
-        if ((changed || n != ds.n) && ds.writable)
-            blob_io(DUR_FILE, DUR_FILE ".tmp", out, 8 + n * sizeof *tab, 1);
-        ds.out = out, ds.out_n = n;
-    }
+    duration_table(jobs, total, changed);
     __atomic_store_n(&ds.exited, 1, __ATOMIC_RELEASE);
     return 0;
 }
@@ -172,6 +187,7 @@ static int duration_job(const char *path) {
     if (!duration_path_ok(path)) return 1;
     if (ds.total == ds.cap) {
         unsigned cap = ds.cap ? ds.cap * 2 : 1024;
+        if (cap > DUR_SONGS) cap = DUR_SONGS;
         job_t *grown = realloc(ds.jobs, cap * sizeof(job_t));
         if (!grown) return 0;
         ds.jobs = grown, ds.cap = cap;
