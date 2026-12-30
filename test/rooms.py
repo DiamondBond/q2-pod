@@ -729,6 +729,15 @@ def sidebands(process, rate, room):
             ratio = residual(.18*pair, [hz, hz+3], setting)
             assert ratio < .001, (rate, room, hz, pan, setting, ratio)
 
+    # Two pairs beat together. A quieter bass note on the right changes
+    # the balance while the centred pair dips and recovers in both ears.
+    mid = np.sin(2*np.pi*440*t) + np.sin(2*np.pi*443*t+.75)
+    bass = np.sin(2*np.pi*83*t+.75)
+    left = .14*mid + .028*bass
+    right = left + .028*np.sin(2*np.pi*80*t)
+    ratio = residual(np.column_stack((left, right)), [80, 83, 440, 443])
+    assert ratio < (.0001 if room == 5 else .004), (rate, room, ratio)
+
     # A new hit in the same band must still get its attack lift.
     u = np.maximum(0, t-1)
     bed = .025*(np.sin(2*np.pi*440*t) + np.sin(2*np.pi*443*t+.75))

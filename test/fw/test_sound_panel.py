@@ -260,6 +260,21 @@ def test_centre_starts_in_spatial_and_keeps_both_autos_across_rooms(fw, saved, s
         assert reply == f'{seq} ok\ndsp width={width} smart=auto dynamics=auto crossfeed=off surround=on\n'.encode()
 
 
+def test_dynamics_off_from_an_app_survives_panel_room_changes_and_resume(fw):
+    p = Panel(fw, DYNAMICS=2)
+    assert ask(fw, p.card, b'a\ndsp set surround=on dynamics=off') == (
+        b'a ok\ndsp width=130 smart=auto dynamics=off crossfeed=off surround=on\n')
+    for seq, room in enumerate(('Spatial', 'Studio')):
+        if seq:
+            p.click(3)
+        assert [p.labels(i)[1] for i in (1, 2, 3)] == ['Auto', 'Off', room]
+        reply = ask(fw, p.card, f'{seq}\ndsp set surround=off'.encode())
+        assert reply.endswith(b'dynamics=high crossfeed=off surround=off\n')
+        assert p.labels(2) == ['Dynamics', 'High']
+        p.click(3)
+        assert p.labels(3) == ['DSE', room] and p.labels(2) == ['Dynamics', 'Off']
+
+
 def test_auto_compares_at_the_room_default_until_a_percentage_is_saved(fw):
     p = Panel(fw)
     p.click(3)

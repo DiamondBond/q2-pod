@@ -443,8 +443,8 @@ static void stale_room(void) {
 
 /* Corrupt one WAVE field at a time in the private copy. The samples and
  * their checksum are intact, so only the header can reject the file. */
-static void bad_headers(int id) {
-    int fd = open(files[id][1].path, O_RDWR);
+static void bad_headers(int id, int part) {
+    int fd = open(files[id][part].path, O_RDWR);
     assert(fd >= 0);
     for (int offset = 0; offset < 56; offset += 4) {
         unsigned saved, bad = 0;
@@ -453,13 +453,17 @@ static void bad_headers(int id) {
         assert(!room_prepare(room_key(48000, id)) && !live);
         assert(pwrite(fd, &saved, 4, offset) == 4);
     }
-    /* A valid header with a non-finite or missing last tap must also
-     * release the partly prepared room. */
+    /* A finite but wrong last tap must be rejected even when converting
+     * the response to 44.1 kHz, before any resampling can hide the edit. */
     off_t last = lseek(fd, -4, SEEK_END);
-    float saved, bad = NAN;
+    float saved;
     assert(pread(fd, &saved, 4, last) == 4);
-    assert(pwrite(fd, &bad, 4, last) == 4);
-    assert(!room_prepare(room_key(48000, id)) && !live);
+    float bad[] = {saved == .5f ? -.5f : .5f, NAN};
+    for (int i = 0; i < 2; ++i) {
+        assert(pwrite(fd, &bad[i], 4, last) == 4);
+        assert(!room_prepare(room_key(48000, id)) && !live);
+        assert(!room_prepare(room_key(44100, id)) && !live);
+    }
     assert(!ftruncate(fd, last));
     assert(!room_prepare(room_key(48000, id)) && !live);
     assert(pwrite(fd, &saved, 4, last) == 4);
@@ -598,7 +602,17 @@ static void endings(int hz, int id) {
             else {
                 float *tail = out.audio;
                 assert(n > hz / 10 && n < hz / 4 && !tail[2*n-1] && !tail[2*n-2]);
-                assert(!memcmp(tail, reference, 8 * (n - hz / 250)));
+                /* Look across quiet gaps for the last audible frame in either ear.
+                 * The final 4 ms taper both ears together, down to zero. */
+                int last = 0, fade = hz / 250;
+                for (int i = 0; i < 2 * frames; ++i)
+                    if (fabsf(reference[i]) >= 0x1p-16f) last = i / 2 + 1;
+                assert(n == last + fade && !memcmp(tail, reference, 8 * last));
+                for (int i = last; i < n; ++i)
+                    for (int c = 0; c < 2; ++c) {
+                        float want = reference[2*i+c] * ((float)(n-1-i) / fade);
+                        assert(fabsf(tail[2*i+c] - want) < 1e-10f);
+                    }
                 double energy = 0, lost = 0;
                 for (int i = 0; i < 2 * frames; ++i) {
                     double e = reference[i] - (i < 2*n ? tail[i] : 0);
@@ -1316,8 +1330,10 @@ static void effects(void) {
 
 int main(void) {
     feed = flag(CROSSFEED_FILE);
-    bad_headers(ROOM_SPATIAL); /* fail after loading the front */
-    bad_headers(ROOM_STUDIO);
+    for (int part = 0; part < 2; ++part) {
+        bad_headers(ROOM_SPATIAL, part);
+        bad_headers(ROOM_STUDIO, part);
+    }
     loader_start();
     new_controls();
     late_setting();

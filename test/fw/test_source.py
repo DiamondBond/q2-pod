@@ -235,6 +235,17 @@ def test_a_local_track_starting_tells_the_source_to_stop_and_waits_till_it_says_
     assert owner(fw) == 1 and len(fw.calls('player_play_pause')) == 1 and src.to(b'fm') == [b's']
 
 
+def test_a_local_start_still_pauses_the_owner_that_just_lost_its_pid_file(fw):
+    src = playing(fw, sink_after=180)
+    del src.world.files[FM]  # between the last poll and the local start
+    before = src.world.ms
+    fw.fn('ringnav_start_player', C.c_int)()
+    assert src.to(b'fm') == [b's'] and not src.alive[SINK]
+    assert src.world.ms - before == 180 and owner(fw) == 1
+    fw.fn('ringnav_start_player', C.c_int)()
+    assert src.to(b'fm') == [b's'] and src.world.ms - before == 180
+
+
 @pytest.mark.parametrize('partial', [b'', b'hold=1\n', b'state=pa'])
 def test_an_incomplete_status_does_not_end_the_wait_for_a_pause(fw, partial):
     src = playing(fw, pause_after=100)

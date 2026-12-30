@@ -1597,6 +1597,53 @@ static void lift_last_check(void) {
     unlink(PEQ_ACTIVE);
     peq_length = peq_pts = clock_skew = 0;
 }
+/* If the full decay won't fit, keep the delayed last note. The decoder
+ * may have room for just that much, or no buffer to lend at all. */
+static void short_drain(void) {
+    xfade_view(0);
+    for (int reuse = 0; reuse <= 1; ++reuse) {
+        af_instance af;
+        float buf[4096] = {0};
+        *feed_file = FEED_SURROUND | (ROOM_SPATIAL << ROOM_SHIFT);
+        track(&af, 48000);
+        buf[2047] = .75f;
+        assert(feed_play(&af, buf, 1024, 48000) == 1024);
+        unsigned tail, direct = room_delay(&((player_state *)af.setup)->stereo, &tail);
+        assert(tail && direct <= 2048);
+        af_data end = {reuse ? buf : NULL, 0, 48000, 2, 0x1d, 4};
+        left = 0;
+        assert(peq_finish(&af, &end, sizeof buf, NULL) == &end);
+        assert(left < 0 && end.audio && (end.audio == buf) == reuse);
+        assert(end.len == (int)(8 * direct));
+        assert(fabsf(((float *)end.audio)[2 * (1428 - 1) + 1]) > .1f);
+        end.len = 0;
+        assert(peq_finish(&af, &end, sizeof buf, NULL) == &end && !end.len);
+        af.uninit(&af);
+    }
+    *feed_file = 0;
+}
+
+/* The last read can stop at any phase. Holding its last sample in the
+ * detector used to put a steady quarter-rate tone over full scale. */
+static void mix_edges(void) {
+    const float wave[] = {.99f, 0, -.99f, 0};
+    for (int nch = 1; nch <= 2; ++nch) {
+        float buf[2 * 1024];
+        for (int i = 0; i < 1024; ++i) {
+            buf[nch*i] = .25f * wave[(i+1) % 4];
+            buf[nch*i+nch-1] = wave[i % 4];
+        }
+        unsigned at = 0;
+        for (; at < 6 * MIX_BATCH; at += MIX_BATCH)
+            mix_peak(buf + nch*at, 1024 - at, nch, !at);
+        for (unsigned n = 1; n <= MIX_BATCH; ++n) {
+            float peak = mix_peak(buf + nch*at, n, nch, 0);
+            assert(fabsf(peak - .99f) < .001f);
+            at += n;
+        }
+    }
+}
+
 /* Two identical loud tracks would overload halfway through. Preserve the pan
  * and get back to unity at the end of the mix, even within a short block. */
 static void mix_peak_check(void) {
@@ -3384,6 +3431,8 @@ int main(void) {
     lift_last_check();
     stereo_check();
     packet_check();
+    short_drain();
+    mix_edges();
     mix_peak_check();
     paper_check();
     scale = 0x1p24f;
