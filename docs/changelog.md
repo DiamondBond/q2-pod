@@ -3,6 +3,7 @@
 - **2.1.6**:
   - Opening large song lists and updating the library use less CPU time, especially for songs without CUE sheets.
   - Scanning song durations uses less memory. If memory runs low, opening Long Songs again retries missing lengths.
+  - Saving a large queue takes fewer passes through the list. Both saving and restoring can finish with less free memory.
   - With **Wheel Typing**, turning to the next key keeps the text cursor in place. The cursor appears to the left of the last letter you type in Arabic or Persian.
   - **Bluetooth AAC** uses the same timing as 2.1.3 when you resume music. Some earbuds stayed connected but silent after you paused, took them out and put them back in.
   - A scrobble log cut short by a power loss, or saved on a computer without its last line break, no longer costs you the next listen.

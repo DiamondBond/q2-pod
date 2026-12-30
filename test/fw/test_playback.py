@@ -3170,6 +3170,24 @@ def test_a_snapshot_larger_than_the_path_buffer_is_read_and_written_in_pieces(fw
     assert restore(saved) == -7 and not saved.disk.open
 
 
+def test_a_streamed_snapshot_checks_the_paths_again_before_replacing_the_file(fw, saved):
+    song = saved.song(b'/m/' + b'x' * 1020)
+    other = saved.song(b'/m/' + b'y' * 1020)
+    saved.load([song] * 1000, 1)
+    saved.mcl.type, saved.s.added = LIBRARY, 1
+    saved.checkpoint()
+    before = dict(saved.disk.files)
+
+    def read(q, i, *_):
+        if q == saved.handle and i == 0 and saved.disk.open:
+            return other  # same length, different checksum
+        return saved.deques[q][i]
+
+    fw.mock('fw_deque_at', read)
+    saved.checkpoint(50)
+    assert saved.s.save_failed and saved.s.dirty and saved.disk.files == before
+
+
 def plain_snapshot(paths):
     """A sealed version 4 snapshot of a library queue of these paths, its first playing."""
     n = len(paths)
@@ -3192,7 +3210,41 @@ def test_a_snapshot_restores_only_at_a_size_the_save_keeps(saved, n):
     assert restore(saved) == (0 if kept else -7)
 
 
+class TestSnapshotMemory(faults.NoRoom):
+    @pytest.mark.parametrize('n', [999, 1000])
+    def test_the_small_buffer_saves_the_same_bytes_and_restores_every_row(self, fw, saved, n):
+        long = plain_song(saved, b'/m/' + b'x' * 1020, 0)
+        short = plain_song(saved, b'/m/b', 1)
+        rows = saved.load([long] * 63 + [short if i % 2 else long for i in range(63, n)], n - 2)
+        saved.mcl.type, saved.s.added = LIBRARY, 1
+        saved.checkpoint()
+        data = saved.queue_file()
+        saved.disk.files.clear()
+        held = faults.held(fw)
+        faults.arm(fw, calloc_from=84 * 1024)  # tables and a 64 KiB buffer fit
+        saved.checkpoint()
+        assert saved.queue_file() == data and not saved.s.save_failed
+        assert faults.failed(fw) == 1 and faults.held(fw) == held
+        saved.deques[saved.library][:] = [short, long]
+        assert restore(saved) == n - 2 and saved.deques[saved.handle] == rows
+        assert faults.failed(fw) == 2 and not saved.disk.open
+
+
 class TestResumeLookup(faults.NoRoom):
+    def test_matching_ids_need_no_table_for_missing_paths(self, fw, saved):
+        path = b'/mnt/mmc/mix.flac'
+        rows = saved.deques.new([saved.song(path)])
+        record = C.create_string_buffer(identity(path))
+        path_at = C.addressof(record) + 12
+        paths = (C.c_void_p * 2)(path_at, path_at)
+        indices = (C.c_uint * 2)(1, 1)
+        lookup = fw.fn('playback__resume_lookup', C.c_int, C.c_void_p, C.c_void_p, C.c_uint, C.c_void_p, C.c_int)
+        held = faults.held(fw)
+        fw.mock('fw_access', lambda *_: faults.arm(fw, calloc_from=1))
+        assert lookup(rows, paths, 2, indices, 1) == 1 and list(indices) == [0, 0]
+        assert not faults.failed(fw) and faults.held(fw) == held
+        assert not fw.calls('stock_dbquery_trampoline') and not fw.calls('toolsLoadDirectory')
+
     @pytest.mark.parametrize('fail', ['lookup', 'missing', 'query', 'folders'])
     def test_a_failed_resume_lookup_releases_its_tables_and_can_retry(self, fw, saved, fail):
         path = b'/mnt/mmc/mix.flac'
@@ -3505,6 +3557,32 @@ def test_a_snapshot_restores_what_it_saved(saved):
 
 
 PLAYLIST = 0xff13
+
+
+@pytest.mark.parametrize('kind', [LIBRARY, PLAYLIST])
+def test_a_large_queue_that_fits_in_memory_is_sized_then_packed_once(fw, saved, kind):
+    first = saved.song(b'/m/a', disc=-1)
+    other = saved.song(b'/m/b', disc=7, cue=(12, 45))
+    C.c_int.from_address(other + O['REC_ID']).value = 31
+    rows = saved.load([first, other] * 500, 1)
+    saved.mcl.type, saved.s.added = kind, 1
+    reads = []
+
+    def read(q, i, *_):
+        if q == saved.handle:
+            reads.append(i)
+        return saved.deques[q][i]
+
+    fw.mock('fw_deque_at', read)
+    saved.checkpoint()
+    data = saved.queue_file()
+    h = snapshot(data)
+    assert h['version'] == 6 and h['ids'] == [0, 31] * 500
+    assert h['type'] == (kind | 8 << 16 if kind == PLAYLIST else kind)
+    assert h['seen'] == ([2, 0] if kind == PLAYLIST else [0, 0]) * 500
+    assert h['songs'] == [(b'/m/a', 0, 0), (b'/m/b', 12, 45)] * 500
+    assert packed(h) == data
+    assert reads == list(range(len(rows))) * 2
 
 
 def disc(record):
