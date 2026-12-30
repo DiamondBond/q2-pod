@@ -1634,6 +1634,14 @@ static void mix_edges(void) {
             buf[nch*i] = .25f * wave[(i+1) % 4];
             buf[nch*i+nch-1] = wave[i % 4];
         }
+        /* A short first read of a new mix must forget the old waveform.
+         * Each channel is flat, so only the per-frame limiter is needed. */
+        float flat[2 * 7];
+        for (int i = 0; i < 7 * nch; ++i) flat[i] = i % nch ? -.5f : .25f;
+        for (unsigned n = 1; n < 8; ++n) {
+            mix_peak(buf, 1024, nch, 1);
+            assert(mix_peak(flat, n, nch, 1) == 0);
+        }
         unsigned at = 0;
         for (; at < 6 * MIX_BATCH; at += MIX_BATCH)
             mix_peak(buf + nch*at, 1024 - at, nch, !at);
