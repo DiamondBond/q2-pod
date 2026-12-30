@@ -10,7 +10,7 @@
  * https://github.com/DiamondBond/q2-pod" */
 
 /* Modified for adaptive width, peak holds, Dynamics outside DSE, room fallback
- * gain and the inlined width matrix. The stereo stage in hciplayer, after
+ * gain including mono and the inlined width matrix. The stereo stage in hciplayer, after
  * EQ, Mono Audio and Swap L/R. */
 #include "peq.h"
 #include "width.h"
@@ -386,6 +386,23 @@ static void output(stereo_dsp *d, float *a, unsigned frames, int level, float *d
     d->started = 1;
 }
 
+/* Match the rooms' typical level (-8 dB, -6 dB with Presets Off). */
+static void fallback_level(stereo_dsp *d, int room, unsigned id) {
+    float gain = id == ROOM_DIRECT ? .5012f : .39810717f;
+    float cut = room ? 1 - gain : 0;
+    if (!d->started || cut != d->fallback.to)
+        slide(&d->fallback, room, cut, d->started ? d->feed.rate / 50 : 0);
+}
+
+void mono_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
+    unsigned id = room_id(setting);
+    int room = (setting & ((1 << WIDTH_SHIFT) - 1)) == FEED_SURROUND;
+    fallback_level(d, room && id < ROOM_LIMIT, id);
+    for (unsigned i = 0; i < frames && ramp_on(&d->fallback); ++i)
+        a[i] *= 1 - advance(&d->fallback);
+    d->started = 1;
+}
+
 void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
     unsigned id = room_id(setting);
     if (id >= ROOM_LIMIT || (id && (setting & ((1 << WIDTH_SHIFT) - 1)) != FEED_SURROUND))
@@ -414,13 +431,8 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
                        ? room_controls(d, room, extra, smart == WIDTH_AUTO, dynamics)
                        : 0;
     if (!room || d->room) d->load_failed = 0;
-    /* Match the rooms' typical level (-8 dB, -6 dB with Presets Off).
-     * During recovery surround_run keeps the cut until the room is audible. */
-    if (d->unavailable || d->load_failed || ramp_on(&d->fallback)) {
-        float gain = id == ROOM_DIRECT ? .5012f : .39810717f;
-        float cut = room ? 1 - gain : 0;
-        if (!d->started || cut != d->fallback.to) slide(&d->fallback, room, cut, fade);
-    }
+    /* During recovery surround_run keeps the cut until the room is audible. */
+    if (d->unavailable || d->load_failed || ramp_on(&d->fallback)) fallback_level(d, room, id);
     if (room && d->request && d->started) {
         /* A new room's defaults must not lift the old signal during a slow read. */
         width = d->width.choice;

@@ -525,6 +525,7 @@ static inline void stereo_discard(stereo_dsp *d) {
 }
 static inline int ramp_on(const stereo_ramp *r) { return r->choice || r->left; }
 void stereo_reset(stereo_dsp *d, int rate);
+void mono_run(stereo_dsp *d, float *a, unsigned frames, int setting);
 void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting);
 unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stereo_output *out);
 enum { MIX_BATCH = 32 };

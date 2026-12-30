@@ -1439,6 +1439,30 @@ static void unsupported_rate(void) {
     stop();
 }
 
+/* Native mono has no speaker pair. Keep the level from frame one and
+ * slide to the new gain over 20 ms on each live change. */
+static void mono_level(void) {
+    af = (af_instance){0};
+    af_data in = {0, 0, 48000, 1, 0x1d, 4};
+    assert(peq_open(&af) == 1 && af.control(&af, 0x10000100, &in) == 1);
+    d = &((player_state *)af.setup)->stereo;
+    int settings[] = {mode(ROOM_SPATIAL), 0, mode(ROOM_STUDIO), mode(ROOM_DIRECT), 2};
+    float gains[] = {.39810717f, 1, .39810717f, .5012f, 1};
+    for (int j = 0; j < 5; ++j) {
+        *feed = settings[j];
+        float from = gains[j ? j-1 : 0];
+        for (int i = 0; i < 1024; ++i) pcm[i] = .5f;
+        af_data data = {pcm, 1024*4, 48000, 1, 0x1d, 4};
+        assert(af.play(&af, &data) == &data && data.len == 1024*4);
+        assert(!d->room && !d->request && feed[FEED_UNAVAILABLE]);
+        for (int i = 0; i < 1024; ++i) {
+            float t = i < 960 ? (i+1)/960.f : 1;
+            assert(fabsf(pcm[i] - .5f*(from + t*(gains[j]-from))) < 1e-6f);
+        }
+    }
+    stop();
+}
+
 static void effects(void) {
     peq_preset p;
     peq_default(&p);
@@ -1550,6 +1574,7 @@ int main(void) {
         stop();
     }
     unsupported_rate();
+    mono_level();
     assert(!room_prepare(room_key(48000 * 16, ROOM_SPATIAL))); /* beyond the final half-band stage */
     return 0;
 }

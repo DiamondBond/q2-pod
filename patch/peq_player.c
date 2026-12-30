@@ -51,7 +51,8 @@ static int stereo_on(const stereo_dsp *d) {
     return d->feed.on || d->room || ramp_on(&d->width) || shaping(d);
 }
 static void feed_leave(player_state *s) {
-    if (s->id == last_id && !s->fresh && s->ending && stereo_on(&s->stereo)) {
+    if (s->dsp.channels == 2 && s->id == last_id && !s->fresh && s->ending &&
+        stereo_on(&s->stereo)) {
         feed_carry = s->stereo;
         feed_carry_id = s->id;
     } else
@@ -973,6 +974,7 @@ static af_data *play(af_instance *af, af_data *data) {
         }
         /* A stereo tail can still be playing under a mono track. */
         int stereo = data->nch == 2, pair = stereo || (xf.len && xf.nch == 2);
+        int surround = (level & ((1 << WIDTH_SHIFT) - 1)) == FEED_SURROUND;
         int mixed = pair ? watch(&s->mono, MONO_FILE, data->rate, frames) : 0;
         int flipped = stereo && watch(&s->swap, SWAP_FILE, data->rate, frames);
         if (!pair || (fresh && (last_id == s->id || (!xf.len && !route.left))))
@@ -991,7 +993,8 @@ static af_data *play(af_instance *af, af_data *data) {
         if (cs.skipped && (!mute || want)) peq_reset(&s->dsp, data->rate, data->nch, &s->preset);
         int eq = !s->dsp.current.bypass || s->dsp.ramp || s->dsp.waiting;
         if (want) {
-            int effects = eq || quiet || night.on || (stereo && (level || stereo_on(&s->stereo)));
+            int effects = eq || quiet || night.on || stereo_on(&s->stereo) || (stereo && level) ||
+                          (data->nch == 1 && surround);
             want = hold_source(data->audio, frames, data->nch, effects, want);
         }
         /* A successful hold already cleaned the source before copying it. */
@@ -1022,18 +1025,17 @@ static af_data *play(af_instance *af, af_data *data) {
          * put a stereo tail back into Mono Audio. */
         if ((mixed || !s->stereo.started) && shaping(&s->stereo))
             s->stereo.history = (stereo_history){ 0 };
-        if (skip && stereo_on(&s->stereo)) {
-            int surround = (level & ((1 << WIDTH_SHIFT) - 1)) == FEED_SURROUND;
+        if (skip && stereo_on(&s->stereo))
             pause_stereo(&s->stereo, data->rate, (fade & XF_MS) && !mixed && surround);
-        }
         /* What may play over full scale here, as the volume after this brings it under. AirPlay's
          * tap comes before that volume. */
         float room = cast ? 1 : volume_after(af);
         s->stereo.cut = 1 - room;
         if (stereo && !skip) stereo_run(&s->stereo, data->audio, frames, mixed ? 0 : level);
+        if (data->nch == 1 && !skip) mono_run(&s->stereo, data->audio, frames, level);
         /* A retry can restore the room without a change of track or format. */
         if (s->feed.f && s->feed.bytes == FEED_WORDS * sizeof *s->feed.f) {
-            int bypass = s->stereo.unavailable || s->stereo.load_failed;
+            int bypass = data->nch == 1 || s->stereo.unavailable || s->stereo.load_failed;
             if (s->feed.f[FEED_UNAVAILABLE] != bypass) s->feed.f[FEED_UNAVAILABLE] = bypass;
         }
         /* Night Listening (night_listening.c), last of what shapes a track's own sound, so a held

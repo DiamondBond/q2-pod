@@ -17,7 +17,7 @@
  * Keep unequal stereo pairs steady across two FFT lines and recognise
  * deep beats in sustained chords. Cover pairs near the hop rate and
  * taper the reflected side blend through the treble. Recognise fast
- * recoveries in the two lowest bands too. */
+ * recoveries in the two lowest bands and pairs with bass harmonics. */
 
 /* The bass drum needn't make the voice louder to count as an attack.
  * A decaying peak rejects repeated cycles. A note sliding between bands
@@ -100,15 +100,28 @@ static float bass_pair(spatial *x) {
     const double *p = x->power[end];
     float l = p[0] - .5f * x->dc.l, r = p[1] - .5f * x->dc.r;
     v->bass_power = track_power(x, v->bass_power, l + r, .06f);
+    float scale = 1 / (l + r + 1e-15f);
     v->bass_turn = pair_motion(x, &v->bass_phase, v->bass_turn, l, r,
-                               p[2] - .5f * x->dc.re, p[3], 1 / (l + r + 1e-15f));
+                               p[2] - .5f * x->dc.re, p[3], scale);
     float peak = 0;
     for (unsigned i = 0; i + PAIR_LINES <= end; ++i) {
         const double *a = x->power[i], *z = x->power[i + PAIR_LINES];
         float band = z[0] - a[0] + z[1] - a[1];
         if (band > peak) peak = band;
     }
+    /* Overtones can spread a pair beyond seven consecutive lines.
+     * The sum of squared power shares is 1/N for N equally strong
+     * lines. Count a sparse spectrum too, still requiring motion. */
+    double squares = 0;
+    for (unsigned i = 0; i < end; ++i) {
+        const double *a = x->power[i], *z = x->power[i + 1];
+        double power = (z[0] - a[0]) + (z[1] - a[1]);
+        if (!i) power *= .5;
+        squares += power * power;
+    }
     float focus = peak / (p[0] + p[1] + 1e-15);
+    float sparse = unit(4.5 * squares * scale * scale);
+    if (sparse > focus) focus = sparse;
     v->bass_focus = track_power(x, v->bass_focus, focus, .06f);
     if (v->bass_power < 1e-12f) return 0;
     return smooth_level((v->bass_turn - .001f) * 250) *
@@ -480,7 +493,9 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         float blend = smooth_level((centre - 14.f) / 12.f) *
                       (1 - taper) *
                       smooth_level((b->motion - .025f) / .05f) * .5f;
-        if (lo <= edges[4]) blend += (1 - blend) * pair_gain;
+        /* Even the smoothed send follows slow beats. Use the original
+         * difference across the same five bands as the pair detector. */
+        if (id != ROOM_DIRECT && j < 5 && pair_gain > steady) steady = pair_gain;
         if (blend < 1e-6f) blend = 0;
         send *= 1 - blend;
         float stable_send = b->side_send * blend;

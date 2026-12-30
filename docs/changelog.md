@@ -10,8 +10,9 @@
     - Selecting Studio or Spatial loads its settings and keeps your manual width. If you turn **Dynamics** off in **Spatial**, it stays off when you return. Nearby bass notes and centred harmonies produce fewer extra tones.
     - **Dynamics Auto** keeps closely spaced bass and high notes steady while preserving the attack of repeated notes, kicks and cymbal hits.
     - **Studio** and **Spatial** keep stereo width and attack timing more consistent between 44.1 and 48 kHz. **Crossfade** keeps the −1 dBTP target when mixing DSE tracks.
-    - **Studio** and **Spatial** produce fewer extra tones in the bass and reflections when two sustained notes play at different levels on opposite sides.
-    - Centred vocals and instruments keep a more even level across midrange notes in **Studio** and **Spatial**. Spatial also smooths the upper midrange with **Spectral Contrast** on.
+    - **Studio** and **Spatial** produce fewer extra tones when sustained bass notes play on opposite sides, even with strong overtones.
+    - Centred vocals and instruments keep a more even level across midrange notes in **Studio** and **Spatial**. Spatial also smooths the upper midrange with **Spectral Contrast** on or off.
+    - Mono tracks keep a similar playback level to stereo tracks with DSE on.
     - A missing or damaged DSE room file no longer makes playback jump in volume.
   - **Playback and controls**
     - **Bluetooth AAC** keeps audio timestamps continuous across pauses to prevent silence when you resume from your earbuds.

@@ -209,12 +209,12 @@ def room_response(process, rate, room):
             return np.ptp(10*np.log10(power))
 
         span = ripple(l, r)
-        assert span < (3.5 if room == 3 else 2.5), (rate, room, span)
+        assert span < (3.2 if room == 3 else 2.5), (rate, room, span)
         if room == 3:
             # Full range contrast can deepen the dip near 3.5 kHz.
             preset = process(x+x[:, ::-1], rate, room, AUTO | (3 << 9) | (1 << 14))
             span = ripple(*np.fft.rfft(preset, n=rate, axis=0)[250:10001].T)
-            assert span < 3.4, (rate, room, span)
+            assert span < 3.15, (rate, room, span)
 
         # Test all four delay lanes in both directions and both limits.
         # Compare the settled side energy with Smart Width off.
@@ -839,6 +839,19 @@ def sidebands(process, rate, room):
             assert gain > minimum, (rate, room, hz, at, gain)
     if room == 5:
         return
+
+    # Overtones can lie outside the group containing both fundamentals.
+    # Neither the bass pan nor the reflected difference should follow the beat.
+    for hz, gap, count in ((277, 10, 2), (190, 13, 3), (162, 6, 4)):
+        lines = [h*f for h in range(1, count+1) for f in (hz, hz+gap)]
+        pair = np.zeros((len(t), 2))
+        for i, f in enumerate(lines):
+            pan = [.35, 1] if i % 2 else [1, .35]
+            pair += np.sin(2*np.pi*f*t + .75*i)[:, None]*pan/(i//2+1)
+        pair *= .4/np.max(abs(pair))
+        for setting in (0, AUTO if room == 4 else flags):
+            ratio = residual(pair, lines, setting)
+            assert ratio < .0001, (rate, room, hz, gap, count, setting, ratio)
 
     # Opposite pans just over four FFT lines apart beat slowly from
     # one hop to the next. Check the bass and treble with effects off and on.

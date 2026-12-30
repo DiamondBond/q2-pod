@@ -213,7 +213,7 @@ def smooth_centre(dry, wet, goal, spatial):
         # Resolve peaks between the original FFT lines. Tighten the bound
         # near Spectral Contrast's 3.5 kHz dip while keeping the same target
         # for listeners who switch contrast off.
-        n, steps = 2*N, 160
+        n, steps = 2*N, 1400
         hz = rfftfreq(n, 1/RATE)
         goal = np.interp(hz, F, goal)
         limit = gain(1.45 - .4*window(hz, 2400, 3400, 3500, 3850))
@@ -222,9 +222,9 @@ def smooth_centre(dry, wet, goal, spatial):
         n, steps = N, 24
         hz, limit = F, gain(.9)
         band = window(hz, 300, 600, 3800, 5400)
-    # Favour the lower octaves when returning energy so the wider upper
-    # bands don't take most of it.
-    weight = band/np.maximum(hz, 300)**.4
+    # Favour the lower octaves when returning energy. Spatial's longer
+    # fit would otherwise shift too much of it above the vocal range.
+    weight = band/np.maximum(hz, 300)**(.7 if spatial else .4)
     # Preserve the 1 kHz level and phase used to match the bypass gain.
     reference = np.exp(2j*np.pi*1000*np.arange(ROOM)/RATE)
     basis = 2*early*reference/early.sum()
