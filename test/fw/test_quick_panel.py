@@ -67,6 +67,7 @@ def test_a_button_shows_its_press_only_where_the_panel_paints_it(fw, st, panel):
 
 @pytest.mark.parametrize('covered', [True, False])
 def test_a_hold_opens_nothing_once_quick_settings_is_covered_or_the_finger_is_up(fw, st, covered):  # noqa: F811
+    fw.mock('stock_quicksettings_trampoline', lambda *_: 0)  # stock's own init, which Quick Settings' runs first
     quick = QuickInit(fw, st)
     quick.press('img_wifiswitch')
     if covered:
