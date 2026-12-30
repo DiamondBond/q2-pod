@@ -274,7 +274,8 @@ static struct {
     int ended;      /* the holder's file ended by itself: no press up at its uninit */
     int smooth;     /* keep the curve chosen when the hold began through the whole mix */
     int over;       /* EQ or software volume could leave held frames above full scale */
-    int first_peak; /* restart the mixed-signal detector at this rate */
+    int first_peak; /* restart on a rate or lookahead change */
+    int peak_mode;  /* ordinary mix, room, or room with queued audio */
     long long last; /* now_ns of the last block held or mixed */
     double pts;     /* the last block's position, holding or mixing */
     float *kernel;  /* a cross-rate mix only */
@@ -583,7 +584,7 @@ static unsigned hold_source(float *a, unsigned frames, int nch, int effects, uns
 
 /* Frames of a put out in place: all of them, or fewer while the hold fills. */
 static unsigned crossfade(float *ring, float *a, unsigned frames, int nch, int over, unsigned want,
-                          unsigned *mix_left) {
+                          unsigned *mix_left, float *more) {
     if (!want) {
         if (xf.total) {
             int hn = xf.nch; /* the ring holds the holder's channels */
@@ -596,7 +597,12 @@ static unsigned crossfade(float *ring, float *a, unsigned frames, int nch, int o
              * in double (and cos d as 1 - 2 sin^2 d/2) or a long fade's rounding drifts to 1e-4. */
             float d = 1.5707963f / xf.total, p = (xf.total - xf.left + 0.5f) * d, h = sinf(d / 2);
             double in = sinf(p), out = cosf(p), sd = sinf(d), cd = 1 - 2.0 * h * h;
-            for (unsigned i = 0; i < n; ++i, xf.pos += xf.step) {
+            /* Preview the next part of the same curve without consuming it. */
+            unsigned extra = more ? xf.left - n : 0;
+            if (extra > MIX_AHEAD) extra = MIX_AHEAD;
+            double resume = 0;
+            for (unsigned i = 0; i < n + extra; ++i, xf.pos += xf.step, a += nch) {
+                if (i == n) resume = xf.pos, a = more;
                 float fi = (float)in, fo = (float)out;
                 if (xf.smooth) {
                     /* Smoothstep each track's power. The two powers still add to one. */
@@ -622,11 +628,12 @@ static unsigned crossfade(float *ring, float *a, unsigned frames, int nch, int o
                     float x = hn == nch  ? tail[c]
                               : hn > nch ? (tail[0] + tail[1]) * .5f
                                          : tail[c % hn];
-                    a[i * nch + c] = a[i * nch + c] * fi + x * fo;
+                    a[c] = a[c] * fi + x * fo;
                 }
                 double t = in * cd + out * sd;
                 out = out * cd - in * sd, in = t;
             }
+            if (extra) xf.pos = resume;
             if (!(xf.left -= n)) xf.len = xf.total = 0;
         }
         return frames;
@@ -838,7 +845,7 @@ static void reset_levels(void) {
  * this, which may bring them under. Limit the overlap here too, once, with
  * the same gain history. With EQ off, release the cut by the end of the mix. */
 static void eq_limit(float *a, unsigned frames, int nch, int rate, float room, unsigned enabled,
-                     unsigned mix_left, int preview, int dse) {
+                     unsigned mix_left, int preview, int dse, const float *more) {
     if (!enabled && !eq_over && !mix_left) return;
     if (rate != peak_rate) {
         eq_peaks = (peak_window){ 0 };
@@ -873,12 +880,18 @@ static void eq_limit(float *a, unsigned frames, int nch, int rate, float room, u
          * full scale between samples. Use one gain for the mixed pair. */
         if (preview && mix_left) {
             if (!batch) {
-                unsigned n = (end - a) / nch;
-                demand = mix_peak(a, n < mix_left ? n : mix_left, nch, xf.first_peak) * scale;
+                if (dse && nch == 2) {
+                    unsigned n = (end - a) / 2;
+                    demand = mix_advance(a, n, more, 1 - room, xf.first_peak, &batch);
+                } else {
+                    unsigned n = (end - a) / nch;
+                    demand = mix_peak(a, n < mix_left ? n : mix_left, nch, xf.first_peak);
+                    batch = MIX_BATCH;
+                }
                 xf.first_peak = 0;
+                demand *= scale;
                 /* Leave a small allowance for rounding and the gain ramp. */
                 if (demand > 1) demand *= 1.0005f;
-                batch = MIX_BATCH;
             }
             --batch;
             top = demand;
@@ -1066,15 +1079,35 @@ static af_data *play(af_instance *af, af_data *data) {
         unsigned recheck = louder && !mute ? xf.rendered : 0;
         if (want && !recheck) xf.first_peak = 1;
         int dse = !mute && (s->stereo.room || (xf.total && xf.pos < xf.rendered));
+        /* Both the local hold and a settled incoming room have enough
+         * future audio to measure a crest across a decoder boundary. */
+        float ahead[2 * MIX_AHEAD], *more = 0;
+        if (dse && stereo && xf.total && room_preview(&s->stereo, ahead)) {
+            if (quiet || night.on) {
+                night_dsp copy = night;
+                night_run(&copy, ahead, MIX_AHEAD, 2, data->rate, quiet);
+            }
+            more = ahead;
+        }
         frames = crossfade(ring, data->audio, frames, data->nch, eq || s->stereo.cut > 0, want,
-                           &mix_left);
+                           &mix_left, more);
+        if (recheck && stereo && xf.rendered >= MIX_AHEAD) {
+            ring_copy(xf.local, ahead, xf.head, MIX_AHEAD, xf.cap, 2, 0);
+            route_audio(&route, ahead, MIX_AHEAD, frames);
+            more = ahead;
+        }
         route.left = frames < route.left ? route.left - frames : 0;
         data->len = (int)(frames * 4 * data->nch);
         /* EQ may be off or volume higher by the time a held frame plays. */
         if (!mute && !mix_left && xf.len && xf.over) enabled = frames;
         if (recheck) mix_left = recheck, dse = 1;
+        if (mix_left) {
+            int mode = more ? 2 : dse && stereo;
+            if (xf.peak_mode != mode) xf.first_peak = 1;
+            xf.peak_mode = mode;
+        }
         eq_limit(data->audio, frames, data->nch, data->rate, room, enabled, mix_left,
-                 !s->stereo.unavailable, mix_left && dse);
+                 !s->stereo.unavailable, mix_left && dse, more);
         if (cast) cast_tap_block(cast, s, data->audio, frames, data->nch, data->rate);
         tap(data->audio, frames, data->nch, data->rate);
         if (mute) memset(data->audio, 0, (unsigned)data->len);

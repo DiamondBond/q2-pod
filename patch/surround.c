@@ -11,7 +11,7 @@
 
 /* Modified for Spatial and Studio room responses, adaptive Dynamics, live delay changes,
  * 44.1 kHz conversion, recovery from missing rooms, natural endings and clean room input.
- * Keep plain width slides on the frames rendered by the room.
+ * Keep plain width slides on the frames rendered by the room. Preview crossfaded peaks.
  * Split the long response into blocks so we can use the whole recording
  * without waiting for future samples. No allocation or file access in steady playback. */
 #include "peq.h"
@@ -102,7 +102,7 @@ typedef struct {
 } __attribute__((aligned(8))) high_rate;
 
 enum {
-    PEAK_DELAY = 4 * BATCH,
+    PEAK_DELAY = MIX_AHEAD,
     WING2 = sizeof half_176 / sizeof(float),
     WING4 = sizeof half_352 / sizeof(float),
     PEAK_LAG = (8 * WING + 4 * WING2 + 2 * WING4 + 7) / 8
@@ -830,7 +830,19 @@ static float measure_peak(true_peak *p, int mix) {
     float hi[16 * BATCH + 4];
     const float *x = p->audio + 2 * (PEAK_DELAY - 2 * WING);
     /* One previous batch supplies all the 2x and 4x history. */
-    if (p->cold) oversample(p, x - 2 * BATCH, hi);
+    four seam = { 0 };
+    if (p->cold) {
+        oversample(p, x - 2 * BATCH, hi);
+        if (mix && p->cold == 1) {
+            /* The previous read may have ended between the two
+             * samples of a crest. Recheck that interval with real PCM. */
+            for (unsigned k = 16 * BATCH - 14; k < 16 * BATCH + 2; k += 4) {
+                four level = MAGNITUDE(LOAD(hi + k));
+                four slope = MAGNITUDE(LOAD(hi + k - 2) - LOAD(hi + k + 2));
+                seam = MAX4(seam, level + .13f * slope);
+            }
+        }
+    }
     p->cold = 0;
     oversample(p, x, hi);
     /* Reconstruction filters disagree most near Nyquist. Estimate the local
@@ -851,7 +863,7 @@ static float measure_peak(true_peak *p, int mix) {
         }
     }
     for (int j = 0; j < STEPS; ++j) edge = MAX4(edge, MAGNITUDE(sum[j]));
-    four top = { 0 };
+    four top = seam;
     /* Allow for that uncertainty between samples, up to 15%. The weights
      * are sin(pi * phase / 8), starting one phase after a native sample. */
     static const float weight[4][4] = { { .382683f, .382683f, .707107f, .707107f },
@@ -878,60 +890,69 @@ static float measure_peak(true_peak *p, int mix) {
     return peak;
 }
 
-/* A flat extension of a steady tone rings at every decoder boundary.
- * When the last eight frames follow a sinusoid, continue it in the
- * detector only. Otherwise hold the last sample. */
-static void mix_edge(float *tail, int frames) {
+/* A flat extension of a steady tone rings at a decoder boundary.
+ * When eight frames follow a sinusoid, continue it in the detector
+ * only. This works in either direction, including at the first read. */
+static void mix_edge(float *tail, const float *last, int step, int frames) {
     /* x[n-1] + x[n+1] = 2 cos(w) x[n]. Avoid zero crossings and
      * nearly repeated roots, where extrapolation is ill-conditioned. */
-    const float *p = tail - (__builtin_fabsf(tail[-4]) > __builtin_fabsf(tail[-6]) ? 4 : 6);
+    const float *p = last - step;
+    if (__builtin_fabsf(*p) < __builtin_fabsf(p[-step])) p -= step;
     float size = __builtin_fabsf(*p);
-    float c = size > .01f ? (p[-2] + p[2]) / *p : 2;
+    float c = size > .01f ? (p[-step] + p[step]) / *p : 2;
     if (__builtin_fabsf(c) < 1.99f) {
         int i;
-        for (i = 2; i < 8; ++i) {
-            const float *x = tail - 2 * i;
-            if (__builtin_fabsf(x[-2] + x[2] - c * *x) >= .002f * size) break;
+        for (i = 1; i < 7; ++i) {
+            const float *x = last - step * i;
+            if (__builtin_fabsf(x[-step] + x[step] - c * *x) >= .002f * size) break;
         }
-        if (i == 8) {
-            for (i = 0; i < 2 * frames; i += 2) tail[i] = c * tail[i - 2] - tail[i - 4];
+        if (i == 7) {
+            float u = last[-step], v = *last;
+            for (i = 0; i < frames; ++i) {
+                tail[step * i] = c * v - u;
+                u = v, v = tail[step * i];
+            }
             return;
         }
     }
-    for (int i = 0; i < 2 * frames; i += 2) tail[i] = tail[-2];
+    for (int i = 0; i < frames; ++i) tail[i * step] = *last;
 }
+
+static true_peak mix_meter;
 
 /* Crossfade already has the mixed samples in hand. Centre the same 8x
  * detector on the next batch without delaying playback or allocating
  * a room. Keep the original, unattenuated history across decoder reads. */
 float mix_peak(const float *a, unsigned frames, int nch, int start) {
     enum { PAST = PEAK_DELAY - PEAK_LAG, AHEAD = BATCH + PEAK_LAG };
-    static true_peak mix;
-    if (start) {
-        for (int i = 0; i < PAST; ++i) {
-            mix.audio[2 * i] = a[0];
-            mix.audio[2 * i + 1] = a[nch - 1];
-        }
-        mix.cold = 1;
-    }
-    float *next = mix.audio + 2 * PAST;
+    float *next = mix_meter.audio + 2 * PAST;
     unsigned n = frames < AHEAD ? frames : AHEAD;
     if (nch == 2)
         memcpy(next, a, 2 * n * sizeof(float));
     else
         for (unsigned i = 0; i < n; ++i) next[2 * i] = next[2 * i + 1] = a[i];
+    if (start) {
+        for (int c = 0; c < 2; ++c) {
+            if (n >= 8)
+                mix_edge(next + c - 2, next + c, -2, PAST);
+            else
+                for (int i = 1; i <= PAST; ++i) next[c - 2 * i] = next[c];
+        }
+        mix_meter.cold = 2; /* no real previous interval to recheck */
+    }
     if (n < AHEAD) {
-        mix_edge(next + 2 * n, AHEAD - n);
-        mix_edge(next + 2 * n + 1, AHEAD - n);
+        float *tail = next + 2 * n;
+        mix_edge(tail, tail - 2, 2, AHEAD - n);
+        mix_edge(tail + 1, tail - 1, 2, AHEAD - n);
     }
     /* A flat or slowly rising mix already has its crest at the samples.
      * Let the per-frame limiter follow it without stepping ahead. */
     unsigned i = 0;
     while (i < 2 * n && __builtin_fabsf(next[i] - (next - 2)[i]) < .0001f) ++i;
-    float top = i < 2 * n ? measure_peak(&mix, 1) : 0;
-    mix.cold = n < AHEAD || i == 2 * n;
+    float top = i < 2 * n ? measure_peak(&mix_meter, 1) : 0;
+    mix_meter.cold = n < AHEAD || i == 2 * n;
     unsigned done = n < BATCH ? n : BATCH;
-    memmove(mix.audio, mix.audio + 2 * done, 2 * PAST * sizeof(float));
+    memmove(mix_meter.audio, mix_meter.audio + 2 * done, 2 * PAST * sizeof(float));
     return top;
 }
 
@@ -968,6 +989,55 @@ static float anticipate(true_peak *p, float *a, int fade, float cut) {
     a[1] = p->audio[2 * i + 1];
     p->at = (i + 1) % BATCH;
     return preview_at(p, i, cut);
+}
+
+/* The next mixed read is not available yet. Take its first samples
+ * from the incoming room's delay line. Only the trailing edge of the
+ * detector needs extrapolation. Leave the live gain and queue alone. */
+int room_preview(const stereo_dsp *d, float *a) {
+    int fade = d->feed.rate / 50;
+    if (!d->room || d->room->wet != fade || d->dip) return 0;
+    true_peak p = d->room->detector;
+    const float *end = p.audio + 2 * ((p.at ? p.at : BATCH) + PEAK_DELAY);
+    mix_edge(a, end - 2, 2, MIX_AHEAD);
+    mix_edge(a + 1, end - 1, 2, MIX_AHEAD);
+    xfeed_dsp feed = d->feed;
+    stereo_output out = { .cut = d->cut };
+    for (unsigned i = 0; i < MIX_AHEAD; ++i, a += 2) {
+        float preview = anticipate(&p, a, fade, d->cut);
+        stereo_limit(&feed, &out, a, 0, 0, 0, x_ceiling, preview);
+    }
+    return 1;
+}
+
+/* Approach the next crest over the preceding batch. With an active
+ * room we can span a short read. Without the queued audio, take the
+ * last partial batch now and measure the next one when it arrives. */
+float mix_advance(const float *a, unsigned frames, const float *ahead, float cut, int start,
+                  unsigned *batch) {
+    true_peak *p = &mix_meter;
+    unsigned left = frames;
+    if (start) p->at = 0;
+    unsigned i = p->at;
+    if (!i) {
+        float joined[2 * MIX_AHEAD];
+        if (ahead && frames < MIX_AHEAD) {
+            memcpy(joined, a, 8 * frames);
+            memcpy(joined + 2 * frames, ahead, 8 * (MIX_AHEAD - frames));
+            a = joined;
+            frames = MIX_AHEAD;
+        }
+        float prev = p->peaks.goal;
+        if (start || prev < 0) prev = mix_peak(a, frames, 2, start);
+        p->from = prev;
+        p->peaks.goal = frames > BATCH ? mix_peak(a + 2 * BATCH, frames - BATCH, 2, 0) : -1;
+        if (!ahead && frames <= BATCH) i = BATCH - frames;
+    }
+    /* Only a rising overload needs a new demand on every frame. */
+    int rising = p->peaks.goal > p->from && p->peaks.goal * (1 - cut) > x_ceiling;
+    *batch = rising ? 1 : left < BATCH - i ? left : BATCH - i;
+    p->at = (i + *batch) % BATCH;
+    return rising ? preview_at(p, i, cut) : p->from;
 }
 
 static inline int above_limit(four l, four r, float ceiling) {

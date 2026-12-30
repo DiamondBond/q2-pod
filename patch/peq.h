@@ -531,9 +531,12 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting);
 void width_run(stereo_dsp *d, float *a, unsigned frames);
 void stereo_shape(stereo_dsp *d, float *a, unsigned frames, const stereo_output *out);
 unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stereo_output *out);
-enum { MIX_BATCH = 32 };
+enum { MIX_BATCH = 32, MIX_AHEAD = 4 * MIX_BATCH };
 static const float x_ceiling = .89125094f; /* -1 dBTP for a room and its crossfaded output */
 float mix_peak(const float *a, unsigned frames, int nch, int start);
+int room_preview(const stereo_dsp *d, float *a);
+float mix_advance(const float *a, unsigned frames, const float *ahead, float cut, int start,
+                  unsigned *batch);
 /* Night Listening's filter (night_listening.c): one for every instance, so a track change keeps the
  * lift. */
 #define NL_LEVELS 3 /* Off, Low, High */

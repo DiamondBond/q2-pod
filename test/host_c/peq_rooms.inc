@@ -1305,6 +1305,64 @@ static void hold_peak(int id, const float *wave) {
     stop();
 }
 
+/* A band-limited pulse straddles two decoder reads on the right.
+ * Check its interpolated crest and the linked attack on a steady left.
+ * First raise the volume on the held track. Then align two pulses in
+ * the actual overlap at unchanged volume. */
+static void fade_attack(int overlap) {
+    *fade = 1000;
+    peq_volume = overlap ? 1 : .4f;
+    track(48000, mode(ROOM_DIRECT));
+    peq_pts = 10 - 24 * 4096.0 / rate;
+    float last = 0, step = 0, crest = 0;
+    for (int song = 0; song <= overlap; ++song) {
+        int at = overlap ? 24576 + (song ? 0 : 24 * 4096 - rate) : 32768;
+        int sent = 0;
+        for (int n = 0; n < (song ? 13 : 24) * 4096; n += 4096) {
+            if (!overlap && n == 12 * 4096) peq_volume = 1;
+            for (int i = 0; i < 4096; ++i) {
+                float t = n + i + 1428 - at + .5f;
+                float u = .8f * M_PI * t;
+                pcm[2*i] = .6f;
+                pcm[2*i+1] = fabsf(t) < 256 ? (overlap ? 1.6f : 2.4f) * sinf(u)/u : 0;
+                /* A sustained note across the first and last mixed
+                 * reads must not trigger a cut at either boundary. */
+                if (overlap) {
+                    int dt = n+i+1428 - (song ? 11*4096 : 24*4096-rate);
+                    if (abs(dt) < 4096)
+                        pcm[2*i+1] = 1.74f*cos(2*M_PI*19100*dt/rate + M_PI/16);
+                }
+            }
+            peq_pts += 4096.0 / rate;
+            af_data data = {pcm, sizeof pcm, rate, 2, 0x1d, 4};
+            assert(af.play(&af, &data) == &data);
+            if (song != overlap) {
+                if (data.len) last = pcm[data.len / 4 - 2];
+                continue;
+            }
+            if (song && (n == 0 || n == 11*4096)) assert(fabsf(pcm[0] - last) < .001f);
+            for (int i = 0; i < data.len / 8; ++i, ++sent) {
+                int t = sent - at;
+                if (t >= -128 && t <= 32)
+                    step = fmaxf(step, fabsf(pcm[2*i] - last));
+                last = pcm[2*i];
+                if (t >= -WING && t < WING)
+                    crest += pcm[2*i+1] * half_88[t < 0 ? WING+t : WING-1-t];
+            }
+        }
+        *fade = 0;
+        if (song != overlap) {
+            af.uninit(&af);
+            track(48000, mode(ROOM_DIRECT));
+        }
+    }
+    assert(crest > .87f && crest <= x_ceiling && step < .01f);
+    sought = 1;
+    quiet();
+    sought = 0;
+    stop();
+}
+
 /* At one quarter the sample rate the peak is the hypotenuse of two
  * successive samples. Phase the left speaker so both samples fall below
  * the ceiling at the near ear, with an overload between them. */
@@ -1769,6 +1827,8 @@ int main(void) {
         clean_handover(rates[i], ROOM_SPATIAL, smart | dynamics | 2, smart | dynamics);
         clean_handover(rates[i], ROOM_SPATIAL, 9 << WIDTH_SHIFT, smart);
     }
+    fade_attack(0);
+    fade_attack(1);
     linked_attack();
     limiter_batches(44100);
     limiter_batches(384000);
