@@ -270,6 +270,11 @@ def curves(root, out):
         # Isolate the width control. Loudness matching would also move the centre.
         off, auto = (levels(render(x, FS, room, flags)[1428:], match=False) for flags in (0, AUTO))
         rows.extend([name, 'Auto vs 100%', hz, a, b] for hz, (a, b) in zip(HZ, auto-off))
+    # DSE Off can leave the ordinary stereo controls active.
+    if not np.array_equal(render(x, FS, 0), x):
+        raise ValueError('The neutral stereo path changed the input')
+    stereo = levels(render(x, FS, 0, AUTO))-ref
+    rows.extend(['DSE Off', 'Smart Width Auto', hz, a, b] for hz, (a, b) in zip(HZ, stereo))
     write_csv(out/'pink.csv', ['room', 'controls', 'Hz', 'mid_dB', 'side_dB'], rows)
 
     # With Presets Off the direct path has no speaker or reflection filters.
@@ -351,15 +356,25 @@ def spatial_tests(render, rate, room):
     dry = noise*(t < .025)
     wet = dry + noise*.18*np.exp(-11.5*(t-.025))*((t >= .025) & (t < .25))
 
-    def after(bursts):
-        x = np.vstack((bursts, hit)).ravel()
-        y = render(np.column_stack((x, x)), rate, room)
-        start = 8*n+1408  # 1280 analysis frames plus 128 limiter frames
+    def after(prelude):
+        x = np.vstack((prelude, np.column_stack((hit, hit))))
+        y = render(x, rate, room)
+        start = len(prelude)+1408  # 1280 analysis frames plus 128 limiter frames
         return y[start:start+10240]
 
-    a, b = after(dry), after(wet)
+    a, b = (after(np.repeat(bursts.reshape(-1, 1), 2, axis=1)) for bursts in (dry, wet))
     yield 'first_512_after_tails_dB', difference(b[:512], a[:512])
     yield 'later_after_tails_dB', difference(b[512:], a[512:])
+
+    # The long detector needs diffuse stereo. Leave 250 ms for the filters to drain.
+    stereo = np.random.default_rng(9109).normal(0, .07, (6*rate, 2))
+    tail = stereo*10**(-3*np.arange(len(stereo))[:, None]/(6*rate))
+    mono = np.repeat(tail[:, :1], 2, axis=1)
+    ref = after(np.zeros((len(stereo)+n//2, 2)))
+    for label, prelude in [('stereo_fade', tail), ('mono_fade', mono), ('steady_stereo', stereo)]:
+        y = after(np.vstack((prelude, np.zeros((n//2, 2)))))
+        yield f'first_512_after_{label}_dB', difference(y[:512], ref[:512])
+        yield f'later_after_{label}_dB', difference(y[512:], ref[512:])
 
     # Direct and reflected energy, Dynamics Auto vs Off. Both runs use the
     # same Smart Width and Full range contour. Sum both ears before taking dB.
@@ -373,7 +388,7 @@ def spatial_tests(render, rate, room):
             off, auto = y[:, at+round(start*rate):at+round(end*rate)]
             yield f'{label}_{stage}_auto_dB', difference(auto, off)
 
-    # An isolated low hit after a 30 dB step down, then a train of smaller taps.
+    # The kick has a higher crest factor. The taps have a higher absolute peak.
     t = np.arange(4*rate)/rate
     u, v = np.maximum(t-1.3, 0), np.maximum(t-3, 0) % .09
     kick = .58*np.sin(2*np.pi*110*u)*np.exp(-115*u)
@@ -385,6 +400,9 @@ def spatial_tests(render, rate, room):
                       for d in (0, 1, 3))
     for label, start, end in [('kick', 1.28, 1.5), ('taps', 3.5, 3.98)]:
         part = slice(round(start*rate), round(end*rate))
+        x = mono[part]
+        yield f'{label}_input_crest_dB', db(np.max(x*x)/np.mean(x*x))
+        yield f'{label}_input_peak_dBFS', 20*np.log10(abs(x).max())
         yield f'{label}_auto_fraction_of_low', (np.linalg.norm((auto-off)[part]) /
                                                 np.linalg.norm((low-off)[part]))
 
@@ -424,6 +442,9 @@ def peak_test(render, rate, room):
     z = y[:, 0] - 1j*y[:, 1]
     amp = z[np.argmax(abs(z))]
     x[:, 0] = wave*np.cos(.5*np.pi*n + np.pi/4 - np.angle(amp))*1.065/abs(amp)
+    # The calibrated source exceeds full scale. The renderer accepts floating-point input.
+    yield 'source_sample_dBFS', 20*np.log10(abs(x).max())
+    yield 'source_peak_dBTP', true_peak(x, 48, len(x)-48)
     # Signal a downstream volume cut in the reference run so the limiter sees headroom.
     raw, limited = (render(x, rate, room, cut=cut) for cut in (.5, 0))
     for label, y in [('with_headroom', raw), ('limited', limited)]:

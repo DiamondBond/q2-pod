@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="author" content="Q2 Pod project">
-<meta name="description" content="Studio and Spatial in Q2 Pod 2.1.5. Compare 40 loudness-matched excerpts and follow 12 DSE components from the original room measurements to the linked peak limiter.">
+<meta name="description" content="Compare the Studio and Spatial presets in Q2 Pod 2.1.5. See measurements for 40 audio excerpts and controlled tests for 12 DSE components.">
 <title>DSE - Studio &amp; Spatial · Q2 Pod 2.1.5</title>
 <style>*{box-sizing:border-box}
 :root{--ink:#1d1d1f;--slate:#3d424b;--blue:#1757ac;--grey:#58677c;--light:#d2d6dc;--muted:#505967;--pale:#f3f6fa;--sans:Lato,Arial,sans-serif;--serif:"Noto Serif",Georgia,serif}
@@ -135,11 +135,7 @@ dt{font-weight:800;color:var(--slate)}dd{margin:0}
  #path td:first-child,#playback td:first-child{white-space:normal}
  header,footer{letter-spacing:0;word-spacing:-.05em}
 }
-.tones th:not(:first-child),.tones td:not(:first-child){width:16%}
-.tones tr:first-child th:not(:first-child){border-bottom:1px solid var(--light);text-align:center}
-.tones tr:nth-child(2) th:first-child{text-align:right}
-.tones tr:first-child th:nth-child(2),.tones td:nth-child(2),.tones td:nth-child(3){color:var(--blue)}
-.tones td:nth-child(4),.tones tr:first-child th:last-child,.tones tr+tr th:nth-child(3){border-left:1px solid var(--light)}
+.tones th:nth-child(2),.tones td:nth-child(2){color:var(--blue)}
 .history tr:nth-last-child(-n+2){background:var(--pale)}
 .history a{text-decoration-color:var(--light)}
 @media screen and (max-width:900px){nav div{white-space:nowrap;gap:14px;justify-content:space-between}nav .brand{display:none}}
@@ -155,7 +151,6 @@ dt{font-weight:800;color:var(--slate)}dd{margin:0}
  .history th,.history td{padding-inline:2px}
  #path th{overflow-wrap:anywhere}
  .tablewrap table{margin-bottom:.5em}
- .tones th:not(:first-child),.tones td:not(:first-child){width:auto}
 }
 @media print{
  #path .flow{--gap:1.33em;margin-bottom:8pt}
@@ -202,6 +197,7 @@ code{white-space:nowrap;font-size:.92em}
 }
 @media print{
  .sheet{font-size:9.75pt}
+ .sheet tbody th,.sheet td{padding-block:.47em}
  .sources{font-size:9.75pt}
  .sources li:target{background:none}
  .technical h3{margin-top:12pt}
@@ -218,38 +214,37 @@ code{white-space:nowrap;font-size:.92em}
 <p class="subtitle">Diamond Sound Engine for headphones and IEMs</p>
 <p class="meta">Q2 Pod 2.1.5 preview  ·  30 December 2026<span class="divider">  ·  </span><a href="https://github.com/DiamondBond/q2-pod/tree/51c283e05a338722faed9f1794f5b47cb48979aa">Source 51c283e05</a>  ·  <a href="https://diamondbond.github.io/q2-pod/#dsp">DSE overview</a>  ·  <a href="#reference">Components, p. 7</a></p>
 <p class="lead">DSE models how sound from two loudspeakers reaches each ear.</p>
-<p>Both presets use measurements from the University of Surrey’s listening room. In <b>Studio</b>, reflections are quieter and fade sooner. In <b>Spatial</b>, they are stronger and last longer. Spatial reduces the late reflections it adds when the recording already has a long decay.</p>
-<p>Both graphs compare 40 excerpts at 48 kHz. The analysis matches each 18-second excerpt in loudness to the same passage with DSE off.</p>
+<p>Both presets use measurements from the University of Surrey. Studio produces quieter reflections that fade sooner. Spatial produces stronger reflections that last longer. It can reduce new reflections when sounds in the recording already have a long decay.</p>
+<p>We compared 40 excerpts at 48 kHz. Each excerpt lasted 18 seconds. We matched the loudness of each output to the <a href="#path">original, unprocessed input</a> (bypass).</p>
 <figure>
 <div class="heading"><h3>Frequency balance by preset</h3><div class="key rooms"></div></div>
 <div class="plot" id="music" tabindex="0" aria-label="Frequency balance with each preset’s own settings. Use arrow keys to inspect bands."></div>
-<figcaption><b>Figure 1.</b> Lines show the median change from DSE off (bypass) in each band. Shading covers the middle 80% of excerpts. Both presets use Smart Width Auto. Studio sets Dynamics and Spectral Contrast to Off. Spatial uses Dynamics Auto and Spectral Contrast Full range.</figcaption>
+<figcaption><b>Figure 1.</b> Each line shows the median change from bypass in each band. Shading shows the middle 80% of excerpts. Both tests used Smart Width Auto. In Studio, Dynamics and Spectral Contrast were off. In Spatial, we used Dynamics Auto and Spectral Contrast Full range.</figcaption>
 </figure>
-<p class="small">The median root mean square (RMS) change across 18 third-octave bands from 250 Hz to 12.5 kHz was <b>0.22 dB</b> for Studio and <b>0.36 dB</b> for Spatial.</p>
+<p class="small">We calculated the root mean square (RMS) change across 18 third-octave bands from 250 Hz to 12.5 kHz. The median was <b>0.22 dB</b> for Studio and <b>0.36 dB</b> for Spatial.</p>
 <figure>
 <div class="heading"><h3>Both rooms at 115% width</h3><div class="key rooms"></div></div>
 <div class="selector"></div>
 <div class="plot" id="music115" tabindex="0" aria-label="Frequency balance at 115% width with the same controls in both rooms. Use arrow keys to inspect bands."></div>
-<figcaption><b>Figure 2.</b> With Smart Width On, Dynamics Low and Spectral Contrast <span class="mode">Full range</span>, the largest gap between the medians is <span id="gap"></span>.</figcaption>
+<figcaption><b>Figure 2.</b> Both rooms use Smart Width On, Dynamics Low and Spectral Contrast <span class="mode">Full range</span>. The largest difference between the medians is <span id="gap"></span>.</figcaption>
 </figure>
 <footer><span>30 December 2026　 /　 Diamond Sound Engine</span><span>1　 /　 11</span></footer>
 </section>
 <section id="versions">
 <header><span>Q2 Pod　 /　 DSE</span><span>Part I　 /　 Measurements</span></header>
 <h2>Room response</h2>
-<p>Both room filters use <a href="https://doi.org/10.15126/surreydata.00813511">Jon Francombe’s 2017 University of Surrey measurements</a> (CC BY 4.0). Two speakers at ±30° give four paths, one from each speaker to each ear. The <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/assets/surround/studio.py">room fit</a> adjusts the direct sound and reflections together. It sets the bass delay at the far ear separately and reduces narrow cancellations for centred sounds.</p>
-<p>At 100% width, a left-channel pulse peaks <b>0.25 ms</b> later at the right ear in both rooms. A centred pulse reveals how the reflections decay.</p>
+<p>Both rooms use <a href="https://doi.org/10.15126/surreydata.00813511">Jon Francombe’s 2017 measurements at the University of Surrey</a> (CC BY 4.0). Two speakers at ±30° give four paths, one from each speaker to each ear. The <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/assets/surround/studio.py">filter design</a> accounts for the direct sound and reflections together. It sets the bass delay at the far ear separately. It also reduces narrow dips in the response to a centered sound.</p>
+<p>At 100% width, a left-channel pulse peaks <b>0.25 ms</b> later at the right ear in both rooms. A centered pulse sends the same signal to both channels. We used it to measure the reflections.</p>
 <table aria-label="Reflection levels relative to the direct sound and late interaural cross-correlation">
-<thead><tr><th>Centred impulse</th><th>2.5–80 ms</th><th>80–250 ms</th><th>Late IACC</th></tr></thead>
+<thead><tr><th>Centered impulse</th><th>2.5–80 ms</th><th>80–250 ms</th><th>Late IACC</th></tr></thead>
 <tbody>
 <tr><td>Studio</td><td>−18.01 dB</td><td>−42.29 dB</td><td>0.23</td></tr>
 <tr><td>Spatial</td><td>−15.75 dB</td><td>−34.84 dB</td><td>0.17</td></tr>
 </tbody></table>
-<p class="small">Energy relative to the direct window (−1 to 2.5 ms around the peak). IACC measures how similar the two ear signals are, using the largest absolute correlation within ±1 ms. Spatial’s later reflections were stronger and less alike between ears.</p>
-<p class="small"><a href="https://pubmed.ncbi.nlm.nih.gov/26328729/">Catic, Santurette &amp; Dau</a> studied how direct sound and reflections interact in speech. <a href="https://pubmed.ncbi.nlm.nih.gov/42559740/">Shen &amp; Wang</a> tested early reflections for frontal sources. These studies explain why the balance matters. Neither evaluated DSE.</p>
+<p class="small">We compared the energy in each interval with the direct sound from −1 to 2.5 ms relative to the peak. Interaural cross-correlation (IACC) measures the similarity of the two ear signals. We used the largest absolute correlation for delays within ±1 ms. Spatial had stronger late reflections and lower late IACC.</p>
+<p class="small"><a href="https://pubmed.ncbi.nlm.nih.gov/26328729/">Catic, Santurette and Dau</a> studied the effect of direct sound and reflections on speech. <a href="https://pubmed.ncbi.nlm.nih.gov/42559740/">Shen and Wang</a> tested early reflections for sources in front of the listener. Neither study tested DSE.</p>
 <h3>Tonal balance and channel levels</h3>
-<p>Realistic Surround used <a href="https://github.com/DiamondBond/q2-pod/blob/3e91ffef5101a615fbe0fbfd2a975ca8e0f25feb/assets/surround/surround-notice.txt">Joe0Bloggs’ measured room from JamesDSP</a>. <a href="diamond-sound-engine.pdf">DSE 1.0</a> brought the room, Smart Width and Dynamics together. DSE X changed how reflections spread between the ears.</p>
-<p>Each version uses its own room files at 100% width, with Smart Width, Dynamics and Spectral Contrast off where available.</p>
+<p>We used 100% width with Smart Width, Dynamics and Spectral Contrast off where available. Both rooms in 2.1.5 still <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/studio.inc#L568-L641">compensate for bass loss and adjust reflections</a>.</p>
 <div class="tablewrap"><table class="history" aria-label="Room comparison in decibels with optional processing off">
 <thead><tr><th>Version and room</th><th>Median<br>change</th><th>Middle 80%<br>of excerpts</th><th>Largest<br>change</th><th>L/R gap<br>95th pct.</th></tr></thead>
 <tbody>
@@ -261,70 +256,68 @@ code{white-space:nowrap;font-size:.92em}
 <tr><td><a href="https://github.com/DiamondBond/q2-pod/tree/51c283e05a338722faed9f1794f5b47cb48979aa">2.1.5</a>　Studio</td><td>0.22</td><td>0.16–0.31</td><td>0.60</td><td>1.67</td></tr>
 <tr><td><a href="https://github.com/DiamondBond/q2-pod/tree/51c283e05a338722faed9f1794f5b47cb48979aa">2.1.5</a>　Spatial</td><td>0.35</td><td>0.27–0.47</td><td>0.69</td><td>1.62</td></tr>
 </tbody></table></div>
-<p class="small">All values in dB. The median, middle 80% and maximum describe the RMS change from bypass across the 40 excerpts. The L/R gap is the 95th percentile of the absolute level difference between ears for a centred impulse, measured at 1 Hz intervals from 500 Hz to 4 kHz.</p>
-<p class="insight">Compared with 2.1.4, both rooms in 2.1.5 had smaller differences between ears on the centre test. Both also made slightly larger changes to the tonal balance of the music.</p>
+<p class="small">All values are in dB. The first three numeric columns show the RMS change from bypass across 40 excerpts. The last shows the 95th percentile of the absolute level difference between ears. We used the full response to a centered pulse at 1 Hz intervals from 500 Hz to 4 kHz.</p>
 <footer><span>30 December 2026　 /　 Diamond Sound Engine</span><span>2　 /　 11</span></footer>
 </section>
 <section id="stereo">
 <header><span>Q2 Pod　 /　 DSE</span><span>Part I　 /　 Measurements</span></header>
-<h2>Centre and stereo detail</h2>
-<p>Smart Width aims to give the backing more space while keeping the vocal in place. Every 256 frames, DSE <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/studio.inc">estimates what the channels share in each of 23 bands</a>. It widens only the remaining stereo difference.</p>
-<p>Auto smooths changes over about 0.42 seconds. It responds faster to a sudden attack, new stereo backing or a sound that becomes common to both channels.</p>
+<h2>Center and stereo detail</h2>
+<p>Smart Width aims to keep a voice centered and separate the backing sounds. Every 256 frames, DSE <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/studio.inc">estimates the shared signal in each of 23 bands</a>. It increases only the stereo difference in the remaining signal.</p>
+<p>Auto adjusts the width over about 0.42 seconds. It reacts faster to attacks and new sounds.</p>
 <div class="selector" id="comparison"><strong>Room settings</strong><div class="toggles" role="group" aria-label="Room settings for the pink noise test">
 <button type="button" id="usePresets">Presets</button><button type="button" id="use115">115% width</button><button type="button" id="useAuto">Auto vs 100%</button>
 </div></div>
 <div class="selector"></div>
 <figure>
-<div class="heading"><h3>Centre <small>(Left + right) ÷ 2</small></h3><div class="key rooms"></div></div>
-<div class="plot" id="mid" tabindex="0" aria-label="Centre level change. Use arrow keys to inspect bands."></div>
+<div class="heading"><h3>Center <small>(Left + right) ÷ 2</small></h3><div class="key rooms"></div></div>
+<div class="plot" id="mid" tabindex="0" aria-label="Center level change. Use arrow keys to inspect bands."></div>
 <div class="heading"><h3>Stereo difference <small>(Left − right) ÷ 2</small></h3></div>
 <div class="plot" id="side" tabindex="0" aria-label="Stereo difference level change. Use arrow keys to inspect bands."></div>
-<figcaption><b>Figure 3.</b> The pink noise starts with the stereo difference 6 dB below the centre. <span id="stereotext"></span></figcaption>
+<figcaption><b>Figure 3.</b> In the pink noise, the stereo difference is 6 dB below the center. <span id="stereotext"></span></figcaption>
 </figure>
 <h3>Delayed copies</h3>
-<p>Smart Width checks for copies delayed by up to 5 ms. A match can limit widening in one band or across the mix. Here the backing occupies a separate band.</p>
-<p class="insight">Auto changed the stereo difference by less than <b>0.01 dB</b> for the delayed copy. For the backing, the increase was <b>0.18 dB</b> in Studio and <b>0.24 dB</b> in Spatial.</p>
+<p>Smart Width checks for copies with delays up to 5 ms. A match can limit the extra width in one band or across the mix.</p>
+<p class="insight">For the delayed copy, Auto changed the stereo difference by less than <b>0.01 dB</b>. For the backing, it increased the difference by <b>0.18 dB</b> in Studio and <b>0.24 dB</b> in Spatial.</p>
 <p class="small">Auto vs 100% width · 3 ms delay at 1.5–3.5 kHz · Independent backing at 475–920 Hz</p>
-<p class="small"><a href="https://doi.org/10.1109/TASLP.2013.2297015">He, Tan &amp; Gan</a> describe the limits of separating shared and ambient sound. <a href="https://aes.org/publications/elibrary-page/?id=15283">Menzer &amp; Faller</a> examine how closely the channels match at different frequencies. DSE cannot identify individual instruments.</p>
+<p class="small"><b><a href="#path">Bypass check.</a></b> With DSE off, <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/crossfade.c#L279-L298">Smart Width can stay active</a>. At matched loudness, Auto alone changed the center by −0.20 dB and the stereo difference by +0.79 dB at 1.6 kHz.</p>
 <footer><span>30 December 2026　 /　 Diamond Sound Engine</span><span>3　 /　 11</span></footer>
 </section>
 <section id="detail">
 <header><span>Q2 Pod　 /　 DSE</span><span>Part I　 /　 Measurements</span></header>
 <h2>Attacks and decays</h2>
-<p>Two notes close in pitch can create a regular pulse. DSE recognises the pattern so Dynamics can respond to a new hit without boosting every pulse. This also helps keep bass placement and reflections steady.</p>
+<p>Two notes close in pitch can produce a regular variation in level. This effect is called beating. DSE uses the pattern to distinguish a sustained sound from a new attack.</p>
 <h3>Sustained notes</h3>
-<p>Changing gain with each pulse can introduce extra tones. The table shows their energy relative to the original notes. More negative values mean less added energy.</p>
+<p>We measured energy from 20 Hz to 20 kHz. We divided the energy outside the input frequencies by the energy at those frequencies. The result includes numerical error. A lower value means less extra energy.</p>
 <table class="tones" aria-label="Residual energy relative to input frequencies, in decibels">
-<thead><tr><th rowspan="2">Input pair</th><th colspan="2">Studio</th><th colspan="2">Spatial</th></tr>
-<tr><th>2.1.4</th><th>2.1.5</th><th>2.1.4</th><th>2.1.5</th></tr></thead>
+<thead><tr><th>Input pair</th><th>Studio</th><th>Spatial</th></tr></thead>
 <tbody>
-<tr><td>80 + 83 Hz</td><td>−29.3</td><td>−99.2</td><td>−29.3</td><td>−99.3</td></tr>
-<tr><td>162 + 168 Hz × 4</td><td>−34.4</td><td>−116.6</td><td>−34.3</td><td>−116.9</td></tr>
-<tr><td>440 + 443 Hz</td><td>−33.3</td><td>−117.3</td><td>−33.7</td><td>−117.8</td></tr>
-<tr><td>440 + 450 Hz × 3</td><td>−38.5</td><td>−110.1</td><td>−36.8</td><td>−110.5</td></tr>
-<tr><td>9100 + 9140 Hz</td><td>−55.6</td><td>−132.2</td><td>−53.6</td><td>−131.8</td></tr>
+<tr><td>80 + 83 Hz</td><td>−99.2</td><td>−99.3</td></tr>
+<tr><td>162 + 168 Hz × 4</td><td>−116.6</td><td>−116.9</td></tr>
+<tr><td>440 + 443 Hz</td><td>−117.3</td><td>−117.8</td></tr>
+<tr><td>440 + 450 Hz × 3</td><td>−110.1</td><td>−110.5</td></tr>
+<tr><td>9100 + 9140 Hz</td><td>−132.2</td><td>−131.8</td></tr>
 </tbody></table>
-<p class="small">Values in dB at 48 kHz. Smart Width On at 115%, Dynamics Low, Spectral Contrast Full range. ×3 and ×4 count each note’s harmonics, including the fundamental. Audibility depends on the music and listener.</p>
+<p class="small">Values in dB at 48 kHz for the full 2.1.5 signal path. Smart Width On at 115%, Dynamics Low and Spectral Contrast Full range. ×3 and ×4 count each note’s harmonics, including its fundamental frequency.</p>
 <h3>Dynamics Auto</h3>
-<p>Dynamics Auto lifts softer hits and backs off on strong ones. It adjusts both channels equally in each frequency band.</p>
-<p>In the drum test, Auto gave the kick about a quarter as much lift as Low. On softer taps, both settings gave almost the same lift.</p>
-<p>In Spatial, Auto also softens the treble in new reflections while preserving the initial hit.</p>
+<p>Crest factor is the ratio of peak level to RMS level. Dynamics Auto adds less gain when a hit stands out above the background.</p>
+<p>The kick had a lower peak than the taps, but a higher crest factor (15.67 vs 8.18 dB). For the kick, Auto produced about 25% of Low’s change from Off. For the taps, the changes were almost equal. <a href="#beats">Page 9</a> explains the calculation.</p>
+<p>In Spatial, we also measured how Auto changes a brief click and its reflections.</p>
 <table aria-label="Spatial with Dynamics Auto compared with Dynamics Off">
 <thead><tr><th>Frequency band</th><th>Direct hit<br>−2 to 2.5 ms</th><th>Reflections<br>3 to 65 ms</th></tr></thead>
 <tbody><tr><td>700 Hz–2.6 kHz</td><td>+0.32 dB</td><td>−0.03 dB</td></tr>
 <tr><td>6–14 kHz</td><td>+0.15 dB</td><td>−1.62 dB</td></tr></tbody></table>
-<p class="small">Centred click in Spatial · Dynamics Auto vs Off · Smart Width Auto · Spectral Contrast Full range</p>
+<p class="small">Centered click in Spatial · Dynamics Auto vs Off · Smart Width Auto · Spectral Contrast Full range</p>
 <h3>Adaptive reflections</h3>
-<p>When the recording already has a long decay, Spatial adds less of its own. It reduces late reflections on new sounds and lets existing echoes fade naturally.</p>
-<p>Spatial detects decay when two midrange bands fade together. A musical fade can trigger the same response.</p>
-<p class="insight">Spatial reduced late reflections by <b>1.75 dB</b>. The first <b>10.7 ms</b> changed by less than 0.01 dB. In Studio, both changes were below 0.01 dB.</p>
-<p class="small">Same click after dry bursts and bursts with decay · 100% width · Dynamics and Spectral Contrast Off</p>
+<p>Spatial monitors two frequency bands. For short decays, both must contain energy and their combined power must fall. For long decays, each band must lose power and the stereo sound must be diffuse.</p>
+<p>We measured the response to the same click after different signals. The first 512 frames (10.7 ms) changed by less than 0.01 dB in both rooms.</p>
+<p class="insight">In Spatial, the later response fell by <b>1.75 dB</b> after short mono decays and <b>1.79 dB</b> after a six-second stereo decay. The same long fade in mono changed it by less than 0.01 dB.</p>
+<p class="small">Studio changed by less than 0.01 dB in all three tests. We used 100% width with Smart Width, Dynamics and Spectral Contrast off. See the <a href="#tails">control signals on page 9</a>.</p>
 <footer><span>30 December 2026　 /　 Diamond Sound Engine</span><span>4　 /　 11</span></footer>
 </section>
 <section id="contrast">
 <header><span>Q2 Pod　 /　 DSE</span><span>Part I　 /　 Measurements</span></header>
 <h2>Spectral Contrast</h2>
-<p>The <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/contrast.inc">contour</a> makes small peaks and dips in the upper frequencies. It applies the same gain to both channels before direct sound and reflections split, preserving the timing between ears.</p>
+<p>The <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/contrast.inc">filter</a> adds small peaks and dips at high frequencies. It applies the same gain to both channels before the direct sound and reflections separate. This keeps the timing between ears intact.</p>
 <div class="selector"></div>
 <figure>
 <div class="heading"><h3>Filter response <small>Presets Off</small></h3><div class="key spectral"></div></div>
@@ -342,8 +335,8 @@ code{white-space:nowrap;font-size:.92em}
 <div><dt>Presence only</dt><dd>Uses the same curve up to 7.075 kHz.</dd></div>
 <div><dt>Off</dt><dd>The Studio preset leaves the filter off.</dd></div>
 </dl>
-<p class="small">With Dynamics Auto, a separate <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/studio.inc">treble adjustment</a> compares energy over about 20 and 120 ms as a cymbal fades. It can reduce the direct sound and new reflections by up to 0.49 dB. A fresh attack releases that reduction.</p>
-<p class="small"><b>Sample rates.</b> Above 48 kHz the <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/surround.c">player</a> processes a copy and adds the change back at the source rate. At 100% width the centred response at 44.1 and 48 kHz differed by less than 0.013 dB from 20 Hz to 20 kHz. All six higher rates through 384 kHz matched their base rate within 0.001 dB.</p>
+<p class="small">With Dynamics Auto, a separate <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/studio.inc#L462-L497">treble adjustment</a> compares energy over about 20 and 120 ms. It can reduce the direct sound and new reflections by up to 0.49 dB as a sound fades. A new attack releases the reduction.</p>
+<p class="small"><b>Sample rates.</b> We used a centered pulse at 100% width with Smart Width, Dynamics and Spectral Contrast off. We summed the power at both ears from 20 Hz to 20 kHz. Levels at 44.1 and 48 kHz differed by less than 0.013 dB. All <a href="#playback">six higher rates</a> matched their base rate within 0.001 dB.</p>
 <footer><span>30 December 2026　 /　 Diamond Sound Engine</span><span>5　 /　 11</span></footer>
 </section>
 <section id="path">
@@ -351,106 +344,106 @@ code{white-space:nowrap;font-size:.92em}
 <h2>Peak levels and tonal changes</h2>
 <div class="selector"></div>
 <div class="tablewrap">
-<table aria-label="Peak levels and loudness-matched changes"><thead><tr><th>Playback</th><th>Highest true peak<br>before matching</th><th>Median change in<br>peak-to-loudness ratio</th><th>Median tonal<br>change (RMS)</th></tr></thead><tbody id="rows"></tbody></table>
+<table aria-label="Peak levels and loudness-matched changes"><thead><tr><th>Signal</th><th>Highest true peak<br>before matching</th><th>Median change in<br>peak-to-loudness ratio</th><th>Median tonal<br>change (RMS)</th></tr></thead><tbody id="rows"></tbody></table>
 </div>
 <p class="small"><b>115% width</b>　Smart Width On · Dynamics Low · Spectral Contrast <span class="mode">Full range</span></p>
-<p class="small">Both rooms reserve 6 dB of headroom. The true peak measurement uses 16× oversampling before loudness matching. The ratio shows how far peaks sit above average loudness. In both rooms the limiter reduced the peak of a 12 kHz test signal from <b>+0.55</b> to <b>−1.00 dBTP</b>.</p>
+<p class="small">We estimated true peaks at 16× the sample rate before we matched loudness. The peak-to-loudness ratio shows how far the peak exceeds the average loudness. <a href="#limiter">Page 10</a> gives the separate overload test.</p>
 <h2 class="flowtitle">Signal path</h2>
 <ol class="flow" aria-label="DSE signal path">
-<li><div><b>Stereo input after EQ</b><span>Four overlapping 1,024-frame windows feed the 23-band analysis.</span></div></li>
-<li><div><b>Spectral Contrast</b><span>Off in Studio. Full range in Spatial.</span></div></li>
+<li><div><b>Stereo input after EQ</b><span>DSE analyzes 23 bands in four overlapping windows of 1,024 frames.</span></div></li>
+<li><div><b>Spectral Contrast</b><span>Test settings · Off in Studio and Full range in Spatial.</span></div></li>
 <li class="fork">
-<div><b>Direct sound</b><span>Smart Width Auto in both rooms. Dynamics starts Off in Studio and Auto in Spatial.</span></div>
-<div><b>Reflections</b><span>Studio uses a shorter decay. Spatial uses a longer decay and adjusts late reflections.</span></div>
+<div><b>Direct sound</b><span>Both presets use Smart Width Auto. We used Dynamics Off in Studio and Auto in Spatial.</span></div>
+<div><b>Reflections</b><span>Spatial adjusts late reflections. Dynamics Auto can reduce treble in new reflections.</span></div>
 </li>
-<li><div><b>Room filters</b><span>Combine the two speakers and their reflections at each ear.</span></div></li>
-<li><div><b>Linked peak limiter</b><span>Checks peaks at 8× and adjusts both channels together for a −1 dBTP target.</span></div></li>
+<li><div><b>Room filters</b><span>DSE combines the direct sound and reflections at each ear.</span></div></li>
+<li><div><b>Linked peak limiter</b><span>One gain controls both channels. The target is −1 dBTP.</span></div></li>
 </ol>
-<p class="small"><b>Presets Off</b> keeps the controls without a room. For bypass, switch DSE off in <a href="https://diamondbond.github.io/q2-pod/guide/#dse">Playback → DSE</a>.</p>
+<p class="small"><b>Bypass means the original input.</b> At 100% width with all processing off, the output matched the input sample for sample. Presets Off can leave Crossfeed, Smart Width or Dynamics active. Spatial can <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/settings.c#L485-L494">retain a previous Dynamics Off setting</a>. We used Auto for the Spatial preset test.</p>
 <h3>Measurement method</h3>
-<p class="small">We tested desktop builds of the <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/test/rooms.py">player filter</a>. We aligned the direct sound, matched each excerpt to bypass using BS.1770 loudness <a class="cite" href="#ref12">[12]</a> and averaged spectra using Welch’s method <a class="cite" href="#ref13">[13]</a>. These measurements describe the digital output. The tests did not assess listening preferences or perceived distance.</p>
-<p class="small">Across the 40 excerpts, the difference in RMS change (Spatial minus Studio) ranged from +0.0013 to +0.27 dB, with a median of +0.16 dB. Halving or doubling the 16,384-sample analysis window reversed only the smallest difference.</p>
+<p class="small">We ran the <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/test/rooms.py">player filters</a> on a computer. We aligned the direct sound and matched loudness to the input with BS.1770 <a class="cite" href="#ref12">[12]</a>. We averaged spectra with Welch’s method <a class="cite" href="#ref13">[13]</a>. The tests measured digital output. We did not test listening preferences or perceived distance.</p>
+<p class="small">The difference in RMS change (Spatial minus Studio) ranged from +0.0013 to +0.27 dB. The median was +0.16 dB. Only the smallest difference changed sign when we halved or doubled the 16,384-frame window.</p>
 <p class="small"><a href="studio-and-spatial.zip" download><b>Download the data and Python script</b></a> · <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/docs/internals.md#realistic-surround">Technical notes</a> · The archive excludes the music.</p>
 <footer><span>30 December 2026　 /　 Diamond Sound Engine</span><span>6　 /　 11</span></footer>
 </section>
 <section class="technical" id="reference">
 <header><span>Q2 Pod　 /　 DSE</span><span>Part II　 /　 Technical reference</span></header>
 <h2>DSE component reference</h2>
-<p>We tested Q2 Pod 2.1.5 preview at 48 kHz. The goals describe what each component aims to change. The results are digital measurements, listed in <b>Studio / Spatial</b> order. Select a component for details.</p>
+<p>We tested Q2 Pod 2.1.5 preview at 48 kHz. The listening goals describe the intended effects. Each pair of results gives <b>Studio / Spatial</b> in that order. Select a component for details.</p>
 <table class="sheet" aria-label="DSE components, listening goals and measured results">
 <thead><tr><th scope="col">Component</th><th scope="col">Listening goal</th><th scope="col">Test and result</th></tr></thead>
 <tbody>
-<tr><th scope="row"><a href="#filters">Measured binaural responses</a></th><td>Recreate the cues of two speakers ahead of the listener.</td><td>A left-only pulse peaked <b>0.25 ms</b> later at the far ear. The near ear received about <b>19 dB</b> more direct energy in both rooms.</td></tr>
-<tr><th scope="row"><a href="#front">Direct sound fitting</a></th><td>Keep the tone of a centred voice close to the recording.</td><td>From 500 Hz to 4 kHz the 95th percentile deviation from the 1 kHz level was <b>0.52 / 0.73 dB</b>.</td></tr>
-<tr><th scope="row"><a href="#front">Early reflection optimisation</a></th><td>Keep a held vocal near the centre as its pitch changes.</td><td>With early reflections, the 95th percentile gap between ears was <b>1.67 / 1.56 dB</b> in level and <b>14.5° / 11.1°</b> in phase.</td></tr>
-<tr><th scope="row"><a href="#coherence">Frequency-dependent coherence</a></th><td>Give the room a sense of space while keeping bass focused.</td><td>Reflection correlation fell from <b>0.95 / 0.97</b> in the 250 Hz octave to <b>0.07 / 0.56</b> at 8 kHz.</td></tr>
-<tr class="group"><th scope="row"><a href="#adaptation">23-band Smart Width</a></th><td>Spread the backing while keeping the centre steady.</td><td>At 1.6 kHz in pink noise, Auto raised the stereo difference by <b>0.15 / 0.88 dB</b> over 100% width. The centre changed by less than 0.001 dB.</td></tr>
-<tr><th scope="row"><a href="#copies">Delayed-copy detection</a></th><td>Avoid spreading a doubled vocal further apart.</td><td>In the stereo difference, Auto changed the 3 ms copy by <b>under 0.01 dB</b> and raised unrelated backing by <b>0.18 / 0.24 dB</b>.</td></tr>
-<tr><th scope="row"><a href="#tails">Adaptive reflections</a></th><td>Leave space for the decay already in a recording.</td><td>After decaying bursts, the later part of a click response changed by <b>0.00 / −1.75 dB</b>. The first 10.7 ms stayed within 0.01 dB.</td></tr>
-<tr><th scope="row"><a href="#beats">Harmonic and beat detection</a></th><td>Keep sustained chords and bass notes free of extra tones.</td><td>With 80 and 83 Hz tones at 115% width, energy outside the pair was <b>−99.2 / −99.3 dB</b> relative to the pair.</td></tr>
-<tr><th scope="row"><a href="#beats">Dynamics Auto</a></th><td>Bring out soft taps without exaggerating a strong kick.</td><td>In both rooms Auto gave about <b>25%</b> of Low’s lift on the kick and <b>100%</b> on the taps.</td></tr>
-<tr><th scope="row"><a href="#shimmer">Treble decay</a></th><td>Soften cymbal shimmer while retaining the strike.</td><td>Compared with Off, Auto raised a treble burst by <b>0.22 / 0.13 dB</b> in the first 10 ms and cut <b>0.48 dB</b> at 240–430 ms.</td></tr>
-<tr class="group"><th scope="row"><a href="#contour">Spectral Contrast</a></th><td>Give upper harmonics a little more definition.</td><td>With the room filters out, the Full range contour measured <b>+0.34 dB</b> at 5.47 kHz and <b>−0.80 dB</b> near 6.24 kHz.</td></tr>
-<tr><th scope="row"><a href="#limiter">Linked true-peak limiter</a></th><td>Catch peaks between samples without shifting the image.</td><td>A 12 kHz tone fell from <b>+0.55 to −1.00 dBTP</b> with equal gain reduction at both ears.</td></tr>
+<tr><th scope="row"><a href="#filters">Measured binaural responses</a></th><td>Simulate two speakers in front of the listener.</td><td>A left-channel pulse peaked <b>0.25 ms</b> later at the far ear. The near ear received about <b>19 dB</b> more direct energy in both rooms.</td></tr>
+<tr><th scope="row"><a href="#front">Direct sound fitting</a></th><td>Keep the tone of a centered voice close to the recording.</td><td>From 500 Hz to 4 kHz, the 95th percentile of absolute deviations from the 1 kHz level was <b>0.52 / 0.73 dB</b>.</td></tr>
+<tr><th scope="row"><a href="#front">Early reflection optimization</a></th><td>Keep a voice in the center as its pitch changes.</td><td>With early reflections, the 95th percentile difference between ears was <b>1.67 / 1.56 dB</b> in level and <b>14.5° / 11.1°</b> in phase.</td></tr>
+<tr><th scope="row"><a href="#coherence">Frequency-dependent coherence</a></th><td>Give a sense of space and keep bass notes in focus.</td><td>Reflection correlation fell from <b>0.95 / 0.97</b> in the 250 Hz octave to <b>0.07 / 0.56</b> in the 8 kHz octave.</td></tr>
+<tr class="group"><th scope="row"><a href="#adaptation">23-band Smart Width</a></th><td>Separate the backing sounds and keep the center stable.</td><td>At 1.6 kHz, Auto raised the stereo difference by <b>0.15 / 0.88 dB</b> over 100% width. The center changed by less than 0.001 dB.</td></tr>
+<tr><th scope="row"><a href="#copies">Delayed-copy detection</a></th><td>Keep two copies of a voice close together.</td><td>In the stereo difference, the 3 ms copy changed by <b>less than 0.01 dB</b>. The backing rose by <b>0.18 / 0.24 dB</b>.</td></tr>
+<tr><th scope="row"><a href="#tails">Adaptive reflections</a></th><td>Reduce added reflections as recorded sounds fade.</td><td>Short mono decays changed late energy by <b>0.00 / −1.75 dB</b>. A six-second stereo decay changed it by <b>0.00 / −1.79 dB</b>.</td></tr>
+<tr><th scope="row"><a href="#beats">Harmonic and beat detection</a></th><td>Limit extra tones in sustained chords and bass notes.</td><td>With 80 and 83 Hz tones at 115% width, energy at other frequencies was <b>−99.2 / −99.3 dB</b> relative to the pair.</td></tr>
+<tr><th scope="row"><a href="#beats">Dynamics Auto</a></th><td>Add less gain to hits with a high crest factor.</td><td>Auto produced about <b>25%</b> of Low’s change to the kick waveform and <b>100%</b> for the taps in both rooms.</td></tr>
+<tr><th scope="row"><a href="#shimmer">Treble decay</a></th><td>Reduce cymbal shimmer and keep the initial attack.</td><td>Relative to Off, Auto increased treble by <b>0.22 / 0.13 dB</b> in the first 10 ms. It reduced treble by <b>0.48 dB</b> at 240–430 ms.</td></tr>
+<tr class="group"><th scope="row"><a href="#contour">Spectral Contrast</a></th><td>Make upper harmonics easier to hear.</td><td>With the room filters off, Full range gave <b>+0.34 dB</b> at 5.47 kHz and <b>−0.80 dB</b> near 6.24 kHz.</td></tr>
+<tr><th scope="row"><a href="#limiter">Linked true-peak limiter</a></th><td>Limit peaks between samples and keep the stereo image stable.</td><td>In a 12 kHz overload test, the output peak fell from <b>+0.55 to −1.00 dBTP</b>. Both ears had the same gain reduction.</td></tr>
 </tbody></table>
-<p class="small indexlinks"><a href="#filters">Room filters · 8</a><a href="#adaptation">Adaptive processing · 9</a><a href="#playback">Playback · 10</a><a href="#sources">Sources · 11</a></p>
+<p class="small indexlinks"><a href="#filters">Room filters · 8</a><a href="#adaptation">Adaptive processing · 9</a><a href="#playback">Implementation · 10</a><a href="#sources">Sources · 11</a></p>
 <footer><span>30 December 2026　 /　 Diamond Sound Engine</span><span>7　 /　 11</span></footer>
 </section>
 <section class="technical" id="filters">
 <header><span>Q2 Pod　 /　 DSE</span><span>Part II　 /　 Technical reference</span></header>
 <h2>Building the two rooms</h2>
-<p>A binaural room impulse response (BRIR) records how a short sound reaches both ears. With headphones, those differences can help a sound seem to come from outside the head. The effect varies with the listener and the match between the recording and their own ears. <a class="cite" href="#ref1">[1]</a> <a class="cite" href="#ref2">[2]</a></p>
-<p>Surrey measured 24 loudspeakers at 144 head angles. DSE uses the forward-facing measurement. <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/assets/surround/field.py#L244-L258">Channels 7 and 8</a> at ±30° supply the main pair. The <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/assets/surround/field.py#L153-L189">reflection mix</a> also uses the centre, side and elevated speakers. Each preset has four paths for direct sound and four for reflections.</p>
-<p>With a left-only pulse, the right ear’s main peak followed the left by 12 samples in both rooms. From 1 ms before to 2.5 ms after the near peak, the left ear received <b>19.09 dB</b> more energy in Studio and <b>19.01 dB</b> more in Spatial.</p>
-<h3 id="front">Keeping a voice in the centre</h3>
-<p>The <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/assets/surround/studio.py#L84-L160">direct fit</a> mirrors the speakers and sets the far ear’s bass delay separately. It checks the response with reflections at 0%, 66% and 100% of their fitted level. This lets the fit account for cancellations when the two sounds combine.</p>
-<p>In headphone studies, changing early reflections affected how far outside the head a frontal source seemed. <a class="cite" href="#ref3">[3]</a> <a class="cite" href="#ref4">[4]</a> DSE’s <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/assets/surround/studio.py#L170-L206">balance adjustment</a> acts between <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/assets/surround/field.py#L197-L210">2.6 and 74 ms</a>. It puts a tighter limit on differences that shift the level towards one ear, allowing more variation in phase.</p>
-<div class="tablewrap"><table aria-label="Centred input, 95th percentiles of absolute deviations over 500 Hz to 4 kHz">
-<thead><tr><th>Centred pulse</th><th>Direct only<br>level vs 1 kHz</th><th>Direct + early<br>ear level gap</th><th>Direct + early<br>ear phase gap</th></tr></thead>
+<p>A binaural room impulse response (BRIR) records how a short sound reaches both ears. <a class="cite" href="#ref1">[1]</a> On headphones, these signals can make a sound seem to come from outside the head. The effect varies by listener. It can depend on how well the signals match the listener’s own ear cues. <a class="cite" href="#ref2">[2]</a></p>
+<p>Surrey measured 24 speakers at 144 head angles. DSE uses the measurement with the head facing forward. <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/assets/surround/field.py#L244-L258">Channels 7 and 8</a> at ±30° supply the main pair. The <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/assets/surround/field.py#L153-L189">reflection mix</a> also uses the center, side and elevated speakers. Each preset has four direct paths and four paths for reflections.</p>
+<p>We sent a pulse to the left channel. The right ear’s main peak followed the left by 12 samples in both rooms. We measured energy from 1 ms before to 2.5 ms after the left peak. The left ear received <b>19.09 dB</b> more energy in Studio and <b>19.01 dB</b> more in Spatial.</p>
+<h3 id="front">Keeping a voice in the center</h3>
+<p>The <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/assets/surround/studio.py#L84-L160">direct filters</a> mirror the left speaker’s paths to create the right speaker’s paths. The design sets the bass delay at the far ear separately. It accounts for cancellations at three reflection levels (0%, 66% and 100% of the design level).</p>
+<p>In headphone studies, early reflections affected the apparent distance of sounds in front. <a class="cite" href="#ref3">[3]</a> <a class="cite" href="#ref4">[4]</a> DSE <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/assets/surround/studio.py#L170-L206">adjusts the balance</a> from <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/assets/surround/field.py#L197-L210">2.6 to 74 ms</a>. It limits differences that increase the level at one ear more than the other. It allows more variation in phase.</p>
+<div class="tablewrap"><table aria-label="Centered input, 95th percentiles of absolute deviations over 500 Hz to 4 kHz">
+<thead><tr><th>Centered pulse</th><th>Direct only<br>level vs 1 kHz</th><th>Direct + early<br>ear level gap</th><th>Direct + early<br>ear phase gap</th></tr></thead>
 <tbody>
 <tr><td>Studio</td><td>0.52 dB</td><td>1.67 dB</td><td>14.5°</td></tr>
 <tr><td>Spatial</td><td>0.73 dB</td><td>1.56 dB</td><td>11.1°</td></tr>
 </tbody></table></div>
-<p class="small">95th percentiles of absolute differences at 1 Hz steps from 500 Hz to 4 kHz. The first column uses the direct filter file. The last two use the rendered signal from −1 to 80 ms at 100% width. <a href="#versions">Page 2</a> includes the later reflections in its level comparison.</p>
+<p class="small">We measured absolute differences at 1 Hz intervals from 500 Hz to 4 kHz. The table shows the 95th percentiles. The first measurement uses the direct filter alone. The other two use the output from −1 to 80 ms relative to the peak at 100% width. <a href="#versions">Page 2</a> includes later reflections.</p>
 <h3 id="coherence">How alike are the reflections at each ear?</h3>
-<p>Menzer and Faller matched the coherence of ambient sound to a diffuse field. <a class="cite" href="#ref5">[5]</a> DSE’s <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/assets/surround/studio.py#L43-L81">offline fit</a> shapes the sum and difference of the reflected ear signals separately. We compare octave bands because the link between correlation and perceived width varies with frequency. <a class="cite" href="#ref6">[6]</a></p>
+<p>Menzer and Faller matched the coherence of ambient sound to that of a diffuse field. <a class="cite" href="#ref5">[5]</a> DSE <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/assets/surround/studio.py#L43-L81">adjusts the sum and difference</a> of the two reflected ear signals separately. We compare octave bands because the relation between correlation and apparent width varies with frequency. <a class="cite" href="#ref6">[6]</a></p>
 <figure>
 <div class="heading"><h3>Reflection correlation by octave</h3><div class="key rooms"></div></div>
-<div class="plot" id="correlation" tabindex="0" aria-label="Zero-lag ear correlation for a centred input, by octave. Use arrow keys to inspect bands."></div>
-<figcaption><b>Figure 6.</b> Each point compares the two ears at zero delay over the entire reflection file for a centred input. A value of 1 means matching waveforms up to a level change. The late IACC on <a href="#versions">page 2</a> uses only the tail and searches across delays. The two measures can rank the rooms differently.</figcaption>
+<div class="plot" id="correlation" tabindex="0" aria-label="Zero-lag ear correlation for a centered input, by octave. Use arrow keys to inspect bands."></div>
+<figcaption><b>Figure 6.</b> We used the full reflection file for a centered input. Each point compares the two ear signals at zero delay. A value of 1 means the waveforms have the same shape. Late IACC on <a href="#versions">page 2</a> uses only the tail and checks several delays. The two methods can rank the rooms differently.</figcaption>
 </figure>
 <footer><span>30 December 2026　 /　 Diamond Sound Engine</span><span>8　 /　 11</span></footer>
 </section>
 <section class="technical" id="adaptation">
 <header><span>Q2 Pod　 /　 DSE</span><span>Part II　 /　 Technical reference</span></header>
 <h2>What changes with the music</h2>
-<p>Smart Width estimates one shared source in each of 23 bands from the levels and phase relationship of the input channels. A panned source can count as shared. What remains is the residual. Only its stereo difference gets extra width. Several overlapping sources can fool the estimate. <a class="cite" href="#ref7">[7]</a></p>
-<p>To <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/studio.inc#L694-L730">isolate widening</a>, we compared Auto with 100% width in the same room, with Dynamics and Spectral Contrast off. At 1.6 kHz the stereo difference in pink noise rose <b>0.15 dB</b> in Studio and <b>0.88 dB</b> in Spatial. The centre changed by less than 0.001 dB. The interactive <a href="studio-and-spatial.html?width=auto#stereo">Figure 3 · Auto vs 100%</a> shows the other bands.</p>
+<p>Smart Width uses channel levels and phase to estimate one shared source in each of 23 bands. An off-center source can count as shared. DSE increases only the stereo difference in the remaining signal. Several sources in one band can make this estimate less reliable. <a class="cite" href="#ref7">[7]</a></p>
+<p>We <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/studio.inc#L694-L730">compared Auto with 100% width</a> in each room. We set Dynamics and Spectral Contrast to Off. At 1.6 kHz, the stereo difference in pink noise increased by <b>0.15 dB</b> in Studio and <b>0.88 dB</b> in Spatial. The center changed by less than 0.001 dB. See <a href="studio-and-spatial.html?width=auto#stereo">Figure 3 · Auto vs 100%</a>.</p>
 <h3 id="copies">When one sound arrives twice</h3>
-<p>A short delay can make the same sound look like independent backing. <a class="cite" href="#ref8">[8]</a> DSE <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/spatial.inc#L290-L438">searches for a match</a> between left and right and between centre and difference, in either direction up to 5 ms. It also checks individual bands. A match reduces added width. The copy stays at its original time. <a href="#stereo">Page 3</a> tests a 3 ms copy against unrelated backing.</p>
-<h3 id="tails">How much room to add</h3>
-<p>Both rooms adjust how much stereo difference feeds the reflections. Spatial also <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/spatial.inc#L474-L559">tracks decays</a> in two bands of the centre signal, roughly 250 Hz–1.1 kHz and 1.35–4.4 kHz. The longer check looks for diffuse stereo sound as well. After the first 512 taps, Spatial can reduce the input to the remaining reflections by up to 20% in amplitude. Earlier echoes finish at their original level.</p>
-<h3 id="beats">Telling repeated beats from a new hit</h3>
-<p>Gain that follows every beat can produce extra frequencies. <a class="cite" href="#ref9">[9]</a> DSE checks for <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/studio.inc#L80-L236">concentrated harmonics, changing phase and repeated dips</a>. When notes beat together, it steadies the reflection feed and holds back extra width and attack gain. The tone pairs on <a href="#detail">page 4</a> compare complete versions, so they cannot isolate the contribution of any one detector.</p>
-<p>Giannoulis and colleagues used crest factor to adjust compressor timing. <a class="cite" href="#ref10">[10]</a> Dynamics Auto uses this <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/width.h#L27-L73">peak-to-RMS ratio</a> over about 200 ms to scale Low’s attack lift. It allows full lift near 8 dB of crest and a quarter near 16 dB. For the kick and taps, we divided the RMS difference between Auto and Off by the RMS difference between Low and Off.</p>
+<p>A short delay can make a copy of one sound seem like a separate source. <a class="cite" href="#ref8">[8]</a> DSE <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/spatial.inc#L290-L438">checks for copies</a> between left and right and between center and stereo difference. It checks both directions for delays up to 5 ms. It also checks individual bands. A match limits extra width and keeps the original delay.</p>
+<h3 id="tails">How Spatial adjusts reflections</h3>
+<p>Both rooms adjust the stereo difference in the reflections. Spatial also <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/spatial.inc#L474-L559">checks for decay</a> in two center bands near 250 Hz–1.1 kHz and 1.35–4.4 kHz. After the first 512 filter taps, it can reduce the input to new reflections by up to 20%. Existing reflections continue to fade.</p>
+<p>On <a href="#detail">page 4</a>, we compared the click after eight short mono decays with the click after eight dry bursts. For the <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/test/rooms.py#L338-L353">six-second test</a>, we compared each click with a click after silence. Steady stereo noise changed the late response by less than 0.01 dB. We measured the first 512 frames from the start of the filter response, 20 frames before the direct peak. The next 9,728 frames gave the late response.</p>
+<h3 id="beats">Beating notes and new attacks</h3>
+<p>Compression of mixed tones can introduce extra frequencies. <a class="cite" href="#ref9">[9]</a> DSE <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/studio.inc#L80-L236">checks harmonics, phase changes and repeated drops in level</a>. When two notes beat together, DSE limits extra width and attack gain. It also keeps the input to the reflections stable.</p>
+<p>Giannoulis and colleagues used crest factor to adjust compressor timing. <a class="cite" href="#ref10">[10]</a> Dynamics Auto uses a <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/width.h#L27-L73">running estimate</a> over about 200 ms. It allows Low’s full gain increase near 8 dB of crest factor and a quarter near 16 dB. The drum test compares changes in the waveform. We divided the RMS difference between Auto and Off by the RMS difference between Low and Off.</p>
 <figure id="shimmer">
 <div class="heading"><h3>Treble decay with Dynamics Auto</h3><div class="key rooms"></div></div>
 <div class="plot" id="decay" tabindex="0" aria-label="Treble level change from Dynamics Off in successive 10 ms windows. Use arrow keys to inspect time intervals."></div>
-<figcaption><b>Figure 7.</b> A 6.5–14 kHz noise burst fades over a 1.1 kHz note. Each 10 ms window compares energy in the high band with Dynamics Off. Both runs use Smart Width Auto and Full range. The <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/studio.inc#L462-L497">decay control</a> follows roughly 20 and 120 ms averages. At 240–430 ms, treble fell 0.48 dB in both rooms. Energy below 2.2 kHz changed by less than 0.001 dB.</figcaption>
+<figcaption><b>Figure 7.</b> A 6.5–14 kHz noise burst fades over a 1.1 kHz tone. We compared the treble energy with Auto and Off in 10 ms intervals. Both runs used Smart Width Auto and Full range. The <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/studio.inc#L462-L497">decay control</a> uses averages of about 20 and 120 ms. From 240 to 430 ms, treble fell 0.48 dB in both rooms. Energy below 2.2 kHz changed by less than 0.001 dB.</figcaption>
 </figure>
 <footer><span>30 December 2026　 /　 Diamond Sound Engine</span><span>9　 /　 11</span></footer>
 </section>
 <section class="technical" id="playback">
 <header><span>Q2 Pod　 /　 DSE</span><span>Part II　 /　 Technical reference</span></header>
-<h2>Playback on the Q2</h2>
-<p class="insight"><b>Recommended digital filter.</b> For Studio and Spatial on the Q2’s headphone jacks, use Shanling’s default <b>Low Delay Slow Roll-off</b> under <a href="https://diamondbond.github.io/q2-pod/guide/#digital-filters">Playback → Audio Output → Digital Filters</a>. The tests measure digital audio before the DAC.</p>
+<h2>Real-time signal processing</h2>
 <h3 id="contour">Spectral Contrast and the two signal paths</h3>
-<p>After analysis, DSE applies a <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/contrast.inc#L12-L64">fixed contour</a> to both channels before the direct and reflected paths split. A cubic curve joins the target levels on a logarithmic frequency scale. The peaks and dips are DSE tuning choices. The Full range impulse test on <a href="#contrast">page 5</a> measures the contour alone. The separate treble control on page 9 follows the music.</p>
-<h3>Convolution within the playback budget</h3>
-<p>Each filter tap adds a scaled, delayed copy of the input. Their sum recreates a speaker-to-ear path. <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/surround.c#L575-L625">Splitting the filters into blocks</a> lets the player compute the first arrivals more often than the long tail. <a class="cite" href="#ref11">[11]</a> The direct path uses one 512-frame block. The reflections use four 512-frame blocks followed by four of 2,048 frames, giving 10,240 taps per path.</p>
-<p>At 48 kHz a new 256-frame hop arrives every <b>5.33 ms</b>. The player uses four-lane MIPS SIMD Architecture (MSA) instructions and reuses memory for the fast Fourier transforms. It allocates the filters and histories before playback. For a centred pulse, the error energy relative to <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/test/rooms.py#L80-L116">full-length convolution</a> was −131.6 dB in Studio and −131.2 dB in Spatial.</p>
+<p>After analysis, DSE applies the same <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/contrast.inc#L12-L64">fixed curve</a> to both channels before the paths separate. A cubic curve connects the target levels on a logarithmic frequency scale. The <a href="#contrast">test on page 5</a> measures only this filter. The <a href="#shimmer">treble adjustment on page 9</a> changes with the music.</p>
+<h3>Convolution in blocks</h3>
+<p>Each filter tap adds a scaled, delayed copy of the input. Their sum reproduces one path from a speaker to an ear. DSE <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/surround.c#L575-L625">divides the filters into blocks</a> to calculate early arrivals more often than the tail. <a class="cite" href="#ref11">[11]</a> The direct path uses one 512-frame block. Each reflection path uses four blocks of 512 frames and four of 2,048 frames (10,240 taps).</p>
+<p>At 48 kHz, DSE receives 256 frames every <b>5.33 ms</b>. It uses four-lane MIPS SIMD Architecture (MSA) instructions. It allocates memory once per room and reuses it for fast Fourier transforms. We compared a centered pulse with <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/test/rooms.py#L80-L116">full-length convolution</a>. The error energy relative to the reference was −131.6 dB in Studio and −131.2 dB in Spatial.</p>
 <h3>Sample rates, memory and delay</h3>
-<p>For 44.1 kHz the loader converts the 48 kHz filters once. At higher rates, <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/surround.c#L731-L757">half-band filters</a> bring a copy down to its base rate. DSE subtracts a delayed input from the processed copy, converts that difference back up and adds it to the aligned original.</p>
+<p>For 44.1 kHz, the loader converts the 48 kHz filters once. At higher rates, <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/surround.c#L731-L757">half-band filters</a> convert a copy of the input to the base rate. DSE subtracts the delayed input from the processed copy. It converts the difference to the source rate and adds it to the original signal after alignment.</p>
 <div class="tablewrap"><table aria-label="Sample rates and room memory allocation on the Q2">
 <thead><tr><th>Room rate</th><th>1×</th><th>2×</th><th>4×</th><th>8×</th></tr></thead>
 <tbody>
@@ -458,16 +451,17 @@ code{white-space:nowrap;font-size:.92em}
 <tr><td>48 kHz family</td><td>48 kHz</td><td>96 kHz</td><td>192 kHz</td><td>384 kHz</td></tr>
 <tr><td>One room</td><td>853 KiB</td><td>969 KiB</td><td>1,039 KiB</td><td>1,129 KiB</td></tr>
 </tbody></table></div>
-<p class="small">The <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/surround.c#L474-L502">room allocation</a> uses compiler sizes for 32-bit MIPS. It excludes the rest of the player. At 48 kHz, 1,280 processing frames, 20 frames to the direct peak and 128 frames of lookahead put the main peak at <b>1,428 frames (29.75 ms)</b>. At 44.1 kHz it arrived at 1,427 frames (32.36 ms). Hardware latency and CPU load were outside the test.</p>
+<p class="small">The <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/surround.c#L474-L502">memory figures</a> use the compiler layout for one room on 32-bit MIPS. At 48 kHz, processing takes 1,280 frames. The direct peak adds 20 frames and the limiter adds 128. The peak arrived at <b>1,428 frames (29.75 ms)</b> at 48 kHz and 1,427 frames (32.36 ms) at 44.1 kHz. We did not measure hardware latency or CPU load.</p>
 <h3 id="limiter">Headroom and linked true-peak limiting</h3>
-<p>Both rooms reserve 6 dB of headroom. The <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/surround.c#L980-L1081">limiter</a> checks reconstructed peaks at up to 8× the source rate and accounts for any following volume cut. Both ears share the gain, a hold of at least 50 ms and a 100 ms release. The target is −1 dBTP for the settled output.</p>
-<p>With a downstream volume cut signalled, a 12 kHz tone measured <b>−2.46 dBFS</b> at the largest sample and <b>+0.55 dBTP</b> between samples by 16× interpolation. Without that headroom, the limiter cut both ears by <b>1.55 dB</b> over 128 steady frames. The peak fell to <b>−1.00 dBTP</b> in both rooms. We measured both runs before volume adjustment.</p>
+<p>Both rooms reserve 6 dB of headroom. The <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/surround.c#L812-L890">peak detector</a> checks peaks at up to 8× the source rate. The <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/surround.c#L959-L978">limiter</a> allows for later volume changes. Both ears share the <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/peq.h#L367-L400">gain</a>, a hold of at least 50 ms and a <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/crossfeed.c#L60-L72">100 ms release</a>. The target is −1 dBTP.</p>
+<p><b>Overload test.</b> We adjusted the phase and level of a left-channel 12 kHz floating-point tone for each room. The input sample peaks were <b>+6.70 dBFS</b> in Studio and <b>+6.62 dBFS</b> in Spatial. In the reference run, the limiter expected a later 50% reduction in amplitude. We measured both runs before the volume adjustment.</p>
+<p>The reference output peaked at −2.46 dBFS at the samples and <b>+0.55 dBTP</b> between samples (16× estimate). With no later volume change, the limiter cut the gain in both channels by <b>1.55 dB</b> over 128 steady frames. Both rooms reached <b>−1.00 dBTP</b>.</p>
 <footer><span>30 December 2026　 /　 Diamond Sound Engine</span><span>10　 /　 11</span></footer>
 </section>
 <section class="technical" id="sources">
 <header><span>Q2 Pod　 /　 DSE</span><span>Part II　 /　 Technical reference</span></header>
 <h2>Research and sources</h2>
-<p>Surrey supplied the room measurements. The studies below give context for the design and tests. None evaluated DSE. The room fits, detector thresholds, gain curves and preset choices are Q2 Pod’s own engineering decisions.</p>
+<p>Surrey supplied the room measurements. The studies below explain the principles behind the tests. None tested DSE. Q2 Pod chose the room filters, detection thresholds, gain curves and preset settings.</p>
 <ol class="sources">
 <li id="ref1"><b>J. Francombe (2017).</b> <a href="https://doi.org/10.15126/surreydata.00813511">IoSR Listening Room Multichannel BRIR dataset</a>. Institute of Sound Recording, University of Surrey, UK. <a href="https://github.com/IoSR-Surrey/IoSR_ListeningRoom_BRIRs/blob/master/IoSR_ListeningRoom_BRIR.pdf">Capture and channel map</a>. DSE adapts the direct and reflection paths under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. <span class="doi">DOI 10.15126/surreydata.00813511</span></li>
 <li id="ref2"><b>V. Best, R. Baumgartner, M. Lavandier, P. Majdak &amp; N. Kopčo (2020).</b> <a href="https://doi.org/10.1177/2331216520948390">Sound Externalization: A Review of Recent Research</a>. <i>Trends in Hearing</i> 24. <span class="doi">DOI 10.1177/2331216520948390</span></li>
@@ -477,14 +471,15 @@ code{white-space:nowrap;font-size:.92em}
 <li id="ref6"><b>R. Mason, T. Brookes &amp; F. Rumsey (2005).</b> <a href="https://doi.org/10.1121/1.1853113">Frequency dependency of the relationship between perceived auditory source width and the interaural cross-correlation coefficient for time-invariant stimuli</a>. <i>J. Acoust. Soc. Am.</i> 117(3), 1337–1350. <span class="doi">DOI 10.1121/1.1853113</span></li>
 <li id="ref7"><b>J. He, E.-L. Tan &amp; W.-S. Gan (2014).</b> <a href="https://doi.org/10.1109/TASLP.2013.2297015">Linear Estimation Based Primary-Ambient Extraction for Stereo Audio Signals</a>. <i>IEEE/ACM Trans. Audio Speech Lang. Process.</i> 22(2), 505–517. <span class="doi">DOI 10.1109/TASLP.2013.2297015</span></li>
 <li id="ref8"><b>J. He, W.-S. Gan &amp; E.-L. Tan (2015).</b> <a href="https://doi.org/10.1109/TASLP.2015.2439577">Time-Shifting Based Primary-Ambient Extraction for Spatial Audio Reproduction</a>. <i>IEEE/ACM Trans. Audio Speech Lang. Process.</i> 23(10), 1576–1588. <span class="doi">DOI 10.1109/TASLP.2015.2439577</span></li>
-<li id="ref9"><b>R. Toulson, W. Campbell &amp; J. Paterson (2014).</b> <a href="https://nimbusvault.net/publications/koala/inmusic/papers/im13bk-020.pdf">Evaluating harmonic and intermodulation distortion of mixed signals processed with dynamic range compression</a>. <i>Innovation in Music 2013</i>, 224–246.</li>
+<li id="ref9"><b>R. Toulson, W. Campbell &amp; J. Paterson (2014).</b> <a href="https://repository.uwl.ac.uk/id/eprint/2033/">Evaluating harmonic and intermodulation distortion of mixed signals processed with dynamic range compression</a>. <i>Innovation in Music 2013</i>, 224–246. <a href="https://www.robtoulson.com/publications">Author’s publication list</a>.</li>
 <li id="ref10"><b>D. Giannoulis, M. Massberg &amp; J. D. Reiss (2013).</b> <a href="https://aes.org/publications/elibrary-page/?id=16965">Parameter Automation in a Dynamic Range Compressor</a>. <i>J. Audio Eng. Soc.</i> 61(10), 716–726.</li>
 <li id="ref11"><b>F. Wefers (2015).</b> <a href="https://doi.org/10.18154/RWTH-2015-02185">Partitioned convolution algorithms for real-time auralization</a>. RWTH Aachen University. <span class="doi">DOI 10.18154/RWTH-2015-02185</span></li>
-<li id="ref12"><b>ITU-R BS.1770-5 (2023).</b> <a href="https://www.itu.int/rec/R-REC-BS.1770-5-202311-I/">Algorithms to measure audio programme loudness and true-peak audio level</a>. This report uses the stereo loudness algorithm and a separate 16× peak estimate.</li>
+<li id="ref12"><b>ITU-R BS.1770-5 (2023).</b> <a href="https://www.itu.int/rec/R-REC-BS.1770-5-202311-S/en">Algorithms to measure audio programme loudness and true-peak audio level</a>. We used its stereo loudness method. We estimated true peaks separately at 16×.</li>
 <li id="ref13"><b>P. D. Welch (1967).</b> <a href="https://doi.org/10.1109/TAU.1967.1161901">The use of fast Fourier transform for the estimation of power spectra: A method based on time averaging over short, modified periodograms</a>. <i>IEEE Trans. Audio Electroacoust.</i> 15(2), 70–73. <span class="doi">DOI 10.1109/TAU.1967.1161901</span></li>
 </ol>
-<h3>Reproducing the measurements</h3>
-<p class="small">The <a href="studio-and-spatial.zip" download>data and script</a> include the test settings and revision IDs. Run <code>python3 presets.py . --summarise</code> in the extracted folder to rebuild the graph data. From a full <a href="https://github.com/DiamondBond/q2-pod/tree/51c283e05a338722faed9f1794f5b47cb48979aa">Q2 Pod checkout</a>, run the extracted script with a fresh output folder to repeat the controlled tests. The 40 excerpts are a private, non-random sample.</p>
+<h3>How to repeat the measurements</h3>
+<p class="small">Download the <a href="studio-and-spatial.zip" download>data and script</a>. Extract the ZIP file. In that folder, run <code>python3 presets.py . --summarise</code> to rebuild the graph data. Use Python 3.12 or later with NumPy and SciPy.</p>
+<p class="small">To repeat the controlled tests, use a full <a href="https://github.com/DiamondBond/q2-pod/tree/51c283e05a338722faed9f1794f5b47cb48979aa">Q2 Pod checkout</a>. From the repository root, run <code>python3 /path/to/presets.py results</code> with the extracted script. The 40 music excerpts come from a private, nonrandom sample. The ZIP file includes their measurements.</p>
 <p class="small"><a href="#reference">Component reference · 7</a>　 /　 <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/assets/surround/studio-notice.txt">Studio credits</a>　 /　 <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/assets/surround/spatial-notice.txt">Spatial credits</a>　 /　 <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/docs/internals.md#realistic-surround">Implementation notes</a></p>
 <footer><span>30 December 2026　 /　 Diamond Sound Engine</span><span>11　 /　 11</span></footer>
 </section>
@@ -583,13 +578,13 @@ function render(){
  const gaps=s.music.map((g,i)=>Math.abs(g-t.music[i])), peak=Math.max(...gaps);
  byId('gap').textContent=db(peak,2,false)+' dB at '+labels[gaps.indexOf(peak)]+' Hz';
  const pair={usePresets:DATA.presets,use115:v,useAuto:DATA.components}[view];
- const setting={usePresets:'With the presets',use115:'At 115% width with Dynamics Low and Spectral Contrast '+mode,useAuto:'With Smart Width Auto'}[view];
- byId('stereotext').textContent=(view==='useAuto'?'Each room is its own reference at 100% width, with no loudness adjustment. Dynamics and Spectral Contrast stay off. ':'We matched loudness to bypass. ')
-  +setting+', the stereo difference at 1.6 kHz rose by '+db(pair.Studio.side[18],2,false)+' dB in Studio and '+db(pair.Spatial.side[18],2,false)+' dB in Spatial. '
-  +(view==='useAuto'?'The centre changed by less than 0.001 dB.':'The centre rose by '+db(pair.Studio.mid[18],2,false)+' and '+db(pair.Spatial.mid[18],2,false)+' dB respectively.');
- byId('spectext').innerHTML=mode==='Off'?'The filter adds no peaks or dips. The differences between rooms in Figure 2 remain.':'The peak at <b>5.47 kHz</b> adds '+db(v.response[DATA.f.indexOf(DATA.contour[6][0])],2,false)+' dB. The <b>5 kHz</b> band also includes the dip at 4.58 kHz, so its median level on music fell by '+db(-s.pair[23],2,false)+' dB in both rooms.';
- byId('capshape').textContent=mode==='Off'?'With Spectral Contrast off, the response is flat.':'The line shows the measured change from Off on an impulse without the speaker or reflection filters. Circles mark the targets.';
- byId('cappair').textContent=mode==='Off'?'Off is the reference for each room, so both lines sit at 0 dB.':'Each line shows the median change from Off at matched loudness. Only Spectral Contrast varies. The two curves almost overlap.';
+ const setting={usePresets:'We tested both presets.',use115:'We set width to 115%, Dynamics to Low and Spectral Contrast to '+mode+'.',useAuto:'We compared Smart Width Auto with 100% width in the same room.'}[view];
+ byId('stereotext').textContent=setting+(view==='useAuto'?' We left Dynamics and Spectral Contrast off. We did not adjust loudness.':' We matched loudness to the original input.')
+  +' At 1.6 kHz, the stereo difference increased by '+db(pair.Studio.side[18],2,false)+' dB in Studio and '+db(pair.Spatial.side[18],2,false)+' dB in Spatial. '
+  +(view==='useAuto'?'The center changed by less than 0.001 dB.':'The center increased by '+db(pair.Studio.mid[18],2,false)+' dB in Studio and '+db(pair.Spatial.mid[18],2,false)+' dB in Spatial.');
+ byId('spectext').innerHTML=mode==='Off'?'The filter adds no peaks or dips. The differences between rooms in Figure 2 remain.':'The peak at <b>5.47 kHz</b> adds '+db(v.response[DATA.f.indexOf(DATA.contour[6][0])],2,false)+' dB. The <b>5 kHz</b> band also includes the dip at 4.58 kHz. With music, the median level in this band fell by '+db(-s.pair[23],2,false)+' dB in both rooms.';
+ byId('capshape').textContent=mode==='Off'?'With Spectral Contrast off, the response is flat.':'We used an impulse with the room filters off. The line shows the change from Spectral Contrast Off. The circles show the targets.';
+ byId('cappair').textContent=mode==='Off'?'Off is the reference for each room. Both lines are at 0 dB.':'Each line shows the median change from Off at matched loudness. Only Spectral Contrast changes. The two curves almost overlap.';
  chart('music',DATA.presets);
  chart('music115',v);
  for(const id of ['mid','side'])chart(id,pair);
