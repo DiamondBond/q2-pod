@@ -221,6 +221,11 @@
     <td><a href="https://github.com/mkitza/q2-audiobookshelf#first-run-and-sign-in">Sign in</a></td>
   </tr>
   <tr valign="top">
+    <td><b><a href="https://github.com/jgalvez21/q2-ytmusic">YouTube Music</a></b></td>
+    <td>Open <b>Streaming → YouTube Music</b> to shuffle your library, stream playlists and podcasts or save songs to the card. Needs Q2 Pod 2.0 or later. The app stores your Google session cookies unencrypted on the card. Signing in over Wi-Fi sends them over plain HTTP. Removing the app clears your sign-in and settings but keeps downloaded songs.</td>
+    <td><a href="https://github.com/jgalvez21/q2-ytmusic#sign-in-once">Sign in</a></td>
+  </tr>
+  <tr valign="top">
     <td><b><a href="https://github.com/DiamondBond/q2-langs">Languages</a></b></td>
     <td>Q2 Pod in 33 more languages (<a href="https://github.com/DiamondBond/q2-langs#languages">the list</a>), Arabic among them, picked in <b>System settings → Language</b>; Arabic, Persian and Urdu titles, and Tamil and Hindi lyrics, show in any language.</td>
     <td></td>
