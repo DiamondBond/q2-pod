@@ -2945,6 +2945,25 @@ def test_folder_cover_what_it_can_t_list_is_stock_s_song_alone(fw, track):
     assert tried == [track] and not listing.opens
 
 
+def test_art_keys_a_card_of_more_covers_than_the_first_array_holds_lists_every_one_sorted(fw):
+    # more than 2 * 1,024, so the array doubles twice; the keys come in no order, about half above 0x7fffffff
+    keys = random.Random(5).sample(range(1 << 32), 2600)
+    names = [b'%08x.jpg' % k for k in keys]
+    # not covers: the worker's files and names art_name turns down (7 or 9 digits, uppercase, other suffixes)
+    others = [b'.', b'..', b'building', b'pl-building', b'0123456.jpg', b'0123456ab.jpg', b'0123456A.jpg',
+              b'0123456a.JPG', b'0123456a.png', b'0123456a.jpg.half']
+    for i, other in enumerate(others):
+        names.insert(250 * i, other)  # among the covers
+    listing = Listing(fw, names)
+    n = C.c_uint()
+    found = fw.fn('art_keys', C.POINTER(C.c_uint), C.POINTER(C.c_uint))(r(n))
+    assert found
+    got = found[:n.value]
+    libc.free(found)
+    assert n.value == len(keys) and got == sorted(keys)
+    assert listing.opens == [b'/mnt/mmc/.coverflow']  # the one listing
+
+
 def player_rig(fw, id3_path=b'/m/a.mp3', artist=b'Art', album=b'Alb'):
     buf = fw.var('fw_ctx_g_play_id3_info', C.c_char * 2716)
     C.memmove(C.addressof(buf), id3_path + b'\0', len(id3_path) + 1)
