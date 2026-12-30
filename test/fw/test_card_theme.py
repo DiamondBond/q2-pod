@@ -2109,6 +2109,15 @@ def test_raised_controls_are_opt_in(fw):
         assert parse(fw, theme_file(line)) and raised() == on
 
 
+@pytest.mark.parametrize('line, want', [
+    (b'blur dim 0', 0), (b'blur dim 35', 35), (b'blur dim 90', 90), (b'blur dim 040', 40),
+    (b'blur dim 91', -1), (b'blur dim -1', -1), (b'blur dim 35 extra', -1), (b'blur dim 35 ', -1),
+    (b'blur dim  35', -1), (b'blur dim 0040', -1), (b'blur dim x', -1), (b'blur dim', -1), (b'blur on', -1),
+])
+def test_blur_dim_takes_zero_to_ninety(fw, line, want):
+    assert parse(fw, theme_file(line)) and fw.fn('card_theme_blur_dim', C.c_int)() == want
+
+
 # A theme's corners line: the selected row's radius and insets under Rounded Corners
 def corners(fw, ct):
     x, y = C.c_int(-1), C.c_int(-1)
