@@ -14,7 +14,7 @@ import pytest
 import faults
 import host
 import messy_playlists
-from conftest import FNV_PRIME, O, Deques, Files, box, dir_readdir, favdir_card, fnv1a, high_halves, in_fork, libc, ui_name, stock_stub
+from conftest import FNV_PRIME, O, Deques, Files, box, claim, dir_readdir, favdir_card, fnv1a, high_halves, in_fork, libc, ui_name, stock_stub
 from conftest import Rows as HeldRows  # Rows here is Folder view's list
 from test_addon import Pg  # test_addon.py keeps the mirror
 from test_coverflow import SONGTABLE
@@ -2519,6 +2519,58 @@ def test_an_open_downloads_page_follows_the_song_or_clear_when_a_save_finishes(f
         assert card.paths(queue)[at] == b'/mnt/mmc/.tidal/6-HIGH Song 6.m4a'
 
 
+@pytest.mark.parametrize('wait', ['another window in front', 'the window manager animating', 'the centre timer',
+                                  'a gliding list', 'a library scan'])
+def test_a_completed_save_waits_for_whatever_holds_the_list_then_replaces_it(fw, ui, song, st, wait):
+    """The rows stay while another window is in front, the window manager animates, the centre timer runs, the list
+    glides or the library scans; when that ends, the same save replaces them."""
+    card = Card(fw, ui, song, TIDAL_SONGS)
+    newest = '/mnt/mmc/.tidal/222-HI_RES New One.flac'
+    del card.files[newest]
+    call(fw, 'tidal_downloads')
+    page = ui.top()
+    view = ui.view(page)
+    ui.props[view, '_ringnav_index'] = 1
+    before = [DOWNLOAD_ALL, 'Middle', 'Old One', 'Clear All Downloads…']
+    after = [DOWNLOAD_ALL, 'New One', 'Middle', 'Old One', 'Clear All Downloads…']
+    card.files[newest] = b'new'
+    fw.var('tidal_revision', C.c_uint).value += 1
+    glide = C.c_void_p.from_address(view + O['VIEW_ANIMATOR'])
+    thread, done = [C.c_int.from_address(O[k]) for k in ('SCAN_THREAD', 'SCAN_DONE')]
+    saved: list[tuple[int, bytes]] = []  # stock's scan flags sit at fixed addresses: put back
+    if wait == 'a library scan':
+        for at in (O['SCAN_THREAD'], O['SCAN_DONE']):
+            claim(at)
+            saved.append((at, C.string_at(at, 4)))
+
+    def hold(on):
+        if wait == 'another window in front':
+            if on:
+                ui.new('window_create', 0, 0, 0, 0, 0)
+            else:
+                ui.close(ui.top())
+        elif wait == 'the window manager animating':
+            fw.mock('window_manager_is_animating', lambda *_: int(on))
+        elif wait == 'the centre timer':
+            st('center_timer').value = 7 if on else 0
+        elif wait == 'a gliding list':
+            glide.value = 0x1234 if on else None
+        else:
+            thread.value, done.value = 1, int(not on)  # started, and finished once it ends
+
+    refresh = fw.fn('tidal_refresh', None)
+    try:
+        hold(True)
+        refresh()
+        assert ui.view(page) == view and ui.captions(page) == before
+        hold(False)
+        refresh()
+        assert ui.view(page) != view and ui.captions(page) == after
+    finally:
+        for at, data in saved:
+            C.memmove(at, data, 4)
+
+
 class TestDownloadRefresh(faults.NoRoom):
     @pytest.mark.parametrize('failure', ['allocation', 'stat', 'missing folder'])
     def test_a_failed_refresh_keeps_the_rows_until_a_retry_of_the_same_save(self, fw, ui, song, failure):
@@ -2593,6 +2645,35 @@ def test_tidal_downloads_by_title_puts_the_queue_in_the_same_order(fw, ui, song)
     ui.click(page, 3)
     (queue, at, cls), = ui.played
     assert card.paths(queue) == files and at == 2 and cls == LIBRARY
+
+
+@pytest.mark.parametrize('names, shown', [
+    (['10-HIGH Zed - Hold.m4a', '20-HIGH Amy - Hold.m4a'], ['Amy - Hold', 'Zed - Hold']),
+    (['222-HIGH Echo.m4a', '111-HIGH Echo.m4a'], ['Echo', 'Echo'])], ids=['titles tie', 'displayed names tie'])
+def test_tidal_downloads_by_title_breaks_a_tie_by_displayed_name_then_by_file(fw, ui, song, names, shown):
+    """Songs of one title go by their displayed names (the file's, less its id and quality); those alike too, by
+    their file names. Each pair is listed and dated the other way round: not listing order, not newest first."""
+    Config(fw, TIDALTITLE=b'1')
+    files = [f'{TIDAL_DIR}/{n}'.encode() for n in names]
+    card = Card(fw, ui, song, dict(zip(files, [200, 100])))
+    call(fw, 'tidal_downloads')
+    page = ui.top()
+    assert ui.captions(page) == [DOWNLOAD_ALL, *shown, 'Clear All Downloads…']
+    ui.click(page, 1)
+    (queue, at, cls), = ui.played
+    assert card.paths(queue) == files[::-1] and at == 0 and cls == LIBRARY
+
+
+def test_a_first_open_leaves_out_a_download_it_cannot_stat_and_lists_the_rest(fw, ui, song):
+    card = Card(fw, ui, song, TIDAL_SONGS)
+    fw.mock('fw___xstat', lambda v, p, i, *_: -1 if C.string_at(p).endswith(b'Middle.m4a') else card.stat(v, p, i))
+    call(fw, 'tidal_downloads')
+    page = ui.top()
+    assert ui.captions(page) == [DOWNLOAD_ALL, 'New One', 'Old One', 'Clear All Downloads…']
+    ui.click(page, 2)
+    (queue, at, cls), = ui.played
+    kept = [p for p in sorted(TIDAL_SONGS, key=lambda p: -TIDAL_SONGS[p]) if not p.endswith(b'Middle.m4a')]
+    assert card.paths(queue) == kept and at == 1 and cls == LIBRARY
 
 
 def test_a_download_gone_from_the_card_does_not_play(fw, ui, song):
