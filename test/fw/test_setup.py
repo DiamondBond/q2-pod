@@ -1384,7 +1384,8 @@ def altered(q, key, value):
 
 @pytest.mark.parametrize('key, good, bad', [(b'MONO', 3, 4), (b'RESUMEMIN', 25, 27), (b'RESUMEMIN', 0, 15), (b'NIGHTFROM', 2359, 2160),
                                             (b'WHEELSENSITIVITY', 90, 95), (b'WHEELSENSITIVITY', 10, 0),
-                                            (b'XFADESEC', 1, 0), (b'NIGHTFROM', 0, 2360)])
+                                            (b'XFADESEC', 1, 0), (b'NIGHTFROM', 0, 2360),
+                                            (b'NIGHTK', 2000, 1900), (b'NIGHTK', 2700, 2750), (b'NIGHTK', 5000, 5100)])
 def test_a_sound_backup_with_a_value_no_row_offers_is_refused_whole(saved, key, good, bad):
     q, said = saved
     files = q.flash.files
@@ -1762,3 +1763,181 @@ def test_pre_custom_settings_restore_retired_colours_without_local_channels(save
     assert len(q.fw.calls('stock_reboot_trampoline')) == 1
     assert all(line in files[CONFIG].splitlines() for line in old.splitlines())
     assert b'ACCENT_' not in files[CONFIG]
+
+
+def test_a_colour_the_old_backups_had_no_name_for_is_refused(saved):
+    q, said = saved
+    files = q.flash.files
+    files[CONFIG] = PREFS + b'CLASSIC_LIGHT_ACCENT=10\nACCENT=6\nMINIMAL_ACCENT=8\n'
+    q.tap('Export Settings')
+    files[BACKUP] = bytes.fromhex('513253312cfa0d0c') + files[BACKUP][8:184]  # as in the test above
+    last, custom = altered(q, b'ACCENT', 11), altered(q, b'ACCENT', 12)
+    before = files[CONFIG]
+    files[BACKUP] = custom
+    q.tap('Import Settings')
+    assert said[-1] == 'No valid settings backup' and files[CONFIG] == before
+    files[BACKUP] = last
+    q.tap('Import Settings')
+    assert b'ACCENT=11' in files[CONFIG].splitlines() and len(q.fw.calls('stock_reboot_trampoline')) == 1
+
+
+def test_night_shift_s_warmth_moves_to_another_q2(saved):
+    q, said = saved
+    files = q.flash.files
+    files[CONFIG] = PREFS.replace(b'[IPOD]', b'NIGHTSHIFT=1\nNIGHTK=2700\n[IPOD]')
+    q.tap('Export Settings')
+    assert said[-1] == 'Settings saved to SD card'
+    files[CONFIG] = PREFS.replace(b'[IPOD]', b'NIGHTK=4000\n[IPOD]')
+    q.tap('Import Settings')
+    assert [line for line in files[CONFIG].splitlines() if line.startswith(b'NIGHT')] == [b'NIGHTSHIFT=1', b'NIGHTK=2700']
+
+
+# BLUR_<theme>_<id> with no such theme, no second _, an id no app can have, and one too long; a header with no ];
+# and a key with no value
+@pytest.mark.parametrize('line', [b'BLUR_9_slate=1', b'BLUR_4-slate=1', b'BLUR_4_sl!te=1', b'BLUR_4_' + b'a' * 40 + b'=1',
+                                  b'[IPODx', b'ROUNDED'])
+def test_a_local_line_that_is_no_setting_neither_blocks_a_backup_nor_changes(saved, line):
+    q, said = saved
+    files = q.flash.files
+    original = files[BACKUP]
+    files[CONFIG] = PREFS.replace(b'[IPOD]', line + b'\n[IPOD]')
+    q.tap('Export Settings')
+    assert said[-1] == 'Settings saved to SD card' and files[BACKUP] == original
+    q.tap('Import Settings')
+    assert files[CONFIG].splitlines().count(line) == 1 and len(q.fw.calls('stock_reboot_trampoline')) == 1
+
+
+def test_a_config_with_doubled_returns_and_no_last_newline_exports_and_imports_whole(saved):
+    q, said = saved
+    files = q.flash.files
+    original = files[BACKUP]
+    files[CONFIG] = PREFS.replace(b'MONO=3\n', b'MONO=3\r\r\n') + b'[ACCOUNT]\nPASSWORD=private account'
+    q.tap('Export Settings')
+    assert said[-1] == 'Settings saved to SD card' and files[BACKUP] == original
+    q.tap('Import Settings')
+    assert files[CONFIG].endswith(b'\n[ACCOUNT]\nPASSWORD=private account\n')
+    assert len(q.fw.calls('stock_reboot_trampoline')) == 1
+
+
+@pytest.mark.parametrize('section', [b'[PLAYSET]', b'[SYSSET]'])
+def test_a_config_without_one_of_stock_s_sections_is_left_alone(saved, section):
+    q, said = saved
+    files = q.flash.files
+    files[CONFIG] = PREFS.replace(section, b'[OTHER]')
+    before = files.copy()
+    for action in ('Export', 'Import'):
+        q.tap(action + ' Settings')
+        assert said[-1] == 'Could not ' + action.lower() + ' settings'
+        assert files == before and not q.fw.calls('stock_reboot_trampoline')
+
+
+@pytest.mark.parametrize('config', [PREFS + b'%s', PREFS.replace(b'[IPOD]', b'%s[IPOD]'), PREFS[:PREFS.index(b'[Q2POD]')] + b'%s'],
+                         ids=['a line of its own', 'a section it has', 'sections it lacks'])
+def test_an_import_fills_the_config_to_its_last_byte_and_never_cuts_it(saved, config):
+    """32,767 bytes fit. What comes last differs: a line this Q2 keeps, or the backup's keys under [IPOD]. 60 bytes too
+    many run out before [IPOD]'s keys, when both sections are added at the end."""
+    q, said = saved
+    files = q.flash.files
+
+    def grown(n):
+        """n bytes of lines of 100 to 199 bytes"""
+        return b''.join(b'X=' + b'x' * (w - 3) + b'\n' for w in [100] * (n // 100 - 1) + [100 + n % 100])
+
+    files[CONFIG] = config % grown(1000)
+    q.tap('Import Settings')
+    room = 32767 - len(files[CONFIG]) + 1000
+    for over in (1, 60):
+        files[CONFIG] = config % grown(room + over)
+        before = files.copy()
+        q.tap('Import Settings')
+        assert said[-1] == 'Could not import settings' and files == before
+    files[CONFIG] = config % grown(room)
+    q.tap('Import Settings')
+    assert len(files[CONFIG]) == 32767 and grown(room) in files[CONFIG] and b'TIMETITLE=2\n' in files[CONFIG]
+    assert len(q.fw.calls('stock_reboot_trampoline')) == 2
+
+
+def test_the_most_theme_choices_a_backup_holds_and_one_more(saved):
+    q, said = saved
+    files = q.flash.files
+    choices = [b'BLUR_4_t%d=1\n' % n for n in range(3277)]
+    files[CONFIG] = PREFS.replace(b'[IPOD]', b'DSEDIRECT=5\n' + b''.join(choices) + b'[IPOD]')
+    before = files.copy()
+    q.tap('Export Settings')
+    assert said[-1] == 'Could not export settings' and files == before
+    files[CONFIG] = PREFS.replace(b'[IPOD]', b'DSEDIRECT=5\n' + b''.join(choices[:-1]) + b'[IPOD]')
+    q.tap('Export Settings')
+    assert said[-1] == 'Settings saved to SD card'
+    before, prompts = files.copy(), q.dialogs.count(CONFIRM)
+    q.tap('Import Settings')  # a sound backup, but more than config.ini may hold
+    assert q.dialogs.count(CONFIRM) == prompts + 1 and said[-1] == 'Could not import settings' and files == before
+
+
+def test_an_older_backup_claiming_more_theme_choices_than_fit_is_refused(saved):
+    q, said = saved
+    files = q.flash.files
+    layouts, _, sums = backup_options(q)
+    # 113 settings and 3,277 choices are as many bytes as the most this version writes: only the count is wrong
+    body = bytes(113 * 2) + struct.pack('<H', 3277) + b''.join(struct.pack('<BB16s', 4, 1, b't%d' % n) for n in range(3277))
+    files[BACKUP] = b'Q2S1' + struct.pack('<I', fnv1a(body, sums[list(layouts).index(113)])) + body
+    before = files.copy()
+    q.tap('Import Settings')
+    assert said[-1] == 'No valid settings backup' and files == before and CONFIRM not in q.dialogs
+
+
+@pytest.mark.parametrize('action, path, fault, words', [
+    ('Import', BACKUP, 'open', 'No valid settings backup'), ('Import', BACKUP, 'close', 'No valid settings backup'),
+    ('Import', CONFIG, 'open', 'Could not import settings'), ('Import', CONFIG, 'close', 'Could not import settings'),
+    ('Export', CONFIG, 'open', 'Could not export settings'), ('Export', CONFIG, 'close', 'Could not export settings'),
+    ('Export', BACKUP + '.tmp', 'open', 'Could not export settings')])
+def test_a_file_that_fails_to_open_or_close_for_reading_changes_nothing(saved, action, path, fault, words):
+    q, said = saved
+    files = q.flash.files
+    files[CONFIG] = PREFS.replace(b'THEME=1', b'THEME=2')
+    before, hits = files.copy(), []
+
+    def fopen(name, mode, *_):
+        if fault == 'open' and C.string_at(name).decode() == path and C.string_at(mode)[:1] == b'r':
+            hits.append(path)
+            return 0
+        return q.disk.fopen(name, mode)
+
+    def fclose(f, *_):
+        name, _, written = q.disk.open[f]
+        result = q.disk.fclose(f)
+        if fault == 'close' and name == path and written is None:
+            hits.append(path)
+            return -1
+        return result
+
+    q.fw.mock('fw_fopen', fopen)
+    q.fw.mock('fw_fclose', fclose)
+    q.tap(action + ' Settings')
+    assert hits == [path] and said[-1] == words
+    assert files == before and not q.disk.open and not q.fw.calls('stock_reboot_trampoline')
+
+
+def test_a_backup_the_card_cannot_look_up_is_not_replaced_unasked(saved):
+    q, said = saved
+    files = q.flash.files
+    files[CONFIG] = PREFS.replace(b'THEME=1', b'THEME=2')
+    before = files.copy()
+
+    def access(path, *_):
+        q.disk.errno()[0] = 5  # EIO
+        return -1
+
+    q.fw.mock('fw_access', access)
+    q.tap('Export Settings')
+    assert said[-1] == 'Could not export settings' and files == before and CONFIRM not in q.dialogs
+
+
+@pytest.mark.parametrize('action', ['Export Settings', 'Import Settings'])
+def test_a_card_lent_to_a_computer_is_unavailable_before_any_question(saved, action):
+    q, said = saved
+    files = q.flash.files
+    before = files.copy()
+    q.var('g_usblink_status').value = 2
+    q.tap(action)
+    assert said[-1] == 'SD card unavailable' and files == before and CONFIRM not in q.dialogs
+    assert not q.fw.calls('stock_reboot_trampoline')
