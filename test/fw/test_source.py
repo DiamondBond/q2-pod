@@ -423,6 +423,20 @@ def test_two_unresponsive_sources_share_one_wait_and_cannot_retake_the_output(fw
     assert owner(fw) == 4
 
 
+def test_a_dead_source_claiming_playback_between_polls_does_not_delay_local_music(fw):
+    src = Source(fw)
+    src.poll()
+    src.state(b'fm', TRACK)
+    src.alive[FM_SOCK] = False
+    before = src.world.ms
+    fw.fn('ringnav_start_player', C.c_int)()
+    assert src.world.ms == before and not src.to(b'fm') and owner(fw) == 1
+    # The app never got a stop, so its next live report is a start.
+    src.alive[FM_SOCK] = True
+    src.poll()
+    assert owner(fw) == 4 and src_(fw).id == b'fm'
+
+
 def test_a_second_source_playing_takes_over_and_the_first_s_page_says_nothing_playing(fw):
     src = playing(fw, other=b'name=Other\nsource=1\n', pause_after=None)  # fm keeps saying playing
     np = Np(fw, src)
@@ -511,6 +525,24 @@ def test_focused_keys_reach_the_pages_app_even_when_it_is_not_the_source(fw, oth
     on_top(fw, b'home_page')
     key(fw, KEY_PLAY)
     assert src.to(b'other') == ([b'p'] if other else []) and bool(fw.calls('player_play_pause')) != other
+
+
+@pytest.mark.parametrize('other', [False, True])
+def test_a_focused_source_that_stops_answering_leaves_play_to_the_owner(fw, other):
+    src = Source(fw, other=b'name=Other\nsource=1\n')
+    src.heard(b'fm', PAUSED_TRACK)
+    np = Np(fw, src)
+    if other:
+        src.heard(b'other', TRACK)
+    np.tick()
+    on_top(fw, b'sourcenp_page')
+    src.alive[FM_SOCK] = False
+    key(fw, KEY_PLAY)
+    assert not src.to(b'fm') and src.to(b'other') == ([b'p'] if other else [])
+    assert len(fw.calls('player_play_pause')) == (0 if other else 1)
+    src.alive[FM_SOCK] = True
+    key(fw, KEY_PLAY)
+    assert src.to(b'fm') == [b'p'] and owner(fw) == (4 if other else 1)
 
 
 def test_a_headset_s_play_plays_a_paused_source(fw):
