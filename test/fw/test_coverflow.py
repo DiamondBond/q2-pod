@@ -3853,6 +3853,119 @@ def test_the_covers_wait_for_a_scrub_s_lift_to_follow_the_queue(fw, mcl):
     assert s.goals == [-220]
 
 
+# The queue past its end has no song at its place: the covers stay, and the song after it has nothing to follow from.
+def test_the_covers_stay_for_a_queue_past_its_end_and_the_next_song_has_nothing_to_follow_from(fw, mcl):
+    q = Deques(fw)
+    albums = [Rec(a, path=f'/m/{a}/1.flac') for a in 'ABCDEF']
+    s = Shelf(fw, n=len(albums) + 1, index=0, scoped=0)
+    cf(fw).albums = q.new([r.p for r in albums])
+    fw.var('fw_ctx_mcl_pdeqplaylist', C.c_void_p).value = q.new([albums[0].p, albums[2].p])
+    tail = fw.fn('coverflow_tail', None)
+    tail()  # first sight: album A
+    mcl.pos = 2  # past the queue's end
+    tail()
+    assert not s.goals and not fw.calls('slide_menu_set_value')
+    mcl.pos = 1
+    tail()  # album C, with no last album to follow from
+    assert not s.goals and not fw.calls('slide_menu_set_value')
+
+
+# A song with no album tag is never looked for, as at open: not even where album_cmp would match it to its folder's
+# untagged album.
+@pytest.mark.parametrize('tag', [None, ''], ids=['no album tag', 'an empty album tag'])
+def test_the_covers_never_look_for_a_song_with_no_album_tag(fw, mcl, tag):
+    q = Deques(fw)
+    albums = [Rec(a, path=f'/m/{a}/1.flac') for a in 'ABC']
+    albums.append(Rec(tag, path='/m/U/1.flac'))  # D: the untagged album of folder U
+    untagged = Rec(tag, path='/m/U/2.flac')
+    s = Shelf(fw, n=len(albums) + 1, index=0, scoped=0)
+    cf(fw).albums = q.new([r.p for r in albums])
+    fw.var('fw_ctx_mcl_pdeqplaylist', C.c_void_p).value = q.new([albums[0].p, untagged.p, albums[2].p])
+    tail = fw.fn('coverflow_tail', None)
+    tail()  # first sight: album A
+    mcl.pos = 1
+    tail()  # D is three albums on
+    assert not s.goals and not fw.calls('slide_menu_set_value')
+    mcl.pos = 2
+    tail()  # album C, with no last album to follow from
+    assert not s.goals and not fw.calls('slide_menu_set_value')
+
+
+# An album among none of the covers is not followed to, and the song after it has no album to follow from either.
+def test_the_covers_stay_for_an_album_not_among_them_and_the_next_song_has_nothing_to_follow_from(fw, mcl):
+    q = Deques(fw)
+    albums = [Rec(a, path=f'/m/{a}/1.flac') for a in 'ABCDEF']
+    other = Rec('Z', path='/m/Z/1.flac')
+    s = Shelf(fw, n=len(albums) + 1, index=0, scoped=0)
+    cf(fw).albums = q.new([r.p for r in albums])
+    fw.var('fw_ctx_mcl_pdeqplaylist', C.c_void_p).value = q.new([albums[0].p, other.p, albums[2].p])
+    tail = fw.fn('coverflow_tail', None)
+    tail()  # first sight: album A
+    mcl.pos = 1
+    tail()  # Z is not among them
+    assert not s.goals and not fw.calls('slide_menu_set_value')
+    mcl.pos = 2
+    tail()  # album C, with no last album to follow from
+    assert not s.goals and not fw.calls('slide_menu_set_value')
+
+
+# Covers still in a glide (an animator stands) are left alone, whether the queue's album is near or far.
+@pytest.mark.parametrize('to', [2, 5])
+def test_the_covers_leave_a_glide_in_flight_alone_when_the_queue_moves(fw, mcl, to):
+    q = Deques(fw)
+    albums = [Rec(a, path=f'/m/{a}/1.flac') for a in 'ABCDEF']
+    s = Shelf(fw, n=len(albums) + 1, index=0, scoped=0)
+    cf(fw).albums = q.new([r.p for r in albums])
+    fw.var('fw_ctx_mcl_pdeqplaylist', C.c_void_p).value = q.new([albums[0].p, albums[to].p])
+    tail = fw.fn('coverflow_tail', None)
+    tail()  # first sight: album A
+    struct.pack_into('<Q', s.raw, O['SLIDE_ANIMATOR'], C.addressof(s.anim))  # the glide stands
+    mcl.pos = 1
+    tail()
+    assert not s.goals and not fw.calls('slide_menu_set_value')
+
+
+# The same glides back along the row: an album up to TAIL_GLIDE earlier is a near glide the other way, farther at once.
+@pytest.mark.parametrize('to, want, jumped', [(1, [440], []), (0, [], [0])])
+def test_the_covers_follow_the_queue_s_album_back_along_the_row(fw, mcl, to, want, jumped):
+    q = Deques(fw)
+    albums = [Rec(a, path=f'/m/{a}/1.flac') for a in 'ABCDEF']
+    s = Shelf(fw, n=len(albums) + 1, index=5, scoped=0)
+    cf(fw).albums = q.new([r.p for r in albums])
+    fw.var('fw_ctx_mcl_pdeqplaylist', C.c_void_p).value = q.new([albums[5].p, albums[to].p])
+    tail = fw.fn('coverflow_tail', None)
+    tail()  # first sight: album F
+    mcl.pos = 1
+    tail()
+    assert s.goals == want
+    assert [a[1] for _, a in fw.calls('slide_menu_set_value')] == jumped
+
+
+# A scoped list, the album's track panel and the thumb wheel keep the covers where they are: the queue's change is not
+# taken meanwhile, so the covers follow it once they end.
+@pytest.mark.parametrize('hold', ['artist albums', 'playlists', 'track panel', 'thumb wheel'])
+def test_the_covers_wait_for_a_scoped_list_the_panel_or_the_thumb_wheel_to_follow_the_queue(fw, mcl, hold):
+    q = Deques(fw)
+    albums = [Rec(a, path=f'/m/{a}/1.flac') for a in 'ABCDEF']
+    s = Shelf(fw, n=len(albums) + 1, index=0, scoped=0)
+    cf(fw).albums = q.new([r.p for r in albums])
+    fw.var('fw_ctx_mcl_pdeqplaylist', C.c_void_p).value = q.new([albums[0].p, albums[2].p])
+    held = {'artist albums': (cf(fw), 'scoped', ARTIST_ALBUMS),
+            'playlists': (cf(fw), 'scoped', PLAYLISTS),
+            'track panel': (fw.var('fl', Flip), 'panel', 0x6000),
+            'thumb wheel': (fw.var('th', Th), 'on', 1)}
+    owner, field, on = held[hold]
+    tail = fw.fn('coverflow_tail', None)
+    tail()  # first sight: album A
+    setattr(owner, field, on)
+    mcl.pos = 1
+    tail()
+    assert not s.goals and not fw.calls('slide_menu_set_value')
+    setattr(owner, field, 0)
+    tail()
+    assert s.goals == [-220]
+
+
 def test_a_tap_in_the_flat_fallback_opens_the_centre_cover_alone(fw):
     s = Shelf(fw, n=4, index=1, scoped=0)
     deque_of(fw, [Rec(), Rec(), Rec()])
