@@ -1332,14 +1332,14 @@ def validate_assets(directory):
     assert changed[BLUEALSA_APLAY] == dict(original_sha256=sha(old), sha256=sha(new))
     for card, address in ((0, 0x7879f0), (1, 0x7879cc)):  # bt_usb_output(0) for the jacks, (1) for USB
         assert demo.startswith(f'bluealsa-aplay -D plug:hw:{card} %s &\0'.encode(), fileoff(demo, address))
-    # bluealsa: the A2DP Sink default, AAC packet numbering, the two DROP jumps, the silence sites and payload.
-    from build import BT_AAC_SEQUENCE, BT_DROP, BT_DROP_HANDLER, BT_DROP_PAYLOAD, BT_SILENCE_SITES, BT_SINK_DEFAULT, patch_bluealsa
+    # bluealsa: the A2DP Sink default, AAC RTP offsets, the two DROP jumps, the silence sites and payload.
+    from build import BT_AAC_SEQUENCE, BT_AAC_TIMESTAMP, BT_DROP, BT_DROP_HANDLER, BT_DROP_PAYLOAD, BT_SILENCE_SITES, BT_SINK_DEFAULT, patch_bluealsa
     old, new = read('stock.squashfs', BLUEALSA), read('rootfs.squashfs', BLUEALSA)
     # PT_NOTE's header on: the payload's two LOADs, the headers between moved up one
     header = next(o for o, p in segments(old) if p[0] == 4)
     allowed = set(range(header, segments(old)[-1][0]+32))
     for address, size in ((BT_DROP, 8), (BT_DROP_HANDLER, 8), (BT_SINK_DEFAULT[0], 4), (BT_AAC_SEQUENCE[0], 4),
-                          *((a, 4) for a, *_ in BT_SILENCE_SITES)):
+                          (BT_AAC_TIMESTAMP[0], 4), *((a, 4) for a, *_ in BT_SILENCE_SITES)):
         off = fileoff(old, address)
         allowed.update(range(off, off+size))
     bare = zero_pdr(old, BLUEALSA)

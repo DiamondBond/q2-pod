@@ -183,7 +183,7 @@ def aac_packets(raw):
             return c
         return 0  # pacing and memmove (only the header matters)
     stub_calls(u, (0x42fee0, 0x413cf4, 0x403900, 0x430810), answer)
-    for ms, size in ((10000, 400), (10021, 400), (70021, 600), (70042, 400)):
+    for ms, size in ((10000, 400), (10021, 400), (70021, 600), (70042, 400), (73042, 400), (73063, 400)):
         word(u, stack + 0x308, size)  # first frame after a minute's gap needs two packets
         u.emu_start(0x417594, 0x417518, count=2000)
         assert u.reg_read(UC_MIPS_REG_PC) == 0x417518
@@ -334,11 +334,13 @@ def check(directory):
         assert check_drop(patched, 4096, caller), f'DROP retained partial PCM for {caller[0]:x}'
     check_silence(stock, patched)
     before, after = aac_packets(stock), aac_packets(patched)
-    assert [seq for _, seq, _ in before] == [65534, 65535, 2809, 2810, 2811]
-    assert [seq for _, seq, _ in after] == [65534, 65535, 0, 1, 2]
-    assert [(flags, ts) for flags, _, ts in after] == [(flags, ts) for flags, _, ts in before]
-    assert after[2][2] > 59 * 90000 and after[2][2] == after[3][2]
-    print('Bluetooth AAC: consecutive packet numbers across a pause, wrap and split frame, with stock timestamps.')
+    assert before[2][1] == 2809 and before[2][2] > 59 * 90000, 'stock counts the pause in both fields'
+    assert [seq for _, seq, _ in after] == [65534, 65535, 0, 1, 2, 3, 4]
+    assert [flags for flags, _, _ in after] == [0xe0, 0xe0, 0x60, 0xe0, 0xe0, 0xe0, 0xe0]
+    # One timestamp per AAC frame, including both fragments. Neither pause adds samples.
+    step = 1024 * 90000 // 48000
+    assert [ts for _, _, ts in after] == [frame * step for frame in (0, 1, 2, 2, 3, 4, 5)]
+    print('Bluetooth AAC: consecutive packets and frame timestamps across two pauses, wrap and a split frame.')
     print("Bluetooth silence: Drain's or PAUSE's 100 ms timeout fills silence until real PCM or the budget ends; stock sends nothing.")
     print('Bluetooth DROP: delayed encoder signal preserves new PCM, flushes all old PCM and resets pacing; stock reproduces the fault.')
 
