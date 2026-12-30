@@ -88,10 +88,11 @@ assert tap(2, fd=0, then=1) == ([], 0)
 print('hciplayer futex waits: Play wakes the stopped loop, resume the paused one, status queries nothing; a Pause undone before the PCM paused releases the mute.')
 
 # The player's network read, through its single-socket select and reconnect loop.
-# A timeout clears the descriptor set. Sample and clear the heartbeat like the command thread.
-def stream(late, command=0, preload=False, header=False):
+# A timeout clears the descriptor set and uses up the time slice. Sample and clear the heartbeat like the command thread.
+def stream(late, command=0, preload=False, header=False, fd=37, pending=0):
     u, _ = machine_with()
-    s, ctrl, fd, beat = DONE + 0x2000, DONE + 0x3000, 37, 0xb122a8
+    s, ctrl, beat = DONE + 0x2000, DONE + 0x3000, 0xb122a8
+    if pending: word(u, pending, 1)
     for off, value in ((0x14, fd), (0x18, 2), (0x30, 4096), (0x40, 8192), (0x60, ctrl)):
         word(u, s + off, value)
     word(u, ctrl + 4, 1), word(u, ctrl + 0x20, 0x4c2a4c)
@@ -102,10 +103,11 @@ def stream(late, command=0, preload=False, header=False):
             return 2 if preload and a == 4222 else 1
         if pc == ps['peq_lib_select']:
             assert (a, c, d, read(u, t), read(u, t + 4)) == (fd + 1, 0, 0, 1, 0)
-            assert read(u, b) == 0 and read(u, b + 4) == 1 << (fd % 32)
+            assert u.mem_read(b, 128) == (1 << fd).to_bytes(128, 'little')
             if waits == late: return 1
             waits += 1
-            word(u, b + 4, 0)
+            word(u, b + 4 * (fd // 32), 0)
+            word(u, t, 0)
             if command: word(u, command, 1)
         elif pc in (0xadccb0, 0xadcb20):  # stock heartbeat's mutex lock and unlock
             assert a == 0xb121f4 and read(u, beat) == (pc == 0xadcb20)
@@ -140,6 +142,11 @@ assert stream(0) == (0, 1, 0, 128)  # short reads with no full second of waiting
 assert stream(8) == (8, 9, 0, 128)
 assert stream(8, 0xb12080) == (8, 9, 0, 128)  # another seek still needs this stream
 assert stream(8, 0xb122ac, preload=True) == (8, 0, 0, 128)
+# The final one-second slice still accepts data. Check both sides of a word boundary and the last socket.
+assert stream(9, fd=31) == (9, 10, 0, 128)
+assert stream(10, fd=32) == (10, 10, 1, 0)
+assert stream(5, header=True, fd=1023) == (5, 6, 0, 128)
+assert stream(6, header=True, fd=0) == (6, 6, 0, 0xffffffff)
 assert stream(11) == (10, 10, 1, 0)
 assert stream(11, MPCTX + 0x14) == (10, 10, 0, 0)  # stock stop_play prevents a retry
 assert stream(5, header=True) == (5, 6, 0, 128)
@@ -153,6 +160,9 @@ for kind in (0, 2):
     call(u, 'hci_stream_end', kind)
     assert u.reg_read(UC_MIPS_REG_V0) == (kind == 2)  # only network retries heed Next
 for cmd in (0xb122ac, 0xb122b0):  # Next, Stop
+    assert stream(8, pending=cmd) == (0, 0, 0, 0)
+    assert stream(5, header=True, pending=cmd) == (0, 0, 0, 0xffffffff)
+    assert stream(1, preload=True, pending=cmd) == (1, 0, 0, 128)
     assert stream(8, cmd) == (1, 1, 0, 0)
     assert stream(5, cmd, header=True) == (1, 1, 0, 0xffffffff)
 
