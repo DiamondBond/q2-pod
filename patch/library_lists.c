@@ -1039,7 +1039,8 @@ static int kept_list(int cls) {
         (cls != 0xff10 && albums_hash(*show) != al.hash))
         return 0;
     if (detail) {
-        widget_t *page = widget_lookup(window_manager(), genres ? "localclass_page" : "album_page", 0);
+        widget_t *page =
+            widget_lookup(window_manager(), genres ? "localclass_page" : "album_page", 0);
         if (!page) return 0; /* none to come back to: stock's load frees it */
         if (page != al.page) widget_on(al.page = page, EVT_DESTROY, albums_gone, page);
         al.aside = *show, *show = song_list();
