@@ -58,8 +58,9 @@ void night_run(night_dsp *d, float *a, unsigned frames, int nch, int rate, int l
     if (level < 0 || level >= NL_LEVELS) level = 0;
     if (!d->on) {
         if (!level) return; /* Off and settled: bit-exact */
-        *d = (night_dsp){ .heard = NL_KNEE, .lift = 1, .gain = 1,
-                          .room = most[NL_LEVELS - 1], .on = 1 };
+        *d = (night_dsp){
+            .heard = NL_KNEE, .lift = 1, .gain = 1, .room = most[NL_LEVELS - 1], .on = 1
+        };
     }
     unsigned step = 8;
     while (step * 750 < (unsigned)rate) step *= 2; /* 64 at 44.1 and 48 kHz, 256 at 192 */
