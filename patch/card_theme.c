@@ -852,7 +852,8 @@ int card_theme_words(const char *text, const char *key, char *to, unsigned max) 
         /* Layout rules can follow the first-pick preset. */
         if (!strcmp(key, "playing ") &&
             (!strncmp(q + k, "lock ", 5) || !strncmp(q + k, "icons ", 6) ||
-             !strncmp(q + k, "bar ", 4) || !strncmp(q + k, "slide ", 6)))
+             !strncmp(q + k, "bar ", 4) || !strncmp(q + k, "slide ", 6) ||
+             !strncmp(q + k, "state ", 6) || line(q + k, "state")))
             continue;
         if (!strcmp(key, "home ") && !strncmp(q + k, "mark ", 5)) continue;
         unsigned n = (unsigned)(e - q) - k - (e[-1] == '\r');

@@ -20,6 +20,7 @@
     - Optimised the **EQ and DSP engine** to reduce CPU use across EQ filters and live edits, peak limiting, stereo widening, Studio and Spatial, Crossfeed, Night Listening, crossfades and AirPlay.
     - **EQ presets** can save both Auto modes. Keep your old presets and settings backup if you plan to downgrade.
   - **Themes, apps and fixes**
+    - Card themes can hide the play/pause icon over album art and still let you tap the art to control playback.
     - Glass menus and controls fit inside the rounded corners. [Dial 4](https://github.com/DiamondBond/q2-pod-themes/releases/tag/dial-4) adds six accents and a spinning album cover.
     - The **App Store** adds [Calories](https://github.com/lampsonlnguyen/q2-calories), [Audiobookshelf](https://github.com/mkitza/q2-audiobookshelf) and [Charades](https://github.com/lampsonlnguyen/q2-charade).
     - Fixed issues with setup, language downloads, app removal, Smart Wi-Fi, missing artwork, radio favourites and scrobble uploads.
