@@ -2261,6 +2261,7 @@ FUNCTIONS = {
  'edit_set_select': ('int', 'widget_t *, unsigned, unsigned'),
  'edit_set_cursor': ('int', 'widget_t *, unsigned'), 'edit_get_cursor': ('unsigned', 'widget_t *'),
  'text_edit_set_caret_visible': ('int', 'void *, int'),  # an edit's EDIT_MODEL
+ 'text_edit_width': ('unsigned', 'void *, const unsigned *, unsigned, unsigned, canvas_t *'),
  'widget_invalidate_force': ('int', 'widget_t *, void *'),
  'widget_animator_start': ('int', 'widget_animator_t *'),
  'widget_animator_prop_create': ('widget_animator_t *', 'widget_t *, unsigned, unsigned, int, const char *'),  # Home's Settings slide
@@ -2298,6 +2299,7 @@ FUNCTIONS = {
  'bidi_init': ('void *', 'void *, int, int, int'),
  'bidi_log2vis': ('int', 'void *, const unsigned *, unsigned'),
  'bidi_deinit': ('int', 'void *'),
+ 'fribidi_log2vis': ('int', 'const unsigned *, int, unsigned *, unsigned *, int *, int *, signed char *'),
  # A language pack's font for what no face has (script.c ringnav_font_glyph)
  'font_manager': ('font_manager_t *', 'void'),
  'font_manager_get_font': ('font_t *', 'font_manager_t *, const char *, unsigned'),  # (manager, a face's name, px): loaded once
@@ -2605,6 +2607,7 @@ FUNCTIONS = {
 }
 # Local stock routines in the SHA-256-pinned V1.39 executable.
 PRIVATE_FUNCTIONS = {
+    'text_edit_width': 0x664870,
     'tools_fix_kana_combining_marks': HOOKS['tools_fix_kana_combining_marks'][0],
     'library_name_cmp_pinyin': 0x5d0808,
     'library_name_cmp': 0x5d1120,
@@ -2807,7 +2810,7 @@ def compile_payload(out):  # pragma: no mutate block
         *[f'--undefined={name}' for _, name, _ in HOOKS.values()], f'--undefined={GRADIENT_LEAF[2]}', '--undefined=ringnav_lrc_open',
         '--undefined=ringnav_sort_numbers', '--undefined=ringnav_sort_copy', '--undefined=ringnav_sort_file', '--undefined=ringnav_listing_name',
         '--undefined=ringnav_listing_path', '--undefined=ringnav_listing_suffix', '--undefined=ringnav_playlist_row',
-        '--undefined=ringnav_find_cue',
+        '--undefined=ringnav_find_cue', '--undefined=edit_caret_width',
         '--undefined=addon_m3u_at', *[f'--undefined={e}' for _, e, *_ in M3U_IO],
         f'--undefined={WM_PAINT_LEAF[2]}', f'--undefined={QUEUE_LEAF[2]}', f'--undefined={FONT_GLYPH_LEAF[2]}', '--undefined=ringnav_glyph_added', '--undefined=ringnav_audio_extension', '--undefined=ringnav_record_sort', '--undefined=start_mute', '--undefined=start_sleep', '--undefined=lock_clock_format', '--undefined=ringnav_genre_copy', '--undefined=ringnav_lyric_save', '--undefined=ringnav_lyric_drop', '--undefined=ringnav_cover_copy','--undefined=ringnav_folder_rm','--undefined=ringnav_bootmode', '--undefined=lockscreen_access','--undefined=lockscreen_dark','--undefined=ringnav_ts_read',
         '--undefined=ringnav_baidu_poll', '--undefined=ringnav_tidal_poll', '--undefined=ringnav_tidal_url', '--undefined=addon_m3u_dir', '--undefined=ringnav_m3u_name', *[f'--undefined={e}' for e in sorted({e for e, *_ in ICONV_CMD_CALLS})], '--undefined=ringnav_playlist_add', f'--undefined={COVERINFO_CALL[2]}',
@@ -3928,6 +3931,10 @@ def patch_demo(raw_demo, ps, syms, lw):  # pragma: no mutate block
     load, stamp = GLYPH_ADDED
     check(word(patched, load) == lw['time_now_ms'], 'glyph_cache_add: unexpected clock')
     patch_word(patched, stamp, 0x0320f809, jal(ps['ringnav_glyph_added']), 'a cached glyph is stamped by a count')
+    # The second width in the single-line path is the caret's. The first is the whole line's.
+    caret = 0x666ba0
+    patch_word(patched, caret, branch(0x04110000, caret, PRIVATE_FUNCTIONS['text_edit_width']),
+               jal(ps['edit_caret_width']), 'text_edit_layout: caret in visual order')
     for name, words in PIXEL_LEAVES.items():
         check_words(patched, syms[name], words, f'{name}: a one-pixel blend')
     # stb_load_image: compare the channel count ($v0) with 3 ($v1) instead of the requested format ($a0).

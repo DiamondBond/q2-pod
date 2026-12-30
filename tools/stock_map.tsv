@@ -479,6 +479,7 @@ demo	0x63cda0	0x530	btinput_thread_entry	New in V1.34. btinput_thread_run's thre
 demo	0x63fd58	0x8c4	children_layouter_default_layout	Default children layouter: lays out children by layout_w, layout_h, x_attr and y_attr in rows and columns.
 demo	0x65618c	0x2c	dialog_close_window	Event callback: closes the window of the event target parent; returns bad params when there is no target.
 demo	0x65be20	0x2b0	image_manager_load_bitmap	Looks up an image in the cache, else loads it from assets or the loader into a bitmap and adds it.
+demo	0x664870	0x16c	text_edit_width	Measures a run one character at a time, including the gap and any password mask. text_edit_layout calls it for the whole line and the prefix up to the caret.
 demo	0x676ba8	0x68	widget_dispatch_keydown	Keydown helper: runs widget_dispatch, then the vtable on_keydown, and returns 0 when it returns 3.
 demo	0x682e40	0x1f8	window_base_move_focus_on_key	Key handler for 35-keys mode: Return toggles moving_focus_mode, arrow keys move focus.
 demo	0x688144	0x360	stbtt_FindGlyphIndex	stb_truetype's, static: a character's glyph index from the face's cmap (stbtt_fontinfo: data +4, index_map +0x2c), 0 none.

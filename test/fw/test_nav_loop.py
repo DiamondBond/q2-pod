@@ -1331,7 +1331,7 @@ def test_open_library_search_with_the_keys_gives_just_that_keyboard_the_wheel(fw
     assert not lockout.value
     assert not fw.calls('prev_quick_click') and not fw.calls('next_quick_click')
     _, kb, _ = typing(fw, on=0, ui=ui)
-    assert keys(KEY_NEXT, 100) == STOP and keys(KEY_CENTER, 100) == STOP
+    assert keys.press(KEY_NEXT, 100) == STOP and keys(KEY_NEXT) == STOP and keys(KEY_CENTER, 100) == STOP
     assert ui.clicks[-1] == (b'abc', EVT_CLICK)
     ui.emit(kb, EVT_DESTROY)
     ui.top = win
@@ -1499,6 +1499,20 @@ def test_wheel_typing_leaves_a_key_under_the_finger_to_the_tap(fw, keys):
     assert keys(KEY_NEXT) == STOP and focus.value == kb.find(b'abc').p
 
 
+@pytest.mark.parametrize('step, target', [(KEY_PREV, b'.'), (KEY_NEXT, b'def')])
+def test_wheel_typing_keeps_arrow_presses_out_of_the_edit_after_the_first_letter(fw, keys, step, target):
+    ui, kb, _ = typing(fw)
+    assert keys(KEY_NEXT) == STOP and keys(KEY_CENTER) == STOP and ui.clicks == [(b'abc', EVT_CLICK)]
+    focus = fw.var('kb_focus', C.c_void_p)
+    # Stock's edit treats a wheel press as Left or Right. Only the release moves the highlight.
+    assert keys.press(step) == STOP and focus.value == kb.find(b'abc').p
+    assert keys(step) == STOP and focus.value == kb.find(target).p
+    assert keys.press(KEY_CENTER) == 0 and keys(KEY_CENTER) == STOP and ui.clicks[-1] == (target, EVT_CLICK)
+    assert len(fw.calls('stock_keydown_trampoline')) == 2
+    fw.mock('stock_keydown_trampoline', lambda *_: 5)
+    assert keys.press(step) == 5
+
+
 def test_wheel_typing_scrolls_through_all_rows_and_centre_clicks_the_key(fw, keys):
     ui, kb, panel = typing(fw)
     canvas = Canvas(fw)
@@ -1547,6 +1561,7 @@ def test_wheel_typing_reaches_only_live_pinyin_candidates_and_returns_to_the_key
 @pytest.mark.parametrize('on, name', [(0, 'kb_default_t9'), (2, 'kb_default_t9'), (1, 'other_keyboard')])
 def test_wheel_typing_needs_a_saved_opt_in_and_the_shared_keyboard(fw, keys, on, name):
     ui, kb, panel = typing(fw, on, name=name)
+    assert keys.press(KEY_NEXT) == 0
     assert keys(KEY_NEXT) == 0 and keys(KEY_CENTER) == STOP and not ui.clicks
     assert keys(KEY_RETURN) == STOP and fw.calls('input_method_request')
 
@@ -1554,10 +1569,12 @@ def test_wheel_typing_needs_a_saved_opt_in_and_the_shared_keyboard(fw, keys, on,
 def test_wheel_typing_only_while_frontmost_and_lit(fw, keys):
     ui, kb, panel = typing(fw)
     ui.window('volume_dialog', 'dialog')
+    assert keys.press(KEY_PREV) == 0
     assert keys(KEY_CENTER) == 0 and not ui.clicks
     ui.top = kb
     lit = fw.var('g_backlight_status', C.c_ubyte)
     lit.value = 0
+    assert keys.press(KEY_NEXT) == 0
     keys(KEY_NEXT)
     keys(KEY_PLAY)
     assert len(fw.calls('stock_keyup_trampoline')) == 3
@@ -1565,7 +1582,7 @@ def test_wheel_typing_only_while_frontmost_and_lit(fw, keys):
     assert keys(KEY_CENTER) == STOP and ui.clicks == [(b'.', EVT_CLICK)]
     ui.emit(kb, O['EVT_DESTROY'])
     assert not fw.var('kb_focus', C.c_void_p).value
-    assert keys(KEY_NEXT) == 0  # even if a new window reuses the old address
+    assert keys.press(KEY_NEXT) == keys(KEY_NEXT) == 0  # even if a new window reuses the old address
     assert keys(KEY_CENTER) == STOP and len(ui.clicks) == 1
 
 

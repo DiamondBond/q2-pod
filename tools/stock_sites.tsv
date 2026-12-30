@@ -694,6 +694,7 @@ demo	0x657848	0x4	pointer_event_init	`sw $2, 0x1c($16)` (2nd of 3 such); patch/i
 demo	0x65cc78	0x4	input_method_request	`lw $2, 0x4($4)` (2nd of 2 such), before the only call to window_manager; patch/ipod.json event_abi_words, patch/offsets.inc IM_WIDGET
 demo	0x661508	0x4	style_get_color	the only call to style_get_gradient; patch/offsets.inc STYLE_COLOR_GRADIENT_RET
 demo	0x661510	0x4	style_get_color	`lw $gp, 0x10($sp)`, before the only call to gradient_get_first_color; patch/offsets.inc STYLE_COLOR_GRADIENT_RET
+demo	0x666ba0	0x4	text_edit_layout	2nd of 2 calls to text_edit_width, after "text_edit_multi_line_layout_line"; tools/build.py patch_demo
 demo	0x675658	0x4	widget_dispatch	`lw $2, 0x10($18)`, before the only call to widget_vtable_on_event; patch/ipod.json event_abi_words
 demo	0x675750	0x4	widget_update_style	`lw $2, 0x64($16)`; patch/offsets.inc W_ASTYLE
 demo	0x677314	0x4	widget_set_focused_internal	`addiu $5, $zero, 0x10e`, before 1st of 2 calls to event_init, after "You can not set focus of a widget when window is in background"; patch/offsets.inc EVT_FOCUS
