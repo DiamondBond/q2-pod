@@ -862,7 +862,7 @@ def test_the_hold_is_the_clock_s_with_a_queue_alone(fw, mcl, now, queue, x, y):
 
 @pytest.mark.parametrize('y, holds', [(43, False), (44, True), (169, True), (170, False)])
 def test_the_large_clock_is_held_in_its_own_band_alone(fw, mcl, now, y, holds):
-    """Flipped to the large clock: its band is y 44 to 169, and the song view's corner (y under 80) holds no more."""
+    """After the flip, only y 44 through 169 starts a hold, even in the song view's old clock corner."""
     ms = Clock(fw, 5000)
     g = Glance(fw, mcl, queue=1)
     fronted(fw)
@@ -960,21 +960,23 @@ def test_ticks_short_of_the_end_go_back_a_second_after_the_last(fw, mcl, now):
     assert knob(fw, g) == KNOB_X and fw.calls('saver_unlock') == []
 
 
-def test_the_wheel_s_rest_takes_the_knob_from_neither_a_finger_nor_the_unlock(fw, mcl, now):
-    """A tick, then a slide that outlasts the tick's second: the knob stays under the finger; let go past five eighths
-    it unlocks, and the rest coming round again before the unlock runs leaves the knob at the end."""
+@pytest.mark.parametrize('released', [False, True], ids=['dragging', 'unlocking'])
+def test_the_wheel_s_rest_takes_the_knob_from_neither_a_finger_nor_the_unlock(fw, mcl, now, released):
+    """The wheel's one-second timer fires during a drag or just after release, before the 16 ms unlock."""
     ms = Clock(fw, 5000)
     g = Glance(fw, mcl, queue=1)
     fronted(fw)
     wheel(fw)  # a step on, its rest armed
     touch(fw, DOWN, KNOB_X + STEP + 33, 258)
     touch(fw, MOVE, KNOB_X + 33 + 150, 258)
-    ms.now += 1000
+    ms.now += 999
+    if released:
+        touch(fw, UP, KNOB_X + 33 + 150, 258)
+    ms.now += 1
     tick(fw)
-    assert knob(fw, g) == KNOB_X + 150
-    touch(fw, UP, KNOB_X + 33 + 150, 258)
-    tick(fw)
-    assert knob(fw, g) == KNOB_X + TRAVEL
+    assert knob(fw, g) == KNOB_X + (TRAVEL if released else 150)
+    if not released:
+        touch(fw, UP, KNOB_X + 33 + 150, 258)
     assert run(fw, g, 'unlock') == RET_OK and [args[:2] for _, args in fw.calls('saver_unlock')] == [(0x7700, 0)]
 
 
