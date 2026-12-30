@@ -589,6 +589,23 @@ def test_cancelling_a_touch_stops_the_hold(fw, st, i, cancel):
     assert not fw.calls('write_int_config')
 
 
+@pytest.mark.parametrize('dx, dy', [(-10, 10), (10, -10), (-11, 0), (0, -11), (0, 11)])
+def test_dse_hold_allows_ten_pixels_each_way_from_the_press(fw, st, dx, dy):
+    p = Panel(fw)
+    st('touch_x').value, st('touch_y').value = 90, 160
+    p.touch(3)
+    st('touch_x').value, st('touch_y').value = 90 + dx, 160 + dy
+    p.poll(O['RATE_HOLD_MS'] - 1)
+    assert len(p.routes) == 1
+    # Moving back in bounds cannot revive a cancelled hold.
+    st('touch_x').value, st('touch_y').value = 90, 160
+    p.poll(1)
+    opens = max(abs(dx), abs(dy)) <= 10
+    assert p.routes[1:] == ([b'playset/playset_page'] if opens else [])
+    assert len(fw.calls('widget_dispatch_event_to_target_recursive')) == int(opens)
+    assert not fw.calls('write_int_config')
+
+
 @pytest.mark.parametrize('gate', ['animation', 'dark', 'screen off', 'locked'])
 @pytest.mark.parametrize('start', [True, False])
 def test_a_hold_cannot_open_dse_while_input_is_unavailable(fw, st, gate, start):
@@ -645,6 +662,22 @@ def test_idle_close_waits_for_the_finger_and_a_full_five_seconds_after_return(fw
     assert not fw.calls('window_close')
     p.poll(1)
     assert [args[0] for _, args in fw.calls('window_close')] == [p.dialog.addr]
+
+
+def test_panel_idle_close_waits_for_recent_input_and_for_the_animation_to_finish(fw, st):
+    p = Panel(fw)
+    p.poll(4999)
+    st('last_input', C.c_uint).value = p.now
+    p.poll(4999)
+    assert not fw.calls('window_close')
+    fw.mock('window_manager_is_animating', lambda *_: 1)
+    p.poll(1)
+    assert p.key('NEXT') and p.key('CENTER')
+    assert p.card.state().mode == EQ_OFF
+    assert not fw.calls('window_close') and not fw.calls('write_int_config')
+    fw.mock('window_manager_is_animating', lambda *_: 0)
+    p.poll(1)
+    assert [a[0] for _, a in fw.calls('window_close')] == [p.dialog.addr]
 
 
 @pytest.mark.parametrize('how', ['return', 'outside', 'close', 'gesture'])
