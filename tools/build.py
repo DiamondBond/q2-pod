@@ -649,10 +649,6 @@ GROUP, GROUP_HOOK = 'etc/group', (b'\nvideo:x:28:\naudio:x:29:\n', b'\nvideo:x:2
 # After its options, stock's main turns both A2DP profiles on whatever -p said: sh 0x101 over a2dp_source and a2dp_sink.
 # sb leaves a2dp_source on and a2dp_sink to -p, which the launcher passes unless Receive Audio is off.
 BT_SINK_DEFAULT = (0x403efc, 0xa4451580, 0xa0451580)
-# AAC's RTP writer already counts PCM frames and packets. Pass zero for both
-# wall-clock offsets so a pause can't put the next frame far ahead of the last.
-BT_AAC_TIMESTAMP = (0x4176e4, 0x02203025, 0x00003025)  # move a2,s1 -> move a2,zero
-BT_AAC_SEQUENCE = (0x4176ec, 0x02403825, 0x00003825)   # move a3,s2 -> move a3,zero
 # DROP is acknowledged before the encoder handles its signal. Flush in the control
 # thread instead, so a delayed signal cannot discard the next track's first PCM.
 BT_DROP = 0x40cb30
@@ -3081,14 +3077,13 @@ def patch_bt_receive(raw):
     patch_word(image, 0x406b88, jal(0x4092d0), jal(syms['ready']), 'Bluetooth receiver PCM ready')
     return bytes(image)
 
+# Keep the AAC sender's pause offsets in both RTP fields, as in 2.1.3 (docs/internals.md).
 def patch_bluealsa(raw):
-    """The A2DP Sink left to -p, continuous AAC timing, DROP's flush and silence through a skip."""
+    """The A2DP Sink left to -p, DROP's flush in the control thread, and silence through a skip."""
     from ipod import patch_word
     image = bytearray(raw)
     address, old, new = BT_SINK_DEFAULT
     patch_word(image, address, old, new, 'Bluetooth profile default')
-    patch_word(image, *BT_AAC_TIMESTAMP, 'Bluetooth AAC timestamp')
-    patch_word(image, *BT_AAC_SEQUENCE, 'Bluetooth AAC sequence')
     # tools/bt_drop.S: DROP's flush in the control thread, and the rewind for each audited caller.
     for caller, _ in BT_PCM_CALLERS:
         check(word(raw, caller-8) == 0x0c10516c,

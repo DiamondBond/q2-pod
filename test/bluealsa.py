@@ -333,14 +333,15 @@ def check(directory):
         assert not check_drop(stock, 4096, caller)
         assert check_drop(patched, 4096, caller), f'DROP retained partial PCM for {caller[0]:x}'
     check_silence(stock, patched)
-    before, after = aac_packets(stock), aac_packets(patched)
-    assert before[2][1] == 2809 and before[2][2] > 59 * 90000, 'stock counts the pause in both fields'
-    assert [seq for _, seq, _ in after] == [65534, 65535, 0, 1, 2, 3, 4]
-    assert [flags for flags, _, _ in after] == [0xe0, 0xe0, 0x60, 0xe0, 0xe0, 0xe0, 0xe0]
-    # One timestamp per AAC frame, including both fragments. Neither pause adds samples.
+    packets = aac_packets(patched)
+    assert packets == aac_packets(stock), 'AAC resume must keep both stock RTP offsets'
+    # The minute-long gap crosses the sequence wrap. Its first frame takes two
+    # packets with one timestamp. The three-second gap advances both fields again.
+    assert [seq for _, seq, _ in packets] == [65534, 65535, 2809, 2810, 2811, 2952, 2953]
+    assert [flags for flags, _, _ in packets] == [0xe0, 0xe0, 0x60, 0xe0, 0xe0, 0xe0, 0xe0]
     step = 1024 * 90000 // 48000
-    assert [ts for _, _, ts in after] == [frame * step for frame in (0, 1, 2, 2, 3, 4, 5)]
-    print('Bluetooth AAC: consecutive packets and frame timestamps across two pauses, wrap and a split frame.')
+    assert [ts for _, _, ts in packets] == [frame * step for frame in (0, 1, 2811, 2811, 2812, 2953, 2954)]
+    print('Bluetooth AAC: stock packet numbers and timestamps across two pauses, wrap and a split frame.')
     print("Bluetooth silence: Drain's or PAUSE's 100 ms timeout fills silence until real PCM or the budget ends; stock sends nothing.")
     print('Bluetooth DROP: delayed encoder signal preserves new PCM, flushes all old PCM and resets pacing; stock reproduces the fault.')
 

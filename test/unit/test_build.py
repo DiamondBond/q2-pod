@@ -1631,8 +1631,9 @@ def test_patch_bluealsa_hooks(silence):
     assert struct.unpack_from('<2I', out, build.fileoff(raw, build.BT_DROP)) == (build.j(build.BT_DROP_PAYLOAD), 0)
     reset = build.BT_DROP_PAYLOAD + 21 * 4
     assert struct.unpack_from('<2I', out, build.fileoff(raw, build.BT_DROP_HANDLER)) == (build.j(reset), 0)
-    assert build.word(out, 0x4176e4) == 0x00003025  # move a2,zero
-    assert build.word(out, 0x4176ec) == 0x00003825  # move a3,zero
+    # The AAC sender passes both elapsed-time offsets to the RTP writer on resume.
+    assert build.word(out, 0x4176e4) == build.word(raw, 0x4176e4)
+    assert build.word(out, 0x4176ec) == build.word(raw, 0x4176ec)
     expected = {0x41463c: build.j(silence['timeout']), 0x414664: build.j(silence['fill']), 0x414668: 0x00002825,
                 0x414734: build.jal(silence['read']), 0x42d07c: 0x00414780}
     for address, new in expected.items():
@@ -1647,14 +1648,6 @@ def test_patch_bluealsa_leaves_the_a2dp_sink_to_its_options(silence):
     struct.pack_into('<I', bad, build.fileoff(raw, address), old ^ 1)
     with pytest.raises(ValueError, match=r'^0x\w+: unexpected instruction \(Bluetooth profile default\)$'):
         build.patch_bluealsa(bytes(bad))
-
-
-@pytest.mark.parametrize('site, field', [(0x4176e4, 'timestamp'), (0x4176ec, 'sequence')])
-def test_patch_bluealsa_refuses_a_changed_aac_argument(silence, site, field):
-    raw = bytearray(bluealsa())
-    struct.pack_into('<I', raw, build.fileoff(raw, site), 0)
-    with pytest.raises(ValueError, match=rf'^{site:#x}: unexpected instruction \(Bluetooth AAC {field}\)$'):
-        build.patch_bluealsa(bytes(raw))
 
 
 def test_patch_bluealsa_refuses_a_moved_caller(silence):
