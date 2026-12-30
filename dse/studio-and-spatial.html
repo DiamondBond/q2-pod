@@ -218,8 +218,9 @@ code{white-space:nowrap;font-size:.92em}
  .indexlinks{gap:.25em 1em}
  #path .flow{--gap:1.23em}
  #path .small{margin-bottom:.48em}
- .sources{font-size:9.6pt;line-height:1.31}
- .sources li{padding-bottom:.3em}
+ #playback th,#playback td{padding-block:.3em}
+ .sources{font-size:9.3pt;line-height:1.27}
+ .sources li{padding-bottom:.25em}
 }
 </style>
 </head>
@@ -392,7 +393,7 @@ code{white-space:nowrap;font-size:.92em}
 <section id="contrast">
 <header><span>Q2 Pod　 /　 DSE</span><span>Part I　 /　 Measurements</span></header>
 <h2>Spectral Contrast</h2>
-<p>The <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/contrast.inc">filter</a> adds small peaks and dips at high frequencies. It applies the same gain to both channels before the direct sound and reflections separate. This keeps the timing between ears intact.</p>
+<p>Spectral Contrast applies small, alternating boosts and cuts above 2.5 kHz. The <a href="#contour">spacing of its lower peaks</a> falls within a range of heightened human sensitivity to spectral variation. <a class="cite" href="#ref16">[16]</a> Its intended effect is to accentuate fine differences in instrumental timbre.</p>
 <div class="selector"></div>
 <figure>
 <div class="heading"><h3>Filter response <small>Presets Off</small></h3><div class="key spectral"></div></div>
@@ -410,7 +411,7 @@ code{white-space:nowrap;font-size:.92em}
 <div><dt>Presence only</dt><dd>Uses the same curve up to 7.075 kHz.</dd></div>
 <div><dt>Off</dt><dd>The Studio preset leaves the filter off.</dd></div>
 </dl>
-<p class="small">With Dynamics Auto, a separate <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/studio.inc#L462-L497">treble adjustment</a> compares energy over about 20 and 120 ms. It can reduce the direct sound and new reflections by up to 0.49 dB as a sound fades. A new attack releases the reduction.</p>
+<p class="small">With <a href="#shimmer">Dynamics Auto</a>, a separate <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/studio.inc#L462-L497">treble adjustment</a> compares energy over about 20 and 120 ms. It can reduce the direct sound and new reflections by up to 0.49 dB as a sound fades. A new attack releases the reduction.</p>
 <p class="small"><b>Sample rates.</b> We used a centered pulse at 100% width with Smart Width, Dynamics and Spectral Contrast off. We summed the power at both ears from 20 Hz to 20 kHz. Levels at 44.1 and 48 kHz differed by less than 0.013 dB. All <a href="#rates">six higher rates</a> matched their base rate within 0.001 dB.</p>
 <footer><span>31 December 2026　 /　 Diamond Sound Engine</span><span>7　 /　 17</span></footer>
 </section>
@@ -484,7 +485,7 @@ code{white-space:nowrap;font-size:.92em}
 <tr><th scope="row"><a href="#beats">Harmonic and beat detection</a></th><td>Limit extra tones in sustained chords and bass notes.</td><td>With 80 and 83 Hz tones at 115% width, energy at other frequencies was <b>−99.2 / −99.3 dB</b> relative to the pair.</td></tr>
 <tr><th scope="row"><a href="#beats">Dynamics Auto</a></th><td>Add less gain to hits with a high crest factor.</td><td>Auto produced about <b>25%</b> of Low’s change to the kick waveform and <b>100%</b> for the taps in both rooms.</td></tr>
 <tr><th scope="row"><a href="#shimmer">Treble decay</a></th><td>Reduce cymbal shimmer and keep the initial attack.</td><td>Relative to Off, Auto increased treble by <b>0.22 / 0.13 dB</b> in the first 10 ms. It reduced treble by <b>0.48 dB</b> at 240–430 ms.</td></tr>
-<tr class="group"><th scope="row"><a href="#contour">Spectral Contrast</a></th><td>Make upper harmonics easier to hear.</td><td>With the room filters off, Full range gave <b>+0.34 dB</b> at 5.47 kHz and <b>−0.80 dB</b> near 6.24 kHz.</td></tr>
+<tr class="group"><th scope="row"><a href="#contour">Spectral Contrast</a></th><td>Accentuate fine differences in instrumental timbre.</td><td>With the room filters off, Full range gave <b>+0.34 dB</b> at 5.47 kHz and <b>−0.80 dB</b> near 6.24 kHz.</td></tr>
 <tr><th scope="row"><a href="#limiter">Linked true-peak limiter</a></th><td>Limit peaks between samples and keep the stereo image stable.</td><td>In a 12 kHz overload test, the output peak fell from <b>+0.55 to −1.00 dBTP</b>. Both ears had the same gain reduction.</td></tr>
 </tbody></table>
 <p class="small indexlinks"><a href="#response">Phase · 3</a><a href="#filters">Filters · 11</a><a href="#speakers">Rooms · 12</a><a href="#adaptation">Adaptation · 13</a><a href="#playback">Playback · 14</a><a href="#rates">Rates · 15</a><a href="#tones">Tones · 16</a><a href="#sources">Sources · 17</a></p>
@@ -563,7 +564,9 @@ code{white-space:nowrap;font-size:.92em}
 <header><span>Q2 Pod　 /　 DSE</span><span>Part II　 /　 Technical reference</span></header>
 <h2>Real-time signal processing</h2>
 <h3 id="contour">Spectral Contrast and signal routing</h3>
-<p>After analysis, DSE applies the same <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/contrast.inc#L12-L64">fixed curve</a> to both channels before the paths separate. A cubic curve connects the target levels on a logarithmic frequency scale. The <a href="#contrast">test on page 7</a> measures only this filter. The <a href="#shimmer">treble adjustment on page 13</a> changes with the music.</p>
+<p>DSE applies the same <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/contrast.inc#L12-L64">fixed curve</a> to both channels before the direct and reflected paths split, preserving relative timing. DSE uses cubic interpolation on a logarithmic frequency scale.</p>
+<p>The first four peaks in <a href="#contrast">Figure 7</a> are at 3.06, 4.00, 5.47 and 6.70 kHz. Their spacing corresponds to <b>2.2–3.4 cycles per octave</b>. Listeners detected regular ripples in noise most readily at 2–4 cycles per octave. <a class="cite" href="#ref16">[16]</a></p>
+<p class="small">At 2 and 4 cycles per octave, median detection thresholds for 49 listeners were 2.42 and 2.43 dB peak to trough. <a class="cite" href="#ref17">[17]</a> DSE’s largest peak-to-trough change was <b>1.14 dB</b>. Noise tests cannot establish audibility in music. In a separate study, listeners were less sensitive to treble-only changes in trumpet, clarinet and viola sounds. <a class="cite" href="#ref18">[18]</a></p>
 <h3>Block convolution</h3>
 <p>Each filter tap adds a scaled, delayed copy of the input. Their sum reproduces one path from a speaker to an ear. DSE <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/patch/surround.c#L575-L625">divides the filters into blocks</a> to calculate early arrivals more often than the tail. <a class="cite" href="#ref11">[11]</a> The direct path uses one 512-frame block. Each reflection path uses four blocks of 512 frames and four of 2,048 frames (10,240 taps).</p>
 <p>At 48 kHz, DSE receives 256 frames every <b>5.33 ms</b>. It uses four-lane MIPS SIMD Architecture (MSA) instructions. It allocates memory once per room and reuses it for fast Fourier transforms. We compared a centered pulse with <a href="https://github.com/DiamondBond/q2-pod/blob/51c283e05a338722faed9f1794f5b47cb48979aa/test/rooms.py#L80-L116">full-length convolution</a>. The error energy relative to the reference was −131.6 dB in Studio and −131.2 dB in Spatial.</p>
@@ -653,6 +656,9 @@ code{white-space:nowrap;font-size:.92em}
 <li id="ref13"><b>P. D. Welch (1967).</b> <a href="https://doi.org/10.1109/TAU.1967.1161901">The use of fast Fourier transform for the estimation of power spectra: A method based on time averaging over short, modified periodograms</a>. <i>IEEE Trans. Audio Electroacoust.</i> 15(2), 70–73. <span class="doi">DOI 10.1109/TAU.1967.1161901</span></li>
 <li id="ref14"><b>C. Pike &amp; M. Romanov (2017).</b> <a href="https://github.com/bbc/bbcrd-brirs">An impulse response dataset for dynamic data-based auralisation of advanced sound systems</a>. BBC Research &amp; Development. Salford, ±30° pair. <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</li>
 <li id="ref15"><b>M. Lavandier, L. Heine &amp; F. Perrin (2024).</b> <a href="https://doi.org/10.1177/23312165241285695">Comparing the Auditory Distance and Externalization of Virtual Sound Sources Simulated Using Nonindividualized Stimuli</a>. <i>Trends in Hearing</i> 28. <span class="doi">DOI 10.1177/23312165241285695</span></li>
+<li id="ref16"><b>D. A. Eddins &amp; E. M. Bero (2007).</b> <a href="https://doi.org/10.1121/1.2382347">Spectral modulation detection as a function of modulation frequency, carrier bandwidth, and carrier frequency region</a>. <i>J. Acoust. Soc. Am.</i> 121(1), 363–372. <span class="doi">DOI 10.1121/1.2382347</span></li>
+<li id="ref17"><b>E. C. Hoover, A. C. Eddins &amp; D. A. Eddins (2018).</b> <a href="https://doi.org/10.1121/1.5020787">Distribution of spectral modulation transfer functions in a young, normal-hearing population</a>. <i>J. Acoust. Soc. Am.</i> 143(1), 306–309. <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5777922/#t1">Table I</a>. <span class="doi">DOI 10.1121/1.5020787</span></li>
+<li id="ref18"><b>D. Gunawan &amp; D. Sen (2008).</b> <a href="https://doi.org/10.1121/1.2817339">Spectral envelope sensitivity of musical instrument sounds</a>. <i>J. Acoust. Soc. Am.</i> 123(1), 500–506. <span class="doi">DOI 10.1121/1.2817339</span></li>
 </ol>
 <h3>Data and scripts</h3>
 <p class="small">Extract the <a href="studio-and-spatial.zip" download>data and scripts</a>. Use Python 3.12 or later, NumPy and SciPy. Run <code>python3 presets.py . --summarise</code> for the original graphs. The 40 private excerpts form a nonrandom sample. The data include each result.</p>
