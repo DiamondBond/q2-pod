@@ -11,7 +11,7 @@ from conftest import Config, POD, c_enum, pod_value
 from test_crossfade import Shared
 from test_headset import BLUETOOTH, HEADPHONE, USB, Player
 from test_nav_painters import MINIMAL, click, playset, row, settings_page, value
-from test_peq_page import Preset
+from test_peq_page import Preset, dsp_page
 
 
 FULL_RANGE = 1 << 14
@@ -101,8 +101,11 @@ def test_dse_stays_off_if_mono_or_night_listening_cannot_be_cleared(fw, key):
     ({'WIDTHMODE': 0, 'STEREOWIDTH': 5}, 3, (5, 0, 3)),
     ({'WIDTHMODE': 1}, 3, (8, 1, 3)),
     ({'DSEXROOM': 4}, 4, (17, 2, 0)),
+    ({'DSEXROOM': 7}, 5, (17, 2, 1)),
     ({'SURROUND': 0}, 4, (17, 1, 1)),
     ({'DSESTDSP': 80}, 4, (17, 1, 1)),
+    ({'DSEFDSP': 93}, 4, (17, 1, 1)),
+    ({'DSEXROOM': 7, 'DSEDIRECT': 93}, 5, (9, 0, 2)),
     ({'DSEXROOM': 3, 'DSESTDSP': 80}, 3, (8, 1, 1)),
 ])
 def test_first_activation_respects_saved_controls_and_legacy_rooms(fw, settings, room, expected):
@@ -211,6 +214,28 @@ def test_presets_off_keeps_dse_controls_and_power_across_restart(fw, library, tm
         assert step(POD['POD_SURROUND']) and shared['/tmp/q2crossfeed'] == direct
     assert step(POD['POD_DYNAMICS']) and shared['/tmp/q2crossfeed'] == direct & ~(2 << 9)
     assert step(POD['POD_ROOM']) and shared['/tmp/q2crossfeed'] == STUDIO
+
+
+@pytest.mark.parametrize('mode', [0, 1, 2])
+def test_a_width_preview_blocks_preset_and_power_changes_until_saved(fw, mode):
+    from test_misc import xf
+    p, shared = dsp_page(fw, SURROUND=mode, CROSSFEED=2, DSEXROOM=3, STEREOWIDTH=6, WIDTHMODE=1)
+    step = fw.fn('channel_step', C.c_int, C.c_int)
+    assert pod_value(fw, 'POD_ROOM') == 3
+    xf(fw).page, xf(fw).ctx = p.page, 8  # XFADE_WIDTH
+    fw.fn('width_preview', None, C.c_int)(9)
+    heard = shared['/tmp/q2crossfeed']
+    assert not step(POD['POD_ROOM']) and not step(POD['POD_SURROUND'])
+    apply = fw.fn('eq_preset_output', C.c_char_p, C.POINTER(Preset))
+    for preset in (Preset(width=11), Preset(width_mode=3)):
+        assert apply(C.byref(preset)) == b'EQ applied. Check output settings'
+    assert not p.config and shared['/tmp/q2crossfeed'] == heard
+    assert pod_value(fw, 'POD_ROOM') == 3 and pod_value(fw, 'POD_SURROUND') == mode
+    assert fw.fn('width_save', C.c_int)()
+    xf(fw).page = None
+    assert step(POD['POD_ROOM']) and pod_value(fw, 'POD_ROOM') == 5
+    assert mix(fw) == (9, 1, int(mode == 1))
+    assert ('Q2POD', 'DSEDIRECT', 72) in p.config  # 140%, Smart on, Low
 
 
 @pytest.mark.parametrize('saved', [None, 0, 1, 2, 3])

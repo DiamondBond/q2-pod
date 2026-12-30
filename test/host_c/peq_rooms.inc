@@ -75,15 +75,16 @@ static volatile int *map_words(const char *path, unsigned count) {
 }
 static volatile int *flag(const char *path) { return map_words(path, 1); }
 static int mode(int id) { return FEED_SURROUND | id << ROOM_SHIFT; }
-static void track(int hz, int setting) {
+static void track_channels(int hz, int channels, int setting) {
     rate = hz;
     *feed = setting;
     af = (af_instance){0};
-    af_data in = {0, 0, hz, 2, 0x1d, 4};
+    af_data in = {0, 0, hz, channels, 0x1d, 4};
     assert(peq_open(&af) == 1 && af.control(&af, 0x10000100, &in) == 1);
     d = &((player_state *)af.setup)->stereo;
     peq_pts = 0;
 }
+static void track(int hz, int setting) { track_channels(hz, 2, setting); }
 static int play(int frames, float gain) {
     /* Match the positive zeros used by the end-of-track drain. */
     for (int i = 0; i < 2 * frames; ++i) pcm[i] = gain ? gain * ((i * 37 % 257) - 128) / 128 : 0;
@@ -512,6 +513,11 @@ static void missing_room(int id, int recover) {
         }
         assert(feed[FEED_UNAVAILABLE] && play(1024, .5f) == 1024);
         assert(play(1, .5f) == 1 && fabsf(pcm[0] + .199054f) < .00001f);
+        /* Presets Off can recover while the room file is still missing. */
+        int before = opens;
+        *feed = mode(ROOM_DIRECT);
+        settled(ROOM_DIRECT);
+        assert(!feed[FEED_UNAVAILABLE] && !ramp_on(&d->fallback) && opens == before);
         assert(!rename(saved, file));
     }
     stop();
@@ -869,6 +875,29 @@ static void spatial_auto(int hz, int id) {
     }
 }
 
+/* The same L+R fade in both bands. Only the stereo tail should trim
+ * Spatial's late reflections, even when the centre falls just as slowly. */
+static void spatial_long_decay(int hz) {
+    for (int split = 0; split <= 1; ++split) {
+        track(hz, mode(ROOM_SPATIAL));
+        float gain = .05f, step = expf(-1.15f / hz);
+        for (int n = 0; n < 2 * hz; n += 4096) {
+            for (int i = 0; i < 4096; ++i) {
+                double t = 2 * M_PI * i / WINDOW;
+                float low = gain * sin(12.5 * t), high = gain * sin(42.5 * t);
+                pcm[2*i] = split ? 2 * low : low + high;
+                pcm[2*i+1] = split ? 2 * high : low + high;
+                gain *= step;
+            }
+            stereo_run(d, pcm, 4096, *feed);
+        }
+        scene_state *scene = &d->room->spatial->stream.scene;
+        assert(scene->recent.fall > 0);
+        assert(split ? scene->trim > .15f : scene->trim == 0);
+        stop();
+    }
+}
+
 /* Let one or both channels go silent while the coherence estimates decay. */
 static void spatial_tail(int hz, int id) {
     feclearexcept(FE_UNDERFLOW);
@@ -1079,6 +1108,13 @@ static void live_controls(int id) {
     pcm[1] = INFINITY;
     stereo_run(d, pcm, 1, 0);
     assert(isfinite(pcm[0]) && isfinite(pcm[1]));
+    /* With width neutral the dry half reaches the room mixer unfiltered. */
+    *feed = mode(id);
+    assert(play(1024, .1f) == 1024);
+    pcm[2*479] = -INFINITY;
+    pcm[2*479+1] = NAN;
+    stereo_run(d, pcm, 480, 0);
+    for (int i = 0; i < 960; ++i) assert(isfinite(pcm[i]));
     stop();
 }
 
@@ -1419,10 +1455,11 @@ static void unsupported_rate(void) {
     int spatial = mode(ROOM_SPATIAL) | automatic | (DYNAMICS_AUTO << DYNAMICS_SHIFT) |
                   (SPECTRAL_FULL << CONTRAST_SHIFT);
     int studio = mode(ROOM_STUDIO) | automatic;
-    for (int i = 0; i < 2; ++i) {
-        int setting = i ? studio : spatial;
+    int settings[] = {spatial, studio, mode(ROOM_DIRECT) | automatic};
+    for (unsigned i = 0; i < sizeof settings / sizeof *settings; ++i) {
+        int setting = settings[i];
         double fallback = tone_level(32000, setting);
-        assert(fabs(fallback + 8) < .01);
+        assert(fabs(fallback + (room_id(setting) == ROOM_DIRECT ? 6 : 8)) < .01);
         assert(fabs(fallback - tone_level(48000, setting)) < .5);
     }
     track(32000, mode(ROOM_STUDIO));
@@ -1442,13 +1479,12 @@ static void unsupported_rate(void) {
 /* Native mono has no speaker pair. Keep the level from frame one and
  * slide to the new gain over 20 ms on each live change. */
 static void mono_level(void) {
-    af = (af_instance){0};
-    af_data in = {0, 0, 48000, 1, 0x1d, 4};
-    assert(peq_open(&af) == 1 && af.control(&af, 0x10000100, &in) == 1);
-    d = &((player_state *)af.setup)->stereo;
-    int settings[] = {mode(ROOM_SPATIAL), 0, mode(ROOM_STUDIO), mode(ROOM_DIRECT), 2};
-    float gains[] = {.39810717f, 1, .39810717f, .5012f, 1};
-    for (int j = 0; j < 5; ++j) {
+    int direct = mode(ROOM_DIRECT) | WIDTH_SMART | (WIDTH_AUTO << WIDTH_SHIFT) |
+                 (2 << DYNAMICS_SHIFT) | (SPECTRAL_PRESENCE << CONTRAST_SHIFT);
+    int settings[] = {mode(ROOM_SPATIAL), 0, mode(ROOM_STUDIO), direct, 2, direct, mode(ROOM_LIMIT)};
+    float gains[] = {.39810717f, 1, .39810717f, .5012f, 1, .5012f, 1};
+    track_channels(48000, 1, settings[0]);
+    for (unsigned j = 0; j < sizeof settings / sizeof *settings; ++j) {
         *feed = settings[j];
         float from = gains[j ? j-1 : 0];
         for (int i = 0; i < 1024; ++i) pcm[i] = .5f;
@@ -1463,6 +1499,29 @@ static void mono_level(void) {
     stop();
 }
 
+/* Mono gain belongs to the held samples, including after resampling.
+ * The incoming stereo track starts with its own renderer. */
+static void mono_join(int id, int fade_rate) {
+    *fade = fade_rate ? 1000 : 0;
+    track_channels(48000, 1, mode(id));
+    peq_pts = 9.99;
+    for (int i = 0; i < 1024; ++i) pcm[i] = .5f;
+    af_data data = {pcm, 1024*4, rate, 1, 0x1d, 4};
+    assert(af.play(&af, &data) == &data && feed[FEED_UNAVAILABLE]);
+    assert(data.len == (fade_rate ? 512 : 1024) * 4);
+    af.uninit(&af);
+    *fade = 0;
+    track(fade_rate ? fade_rate : 48000, mode(id));
+    assert(play(1024, 0) == 1024 && d->room && !feed[FEED_UNAVAILABLE]);
+    int overlap = 512 * fade_rate / 48000;
+    float level = id == ROOM_DIRECT ? .2506f : .19905359f;
+    for (int i = 0; i < 1024; ++i) {
+        float tail = i < overlap ? level * cos((i + .5) * M_PI / (2 * overlap)) : 0;
+        assert(fabsf(pcm[2*i] - tail) < 1e-6f && pcm[2*i] == pcm[2*i+1]);
+    }
+    stop();
+}
+
 static void effects(void) {
     peq_preset p;
     peq_default(&p);
@@ -1473,7 +1532,7 @@ static void effects(void) {
     assert(peq_save(PEQ_ACTIVE, &p, 1) == 1);
     int flags = (10 << WIDTH_SHIFT) | WIDTH_SMART | (2 << DYNAMICS_SHIFT);
     track(44100, mode(ROOM_SPATIAL) | flags);
-    for (int id = ROOM_STUDIO; id >= ROOM_SPATIAL; --id) {
+    for (int id = ROOM_DIRECT; id >= ROOM_SPATIAL; --id) {
         *feed = mode(id) | flags;
         settled(id);
         assert(!((player_state *)af.setup)->dsp.current.bypass);
@@ -1528,6 +1587,7 @@ int main(void) {
     }
     for (int i = 0; i < 2; ++i) {
         side_onsets(rates[i]);
+        spatial_long_decay(rates[i]);
         for (int id = ROOM_SPATIAL; id < ROOM_LIMIT; ++id) {
             spatial_routing(rates[i], id);
             spatial_dynamics(rates[i], id);
@@ -1575,6 +1635,11 @@ int main(void) {
     }
     unsupported_rate();
     mono_level();
+    for (int id = ROOM_SPATIAL; id < ROOM_LIMIT; ++id) {
+        mono_join(id, 0);
+        mono_join(id, 48000);
+        mono_join(id, 44100);
+    }
     assert(!room_prepare(room_key(48000 * 16, ROOM_SPATIAL))); /* beyond the final half-band stage */
     return 0;
 }

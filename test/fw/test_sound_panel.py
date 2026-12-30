@@ -824,10 +824,11 @@ def test_surround_tile_keeps_power_and_room_on_a_failed_write(fw, mode, key, lab
     assert p.text(p.dialog.children[-1]) == 'Could not save setting'
 
 
-def test_panel_tracks_room_availability_without_changing_the_preset(fw):
-    fw.mock('mclGetPlayStatus', lambda *_: 2)
+@pytest.mark.parametrize('status, room, label', [(2, 4, 'Studio'), (3, 7, 'On')])
+def test_panel_tracks_room_availability_without_changing_the_preset(fw, status, room, label):
+    fw.mock('mclGetPlayStatus', lambda *_: status)
     fw.mock('mclGetOutputWay', lambda *_: 1)
-    p = Panel(fw, SURROUND=1, DYNAMICS=1)
+    p = Panel(fw, SURROUND=1, DSEXROOM=room, DYNAMICS=1)
     shared = Shared(fw)
     fw.fn('crossfeed_sync', None)()
     feed = shared.files['/tmp/q2crossfeed']
@@ -836,9 +837,25 @@ def test_panel_tracks_room_availability_without_changing_the_preset(fw):
     p.poll(500)
     assert p.labels(3) == ['DSE', 'Bypassed'] and p.labels(2) == ['Dynamics', 'Low']
     feed.unavailable = 0
-    p.poll(500)
-    assert p.labels(3) == ['DSE', 'Studio'] and feed.value == setting
+    p.poll(499)
+    assert p.labels(3) == ['DSE', 'Bypassed']
+    p.poll(1)
+    assert p.labels(3) == ['DSE', label] and feed.value == setting
     assert not fw.calls('write_int_config')
+
+
+@pytest.mark.parametrize('mode, label', [(0, 'Off'), (2, 'Paused')])
+def test_panel_resumes_presets_off_before_comparing_rooms(fw, mode, label):
+    p = Panel(fw, SURROUND=mode, CROSSFEED=1, DSEXROOM=7, DSEDIRECT=93, DSECONTRAST=2)
+    assert p.labels(3) == ['DSE', label]
+    p.click(3)
+    assert p.labels(3) == ['DSE', 'On'] and pod_value(fw, 'POD_ROOM') == 5
+    assert p.labels(1) == ['Smart Width', 'Off', 'Hold · 140%'] and p.labels(2) == ['Dynamics', 'High']
+    assert pod_value(fw, 'POD_CONTRAST') == 2 and pod_value(fw, 'POD_SURROUND') == 1
+    assert p.faces(p.paint())[3] == rgba(fw.fn('flat_on', C.c_uint)())
+    p.click(3)
+    assert [p.labels(i)[1] for i in (1, 2, 3)] == ['Auto', 'Off', 'Studio']
+    assert pod_value(fw, 'POD_WIDTH') == 9 and not pod_value(fw, 'POD_CONTRAST')
 
 
 def test_panel_tracks_the_output_and_resumes_surround_without_a_write(fw):

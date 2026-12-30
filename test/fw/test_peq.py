@@ -750,6 +750,25 @@ def test_an_update_crossfades_linearly_over_20_ms(fw):
     assert (d.ramp, d.waiting) == (0, 0) and d.current.gain[0] == pytest.approx(.1)
 
 
+@pytest.mark.parametrize('preamp', [-6, -60])
+def test_a_band_draining_during_an_edit_only_changes_the_first_two_frames(fw, preamp):
+    g = api(fw)
+    d = dsp(g, preset(g, (PK, 18000, 6, 1)), rate=32000)  # above Nyquist, now an identity
+    p = preset(g, (LS, 140, 6, .7), (PK, 1300, -4, 1), preamp=preamp)
+    assert g.peq_update(r(d), r(p))
+    clean = Dsp.from_buffer_copy(d)
+    d.current.z[0][0][:] = .25, -.125
+    samples = [.25, -.25] * (d.ramp_length + 1)
+    want = play(g, clean, samples)
+    for i, delay in enumerate(d.current.z[0][0]):
+        mix = (i + 1) / d.ramp_length
+        if preamp == -60:  # the cold stack fades its input on a smooth curve
+            mix = mix * mix * (3 - 2 * mix)
+        want[2 * i] += delay * (1 - mix)
+    assert play(g, d, samples) == pytest.approx(want, abs=1e-7)
+    assert bytes(d.current) == bytes(clean.current) and not d.ramp
+
+
 def test_an_update_across_block_boundaries_is_the_same_ramp(fw):
     g = api(fw)
     d = dsp(g, preset(g), channels=1)
