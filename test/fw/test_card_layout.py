@@ -71,20 +71,26 @@ def test_empty_card_and_second_mount_need_no_files(fw):
 def test_an_existing_card_moves_only_known_files_once(fw):
     keep = {ROOT + k: b'personal' for k in (b'Books/book', b'Music/song', b'Radio/live', b'EQ/bass', b'.other',
             b'update.tar', b'Q2Pod/images/original.jpg', b'Q2Pod/images/art25.jpg', b'Q2Pod/notes',
+            b'Q2Pod/images/pic01.jpg', b'Q2Pod/images/art-1.jpg', b'Q2Pod/images/art31.jpg', b'Q2Pod/images/art1-.jpg',
+            b'Q2Pod/images/art1a.jpg', b'Q2Pod/images/art00.jpg', b'Q2Pod/images/art03.png', b'Q2Pod/themes/bare/bar.png',
             b'Q2Pod/themes/sketch/theme.txt', b'.q2/custom-sources.list', b'.q2/apps/extra.txt',
+            b'.q2/apps/Mine.tag', b'.q2/apps/q2.files', b'.q2/apps/abcdefghijklmnop.tag', b'.q2/apps/bar.tag/keep',
             b'.rockbox/rockbox', b'.rockbox/q2-rockbox', b'.old/q2-old', b'.scrobbler.log', b'.scrobbler.log.sent')}
-    keep.update({ROOT + b'.rockbox/q2app': PORTABLE, ROOT + b'.old/q2app': b'name=Old\n'})
+    keep.update({ROOT + b'.rockbox/q2app': PORTABLE, ROOT + b'.old/q2app': b'name=Old\n',
+                 ROOT + b'Q2Pod/themes/Mine/theme.txt': LIGHT})
     moves = {b'Q2Pod/theme.txt': (b'theme.txt', b'q2theme 1\nend\n'),
              b'Q2Pod/themes/slate/theme.txt': (b'themes/slate/theme.txt', LIGHT),
              b'Q2Pod/themes/slate/bar.png': (b'themes/slate/bar.png', b'bar'),
              b'Q2Pod/images/art02.jpg': (b'images/art02.jpg', jpeg(64, 64)),
              b'Q2Pod/images/art01.gif': (b'images/art01.gif', b'GIF89a'),
+             b'Q2Pod/images/art24.jpg': (b'images/art24.jpg', jpeg(64, 64)),
              b'Q2Pod/boot/boot-logo.jpg': (b'boot/boot-logo.jpg', jpeg(320, 375)),
              b'.scrobble.ini': (b'data/scrobble.ini', b'[SCROBBLE]\n'),
              b'.ratings.tsv': (b'data/ratings.tsv', b'rated'), b'.ratings.tsv.1': (b'data/ratings.tsv.1', b'backup'),
              b'.q2/apps/foo.files': (b'store/apps/foo.files', b'.foo/q2-foo\n'),
              b'.q2/apps/foo.tag': (b'store/apps/foo.tag', b'1'), b'.q2/sources.list': (b'store/sources.list', b'me/q2-foo Foo\n'),
              b'.q2/themes.list': (b'store/themes.list', b'slate  1  1  Slate\n'),
+             b'.q2/apps/abcdefghijklmno.tag': (b'store/apps/abcdefghijklmno.tag', b'1'),
              b'.q2/staging/foo.part': (b'store/staging/foo.part', b'cut'),
              b'.foo/q2app': (b'apps/foo/q2app', PORTABLE), b'.foo/q2-foo': (b'apps/foo/q2-foo', b'app'),
              b'.foo/userdata/save': (b'apps/foo/userdata/save', b'mine')}
@@ -141,6 +147,26 @@ def test_a_folder_cannot_stand_in_for_the_ratings_backup(fw):
     card = Volume(fw, {old: b'current', saved + b'/keep': b'personal'})
     card.mount()
     assert card.files[old] == b'current' and not card.of('fsync') and not card.of('rename')
+
+
+def test_a_ratings_backup_that_cannot_move_keeps_the_live_file_beside_it_until_remount(fw):
+    old, live = ROOT + b'.ratings.tsv', POD + b'data/ratings.tsv'
+    card = Volume(fw, {old: b'current', old + b'.1': b'previous'})
+    card.blocked.add(old + b'.1')
+    card.mount()
+    assert card.files == {MOUNTS: RW, old: b'current', old + b'.1': b'previous'}
+    assert not card.of('rename') and not card.commands()
+    card.blocked.clear()
+    card.again()
+    assert card.files == {MOUNTS: RW, live: b'current', live + b'.1': b'previous'}
+    assert card.commands() == [b'sync']
+
+
+def test_the_old_staging_folder_stays_while_the_store_already_has_one(fw):
+    files = {POD + b'staging/foo.part': b'old', POD + b'store/staging/bar.part': b'new'}
+    card = Volume(fw, files)
+    card.mount()
+    assert card.files == {MOUNTS: RW, **files} and not card.of('rename') and not card.commands()
 
 
 def test_read_only_busy_full_then_swapped_over_usb(fw):
@@ -368,6 +394,12 @@ def test_a_nested_airplay_has_its_row_in_now_playings_more(fw):
     assert more.texts == ['AirPlay'] and more.restacked == [(C.addressof(more.item), 0)]
 
 
+def test_a_rockbox_folder_among_the_nested_apps_is_not_listed(fw):
+    rockbox = POD + b'apps/rockbox/'
+    Volume(fw, {APP + b'q2app': PORTABLE, APP + b'q2-foo': b'app', rockbox + b'q2app': PORTABLE, rockbox + b'q2-rockbox': b'app'})
+    assert scan(fw) == 1 and ap(fw).n == 1 and ap(fw).a[0].bin == APP + b'q2-foo'
+
+
 @pytest.mark.parametrize('collision', [False, True])
 def test_update_that_drops_support_needs_a_free_root_directory(fw, collision):
     card = Volume(fw, {APP + b'q2app': PORTABLE, APP + b'q2-foo': b'old', APP + b'userdata/save': b'keep',
@@ -571,6 +603,11 @@ def test_a_good_new_logo_and_studio_file_win_over_the_old_folder_s(fw):
                        ROOT + b'Q2Pod/theme.txt': b'q2theme 1\naccent 445566\nend\n', POD + b'theme.txt': studio})
     fw.fn('system__logo_sync', C.c_void_p, C.c_void_p)(None)
     assert card.files[b'/mnt/data/boot-logo.jpg'] == new and card.files[b'/mnt/data/q2pod-theme'] == studio
+
+
+def test_a_theme_damaged_in_both_layouts_resolves_to_the_new_folder(fw):
+    Volume(fw, {ROOT + b'Q2Pod/themes/slate/theme.txt': b'personal', POD + b'themes/slate/theme.txt': b'personal'})
+    assert fw.fn('card_theme_dir', C.c_char_p, C.c_char_p)(b'slate') == POD + b'themes'
 
 
 @pytest.mark.parametrize('listed, rows', [(b'cut', ['Chalk', 'Slate Night']), (b'mint  1  1  Mint\n', ['Mint'])])
