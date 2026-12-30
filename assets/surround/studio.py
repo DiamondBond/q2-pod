@@ -11,8 +11,8 @@
 """Fit DSE Studio and Spatial from the Surrey measurements. See spatial-notice.txt.
 
 OPENBLAS_NUM_THREADS=1 python3 -B assets/surround/studio.py path/to/angle_0.0.mat
-Modified to limit ear level differences on held centre notes in both rooms
-and redistribute early reflection energy in Spatial.
+Modified to limit centre ripple and ear level differences on held notes
+in both rooms and redistribute early reflection energy in Spatial.
 Only the finished WAVs go on the player.
 """
 from pathlib import Path
@@ -160,6 +160,13 @@ def front(pair, room, target):
     return np.column_stack((y, y[:, ::-1]))
 
 
+def restore_energy(before, after, part):
+    # Solve ||after + gain*part||² = ||before||², keeping the late tail.
+    missing = before @ before - after @ after
+    overlap = after @ part
+    after += part * (missing/(overlap + np.sqrt(overlap**2 + missing*(part @ part))))
+
+
 def balance_centre(dry, wet):
     # Work from the fitted pair at WAV precision. A held centre gets the
     # full return in both rooms, including the direct sound at both ears.
@@ -177,11 +184,7 @@ def balance_centre(dry, wet):
         ratio = rfft(after, n=2*N)/mean
         target = np.clip(ratio.real, -.095, .095) + 1j*np.clip(ratio.imag, -.15, .15)
         after -= 1.75*irfft(mean*(ratio-target))[:N]*early
-        # Solve ||after + gain*part||² = ||before||², keeping the late tail.
-        part = after*early
-        missing = before @ before - after @ after
-        overlap = after @ part
-        after += part * (missing/(overlap + np.sqrt(overlap**2 + missing*(part @ part))))
+        restore_energy(before, after, after*early)
     # Apply one correction to both speakers so their difference is unchanged.
     return wet + (after-before)[:ROOM, None] * [.5, -.5, .5, -.5]
 
@@ -201,6 +204,38 @@ def first_arrivals(wet):
     return wet + change[:, None]*[.5, -.5, .5, -.5]
 
 
+def smooth_centre(dry, wet, goal, limit_db):
+    # A cancellation common to both ears passes the ear balance check.
+    # Bound the combined magnitude at full return, moving only the early
+    # midrange reflections. Restore their energy inside the same window.
+    early = window(T[:ROOM], 2.6, 3.6, 60, 105)
+    band = window(F, 300, 600, 3800, 5400)
+    # Favour the lower octaves when returning energy so the wider upper
+    # bands don't take most of it.
+    weight = band/np.maximum(F, 300)**.4
+    # Preserve the 1 kHz level and phase used to match the bypass gain.
+    reference = np.exp(2j*np.pi*1000*np.arange(ROOM)/RATE)
+    basis = 2*early*reference/early.sum()
+
+    def correction(spectrum):
+        delta = early*inverse(spectrum)[:ROOM]
+        return delta - (basis*(reference.conj() @ delta)).real
+
+    front = fft(.5*dry.sum(axis=1))
+    before = .5*wet.sum(axis=1)
+    after = before.copy()
+    limit = gain(limit_db)
+    for _ in range(24):
+        h = front + fft(after)
+        ratio = np.maximum(abs(h)/goal, 1e-9)
+        change = h*(np.clip(ratio, 1/limit, limit)/ratio - 1)
+        after += 1.25*correction(band*change)
+        restore_energy(before, after, correction(weight*fft(after)))
+    # Equal changes on all four paths preserve both the stereo difference
+    # input and the measured difference between ears for a centred input.
+    return wet + .5*(after-before)[:, None]
+
+
 def fit(pair, room, spatial):
     target = voicing()
     wet = reflections(room, target, spatial)
@@ -213,7 +248,9 @@ def fit(pair, room, spatial):
         steady_centre(centre, mid)
         wet = speakers(mid, side)[:ROOM]
     wet = balance_centre(dry, wet)
-    return dry, first_arrivals(wet) if spatial else wet
+    if spatial:
+        wet = first_arrivals(wet)
+    return dry, smooth_centre(dry, wet, target[:, 0], 1.7 if spatial else .9)
 
 
 if __name__ == '__main__':

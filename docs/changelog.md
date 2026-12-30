@@ -11,6 +11,7 @@
     - **Dynamics Auto** keeps closely spaced high notes steady while preserving the attack of repeated notes and cymbal hits.
     - **Studio** and **Spatial** keep stereo width and attack timing more consistent between 44.1 and 48 kHz. **Crossfade** keeps the −1 dBTP target when mixing DSE tracks.
     - **Studio** and **Spatial** produce fewer extra tones in the bass and reflections when two sustained notes play at different levels on opposite sides.
+    - Centred vocals and instruments keep a more even level across midrange notes in **Studio** and **Spatial**.
   - **Playback and controls**
     - **Bluetooth AAC** keeps audio timestamps continuous across pauses to prevent silence when you resume from your earbuds.
     - In an album or **Library → Songs**, turn the wheel up from the first song to select **Play All**.

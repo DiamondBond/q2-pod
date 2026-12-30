@@ -202,6 +202,11 @@ def room_response(process, rate, room):
         assert np.max(abs((l-r)/(l+r))) < .17
         imbalance = np.max(abs(20*np.log10(abs(l/r))))
         assert imbalance < 2, (rate, room, imbalance)
+        # A dip at both ears leaves their ratio unchanged. Check the full
+        # 500–3500 Hz span at 1 Hz spacing, including the comb near 1.8 kHz.
+        power = (abs(l)**2 + abs(r)**2)[500-250:3501-250]
+        ripple = np.ptp(10*np.log10(power))
+        assert ripple < (4 if room == 3 else 2.5), (rate, room, ripple)
 
         # Test all four delay lanes in both directions and both limits.
         # Compare the settled side energy with Smart Width off.
