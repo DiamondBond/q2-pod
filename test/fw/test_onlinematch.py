@@ -694,6 +694,28 @@ def test_a_reply_nested_past_any_real_one_never_reaches_stock_s_parser(fw, body,
     assert search(fw) == LRC_NONE and len(fw.calls('cJSON_Parse')) == read
 
 
+WIDE = b'[' + b'1,' * 5000 + b'1]'
+
+
+def test_no_reply_has_more_than_20_results_looked_at(fw):
+    """LRCLIB sends 20 at most. cJSON walks an array from its start for each item it's asked for, so the work on a wider
+    reply would grow with the square of its width; USB storage waits for Download Album Lyrics to end."""
+    file, found = Written(fw), '[00:01.00] Sung\n'
+    Net(fw, {LRCLIB: WIDE})
+    assert search(fw) == LRC_NONE and len(fw.calls('cJSON_GetArrayItem')) == 20
+    Net(fw, {LRCLIB: results(*[None] * 19, found)})  # the last of a full reply's still counts
+    assert search(fw) == LRC_SAVED and file.text == b'\xef\xbb\xbf' + found.encode()
+    Net(fw, {LRCLIB: results(*[None] * 20, found)})
+    assert search(fw) == LRC_NONE
+
+
+def test_no_cover_reply_has_more_than_20_results_looked_at(fw):
+    net = Net(fw, {'https://musicbrainz': b'{"releases":' + WIDE + b'}', ITUNES: b'{"results":' + WIDE + b'}'})
+    covers = Covers(fw, album=b'A')
+    covers.fn()
+    assert len(net.urls) == 2 and covers.added == [] and len(fw.calls('cJSON_GetArrayItem')) == 40
+
+
 def test_a_reply_over_the_limit_fails_the_transfer(fw):
     Net(fw, {LRCLIB: b'[' + b' ' * LRCLIB_MAX + b']'})
     assert search(fw) == LRC_OFFLINE
