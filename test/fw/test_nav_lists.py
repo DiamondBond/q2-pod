@@ -1287,6 +1287,20 @@ def test_an_artists_end_cover_bounces_only_once_the_glide_gets_there(fw, ui, ind
     assert shelf.menu.int(SLIDE_OFFSET) == goal + goal // O['CF_BOUNCE']
 
 
+def test_a_fast_turn_back_past_the_first_album_goes_on_by_letters(fw, ui, st):
+    """Turned back past the first album the wheel is among the last ones, and its letters go on from there."""
+    shelf = Carousel(fw, ui, n=5, index=0)
+    c = cf(fw)
+    c.slide, c.albums, c.screen = shelf.menu.at, 0x5000, COVERS
+    deque_of(fw, [Rec(name) for name in ('Abba', 'Blur', 'Moby', 'Muse', 'Zero')])
+    step = fw.fn('home_step', None, C.c_void_p, C.c_int, C.c_uint, C.c_int)
+    step(shelf.menu.at, -1, 100, 0)  # back from the first album: on its way to Zero, the last
+    assert shelf.goal == shelf.stride and not ui.due('cf_letter_expire')
+    step(shelf.menu.at, -1, 150, 1)  # by letters now: from Zero to M's first album, Moby
+    assert shelf.goal == 3 * shelf.stride and len(shelf.blocks) == 1
+    assert st('cf_letter').value == ord('M') and ui.due('cf_letter_expire')
+
+
 def test_a_tick_before_the_glide_lands_extends_it_and_hurries(fw, ui):
     home = Carousel(fw, ui)
     key(fw, ui, KEY_NEXT)
