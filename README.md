@@ -24,7 +24,7 @@ To refresh the renders, use [test/rooms.py](https://github.com/DiamondBond/q2-po
 
 `publications/index.html` lists the reports and guides. For a new one, add its file to this branch and an `<li>` to the list, newest first.
 
-The DSE 1.0 white paper and the Studio and Spatial report come from [the firmware repository](https://github.com/DiamondBond/q2-pod/tree/main/docs/dse). Edit them there and copy the PDF files and `studio-and-spatial.html` into `dse/`.
+The [DSE publications](https://diamondbond.github.io/dse/reference/publications/) page lists the Studio and Spatial study and the archived DSE 1.0 paper. Keep the DSE row here linked to the demo, specification and publications. Existing links into `dse/` still serve the original reports.
 
 ## Web emulator
 
