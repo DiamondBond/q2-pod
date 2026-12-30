@@ -471,7 +471,7 @@ def test_touch_and_hold_opens_its_page_once_without_toggling(fw, i, page):
 
 @pytest.mark.parametrize('how', ['centre', 'touch'])
 @pytest.mark.parametrize('settings, before, first, second', [
-    (dict(SURROUND=1, DSEXROOM=7), 'Off', 'Spatial', 'Off'), ({}, 'Off', 'Spatial', 'Off'),
+    (dict(SURROUND=1, DSEXROOM=7), 'On', 'Off', 'On'), ({}, 'Off', 'Spatial', 'Off'),
     (dict(SURROUND=0), 'Off', 'Studio', 'Off'),
     (dict(SURROUND=2, CROSSFEED=2), 'Paused', 'Studio', 'Off'),
     (dict(SURROUND=1, MONO=1), 'Bypassed', 'Bypassed', 'Studio'),

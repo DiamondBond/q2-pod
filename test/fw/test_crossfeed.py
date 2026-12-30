@@ -17,6 +17,7 @@ from test_peq_page import Preset
 FULL_RANGE = 1 << 14
 AUTO_WIDTH = 256 | (31 << 3)
 SPATIAL = FULL_RANGE | (3 << 11) | (3 << 9) | AUTO_WIDTH | 4
+DIRECT = FULL_RANGE | (5 << 11) | (3 << 9) | AUTO_WIDTH | 4
 STUDIO = (4 << 11) | AUTO_WIDTH | 4
 LEGACY_STUDIO = FULL_RANGE | (4 << 11) | (1 << 9) | 256 | (18 << 3) | 4
 
@@ -40,7 +41,7 @@ def mix(fw):
     ({'DSEXROOM': 4, 'DSESTDSP': 115}, (10, 1, 2)),
     ({'DSEXROOM': 5, 'DSEDIRECT': 115}, (17, 1, 1)),
     ({'DSEXROOM': 6, 'DSEDIRECT': 115}, (17, 1, 1)),
-    ({'DSEXROOM': 7, 'DSEDIRECT': 115}, (5, 0, 0)),
+    ({'DSEXROOM': 7, 'DSEDIRECT': 115}, (10, 1, 2)),
     ({'DSEXROOM': 7, 'DSEDIRECT': 5, 'STEREOWIDTH': 6}, (6, 0, 0)),
     ({'DSESTDSP': 126}, (0, 0, 3)),  # first Dynamics Auto mix
     ({'DSESTDSP': 167}, (20, 1, 3)),
@@ -139,7 +140,7 @@ def test_first_activation_matches_a_reboot_after_each_write_failure(fw, library,
 
 
 @pytest.mark.parametrize('mode', [0, 2])
-@pytest.mark.parametrize('room, key', [(4, 'DSESTDSP'), (3, 'DSEFDSP')])
+@pytest.mark.parametrize('room, key', [(4, 'DSESTDSP'), (3, 'DSEFDSP'), (7, 'DSEDIRECT')])
 @pytest.mark.parametrize('saved, width, smart', [
     ({}, 9, 0), ({'WIDTHMODE': 1}, 9, 1), ({'STEREOWIDTH': 5}, 5, 0),
     ({'STEREOWIDTH': 6, 'WIDTHMODE': 1}, 6, 1),
@@ -150,11 +151,11 @@ def test_first_resume_fills_only_missing_width_keys_from_the_selected_room(fw, m
     mixes[key] = 93  # 140%, Smart off, High
     Config(fw, SURROUND=mode, CROSSFEED=2, DSEXROOM=room, **mixes, **saved)
     step = fw.fn('channel_step', C.c_int, C.c_int)
-    assert step(POD['POD_SURROUND']) and mix(fw) == (width, smart, 1)
+    assert step(POD['POD_SURROUND']) and mix(fw) == (width, smart, 2 if room == 7 else 1)
     keys = [C.string_at(a[2]).decode() for _, a in fw.calls('write_int_config')]
     for key in ('STEREOWIDTH', 'WIDTHMODE'):
         assert keys.count(key) == (0 if key in saved else 1)
-    assert step(POD['POD_ROOM']) and mix(fw) == (width, 2, 3 if room == 4 else 0)
+    assert fw.fn('room_step', C.c_int, C.c_int)(0) and mix(fw) == (width, 2, 3 if room == 4 else 0)
     assert step(POD['POD_SURROUND']) and mix(fw) == (width, 2, 0)
 
 
@@ -170,7 +171,7 @@ def test_preset_defaults_give_way_to_one_shared_manual_width(fw, width):
         fw.fn('width_preview', None, C.c_int)(width)
         assert fw.fn('width_save', C.c_int)()
     for room, initial, dyn, word in [(4, 17, 0, STUDIO), (3, 8, 3, SPATIAL)] * 2:
-        assert step(POD['POD_ROOM']) and pod_value(fw, 'POD_ROOM') == room
+        assert fw.fn('room_step', C.c_int, C.c_int)(0) and pod_value(fw, 'POD_ROOM') == room
         assert mix(fw) == (initial if width is None else width, 2, dyn)
         assert shared['/tmp/q2crossfeed'] == word
         assert step(POD['POD_WIDTH_MODE'])  # Auto to Off reveals the percentage.
@@ -182,29 +183,34 @@ def test_preset_defaults_give_way_to_one_shared_manual_width(fw, width):
 
 
 @pytest.mark.parametrize('mode', [0, 1, 2])
-@pytest.mark.parametrize('select_studio', [False, True])
-def test_old_room_off_disables_dse_and_cannot_reactivate_on_restart(fw, library, tmp_path, mode, select_studio):
-    saved = dict(SURROUND=mode, CROSSFEED=2, DSEXROOM=7, DSEDIRECT=93, DSECONTRAST=2, STEREOWIDTH=6,
-                 WIDTHMODE=1, DYNAMICS=1)
+@pytest.mark.parametrize('smart', [0, 1, 2])
+def test_presets_off_keeps_dse_controls_and_power_across_restart(fw, library, tmp_path, mode, smart):
+    saved = dict(SURROUND=mode, CROSSFEED=2, DSEXROOM=3, DSEFDSP=93, DSECONTRAST=2, STEREOWIDTH=6,
+                 WIDTHMODE=smart, DYNAMICS=1)
     Config(fw, **saved)
+    shared = Shared(fw)
+    fw.mock('mclGetOutputWay', lambda *_: BLUETOOTH)
     step = fw.fn('channel_step', C.c_int, C.c_int)
-    assert pod_value(fw, 'POD_SURROUND') == 0 and pod_value(fw, 'POD_ROOM') == 3
-    assert mix(fw) == (6, 1, 1) and not fw.calls('write_int_config')
-    if select_studio:
-        assert step(POD['POD_ROOM']) and pod_value(fw, 'POD_SURROUND') == 0
-    else:
-        assert step(POD['POD_SURROUND']) and mix(fw) == (6, 2, 3)
-    writes = [(C.string_at(a[2]).decode(), a[0]) for _, a in fw.calls('write_int_config')]
-    assert writes.index(('SURROUND', 0)) < writes.index(('DSEXROOM', 4 if select_studio else 3))
+    assert step(POD['POD_ROOM']) and pod_value(fw, 'POD_ROOM') == 5
+    assert pod_value(fw, 'POD_SURROUND') == mode and mix(fw) == (6, smart, 2 if mode == 1 else 1)
+    width = AUTO_WIDTH if smart == 2 else (7 << 3) | (smart << 8)
+    direct = width | (2 << 14) | (5 << 11) | (2 << 9) | 4
+    ordinary = width | (1 << 9) | 2
+    assert shared['/tmp/q2crossfeed'] == (direct if mode == 1 else ordinary)
+    writes = {C.string_at(a[2]).decode(): a[0] for _, a in fw.calls('write_int_config')}
+    assert writes == {'DSEXROOM': 7, 'DSEDIRECT': 90 + 21 * bool(smart)}
     with closing(host.Fw(library, tmp_path)) as reboot:
-        Config(reboot, **(saved | dict(writes)))
-        assert pod_value(reboot, 'POD_ROOM') == (4 if select_studio else 3)
-        assert pod_value(reboot, 'POD_SURROUND') == (0 if select_studio else 1)
-        assert pod_value(reboot, 'POD_CONTRAST') == (0 if select_studio else 1)
-        assert pod_value(reboot, 'POD_CROSSFEED') == 2 and not reboot.calls('write_int_config')
-        if select_studio:
-            assert reboot.fn('channel_step', C.c_int, C.c_int)(POD['POD_SURROUND'])
-        assert mix(reboot) == (6, 2, 0 if select_studio else 3)
+        Config(reboot, **(saved | writes))
+        assert pod_value(reboot, 'POD_ROOM') == 5 and pod_value(reboot, 'POD_SURROUND') == mode
+        assert mix(reboot) == mix(fw) and not reboot.calls('write_int_config')
+        assert pod_value(reboot, 'POD_CONTRAST') == 2
+    if mode != 1:
+        assert step(POD['POD_SURROUND']) and shared['/tmp/q2crossfeed'] == direct
+    for leave in ('POD_SURROUND', 'POD_CROSSFEED'):
+        assert step(POD[leave]) and shared['/tmp/q2crossfeed'] == ordinary
+        assert step(POD['POD_SURROUND']) and shared['/tmp/q2crossfeed'] == direct
+    assert step(POD['POD_DYNAMICS']) and shared['/tmp/q2crossfeed'] == direct & ~(2 << 9)
+    assert step(POD['POD_ROOM']) and shared['/tmp/q2crossfeed'] == STUDIO
 
 
 @pytest.mark.parametrize('saved', [None, 0, 1, 2, 3])
@@ -221,6 +227,7 @@ def test_only_spatials_own_dynamics_off_survives_returning_to_it(fw, library, tm
     else:
         for dyn in (1, 2, 0):
             assert step(POD['POD_DYNAMICS']) and mix(fw)[2] == dyn
+    assert step(POD['POD_ROOM']) and mix(fw) == (17, 2, 3 if saved == 0 else 0)
     assert step(POD['POD_ROOM']) and mix(fw) == (17, 2, 0)
     assert step(POD['POD_DYNAMICS']) and mix(fw)[2] == 3
     writes = {C.string_at(a[2]).decode(): a[0] for _, a in fw.calls('write_int_config')}
@@ -229,6 +236,7 @@ def test_only_spatials_own_dynamics_off_survives_returning_to_it(fw, library, tm
         assert mix(reboot) == (17, 2, 3) and not reboot.calls('write_int_config')
         step = reboot.fn('channel_step', C.c_int, C.c_int)
         assert step(POD['POD_ROOM']) and mix(reboot) == (8, 2, 3 if saved == 0 else 0)
+        assert step(POD['POD_ROOM']) and mix(reboot) == (17, 2, 3 if saved == 0 else 0)
         assert step(POD['POD_ROOM']) and mix(reboot) == (17, 2, 0)
 
 
@@ -270,15 +278,15 @@ def test_width_follows_all_outputs_and_only_the_active_headphone_effect_follows_
         assert fw.var('peq_chained', C.c_int).value == 1
 
 
-@pytest.mark.parametrize('choice', [0, 1, 2, 3, 4])
+@pytest.mark.parametrize('choice', [0, 1, 2, 3, 4, 7])
 @pytest.mark.parametrize('mode, width', [(1, 17), (2, 31)])
 def test_smart_width_and_dynamics_stay_on_when_surround_leaves_the_jack(fw, choice, mode, width):
     player, shared, way = Player(fw), Shared(fw), [HEADPHONE]
     Config(fw, STEREOWIDTH=b'16', WIDTHMODE=mode, DYNAMICS=b'2', SURROUND=b'1', DSEXROOM=str(choice).encode(),
-           DSESPDSP=b'121', DSEFDSP=b'121', DSESTDSP=b'121')
+           DSESPDSP=b'121', DSEFDSP=b'121', DSESTDSP=b'121', DSEDIRECT=b'121')
     fw.var('g_po_status', C.c_ubyte).value = 1
     fw.mock('mclGetOutputWay', lambda *_: way[0])
-    active = FULL_RANGE | 4 | (3 if choice == 3 else 4) << 11
+    active = FULL_RANGE | 4 | {3: 3, 7: 5}.get(choice, 4) << 11
     for way[0], line, room in [(HEADPHONE, 0, active), (HEADPHONE, 1, 0), (USB, 0, 0), (BLUETOOTH, 0, active)]:
         fw.var('g_output_way', C.c_ubyte).value = line
         player.now += 500
@@ -307,7 +315,7 @@ def test_a_crossfeed_pause_preserves_the_selected_preset(fw):
     fw.mock('mclGetOutputWay', lambda *_: BLUETOOTH)
     step = fw.fn('channel_step', C.c_int, C.c_int)
     assert step(POD['POD_SURROUND']) and shared['/tmp/q2crossfeed'] == STUDIO
-    for word in (SPATIAL, STUDIO):
+    for word in (SPATIAL, DIRECT, STUDIO):
         assert step(POD['POD_ROOM']) and shared['/tmp/q2crossfeed'] == word
         assert step(POD['POD_CROSSFEED']) and mix(fw)[2] == 2
         assert shared['/tmp/q2crossfeed'] == (2 << 9) | AUTO_WIDTH | 1
@@ -326,6 +334,9 @@ def test_changing_an_inactive_preset_keeps_its_dynamics_separate_from_stereo(fw,
     step = fw.fn('channel_step', C.c_int, C.c_int)
     assert mix(fw) == (first, 1, dyn)
     assert step(POD[leave]) and mix(fw) == (17, 1, 2)
+    if room == 3:
+        assert step(POD['POD_ROOM']) and mix(fw) == (17, 1, 2)
+        assert pod_value(fw, 'POD_ROOM') == 5
     assert step(POD['POD_ROOM']) and mix(fw) == (17, 2, 2)
     assert pod_value(fw, 'POD_SURROUND') == (0 if leave == 'POD_SURROUND' else 2)
     assert pod_value(fw, 'POD_CONTRAST') == (room == 4)
@@ -345,6 +356,8 @@ def test_retry_after_partial_activation_keeps_the_width_implicit(fw, failed, roo
         assert step(POD['POD_SURROUND'])
     dyn = (3 if room == 3 else 0) if failed == b'SURROUND' else 1
     assert mix(fw) == (first, 2, dyn)
+    if room == 3:
+        assert step(POD['POD_ROOM']) and mix(fw) == (17, 2, dyn)
     assert step(POD['POD_ROOM']) and mix(fw) == (second, 2, 3 if room == 4 else 0)
 
 
@@ -362,6 +375,12 @@ def test_a_refused_room_change_keeps_the_live_mix_and_a_retry_updates_the_same_w
         assert pod_value(fw, 'POD_ROOM') == 4 and mapped.value == LEGACY_STUDIO
     fw.mock('write_int_config', lambda *_: 0)
     assert step(POD['POD_ROOM']) and mapped.value == SPATIAL
+    for failed in (b'DSEDIRECT', b'DSEXROOM'):
+        fw.mock('write_int_config', lambda v, s, k, *_: -int(C.string_at(k) == failed))
+        assert not step(POD['POD_ROOM'])
+        assert pod_value(fw, 'POD_ROOM') == 3 and mapped.value == SPATIAL
+    fw.mock('write_int_config', lambda *_: 0)
+    assert step(POD['POD_ROOM']) and mapped.value == DIRECT
     assert step(POD['POD_ROOM']) and mapped.value == STUDIO
 
 
@@ -400,6 +419,8 @@ def test_the_room_follows_surround_through_a_crossfeed_pause_without_losing_the_
     assert value(ui, power) == 'Off' and value(ui, room) == 'Spatial' and mapped.value == 18 << 3
     assert value(ui, row(ui, view, 'Stereo Width')) == '115%'
     click(ui, room)
+    assert value(ui, room) == 'Off' and value(ui, contrast) == 'Presence only' and mapped.value == 18 << 3
+    click(ui, room)
     assert value(ui, room) == 'Studio' and mapped.value == AUTO_WIDTH
     assert value(ui, contrast) == 'Off'
     click(ui, power)
@@ -417,7 +438,7 @@ def test_contrast_follows_power_until_a_preset_is_selected(fw, saved):
     assert step(POD['POD_SURROUND'])
     mapped = shared.files['/tmp/q2crossfeed']
     assert mapped.value == (LEGACY_STUDIO & ~FULL_RANGE) | (saved << 14)
-    for word in (SPATIAL, STUDIO) * 4:
+    for word in (SPATIAL, DIRECT, STUDIO) * 4:
         assert step(POD['POD_ROOM']) and mapped.value == word
         assert step(POD['POD_SURROUND']) and mapped.value == AUTO_WIDTH
         assert step(POD['POD_SURROUND']) and mapped.value == word

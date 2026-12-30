@@ -64,7 +64,7 @@ If the Q2 says **Memory is not enough** on a nearly empty 2 TB card, [try a smal
 | **Library → Search**           | Tap a key or turn the wheel and press Centre. You can also pull down in Library.         |
 | **Swipe down from the top**    | Quick Settings. Hold Play/Pause there to switch the wheel between brightness and volume. |
 
-For headphones or IEMs, turn on **Playback → DSE**. From 2.1.5, **Presets** switches between **Studio** for a focused reference sound and **Spatial** for a wider, more immersive stage. Both use **Smart Width Auto**. Studio turns **Dynamics** and **Spectral Contrast** off. Spatial defaults to **Dynamics Auto** and **Spectral Contrast Full range**. The [user guide][guide] covers the [recommended DSP pipeline](https://diamondbond.github.io/q2-pod/guide/#dsp), EQ, Cover Flow and more tips.
+For headphones or IEMs, turn on **Playback → DSE**. From 2.1.5, choose **Presets → Off** to use DSE without a room. Choose **Studio** for a focused reference sound or **Spatial** for a wider, more immersive stage. Both use **Smart Width Auto**. Studio turns **Dynamics** and **Spectral Contrast** off. Spatial defaults to **Dynamics Auto** and **Spectral Contrast Full range**. The [user guide][guide] covers the [recommended DSP pipeline](https://diamondbond.github.io/q2-pod/guide/#dsp), EQ, Cover Flow and more tips.
 
 ## Restoring stock firmware
 

@@ -5051,12 +5051,14 @@ def fnv1a(b,h=2166136261):
 
 class MonoMachine(QueueMachine):
     def __init__(self):
-        super().__init__(); self.flag=self.alloc(4); self.word(syms['g_equalizer_flag'],1)  # the filter is in
+        super().__init__(); self.flag=self.alloc(8)  # q2crossfeed holds the selection and availability
+        self.word(syms['g_equalizer_flag'],1)  # the filter is in
         for n in ('open','write','rename','mmap','close'): self.handlers[syms[n+'@GLIBC_2.0']]='mono:'+n
     def hook(self,u,address,size,unused):
         name=self.handlers.get(address,'')
         if not name.startswith('mono:'): return super().hook(u,address,size,unused)
-        self.calls.append((name,)); self.returns(self.flag if name=='mono:mmap' else 3 if name=='mono:open' else 4 if name=='mono:write' else 0)
+        self.calls.append((name,))
+        self.returns(self.flag if name=='mono:mmap' else 3 if name=='mono:open' else u.reg_read(UC_MIPS_REG_A2) if name=='mono:write' else 0)
 
 class FailedMapMachine(MonoMachine):
     def hook(self,u,address,size,unused):

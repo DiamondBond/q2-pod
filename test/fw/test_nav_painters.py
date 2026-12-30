@@ -2509,15 +2509,16 @@ def test_playback_group_opens_stocks_page_again_and_keeps_stock_button_ids(fw, g
         assert value(ui, power) == 'Off' and value(ui, room) == 'Spatial'
         assert value(ui, contrast) == 'Full range' and value(ui, width) == '100%'
         assert value(ui, smart) == value(ui, dynamics) == 'Off'
-        for choice, on, selected in [(power, True, 'Spatial'), (room, True, 'Studio'),
+        for choice, on, selected in [(power, True, 'Spatial'), (room, True, 'Off'), (room, True, 'Studio'),
                                      (power, False, 'Studio')]:
             click(ui, choice)
             assert value(ui, power) == ('On' if on else 'Off') and value(ui, room) == selected
             assert value(ui, width) == value(ui, smart) == 'Auto'
-            assert value(ui, dynamics) == ('Auto' if selected == 'Spatial' else 'Off')
-            assert contrast.visible and value(ui, contrast) == ('Full range' if selected == 'Spatial' else 'Off')
+            assert value(ui, dynamics) == ('Off' if selected == 'Studio' else 'Auto')
+            assert contrast.visible and value(ui, contrast) == ('Off' if selected == 'Studio' else 'Full range')
         assert settings.written == [('DSEXROOM', 3), ('SURROUND', 1), ('STEREOWIDTH', 21), ('DSEFDSP', 155),
-                                    ('WIDTHMODE', 2), ('DSESTDSP', 38), ('DSEXROOM', 4), ('DSECONTRAST', 0),
+                                    ('WIDTHMODE', 2), ('DSEDIRECT', 164), ('DSEXROOM', 7),
+                                    ('DSESTDSP', 38), ('DSEXROOM', 4), ('DSECONTRAST', 0),
                                     ('SURROUND', 0)]
     if group == 'Library & Folders':
         art = rows[-1]

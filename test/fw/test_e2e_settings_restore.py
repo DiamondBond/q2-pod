@@ -63,10 +63,10 @@ def test_restored_spatial_dynamics_off_survives_both_preset_changes(saved, contr
         studio = 17 if width == 21 else width
         assert pod_value(q.fw, 'POD_ROOM') == 4 and mix(q.fw) == (studio, smart, 2)
         assert pod_value(q.fw, 'POD_CONTRAST') == (int(contrast.split(b'=')[1]) if contrast else 1)
-        for expected in (3, 4, 3):
+        for expected in (3, 5, 4, 3):
             assert step(POD['POD_ROOM']) and pod_value(q.fw, 'POD_ROOM') == expected
             assert mix(q.fw) == (8 if expected == 3 and width == 21 else studio, 2, 0)
-            assert pod_value(q.fw, 'POD_CONTRAST') == (expected == 3)
+            assert pod_value(q.fw, 'POD_CONTRAST') == (expected != 4)
         assert step(POD['POD_SURROUND']) and mix(q.fw) == (studio, 2, 1)
     finally:
         q.close()
@@ -91,7 +91,7 @@ def test_auto_dynamics_and_width_survive_backup_together(saved):
         q.close()
 
 
-def test_importing_room_off_leaves_dse_off_with_spatial_ready(saved):
+def test_importing_room_off_restores_dse_without_a_room(saved):
     q, _ = saved
     files = q.flash.files
     settings = b'SURROUND=1\nDSEXROOM=7\nDSEDIRECT=93\nDSECONTRAST=2\nBLUR_4_slate=15\n'
@@ -102,10 +102,11 @@ def test_importing_room_off_leaves_dse_off_with_spatial_ready(saved):
     assert set(settings.splitlines()) <= set(files[CONFIG].splitlines())
     try:
         boot_imported(q)
-        assert pod_value(q.fw, 'POD_ROOM') == 3 and pod_value(q.fw, 'POD_SURROUND') == 0
-        assert mix(q.fw) == (5, 0, 0)
-        assert q.fw.fn('channel_step', C.c_int, C.c_int)(POD['POD_SURROUND'])
-        assert mix(q.fw) == (8, 2, 3) and pod_value(q.fw, 'POD_CONTRAST') == 1
+        assert pod_value(q.fw, 'POD_ROOM') == 5 and pod_value(q.fw, 'POD_SURROUND') == 1
+        assert mix(q.fw) == (9, 0, 2) and pod_value(q.fw, 'POD_CONTRAST') == 2
+        step = q.fw.fn('channel_step', C.c_int, C.c_int)
+        assert step(POD['POD_SURROUND']) and mix(q.fw) == (9, 0, 0)
+        assert step(POD['POD_SURROUND']) and mix(q.fw) == (9, 0, 2)
     finally:
         q.close()
 

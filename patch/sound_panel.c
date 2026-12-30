@@ -90,7 +90,8 @@ static void refresh(void) {
     panel.route = route(0);
     panel.eq = g_equalizer_flag;
     show(EQ, panel.eq ? tr("On") : tr("Off"), panel.eq);
-    show(SURROUND, active ? room_name() : room ? tr("Paused") : tr("Off"), active);
+    const char *choice = pod_value(POD_ROOM) == ROOM_DIRECT ? tr("On") : room_name();
+    show(SURROUND, active ? choice : room ? tr("Paused") : tr("Off"), active);
     int automatic = width == SMART_AUTO;
     show(WIDTH, smart_width_name(width), automatic || (width && percent > 100));
     show(DYNAMICS, dynamics_name(level), level);
@@ -260,7 +261,7 @@ static void activate(int i) {
         shortcut_notice(page, reason);
     else if (i == EQ)
         sound_eq_toggle(page);
-    else if (!channel_step(i == SURROUND && !resume ? POD_ROOM : channels[i]))
+    else if (!(i == SURROUND && !resume ? room_step(0) : channel_step(channels[i])))
         shortcut_notice(page, tr("Could not save setting"));
     else if (resume && feed)
         shortcut_notice(page, tr("Crossfeed: Paused"));

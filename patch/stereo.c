@@ -414,7 +414,7 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
                        ? room_controls(d, room, extra, smart == WIDTH_AUTO, dynamics)
                        : 0;
     if (!room || d->room) d->load_failed = 0;
-    /* Match the rooms' typical level (-8 dB, -6 dB for legacy Room Off).
+    /* Match the rooms' typical level (-8 dB, -6 dB with Presets Off).
      * During recovery surround_run keeps the cut until the room is audible. */
     if (d->unavailable || d->load_failed || ramp_on(&d->fallback)) {
         float gain = id == ROOM_DIRECT ? .5012f : .39810717f;

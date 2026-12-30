@@ -1293,6 +1293,7 @@ int stream_config(void *ctx, event_t *event);
 int pod_click(void *ctx, event_t *event);
 void playback_dse_open(void);
 int channel_step(int i);
+int room_step(int include_direct);
 const char *room_name(void);
 void channel_shortcut(widget_t *top, int i);
 void pod_label(widget_t *label, int i);

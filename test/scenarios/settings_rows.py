@@ -39,13 +39,21 @@ assert m.get(m.flag)==both_auto|4|(3<<11)|full
 auto_width=(31<<3)|(1<<8)
 studio_preset=auto_width|4|(4<<11)
 spatial_preset=both_auto|4|(3<<11)|full
-for room,name,word,level in [(4,'Studio',studio_preset,0),(3,'Spatial',spatial_preset,1)]*2:
+direct=both_auto|4|(5<<11)|full
+for room,name,word,level in [(7,'Off',direct,None),(4,'Studio',studio_preset,0),(3,'Spatial',spatial_preset,1)]*2:
     m.updates.clear()
     writes=click(1)
-    assert writes[-2:]==[(room,'Q2POD','DSEXROOM'),(level,'Q2POD','DSECONTRAST')]
+    expected=[(room,'Q2POD','DSEXROOM')]
+    if level is not None: expected.append((level,'Q2POD','DSECONTRAST'))
+    assert writes[-len(expected):]==expected and row_text(m,rows[0])=='DSE: On'
     assert row_text(m,rows[1])=='Presets: '+name and m.updates==[word]
 assert click(4)==[(71,'Q2POD','DSEFDSP')] and row_text(m,rows[4])=='Dynamics: gain_low'
 assert click(4)==[(113,'Q2POD','DSEFDSP')] and click(4)==[(29,'Q2POD','DSEFDSP')]
+assert click(1) and m.get(m.flag)==direct & ~(3<<9)
+assert click(3)==[(0,'Q2POD','WIDTHMODE')] and row_text(m,rows[2])=='Stereo Width: 115%'
+assert click(4)==[(143,'Q2POD','DSEDIRECT')] and row_text(m,rows[4])=='Dynamics: Auto'
+assert click(5)==[(2,'Q2POD','DSECONTRAST')] and row_text(m,rows[5])=='Spectral Contrast: Presence only'
+assert m.get(m.flag)==4|(5<<11)|(18<<3)|(3<<9)|presence
 assert click(1) and m.get(m.flag)==studio_preset
 assert click(1) and m.get(m.flag)==spatial_preset & ~(3<<9) and row_text(m,rows[4])=='Dynamics: Off'
 passed()
@@ -67,7 +75,7 @@ assert m.get(m.flag)==studio|presence
 assert click(5)==[(0,'Q2POD','DSECONTRAST')] and row_text(m,rows[5])=='Spectral Contrast: Off' and m.get(m.flag)==studio
 assert click(1)==[(155,'Q2POD','DSEFDSP'),(3,'Q2POD','DSEXROOM'),(2,'Q2POD','WIDTHMODE'),(1,'Q2POD','DSECONTRAST')]
 assert [row_text(m,r) for r in rows[1:]]==['Presets: Spatial','Stereo Width: Auto','Smart Width: Auto','Dynamics: Auto','Spectral Contrast: Full range']
-for name,word in [('Studio',studio_preset),('Spatial',spatial_preset)]*2:
+for name,word in [('Off',direct),('Studio',studio_preset),('Spatial',spatial_preset)]*2:
     m.updates.clear()
     assert click(1) and row_text(m,rows[0])=='DSE: On' and row_text(m,rows[1])=='Presets: '+name
     assert m.updates==[word]  # no intermediate bypass or ordinary width
@@ -77,8 +85,8 @@ passed()
 
 # The left tile resumes the selected room, then alternates rooms without switching off.
 for config,initial,first in [({'SURROUND':'0'},'Off',studio|full),
-                             ({'DSEXROOM':'7','DSEDIRECT':'5','DSECONTRAST':'0'},'Off',spatial_preset),
-                             ({'SURROUND':'2','CROSSFEED':'2','DSEXROOM':'7','DSEDIRECT':'5'},'Off',spatial_preset),
+                             ({'DSEXROOM':'7','DSEDIRECT':'5','DSECONTRAST':'0'},'Off',4|(5<<11)),
+                             ({'SURROUND':'2','CROSSFEED':'2','DSEXROOM':'7','DSEDIRECT':'5'},'Paused',4|(5<<11)|full),
                              ({'SURROUND':'2','CROSSFEED':'2','DSEXROOM':'3','DSECONTRAST':'0'},'Paused',spatial)]:
     m,rows,texts,_,click=settings_page('audioset','scroll_view_playset',config,stock_rows=13,sub=PLAY_DSE,cls=RoomMachine)
     m.stack=[m.top]; m.nodes[m.wm]=dict(type='window_manager',name='',children=m.stack,visible=1)
@@ -92,8 +100,8 @@ for config,initial,first in [({'SURROUND':'0'},'Off',studio|full),
     assert tile('KEY_PREV')==['DSE',initial]
     pair=[spatial_preset,studio_preset] if first==studio|full else [studio_preset,spatial_preset]
     for word in [first]+pair*2:
-        name='Studio' if word>>11&7==4 else 'Spatial'
-        assert tile('KEY_CENTER')==['DSE',name] and m.updates==[word]
+        name={3:'Spatial',4:'Studio',5:'Off'}[word>>11&7]
+        assert tile('KEY_CENTER')==['DSE','On' if name=='Off' else name] and m.updates==[word]
         assert row_text(m,rows[0])=='DSE: On' and row_text(m,rows[1])=='Presets: '+name
     m.refuse=True
     assert tile('KEY_CENTER')==['DSE',name] and not m.updates and m.get(m.flag)==word
@@ -103,9 +111,9 @@ passed()
 cfg={'SWAPLR':'1','CROSSFEED':'2','SURROUND':'1','STEREOWIDTH':'9','WIDTHMODE':'1','DYNAMICS':'2'}
 cfg.update(DSE1DSP='114',DSEXDSP='114',DSESPDSP='114',DSEFDSP='114',DSESTDSP='114',DSEDIRECT='114')
 for saved in ['0','1','2','3','4','5','6','7','8','-1']:
-    name='Spatial' if saved in ('3','7') else 'Studio'
+    name={'3':'Spatial','7':'Off'}.get(saved,'Studio')
     m,rows,texts,*_=settings_page('audioset','scroll_view_playset',dict(cfg,DSEXROOM=saved),stock_rows=13,sub=PLAY_DSE)
-    assert row_text(m,rows[0])==('DSE: Off' if saved=='7' else 'DSE: On') and row_text(m,rows[1])=='Presets: '+name
+    assert row_text(m,rows[0])=='DSE: On' and row_text(m,rows[1])=='Presets: '+name
     assert row_text(m,rows[2])=='Stereo Width: 140%' and row_text(m,rows[3])=='Smart Width: On' and row_text(m,rows[4])=='Dynamics: gain_high'
 
 # Migrate Spatial's 140% and Smart off once. DSE Off restores only ordinary Dynamics.
@@ -117,7 +125,10 @@ assert m.get(m.flag)==custom|(3<<11)
 m.updates.clear(); m.refuse=True
 assert not click(1) and not m.updates and row_text(m,rows[1])=='Presets: Spatial'
 m.refuse=False
-assert click(1)==[(30,'Q2POD','DSESTDSP'),(4,'Q2POD','DSEXROOM'),(9,'Q2POD','STEREOWIDTH'),(2,'Q2POD','WIDTHMODE'),(0,'Q2POD','DSECONTRAST')]
+assert click(1)==[(93,'Q2POD','DSEDIRECT'),(7,'Q2POD','DSEXROOM'),(9,'Q2POD','STEREOWIDTH'),(0,'Q2POD','WIDTHMODE')]
+assert m.updates==[custom|(5<<11)] and row_text(m,rows[1])=='Presets: Off'
+m.updates.clear()
+assert click(1)==[(30,'Q2POD','DSESTDSP'),(4,'Q2POD','DSEXROOM'),(2,'Q2POD','WIDTHMODE'),(0,'Q2POD','DSECONTRAST')]
 assert m.updates==[studio_preset]
 assert row_text(m,rows[3])=='Smart Width: Auto' and row_text(m,rows[4])=='Dynamics: Off'
 assert click(0)==[(0,'Q2POD','SURROUND')] and m.get(m.flag)==auto_width
@@ -140,12 +151,13 @@ for i,(way,jack,po,bal,line,phones) in enumerate([
         m.byte(syms[key],value)
     m.call(address=payload_syms['crossfeed_sync'],args=(0,0,0,0),gap=0)
     if i: assert m.get(m.flag)==(studio_preset if phones else auto_width)
-    for room,key,mix,word,stereo in [(3,'DSEFDSP',156,spatial_preset,both_auto),(4,'DSESTDSP',30,studio_preset,auto_width)]:
+    for room,key,mix,word,stereo in [(3,'DSEFDSP',156,spatial_preset,both_auto),(7,'DSEDIRECT',156,direct,both_auto),
+                                     (4,'DSESTDSP',30,studio_preset,auto_width)]:
         reset=[] if i else [(mix,'Q2POD',key)]
         m.updates.clear()
         writes=click(1)
         assert writes[:len(reset)+1]==reset+[(room,'Q2POD','DSEXROOM')]
-        assert m.updates==[word if phones else stereo]
+        assert m.updates==([word] if phones else [] if room==7 else [stereo])
 assert not any(r[2] in ('DSEPHASE','DSEDEPTH') for r in m.config_reads)
 m.updates.clear()
 m.refuse=True
@@ -161,6 +173,7 @@ m,rows,texts,_,click=settings_page('audioset','scroll_view_playset',stock_rows=1
 assert row_text(m,rows[0])=='DSE: Paused' and row_text(m,rows[2])=='Stereo Width: Auto'
 m.updates.clear()
 assert click(1)==[(3,'Q2POD','DSEXROOM'),(1,'Q2POD','DSECONTRAST')] and row_text(m,rows[1])=='Presets: Spatial'
+assert click(1)==[(7,'Q2POD','DSEXROOM')] and row_text(m,rows[1])=='Presets: Off'
 assert click(1)==[(4,'Q2POD','DSEXROOM'),(0,'Q2POD','DSECONTRAST')] and row_text(m,rows[1])=='Presets: Studio'
 assert click(5)==[(1,'Q2POD','DSECONTRAST')]
 assert row_text(m,rows[0])=='DSE: Paused' and m.get(m.flag)==ordinary|2 and not m.updates
@@ -248,7 +261,7 @@ assert texts()[0]=='Wheel Sensitivity: 200%' and m.nodes[m.switch]['visible']==0
 assert m.confirm()==11 and [c[0] for c in m.calls].count('navigator_back')==1
 assert press(m.top,O['EVT_DESTROY'])==[(200,*W)]; passed()  # the page goes: the one change, once
 # Both pages and every room write the same width key.
-for room in ('4','3'):
+for room in ('4','3','7'):
     m=RoomMachine()
     steps=[(130,19),(135,9),(140,20)] if room=='3' else [(115,7),(120,18),(125,8)]
     for sub,(start,saved) in zip([PLAY_CHANNELS,PLAY_DSE,PLAY_CHANNELS],steps):
