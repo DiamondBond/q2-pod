@@ -13,6 +13,7 @@ import shutil
 import struct
 import subprocess
 import tarfile
+import zipfile
 
 import pytest
 
@@ -1927,6 +1928,41 @@ const unsigned long h_sizes[] = {{sizeof h_zones / sizeof *h_zones, sizeof h_cit
     assert array(ctypes.c_ushort, 'h_bold', bold) == [0x20, 0x7e]
 
 
+@pytest.mark.parametrize('fault', [None, 'members', 'model'])
+def test_read_stock_streams_the_rootfs_and_keeps_the_member_metadata(tmp_path, monkeypatch, fault):
+    info = b'Other\nV1.39\n' if fault == 'model' else b'Shanling Q2\nV1.39\n'
+    files = {'firmware_v20.info': info, 'recovery-update': None,
+             'recovery-update/xImage': b'kernel', 'recovery-update/rootfs.squashfs': b'R' * 1048577}
+    if fault == 'members': del files['recovery-update/xImage']
+    tar = io.BytesIO()
+    with tarfile.open(fileobj=tar, mode='w') as t:
+        for name, data in files.items():
+            m = tarfile.TarInfo(name)
+            m.mtime = 123456
+            if data is None: m.type = tarfile.DIRTYPE
+            else: m.size = len(data)
+            t.addfile(m, io.BytesIO(data) if data is not None else None)
+    stock, sq = tmp_path/'stock.zip', tmp_path/'stock.squashfs'
+    with zipfile.ZipFile(stock, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('Q2 Firmware V1.39/update.tar', tar.getvalue())
+    monkeypatch.setattr(build, 'ZIP_SHA', hashlib.sha256(stock.read_bytes()).hexdigest())
+    read = zipfile.ZipExtFile.read
+
+    def bounded(stream, n=-1):
+        assert 0 < n <= 1 << 20
+        return read(stream, n)
+
+    monkeypatch.setattr(zipfile.ZipExtFile, 'read', bounded)
+    if fault:
+        with pytest.raises(ValueError, match='Unexpected package members' if fault == 'members' else 'Wrong model/version'):
+            build.read_stock(stock, sq)
+        return
+    members, blobs = build.read_stock(stock, sq)
+    assert [m.name for m in members] == list(files) and all(m.mtime == 123456 for m in members)
+    assert blobs == {'firmware_v20.info': info, 'recovery-update/xImage': b'kernel'}
+    assert sq.read_bytes() == files['recovery-update/rootfs.squashfs']
+
+
 @pytest.mark.parametrize('failure', ['write', 'readback', 'rename'])
 def test_an_interrupted_update_never_gets_its_final_name(tmp_path, monkeypatch, failure):
     dest = tmp_path/'update.tar'
@@ -1945,7 +1981,7 @@ def test_an_interrupted_update_never_gets_its_final_name(tmp_path, monkeypatch, 
     blobs = {'firmware_v20.info': b'Q2\n'}
     with monkeypatch.context() as fault:
         if failure == 'readback':
-            fault.setattr(pathlib.Path, 'read_bytes', fail)
+            fault.setattr('thirdparty.sha256', fail)
         if failure == 'rename':
             fault.setattr(pathlib.Path, 'replace', fail)
         with pytest.raises(OSError, match=f'^{failure}$'):

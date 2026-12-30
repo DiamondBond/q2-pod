@@ -3,7 +3,7 @@
 
 --logo swaps the boot splash JPEG (320x375); it defaults to assets/boot-logo.jpg.
 """
-import argparse, concurrent.futures, copy, hashlib, io, json, os, pathlib, re, shlex, struct, subprocess, tarfile, unicodedata, zipfile
+import argparse, concurrent.futures, copy, gc, hashlib, io, json, os, pathlib, re, shlex, shutil, struct, subprocess, tarfile, unicodedata, zipfile
 from mmap import mmap
 from typing import TypeVar
 import keyboards
@@ -3925,9 +3925,32 @@ def patch_cover_rows(patched, lw):  # pragma: no mutate block
         code = (*load, 0xafa00018, 0x8c480000 | name, 0x8c490000 | path, 0xafa8001c, j(push), 0xafa90020)
         struct.pack_into(f'<{len(code)}I', patched, fileoff(patched, body), *code)
 
+def read_stock(zip_path, sq):
+    """Read the verified ZIP in one pass through its tar, streaming the rootfs to disk."""
+    raw = zip_path.read_bytes()
+    check(sha(raw) == ZIP_SHA, 'Unsupported ZIP: SHA-256 differs from audited original')
+    blobs = {}
+    with zipfile.ZipFile(io.BytesIO(raw)) as z, z.open('Q2 Firmware V1.39/update.tar') as source:
+        with tarfile.open(fileobj=source, mode='r|', bufsize=1 << 18) as t:
+            for m in t:
+                if not m.isfile(): continue
+                with need(t.extractfile(m), f'Unreadable {m.name}') as f:
+                    if m.name == 'recovery-update/rootfs.squashfs':
+                        with sq.open('wb') as dest:
+                            shutil.copyfileobj(f, dest, 1 << 18)
+                    else:
+                        blobs[m.name] = f.read()
+            meta = t.getmembers()
+    check([m.name for m in meta] == ['firmware_v20.info','recovery-update',
+          'recovery-update/xImage','recovery-update/rootfs.squashfs'], 'Unexpected package members')
+    info = blobs['firmware_v20.info'].decode().splitlines()
+    check(info[:2] == ['Shanling Q2', STOCK_VERSION], 'Wrong model/version')
+    return meta, blobs
+
 def write_update(out, meta, blobs):
     """Give the archive its installable name only after it closes and reads back on the same filesystem."""
     import tempfile
+    from thirdparty import sha256
     with tempfile.TemporaryDirectory(dir=out) as tmp:
         staged = pathlib.Path(tmp)/'update.tar.part'
         with tarfile.open(staged, 'w', format=tarfile.GNU_FORMAT) as t:
@@ -3935,7 +3958,7 @@ def write_update(out, meta, blobs):
                 data = blobs.get(m.name)
                 if data is not None: m.size = len(data)
                 t.addfile(m, io.BytesIO(data) if data is not None else None)
-        digest = sha(staged.read_bytes())
+        digest = sha256(staged)
         staged.replace(out/'update.tar')
         return digest
 
@@ -4307,19 +4330,8 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
         dev = dev_build()
         version = dev_tag(dev)
     source = source_sha256()
-    raw = zip_path.read_bytes()
-    check(sha(raw) == ZIP_SHA, 'Unsupported ZIP: SHA-256 differs from audited original')
-    with zipfile.ZipFile(io.BytesIO(raw)) as z:
-        tarbytes = z.read('Q2 Firmware V1.39/update.tar')
-    with tarfile.open(fileobj=io.BytesIO(tarbytes)) as t:
-        meta = t.getmembers()
-        check([m.name for m in meta] == ['firmware_v20.info','recovery-update',
-              'recovery-update/xImage','recovery-update/rootfs.squashfs'], 'Unexpected package members')
-        blobs = {m.name:need(t.extractfile(m), f'Unreadable {m.name}').read() for m in meta if m.isfile()}
-    info = blobs['firmware_v20.info'].decode().splitlines()
-    check(info[:2] == ['Shanling Q2', STOCK_VERSION], 'Wrong model/version')
-    sq = out/'stock.squashfs'; sq.write_bytes(blobs.pop('recovery-update/rootfs.squashfs'))
-    del raw, tarbytes, t, z
+    sq = out/'stock.squashfs'
+    meta, blobs = read_stock(zip_path, sq)
     # Extract once. Editing an inode must not copy the entire filesystem with it, and the
     # original bytes must remain available for the manifest until all replacements are made.
     pseudo = out/'root.pseudo'
@@ -4385,6 +4397,8 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     cjk_default, cjk_pack, cjk_macro = cjk_fonts(font_letters(font_quotes(cat(FONT))), strings)
     check(time_widths(io.BytesIO(cjk_default), NP_TIMES_PX) == NP_CENT_TIME_WS, "NP_CENT_TIME_W1, _W2, _W != the times' measures")
     (out/'cjk.ttf').write_bytes(cjk_pack)
+    del cjk_pack
+    gc.collect()  # release fontTools' cycles before the compiles and the root.pseudo move
     for name in GLOBALS:
         check(re.search(rf'\b1\s+OBJECT\s+GLOBAL\s+DEFAULT\s+\d+\s+{name}$',
                         symbol_table, re.M), f'{name}: byte global size mismatch')
@@ -4411,9 +4425,9 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     check_layout(payload, ps)
     check_kana(raw_demo, lw, syms)
     patched, code_changes = patch_demo(raw_demo, ps, syms, lw)
+    del raw_demo, symbol_table
     from peq import patch_player
-    raw_player = cat('usr/bin/hciplayer')
-    audio = patch_player(raw_player, out/'peq', not stock_flac)
+    audio = patch_player(cat('usr/bin/hciplayer'), out/'peq', not stock_flac)
     bluealsa = zero_pdr(patch_bluealsa(cat(BLUEALSA)), BLUEALSA)
     (out/'bluealsa').write_bytes(bluealsa)
     (out/'watchdog').write_bytes(once(cat(WATCHDOG), *WATCHDOG_SLEEP, 'Unexpected watchdog script'))

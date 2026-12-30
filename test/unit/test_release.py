@@ -244,11 +244,25 @@ def test_package_ignores_blank_status(repo, monkeypatch, tmp_path):
     assert p.builds
 
 
-def test_package_wants_identical_builds(repo, monkeypatch, tmp_path):
-    p = Packaging(monkeypatch, repeat=b'other')
+@pytest.mark.parametrize('repeat', [b'other', b'ta', b'tar!', b'ta!'])
+def test_package_wants_identical_builds(repo, monkeypatch, tmp_path, repeat):
+    Packaging(monkeypatch, repeat=repeat)
     with pytest.raises(ValueError, match='^Non-reproducible update$'):
         release.package(pathlib.Path('stock.zip'), tmp_path/'out')
     assert not (tmp_path/'out/update.tar').exists()
+
+
+def test_update_comparison_checks_and_copies_the_last_partial_block(tmp_path):
+    first, second = tmp_path/'first', tmp_path/'second'
+    data = bytes(1 << 20) + b'last'
+    first.write_bytes(data)
+    second.write_bytes(data)
+    dest = io.BytesIO()
+    assert release.compare_update(first, second, 'different', dest) == (len(data), sha(data))
+    assert dest.getvalue() == data
+    second.write_bytes(data[:-1] + b'!')
+    with pytest.raises(ValueError, match='^different$'):
+        release.compare_update(first, second, 'different')
 
 
 @pytest.mark.parametrize('kwargs', [dict(sources=('a', 'b')), dict(revisions=('a', 'b'))])
