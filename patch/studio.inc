@@ -140,10 +140,20 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         for (unsigned j = 0; j < COUNT; ++j) pans += v->copies.pan[j];
         protect = smooth_level((pans - 5) / 3) * (1 - .15f / x->width);
     }
-    /* In Spatial, add up to 20 points where the speakers overlap.
-     * At half scale this takes 115% to 130%, at full scale 130% to
-     * 150%. Keep the usual bass and treble limits and the same vetoes. */
-    float bias = x->automatic && id == ROOM_SPATIAL ? .20f * strength * (2 - strength) : 0;
+    /* A wide passage can keep the slow meter closed into the next phrase.
+     * In Spatial's midrange, also try the recent mix through both guards.
+     * Ignore small differences and ease the backing in faster when the
+     * two estimates are far apart. Keep the slow meter for bass and treble. */
+    float bias = 0, recover = 0;
+    if (x->automatic && id == ROOM_SPATIAL) {
+        width_meter now = { v->meter.share, v->meter.share };
+        float recent = width_scale(&now, 1, .28f);
+        float extra = unit((recent - strength - .05f) / .95f);
+        float mid = strength + extra;
+        /* Midrange still reaches 130% at half scale and 150% at full. */
+        bias = x->width * extra + .20f * mid * (2 - mid);
+        recover = .15f * smooth_level(2 * extra);
+    }
     float treble = id != ROOM_DIRECT && x->dynamics == DYNAMICS_AUTO ? 1.f / x->top : 0;
     float sum = 0, roots = 0, diffuse = 0, attacks = 0;
     four last = { 0 }, prior = { 0 };
@@ -251,7 +261,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         float applied = b->width;
         float squared = applied * applied;
         if (x->automatic) {
-            float step = squared > b->width_power ? settle : retreat;
+            float step = squared > b->width_power ? settle + guard * recover : retreat;
             /* Ease into the faster response as the band loses its
              * common signal or resolves into one source. A strong pan
              * can also expose old width before the estimate settles. */

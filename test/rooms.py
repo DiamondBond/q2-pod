@@ -861,13 +861,23 @@ def auto_width(process, rate):
         # when the side is half the centre is 130%, Studio's is 115%.
         limits = [(147, 150.1), (127, 132), (100, 110)] if room == 3 else [
             (128, 130.1), (113, 117), (100, 105)]
+
+        def width_limit(part):
+            strength = np.linalg.norm(wide[part]-dry[part])
+            assert strength > .01, (room, part)
+            return 100 + 50*np.linalg.norm(auto[part]-dry[part])/strength
+
         for i, (lo, hi) in zip((0, 2, 4), limits):
             end = (i+1)*n
-            part = slice(end-rate//2, end)
-            strength = np.linalg.norm(wide[part]-dry[part])
-            assert strength > .01, (room, i)
-            limit = 100 + 50*np.linalg.norm(auto[part]-dry[part])/strength
+            limit = width_limit(slice(end-rate//2, end))
             assert lo <= limit <= hi, (room, i, limit)
+        if room == 3:
+            # When the wide treble stops, the midrange backing can open
+            # before the whole-mix average catches up. Keep the onset dry.
+            start = 2*n + (1428 if rate == 48000 else 1427)
+            onset = width_limit(slice(start, start+rate//10))
+            recovered = width_limit(slice(start+4*rate//10, start+rate//2))
+            assert onset < 103 and 120 < recovered < 132, (rate, onset, recovered)
         for i in (1, 3):
             part = slice(i*n+rate//3, (i+1)*n)
             for y in (wide, auto):
