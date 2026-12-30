@@ -976,15 +976,15 @@ def test_the_clock_row_is_the_lock_clock_s_setting(fw, large):
     assert (value, C.string_at(section), C.string_at(key)) == (1 - large, b'Q2POD', b'LOCKCLOCK')
 
 
-@pytest.mark.parametrize('saved, text', [(0, 'Slider: Classic'), (1, 'Slider: Off'), (2, 'Slider: Flat')])
-def test_the_slider_row_steps_flat_classic_and_off(fw, saved, text):
-    """At a Glance's Slider row steps Q2POD LOCKSLIDER: 0 Flat, 1 Classic, 2 Off, and round."""
+@pytest.mark.parametrize('saved, text', [(0, 'Slider: Classic'), (1, 'Slider: Glass'), (3, 'Slider: Off'), (2, 'Slider: Flat')])
+def test_the_slider_row_steps_flat_classic_glass_and_off(fw, saved, text):
+    """At a Glance's Slider row steps Q2POD LOCKSLIDER: 0 Flat, 1 Classic, 3 Glass, 2 Off, and round."""
     Picker(fw, [b'screensaver_default'], LOCKLAYOUT='1', LOCKSLIDER=str(saved))
     n = len(fw.calls())
     for _, click in handlers(fw, EVT_CLICK):
         click()
     (value, section, key, *_), = [args for args in calls_since(fw, n, 'write_int_config') if C.string_at(args[2]) == b'LOCKSLIDER']
-    assert (value, C.string_at(section), C.string_at(key)) == ((saved + 1) % 3, b'Q2POD', b'LOCKSLIDER')
+    assert (value, C.string_at(section), C.string_at(key)) == ({0: 1, 1: 3, 3: 2, 2: 0}[saved], b'Q2POD', b'LOCKSLIDER')
     assert text in row_texts(fw, n)
 
 

@@ -773,7 +773,7 @@ enum {
     POD_LOCKLAYOUT, /* the Lock Screen's Layout: 1 At a Glance (lock_glance.c), else Default */
     POD_LOCKGROUND, /* At a Glance's Background: 0 Cover Colour, 1 Plain, 2 Blurred Cover */
     POD_LOCKSLIDER, /* At a Glance's Slider: 0 (default) Flat, 1 Classic, the grey slider and its
-                       shine, 2 Off, none while Return or the wheel unlocks */
+                       shine, 2 Off, none while Return or the wheel unlocks, 3 Glass */
     POD_LOCKRETURN, /* the Lock Screen's Return Unlocks: 1 (default) Return unlocks, 0 nothing */
     POD_LOCKWHEEL, /* At a Glance's Wheel Unlocks: 1 the wheel moves the knob, 0 (default) volume */
     POD_SAMPLERATE, /* Status Bar: show the audio output rate when it fits */
@@ -1378,6 +1378,11 @@ void glance_poll(void), glance_cover(widget_t *cover);
 int glance_paint(widget_t *w, canvas_t *canvas);
 int lockscreen_touch(widget_t *wm, event_t *e, unsigned type);
 int glance_wheel(widget_t *wm, unsigned type, unsigned key);
+/* lock_glass.c: Slider: Glass's pill, and the shade behind the clock over a picture */
+int pill_cover(int x, int y, int w, int h) __attribute__((const));
+int lock_glass(void **kept, canvas_t *canvas, int w, int h, int again, int soft, int pale);
+int lock_shade_need(canvas_t *canvas, int pale);
+void lock_shade(canvas_t *canvas, unsigned rgb, int a, int h);
 void info_poll(void);          /* lockscreen.c: the lit lock screen's song lines and timers */
 int xfade_page(widget_t *top); /* crossfade.c */
 int ipod_battery(void);        /* theme_engine.c: IPOD BATTERY, 0 Icon, else a percentage */

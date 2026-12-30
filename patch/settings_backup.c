@@ -523,7 +523,10 @@ static void settings_file(backup *b, int restore) {
         if (b->value[DSP_SLOTS + 1] > ROOM_STUDIO + 1 || b->value[CONTRAST_DEV_SLOTS])
             layout = LAYOUT_DIRECT;
         if (ok && !missing) {
-            const char *ask = layout >= LAYOUT_TITLE /* 2.0.7 and earlier refuse these */
+            int glass = 0; /* Slider: Glass, 3, in a slot whose firmware knew 0 to 2 */
+            for (unsigned i = 0; i < sizeof portable; ++i)
+                if (portable[i] == POD_LOCKSLIDER) glass = b->value[EXTRA + i] == 4;
+            const char *ask = layout >= LAYOUT_TITLE || glass /* 2.0.7 and earlier refuse these */
                                   ? tr("Replace backup?\nOlder versions can't import it.")
                                   : tr("Replace the settings backup?");
             if (confirm_over(ask, tr("Replace"), 0) != 10) return;

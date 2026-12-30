@@ -111,12 +111,12 @@ m,_,_,_,_=lock_page({'LOCKLAYOUT':'1'}); row,button,label=layout_row(m,1)
 assert len(m.nodes[named(m,m.top,'scroll_view')]['children'])==10 and m.nodes[label]['text']=='Layout: At a Glance'  # no Clock
 assert [m.nodes[layout_row(m,i)[2]]['text'] for i in (2,3,4)]==['Background: Cover Colour','Slider: Flat','Return Unlocks']
 assert m.nodes[layout_row(m,5)[2]]['text']=='Wheel Unlocks'; passed()  # off until set: the wheel stays the volume
-# Background steps its three values, Slider its three (Q2POD LOCKSLIDER: Flat, Classic, Off)
+# Background steps its three values, Slider its four (Q2POD LOCKSLIDER: Flat, Classic, Glass, Off)
 m,_,_,_,_=lock_page({'LOCKLAYOUT':'1'}); row,button,label=layout_row(m,2)
 for want in ('Background: Plain','Background: Blurred Cover','Background: Cover Colour'):
     m.calls=[]; f,ctx=m.handler(button,O['EVT_CLICK']); assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0 and m.nodes[label]['text']==want
 row,button,label=layout_row(m,3)
-for value,want in ((1,'Slider: Classic'),(2,'Slider: Off'),(0,'Slider: Flat')):
+for value,want in ((1,'Slider: Classic'),(3,'Slider: Glass'),(2,'Slider: Off'),(0,'Slider: Flat')):
     m.calls=[]; f,ctx=m.handler(button,O['EVT_CLICK']); assert m.call(address=f,args=(ctx,m.event,0,0),gap=0)==0 and m.nodes[label]['text']==want
     assert [(c[1],m.text(c[2]),m.text(c[3])) for c in m.calls if c[0]=='write_int_config']==[(value,'Q2POD','LOCKSLIDER')]
 passed()

@@ -2,6 +2,8 @@
 
 - **2.1.6**:
   - In **EQ → Advanced → Presets → Save editor preset**, save **Studio**, **Spatial** or **Presets Off** with each EQ. **Keep current** leaves the DSE preset alone. The editor and shortcut now call Realistic Surround **DSE**.
+  - Lock Screen: under **At a Glance**, **Slider** adds **Glass**: a see-through slider, larger text, and a soft shade that keeps the clock readable over your picture. **Flat** stays the default.
+  - Lock Screen: a song that starts while **At a Glance** shows your picture or the large clock no longer flashes its cover and title over it.
 - **2.1.5**:
   - **Diamond Sound Engine (DSE)**
     - In [**Playback → DSE**](https://diamondbond.github.io/q2-pod/guide/#dse), **Presets** replaces **Room**. Choose **Presets → Off** to use **Smart Width**, **Dynamics** and **Spectral Contrast** without a room. If you had **Room** set to **Off**, it stays off.
