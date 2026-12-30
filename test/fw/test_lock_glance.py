@@ -701,6 +701,17 @@ def test_the_knob_follows_the_finger_and_springs_back_short_of_the_end(fw, mcl, 
     assert g.timers.of(fw, 'unlock') == [] and fw.calls('saver_unlock') == []
 
 
+def test_the_knob_dragged_back_past_its_rest_stays_at_rest(fw, mcl, now):
+    g = Glance(fw, mcl, queue=1)
+    fronted(fw)
+    touch(fw, DOWN, KNOB_X + 33, 258)
+    touch(fw, MOVE, KNOB_X + 33 + 60, 258)
+    assert knob(fw, g) == KNOB_X + 60
+    assert touch(fw, MOVE, KNOB_X + 33 - 20, 258) == 1 and knob(fw, g) == KNOB_X  # 20 px left of where it was grabbed
+    touch(fw, MOVE, KNOB_X + 33 + 100, 258)
+    assert knob(fw, g) == KNOB_X + 100  # the finger still has it
+
+
 @pytest.mark.parametrize('end', [UP, ABORT])
 def test_let_go_past_five_eighths_unlocks_through_stock_s_own_handler(fw, mcl, now, end):
     g = Glance(fw, mcl, queue=1)
@@ -849,7 +860,21 @@ def test_the_hold_is_the_clock_s_with_a_queue_alone(fw, mcl, now, queue, x, y):
     assert g.timers.of(fw, 'turn') == []
 
 
-@pytest.mark.parametrize('dx, dy, flips', [(14, 0, True), (15, 0, False), (0, -15, False), (-14, 14, True)])
+@pytest.mark.parametrize('y, holds', [(43, False), (44, True), (169, True), (170, False)])
+def test_the_large_clock_is_held_in_its_own_band_alone(fw, mcl, now, y, holds):
+    """Flipped to the large clock: its band is y 44 to 169, and the song view's corner (y under 80) holds no more."""
+    ms = Clock(fw, 5000)
+    g = Glance(fw, mcl, queue=1)
+    fronted(fw)
+    flip(fw, g, ms)
+    assert g.boxes()['time'][1] == 50  # the large clock
+    held = len(g.timers.of(fw, 'turn'))
+    touch(fw, DOWN, 100, y)
+    assert len(g.timers.of(fw, 'turn')) == held + holds
+
+
+@pytest.mark.parametrize('dx, dy, flips', [(14, 0, True), (15, 0, False), (0, -15, False), (-14, 14, True),
+                                           (-15, 0, False), (0, 15, False)])
 def test_a_finger_moving_off_the_clock_lets_the_hold_go(fw, mcl, now, dx, dy, flips):
     Clock(fw, 5000)
     g = Glance(fw, mcl, queue=1)
@@ -913,6 +938,15 @@ def test_a_tick_back_moves_the_knob_back_and_never_past_its_rest(fw, mcl, now):
     assert knob(fw, g) == KNOB_X
 
 
+def test_a_tick_under_a_finger_on_the_knob_moves_nothing(fw, mcl, now):
+    g = Glance(fw, mcl, queue=1)
+    fronted(fw)
+    touch(fw, DOWN, KNOB_X + 33, 258)
+    touch(fw, MOVE, KNOB_X + 33 + 50, 258)
+    assert [wheel(fw) for _ in range(3)] == [1, 1, 1]  # taken; three forward ticks would unlock a knob left alone
+    assert knob(fw, g) == KNOB_X + 50 and g.timers.of(fw, 'unlock') == []
+
+
 def test_ticks_short_of_the_end_go_back_a_second_after_the_last(fw, mcl, now):
     g = Glance(fw, mcl, queue=1)
     fronted(fw)
@@ -924,6 +958,24 @@ def test_ticks_short_of_the_end_go_back_a_second_after_the_last(fw, mcl, now):
     ms.now += 1
     tick(fw)
     assert knob(fw, g) == KNOB_X and fw.calls('saver_unlock') == []
+
+
+def test_the_wheel_s_rest_takes_the_knob_from_neither_a_finger_nor_the_unlock(fw, mcl, now):
+    """A tick, then a slide that outlasts the tick's second: the knob stays under the finger; let go past five eighths
+    it unlocks, and the rest coming round again before the unlock runs leaves the knob at the end."""
+    ms = Clock(fw, 5000)
+    g = Glance(fw, mcl, queue=1)
+    fronted(fw)
+    wheel(fw)  # a step on, its rest armed
+    touch(fw, DOWN, KNOB_X + STEP + 33, 258)
+    touch(fw, MOVE, KNOB_X + 33 + 150, 258)
+    ms.now += 1000
+    tick(fw)
+    assert knob(fw, g) == KNOB_X + 150
+    touch(fw, UP, KNOB_X + 33 + 150, 258)
+    tick(fw)
+    assert knob(fw, g) == KNOB_X + TRAVEL
+    assert run(fw, g, 'unlock') == RET_OK and [args[:2] for _, args in fw.calls('saver_unlock')] == [(0x7700, 0)]
 
 
 def test_ticks_before_the_screen_went_dark_do_not_add_to_the_next_ones(fw, mcl, now):
