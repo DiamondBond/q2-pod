@@ -1688,11 +1688,41 @@ def test_the_saved_row_art_choice_decides_whether_classic_needs_a_restart(fw, st
     assert not restart(CLASSIC)
 
 
-def test_a_bad_saved_layout_falls_back_to_the_preset(fw, st):
+# A look Modern takes: round corners, Full, Now Playing's layout 2, the other fields 0; palette 0, no Custom colour
+MODERN_LOOK = b'01010200000000000000' b'00' b'000000'
+# an accent Modern doesn't offer, though its schemes have a row for it
+NOT_MODERNS_ACCENT = next(v for v in range(len(theme_of(MODERN)['schemes'])) if not theme_of(MODERN)['accents'] >> v & 1)
+
+
+def test_a_sound_saved_layout_is_recalled_over_the_preset(fw, st):
     ui, page, _ = theme_picker(fw, ROUNDED=1, HOME=1)
-    remember_looks(fw, **{f'LOOK_{MODERN}_': b'99' + b'0' * 26})
+    remember_looks(fw, **{f'LOOK_{MODERN}_': MODERN_LOOK})
+    pick(ui, page, theme_of(MODERN))
+    assert (st('rounded').value, st('home').value, st('np_centred').value) == (1, 1, 2)
+
+
+@pytest.mark.parametrize('look', [
+    b'99' + b'0' * 26,
+    MODERN_LOOK[:2] + b'1x' + MODERN_LOOK[4:],                        # Home is no number
+    MODERN_LOOK[:6] + b'%02d' % NOT_MODERNS_ACCENT + MODERN_LOOK[8:],  # an accent Modern doesn't offer
+    MODERN_LOOK[:20] + b'1x' + MODERN_LOOK[22:],                      # the palette is no number
+    MODERN_LOOK[:20] + b'16' + MODERN_LOOK[22:],                      # a palette past the last
+    MODERN_LOOK[:27] + b'g',                                          # the colour isn't hex
+])
+def test_a_bad_saved_layout_falls_back_to_the_preset(fw, st, look):
+    ui, page, _ = theme_picker(fw, ROUNDED=1, HOME=1)
+    remember_looks(fw, **{f'LOOK_{MODERN}_': look})
     pick(ui, page, theme_of(MODERN))
     assert (st('rounded').value, st('home').value, st('np_centred').value) == (0, 0, 1)
+
+
+def test_a_look_the_flash_refuses_to_keep_says_so(fw):
+    theme_picker(fw)
+    toasts = []
+    fw.mock('navigator_to_with_context', lambda path, info, *_: toasts.append(C.string_at(info + 8)))
+    fw.mock('toolsWriteConfig', lambda *_: -1)
+    fw.fn('theme_remember', None)()
+    assert toasts == [b'Could not save setting']
 
 
 def test_picking_the_running_theme_changes_nothing(fw):
@@ -2056,6 +2086,16 @@ def test_an_installed_theme_comes_back_with_the_corners_and_accent_it_was_left_w
     fw.fn('theme_pick__pick_lines', None, C.c_int)(palette)
     written = [v for k, v in writes(fw) if k == 'ROUNDED']
     assert written == [0] and [v for k, v in writes(fw) if k == 'THEME_ACCENT'][-1:] == [at]
+
+
+@pytest.mark.parametrize('stored', [{}, {'THEME_ID': b'../slate'}], ids=['no id', 'not an id'])
+def test_an_installed_theme_without_a_usable_id_remembers_no_look(fw, stored):
+    theme = theme_txt(b'corners 8 2 2')
+    ThemeCard(fw, [('slate', theme)], {PICK: theme})
+    theme_picker(fw, THEME=COMPACT, THEME_ID=b'slate')
+    saved = remember_looks(fw, **stored)
+    fw.fn('theme_remember', None)()
+    assert not any(k.startswith(b'LOOK_') for k in saved)
 
 
 def test_picking_an_installed_theme_again_writes_its_own_look_before_the_restart(fw, st):
