@@ -63,6 +63,9 @@ HOOKS = {
     'localmusic_page_init': (0x538e54, 'ringnav_localmusic', 'localmusic'),
     # Library lists: an Unknown row with no songs is dropped
     'load_localclass_list': (0x51702c, 'ringnav_localclass', 'localclass'),
+    # Keep Genres in place while its albums have the showlist and when the page comes back.
+    'localmusic_localclass_row_bind': (0x4b3828, 'ringnav_class_row', 'class_row'),
+    'localmusic_localclass_page_on_foreground': (0x4b30b4, 'ringnav_class_front', 'class_front'),
     'toolsQueryDbTableAndSort': (0x5deef4, 'ringnav_sorted_query', 'sorted_query'),
     'library_name_cmp_pinyin': (0x5d0808, 'ringnav_name_cmp_pinyin', 'name_cmp_pinyin'),
     'library_name_cmp': (0x5d1120, 'ringnav_name_cmp', 'name_cmp'),
@@ -1110,7 +1113,7 @@ GENRE_ALBUMS = ((0x4b21fc, 0x24060080, 0xafa2001c),   # sw v0,28(sp) (row), then
 COVER_PAUSE = ((0x4acfc0, 0xac430000, 0), (0x4a3aa0, 0xac430000, 0), (0x4a9d90, 0xac430000, 0))
 # Albums' list form binds a row only while its index is under the showlist's size, as the grid form does: stock's
 # on_load_data (0x4a57c8) bound one past the end (sltu $2,size,index; beqz). See docs/internals.md#albums-row-bound.
-# ponytail: stock's other table binds with that bound are left; no list of its own is swapped in under them.
+# The class page guards its rows in ringnav_class_row while a genre's albums own the showlist.
 ALBUM_ROW_BOUND = ((0x4a5818, 0x0050102b, 0x0202102b),   # sltu $2,$2,$16 -> sltu $2,$16,$2
                    (0x4a581c, 0x10400009, 0x14400009))   # beqz $2,bind -> bnez $2,bind
 # The playlist, album and favourite-tracks threads' done store (sb $3,0($2) -> nop): their hooks
@@ -2607,6 +2610,8 @@ FUNCTIONS = {
 }
 # Local stock routines in the SHA-256-pinned V1.39 executable.
 PRIVATE_FUNCTIONS = {
+    'localmusic_localclass_row_bind': HOOKS['localmusic_localclass_row_bind'][0],
+    'localmusic_localclass_page_on_foreground': HOOKS['localmusic_localclass_page_on_foreground'][0],
     'text_edit_width': 0x664870,
     'tools_fix_kana_combining_marks': HOOKS['tools_fix_kana_combining_marks'][0],
     'library_name_cmp_pinyin': 0x5d0808,
