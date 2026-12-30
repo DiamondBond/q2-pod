@@ -154,11 +154,15 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
   .features summary { min-height: 54px; font-size: 16px; }
 }
 
-.players, #themes, #emulator { margin-top: 16px; scroll-margin-top: 72px; border-radius: 18px; background: var(--soft); }
+.players, .theme-links a, #emulator { margin-top: 16px; scroll-margin-top: 72px; border-radius: 18px; background: var(--soft); }
+.theme-links { display: flex; flex-wrap: wrap; column-gap: 16px; }
+.theme-links a { flex: 1 1 16rem; }
+.theme-links #themes { flex: 2 1 20rem; }
+.theme-links img { width: 90px; height: auto; border-radius: 4px; }
 .browse { display: flex; align-items: center; gap: 14px; cursor: pointer; padding: 18px 24px; font-weight: 600; }
 #themes::before { content: ""; flex: none; width: 18px; height: 18px; margin-inline-end: 39px; border-radius: 50%; background: #4c92dc; box-shadow: 13px 0 #ffb344, 26px 0 #fb94bd, 39px 0 #61bda8; }
 .browse::after { content: ""; flex: none; width: 9px; height: 9px; margin-inline-start: auto; border: solid var(--muted); border-width: 2px 2px 0 0; transform: rotate(45deg); }
-#themes:hover, #emulator:hover, .players:has(summary:hover), #apps > details > summary:hover { text-decoration: none; box-shadow: inset 0 0 0 1px var(--line); }
+.theme-links a:hover, #emulator:hover, .players:has(summary:hover), #apps > details > summary:hover { text-decoration: none; box-shadow: inset 0 0 0 1px var(--line); }
 
 /* DSE */
 #dsp .head { margin-bottom: 30px; text-wrap: balance; }
@@ -563,7 +567,10 @@ html:lang(ar) { letter-spacing: normal; }
       <figure><a href="https://github.com/DiamondBond/q2-rockwheel"><img src="img/rockwheel.png" width="375" height="320" loading="lazy" data-t="rockwheelAlt" alt="RockWheel on the Q2: Now Playing, with the cover, title and time"></a><figcaption><b><a href="https://github.com/DiamondBond/q2-rockwheel">RockWheel</a></b><span data-t="rockwheelText">The iPod’s menus, Cover Flow and Live Lyrics, built on Rockbox.</span></figcaption></figure>
     </div>
   </details>
-  <a id="themes" class="browse" href="themes/" data-t="browseThemes">Browse 30+ themes</a>
+  <div class="theme-links">
+    <a id="themes" class="browse" href="themes/" data-t="browseThemes">Browse 30+ themes</a>
+    <a class="browse" href="themes/?collection=core&amp;screen=home"><img src="themes/img/core.png" width="758" height="320" loading="lazy" alt=""><bdi>Core</bdi></a>
+  </div>
 
   <section id="dsp" aria-labelledby="dsp-title">
     <div class="head reveal">

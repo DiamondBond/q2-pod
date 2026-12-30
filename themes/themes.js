@@ -40,9 +40,9 @@
     button.querySelector('svg').setAttribute('aria-hidden', 'true')
     count(button, themes.filter(c => !key || c.categories.includes(key)).length)
   }
-  const noun = c => c.categories.includes('paired') ? 'look' : 'variant'
-  // Light & dark lists the bundles, so the Collections list leaves them out.
-  for (const c of collections.filter(c => noun(c) === 'variant')) {
+  const noun = c => !c.categories.includes('paired') ? 'variant' : variants(c.package).length > 2 ? 'preview' : 'look'
+  // A bundle with variants belongs in Collections as well as Light & dark.
+  for (const c of collections.filter(c => noun(c) !== 'look')) {
     const button = filterButton($('#collections'), 'collection', c.package, c.name)
     count(button, variants(c.package).length)
   }

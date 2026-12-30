@@ -23,9 +23,9 @@ builtins = {
     "classic-modern": ("Classic Modern", "device/cm-home.png", "device/cm-playing.png"),
 }
 # Editorial picks. A new theme appears automatically, even before it has a caption.
-featured = "q2-prism q2-midnight vinyl-shelf after cupertino-32 carbon sorbet atelier marquee luminous-var unix dial vinyl-strobe winamp neo cassette classic bunny-bow".split()
+featured = "core q2-prism q2-midnight vinyl-shelf after cupertino-32 carbon sorbet atelier marquee luminous-var unix dial vinyl-strobe winamp neo cassette classic bunny-bow".split()
 categories = {
-    "contemporary": "cupertino cupertino-32 atelier neo q2-midnight q2-prism".split(),
+    "contemporary": "cupertino cupertino-32 atelier neo q2-midnight q2-prism core".split(),
     "retro": "walkman zune winamp luna-xp cassette".split(),
     "type": "oled terminus paper bunny-bow atelier sorbet marquee carbon".split(),
     "records": "cd-noir dial liquid-disc vinyl-strobe luminous-var vinyl-shelf carbon after monodeck".split(),
@@ -58,6 +58,8 @@ captions = {
     "q2-midnight": "Charcoal menus beside the playing cover, with twelve accents that carry into Quick Settings.",
     "q2-prism": "Smoked glass controls over the cover’s colours, with twelve accents and album art filling half of Home.",
     "q2-prism-light": "Glass controls over the cover’s colours on a pale page, with twelve accents and album art filling half of Home.",
+    "core": "A blue highlight on charcoal. Split Home shows the cover and song beside the menu.",
+    "core-light": "The same blue highlight on white, with dark text and a square cover.",
     "cd-noir": "A gunmetal CD player with a dark track display.",
     "cd-noir-light": "A cream CD player with a pale green track display.",
     "liquid-disc": "The cover spins at the centre of an iridescent record on a dark background. Split Home puts the cover beside the menu.",
@@ -125,6 +127,7 @@ def image(path, side, title):
 
 def cards(key):
     credit, link, bundle = "Q2 Pod", "", False
+    colours = []
     groups = [k for k, items in categories.items() if key in items]
     looks = []
     spins = locked = False
@@ -148,7 +151,11 @@ def cards(key):
         if (level == "6") != bundle or (level == "5") != (bool(looks) and not bundle):
             sys.exit(f"Check the level and variants for {key}")
         if bundle:  # its first look is the default variant in dark mode, then the same in light mode
-            looks = [("dark", "Dark"), ("light", "Light"), *looks[1:]]
+            dark, light = "Dark", "Light"
+            if key == "core":
+                colours = [label for _, label in looks]
+                dark, light = f"{colours[0]} (dark)", f"{colours[0]} (light)"
+            looks = [("dark", dark), ("light", light), *looks[1:]]
         url = f"https://github.com/DiamondBond/q2-pod-themes/releases/download/{key}-{version}/{key}.zip"
         if url in releases:
             link = f'<a class="download" href="{url}">Download {escape(name)} ZIP</a>'
@@ -210,7 +217,8 @@ def cards(key):
             notes.append("This preview shows Q2 Pod 2.1.2. Earlier versions leave out the blur and raised controls.")
         if key == "unix":
             notes.append("For this terminal layout, choose <b>Appearance → Home Screen → Layout → Full</b>.")
-        tag = f'<span class="variants">{len(looks)} {"looks" if bundle else "variants"}</span>' if looks else ""
+        count = f'{len(colours)} colours' if colours else f'{len(looks)} {"looks" if bundle else "variants"}'
+        tag = f'<span class="variants">{count}</span>' if looks else ""
         if key in builtins:
             tag = '<span class="included">Built-in</span>'
         # One download per package. Variant cards share the first card's instructions and link.
@@ -223,7 +231,9 @@ def cards(key):
                 else:
                     one = f'One {escape(name)} download will include {what}.'
                 one += f' Choose <b>{escape(name)}</b> in <b>Appearance → Theme</b>, then switch in <b>Appearance → {"Light Mode" if bundle else "Variant"}</b>.'
-                if bundle and len(looks) > 2:
+                if colours:
+                    one += f' For any of the {len(colours)} colours, select <b>Appearance → Variant</b> and confirm <b>Restart</b>. The default is {escape(colours[0])}.'
+                elif bundle and len(looks) > 2:
                     one += f' Choose {" or ".join(f"<b>{escape(label)}</b>" for _, label in looks[2:])} in <b>Appearance → Variant</b>.'
                 package = f'<div class="package"><p>{one}</p>{link}</div>'
             elif link:
