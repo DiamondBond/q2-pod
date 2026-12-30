@@ -41,6 +41,10 @@ class Config:
         C.memmove(out, v + b'\0', len(v) + 1)
 
 
+class Feed(C.Structure):
+    _fields_ = [('value', C.c_int), ('unavailable', C.c_int)]
+
+
 class Shared:
     """The ints in tmpfs demo shares with hciplayer: made under `.tmp`, written whole, mapped and renamed
     into place. files: each renamed path's mapped cell, which reads as the file's zero until written; renamed:
@@ -55,7 +59,8 @@ class Shared:
 
     def open(self, path, *_):
         fd = 10 + len(self.made)
-        self.made[fd] = (C.string_at(path).decode(), C.c_int(0))
+        name = C.string_at(path).decode()
+        self.made[fd] = (name, Feed() if name == '/tmp/q2crossfeed.tmp' else C.c_int(0))
         return fd
 
     def rename(self, old, new, *_):

@@ -11,7 +11,7 @@
 
 /* Modified for Spatial, Studio, adaptive Dynamics, quiet gaps, stereo placement,
  * long decay detection, the grouped delay search, smoother synthesis and
- * a wider 44.1 kHz passband. Includes Spatial depth, gap and beat history
+ * a wider 44.1 kHz passband. Includes Spatial depth, gap and chord beat history
  * and treble protection for the shared attack detector. Band edges and
  * detector time constants follow the room rate.
  * Included by surround.c for its packed stereo FFT.
@@ -37,7 +37,7 @@ typedef struct {
     covariance band;
     float energy, mid, side, width, width_power, rise, detail;
     float side_send, motion, last_phase, turning;
-    float phase, turn, focus, rebound;
+    float phase, turn, focus, rebound, falls;
 } spatial_bin;
 /* Boundaries between FFT lines at 48 kHz. The copy detector covers
  * whole bands at both rates. Size its history for the finer grid. */
@@ -525,6 +525,19 @@ static void spatial_decay(spatial *x) {
          * average. Shallow fluctuations also occur during a slow fade. */
         tail = smooth_level((.50f - depth) / .25f) * smooth_level((fall - .10f) / .20f) *
                smooth_level((1 - fall) / .30f);
+        /* A chord and its harmonics can dip in both ranges together.
+         * Use the previous hop's beat history and slow power so the dip
+         * itself cannot hide the notes responsible for it. */
+        if (tail) {
+            float beats = 0, total = 0;
+            for (unsigned j = 0; x->edges[j] <= 4 * x->body; ++j) {
+                if (x->edges[j + 1] <= x->bass + 1) continue;
+                const spatial_bin *b = x->stream.bin + j;
+                total += b->mid;
+                if (b->falls > .04f && b->rebound > .01f) beats += b->mid;
+            }
+            if (beats > .5f * total) tail = 0;
+        }
     }
     if (low > floor && high > floor && mid && mid < .90f * s->average && slow > tail) tail = slow;
     s->centre[s->next] = mid;

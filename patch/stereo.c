@@ -9,8 +9,9 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Modified for adaptive width, peak holds, Dynamics outside DSE and the
- * inlined width matrix. The stereo stage in hciplayer, after EQ, Mono Audio and Swap L/R. */
+/* Modified for adaptive width, peak holds, Dynamics outside DSE, room fallback
+ * gain and the inlined width matrix. The stereo stage in hciplayer, after
+ * EQ, Mono Audio and Swap L/R. */
 #include "peq.h"
 #include "width.h"
 
@@ -362,6 +363,12 @@ static void output(stereo_dsp *d, float *a, unsigned frames, int level, float *d
     stereo_output out = { dry, r->choice, r->choice ? 0 : r->left, d->cut };
     int room = level == FEED_SURROUND;
     shape_run(d, a, frames, dry);
+    /* Keep the gain slide out of the Dynamics detector. */
+    for (unsigned i = 0; i < frames && ramp_on(&d->fallback); ++i) {
+        float gain = 1 - advance(&d->fallback);
+        a[2 * i] *= gain;
+        a[2 * i + 1] *= gain;
+    }
     unsigned n = 0;
     if (d->room) n = surround_run(d, a, frames, level, &out);
     /* Crossfeed plays on until the loader has the room. surround_run then blends the two. */
@@ -399,6 +406,13 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
     if (smart) width = 0;
     int room = level == FEED_SURROUND;
     if (!d->started) d->hold = d->dip = 0;
+    /* Match the rooms' typical level (-8 dB, -6 dB for legacy Room Off).
+     * Start at that level on a new track. Slide only for live changes. */
+    if (d->unavailable) {
+        float gain = id == ROOM_DIRECT ? .5012f : .39810717f;
+        float cut = room ? 1 - gain : 0;
+        if (!d->started || cut != d->fallback.to) slide(&d->fallback, room, cut, fade);
+    }
     if (!room && d->request) room_cancel(d);
     float extra = smart ? (percent - 100) * .01f : 0;
     /* Both rooms measure coherence and attacks before routing each band.

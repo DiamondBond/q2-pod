@@ -38,7 +38,7 @@ static rect_t panel_box(void) {
 
 /* A stopped player can be set up before plugging in. Only the headphone effect
  * needs a particular output. */
-enum { NORMAL, NO_HEADPHONES, MONO_AUDIO, DSD, OTHER_PLAYER };
+enum { NORMAL, NO_HEADPHONES, MONO_AUDIO, DSD, OTHER_PLAYER, NO_ROOM };
 static int route(int starting_dse) {
     if (media_owner() != OWNER_LOCAL || media_receiving() || airplay_on()) return OTHER_PLAYER;
     int status = mclGetPlayStatus(), mono = !starting_dse && opt_on(0);
@@ -47,6 +47,7 @@ static int route(int starting_dse) {
         void *r = queue_now(&at, &n);
         if (r && dsd_path(P(r, REC_PATH))) return DSD;
         if (!mono && !headset_headphones()) return NO_HEADPHONES;
+        if (!mono && room_unavailable()) return NO_ROOM;
     }
     return mono ? MONO_AUDIO : NORMAL;
 }
@@ -72,7 +73,8 @@ static void ink(widget_t *w, int on, int quiet) {
     text_ink(w, 0xff000000u | rgb, INK_LABEL);
 }
 static void show(int i, const char *value, int on) {
-    int bypass = blocked(i) != 0;
+    /* The room selection still applies to the next supported track. */
+    int bypass = blocked(i) != 0 || (i == SURROUND && on && panel.route == NO_ROOM);
     widget_set_text_utf8(panel.value[i], bypass ? tr("Bypassed") : value);
     panel.active[i] = on && !bypass;
     for (unsigned k = 0; k < widget_count_children(panel.button[i]); ++k) {

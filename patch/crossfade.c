@@ -161,23 +161,28 @@ void auto_row(widget_t *label, int i) {
     hours_text(label, i);
 }
 
-/* An int shared with hciplayer's filter (and q2video): made whole under tmp and renamed, as the
+/* Words shared with hciplayer's filter (and q2video): made whole under tmp and renamed, as the
  * visualizer's tap is, then mapped; 0 if it cannot be made yet, so the caller tries next pass.
  * Written, not ftruncate'd: that allocates no page, so a full tmpfs would SIGBUS the first store.
  */
-static volatile int *shared_int(const char *tmp, const char *path) {
+static volatile int *shared_words(const char *tmp, const char *path, unsigned words) {
     void *p = (void *)-1;
-    int zero = 0, fd = open(tmp, 0x302, 0644); /* O_RDWR | O_CREAT | O_TRUNC (MIPS) */
+    int zero[FEED_WORDS] = { 0 };
+    int fd = open(tmp, 0x302, 0644); /* O_RDWR | O_CREAT | O_TRUNC (MIPS) */
+    unsigned bytes = words * sizeof(int);
     if (fd < 0) return 0;
-    if (write(fd, &zero, sizeof zero) == sizeof zero) {
-        p = mmap(0, sizeof(int), 3, 1, fd, 0); /* PROT_READ | PROT_WRITE, MAP_SHARED */
+    if (write(fd, zero, bytes) == (int)bytes) {
+        p = mmap(0, bytes, 3, 1, fd, 0); /* PROT_READ | PROT_WRITE, MAP_SHARED */
         if (p != (void *)-1 && rename(tmp, path)) {
-            munmap(p, sizeof(int));
+            munmap(p, bytes);
             p = (void *)-1;
         }
     }
     close(fd);
     return p != (void *)-1 ? p : 0;
+}
+static volatile int *shared_int(const char *tmp, const char *path) {
+    return shared_words(tmp, path, 1);
 }
 
 /* What waits for the DAC (docs/internals.md#wired-start) is opt in: a site missed keeps the old
@@ -257,13 +262,16 @@ void mono_sync(void) {
     }
 }
 
+static level_file feed;
+int room_unavailable(void) { return feed.flag && feed.flag[FEED_UNAVAILABLE]; }
+
 /* A level for hciplayer's filter, put in the chain while it is on, as Mono Audio's. The file is
  * written only when the level changes, and not made until one is on; one a demo before this left in
  * /tmp is written over. */
 static void level_sync(level_file *f, int level, const char *tmp, const char *path) {
     if (level) peq_chain();
     if (level == f->last && (f->flag || access(path, 0) != 0)) return;
-    if (!f->flag && !(f->flag = shared_int(tmp, path)))
+    if (!f->flag && !(f->flag = shared_words(tmp, path, f == &feed ? FEED_WORDS : 1)))
         return; /* nothing made yet: tried again at the next poll */
     *f->flag = f->last = level;
 }
@@ -271,7 +279,6 @@ static void level_sync(level_file *f, int level, const char *tmp, const char *pa
 /* Width and Dynamics follow every stereo output. The headphone effects share a selector, so a
  * preset or the 500 ms output poll can never ask hciplayer to run both at once. */
 void crossfeed_sync(void) {
-    static level_file feed;
     int level = pod_value(POD_CROSSFEED), mode = pod_value(POD_SURROUND);
     int width = pod_value(POD_WIDTH);
     if (surround_active(level, mode)) level = FEED_SURROUND;

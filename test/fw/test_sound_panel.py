@@ -6,6 +6,7 @@ import pytest
 from conftest import Config, O, key_event, pod_value, rgba
 from test_card_theme import DST, INDEX, card, start, theme_file  # noqa: F401 a fixture, by name
 from test_coverflow import Bitmaps, screen_pixels
+from test_crossfade import Shared
 from test_headset import source, speaker_on
 from test_nav_display_library import Hold, stand_in  # noqa: F401 a fixture, by name
 from test_nav_loop import STOP, Loop, keys, stock_bytes  # noqa: F401 fixtures, by name
@@ -821,6 +822,23 @@ def test_surround_tile_keeps_power_and_room_on_a_failed_write(fw, mode, key, lab
     p.click(3)
     assert p.labels(3) == ['DSE', label] and pod_value(fw, 'POD_ROOM') == 3
     assert p.text(p.dialog.children[-1]) == 'Could not save setting'
+
+
+def test_panel_tracks_room_availability_without_changing_the_preset(fw):
+    fw.mock('mclGetPlayStatus', lambda *_: 2)
+    fw.mock('mclGetOutputWay', lambda *_: 1)
+    p = Panel(fw, SURROUND=1, DYNAMICS=1)
+    shared = Shared(fw)
+    fw.fn('crossfeed_sync', None)()
+    feed = shared.files['/tmp/q2crossfeed']
+    setting = feed.value
+    feed.unavailable = 1
+    p.poll(500)
+    assert p.labels(3) == ['DSE', 'Bypassed'] and p.labels(2) == ['Dynamics', 'Low']
+    feed.unavailable = 0
+    p.poll(500)
+    assert p.labels(3) == ['DSE', 'Studio'] and feed.value == setting
+    assert not fw.calls('write_int_config')
 
 
 def test_panel_tracks_the_output_and_resumes_surround_without_a_write(fw):

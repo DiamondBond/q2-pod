@@ -14,7 +14,8 @@
  * and angle loads, Spatial depth, quiet treble decays and beats between
  * unequal or centred notes, including fast beats and repeated strikes.
  * Match detector frequencies and response times across room rates.
- * Keep unequal stereo pairs steady across two FFT lines. */
+ * Keep unequal stereo pairs steady across two FFT lines and recognise
+ * deep beats in sustained chords. */
 
 /* The bass drum needn't make the voice louder to count as an attack.
  * A decaying peak rejects repeated cycles. A note sliding between bands
@@ -128,11 +129,22 @@ static float track_pair(spatial *x, spatial_bin *b, unsigned lo, unsigned hi, fl
 /* Centred notes beat without changing phase between ears. Count repeated
  * recoveries from below the slow mean in a sustained narrow band. A fresh
  * attack well above the slow mean clears the history at once. */
-static float beat_recovery(const spatial *x, spatial_bin *b, float power, float match, int dip) {
-    /* Two held notes give a sinusoid in band power. Its peak relative
-     * to the updated fast average is at most 2 - .24 = 1.76. Leave a
-     * small margin, then let a new strike through on the very same hop. */
-    if (!match || power > 3 * b->mid || (dip && power > 1.8f * b->energy)) {
+static float beat_recovery(const spatial *x, spatial_bin *b, float power, float match, int dip,
+                           float peak) {
+    /* A chord can exceed the two-note bound of 1.76 times the fast
+     * average. Look for repeated steep falls as well as rises. Ignore
+     * the end of a decay once the fast average has fallen away too. */
+    int falling = power < .55f * b->energy && b->energy > .1f * b->mid;
+    b->falls = track_power(x, b->falls, falling, .02f);
+    float deep = smooth_level((b->falls - .04f) * 15);
+    if (deep) {
+        /* Other harmonics can fill the neighbouring bands. Require a
+         * narrow peak within this band so a broadband hit still passes. */
+        float local = deep * smooth_level((peak / (power + 1e-12f) - .70f) * 5);
+        if (local > match) match = local;
+    }
+    int strike = power > 3 * b->mid || (dip && power > 1.8f * b->energy);
+    if (!match || power > 4.5f * b->mid || (strike && !deep)) {
         b->rebound = 0;
         return 0;
     }
@@ -287,7 +299,8 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         float focus = j < 2 ? v->bass_focus : b->focus;
         float match = check_pairs ? smooth_level((focus - .87f) * 14) : 0;
         float steady = j < 2 ? 0 : smooth_level((b->turn - .001f) * 250) * match * narrow;
-        float beat = beat_recovery(x, b, p, match, dip) * narrow;
+        float peak = hi - lo <= PAIR_LINES ? p : peaks[j];
+        float beat = beat_recovery(x, b, p, match * narrow, dip, peak);
         float sustain = beat > steady ? beat : steady;
         float onset_gain = analysis_sample(rise * (1 - sustain));
         if (id == ROOM_DIRECT) steady = 0;

@@ -47,7 +47,7 @@ static int shaping(const stereo_dsp *d) {
     return ramp_on(&d->history.smart) || ramp_on(&d->history.dynamics);
 }
 static int stereo_on(const stereo_dsp *d) {
-    if (d->request || d->dip) return 1;
+    if (d->request || d->dip || ramp_on(&d->fallback)) return 1;
     return d->feed.on || d->room || ramp_on(&d->width) || shaping(d);
 }
 static void feed_leave(player_state *s) {
@@ -75,7 +75,7 @@ static void feed_adopt(player_state *s) {
     feed_carry_id = 0;
 }
 static void unwatch(player_setting *w) {
-    if (w->f) munmap((void *)w->f, sizeof *w->f);
+    if (w->f) munmap((void *)w->f, w->bytes);
     *w = (player_setting){ 0 };
 }
 static void leave(player_state *s) {
@@ -282,18 +282,36 @@ static int xf_ids;
 
 /* Look on the first eligible block, then once a second of audio until the
  * setting appears. A later block may be the first to need a fade or pair. */
-static int watch(player_setting *w, const char *path, int rate, unsigned frames) {
+static int watch_setting(player_setting *w, const char *path, int rate, unsigned frames,
+                         const int *unavailable) {
     if (!w->f && w->wait) {
         w->wait = frames < w->wait ? w->wait - frames : 0;
     } else if (!w->f) {
         w->wait = rate;
-        int fd = open(path, 0); /* O_RDONLY */
+        int fd = open(path, unavailable ? 2 : 0); /* O_RDWR for the room status */
+        if (fd < 0 && unavailable) {
+            unavailable = 0;
+            fd = open(path, 0);
+        }
         if (fd >= 0) {
-            w->f = map_whole(fd, sizeof *w->f, 1);
+            /* Report on the first block that actually plays. Bluetooth's
+             * output rate can differ from the rate at this filter. */
+            if (unavailable) {
+                w->bytes = FEED_WORDS * sizeof *w->f;
+                w->f = map_whole(fd, w->bytes, 3);
+                if (w->f) w->f[FEED_UNAVAILABLE] = *unavailable;
+            }
+            if (!w->f) { /* also accept an older, single-word selector */
+                w->bytes = sizeof *w->f;
+                w->f = map_whole(fd, w->bytes, 1);
+            }
             close(fd);
         }
     }
     return w->f && *w->f > 0 ? *w->f : 0;
+}
+static int watch(player_setting *w, const char *path, int rate, unsigned frames) {
+    return watch_setting(w, path, rate, frames, 0);
 }
 
 /* A sample past any sound (a damaged float file, or other data named one)
@@ -932,7 +950,8 @@ static af_data *play(af_instance *af, af_data *data) {
         int fresh = s->fresh;
         if (sought || !last_id) reset_levels();
         if (fresh) adopt(s);
-        int level = watch(&s->feed, CROSSFEED_FILE, data->rate, frames);
+        int level = watch_setting(&s->feed, CROSSFEED_FILE, data->rate, frames,
+                                  &s->stereo.unavailable);
         int filtering = !s->dsp.current.bypass || s->dsp.ramp || s->dsp.waiting || level ||
                         stereo_on(&s->stereo);
         if (filtering) {

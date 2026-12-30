@@ -254,6 +254,8 @@ static inline unsigned room_id(unsigned word) {
     if (contrast && (id < ROOM_SPATIAL || contrast >= SPECTRAL_MODES)) return ROOM_LIMIT;
     return id;
 }
+/* The UI owns the selector, the player reports room availability for the DSP Panel. */
+enum { FEED_SETTING, FEED_UNAVAILABLE, FEED_WORDS };
 #define CROSSFEED_FILE PEQ_ROOT "/tmp/q2crossfeed"
 /* Night Listening (night_listening.c, docs/internals.md#night-listening): demo writes an int, the
  * level (0 Off, 1 Low, 2 High); hciplayer's filter maps it read-only. */
@@ -488,6 +490,7 @@ typedef struct {
     int hold, dip;           /* room change: frames to release, depth in frames */
     unsigned pending_frames; /* settle the current room before switching again */
     int started, unavailable;
+    stereo_ramp fallback;     /* room attenuation when the renderer is unavailable */
     stereo_ramp width, cross; /* cut from this channel and signed mix from the other */
     stereo_history history;
     float shelf, norm, detector, detector_norm;
@@ -543,7 +546,7 @@ void night_run(night_dsp *d, float *audio, unsigned frames, int nch, int rate, i
 /* A mapped setting belongs to one negotiated track. */
 typedef struct {
     volatile int *f;
-    unsigned wait;
+    unsigned wait, bytes;
 } player_setting;
 /* id: one per filter instance, for crossfade and the carried filter memory; fresh: negotiated, not
  * yet played; ending: its last block was filtered near the track's end */
@@ -1186,6 +1189,7 @@ typedef union {
 void airpods_update(airpods_t pods), headset_listen(int mode);
 int headset_headphones(void);    /* headset.c: Crossfeed's output: Bluetooth or a headphone jack */
 void crossfeed_sync(void);       /* crossfade.c: the level demo writes to CROSSFEED_FILE */
+int room_unavailable(void);
 void night_listening_sync(void); /* and to NIGHT_LISTENING_FILE */
 /* media_owner: what holds the output; LOCAL is stock's player, Tidal's queue too */
 enum { OWNER_LOCAL = 1, OWNER_STATION = 3, OWNER_SOURCE = 4 };

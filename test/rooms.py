@@ -773,6 +773,22 @@ def sidebands(process, rate, room):
         ratio = residual(np.column_stack((pair, pair)), [hz, hz+gap])
         assert ratio < 1e-5, (rate, room, hz, gap, level, ratio)
 
+    # Settled chords beat more deeply than pairs. Count every partial as
+    # a carrier, including harmonics in the two room-decay ranges.
+    for roots, harmonics in (((440, 450, 460), 1), ((440, 450, 463), 1),
+                             ((440, 445, 450, 455), 1), ((262, 330, 392), 1),
+                             ((9100, 9110, 9120), 1), ((110,), 8),
+                             ((220, 225, 230), 4), ((440, 445, 450), 3)):
+        chord = np.zeros_like(t)
+        carriers = []
+        for i, hz in enumerate(roots):
+            for h in range(1, harmonics+1):
+                chord += np.sin(h*(2*np.pi*hz*t + .75*i))/h
+                carriers.append(h*hz)
+        chord *= .36/np.max(abs(chord))
+        ratio = residual(np.column_stack((chord, chord)), carriers)
+        assert ratio < 1e-5, (rate, room, roots, harmonics, ratio)
+
     # Two pairs beat together. A quieter bass note on the right changes
     # the balance while the centred pair dips and recovers in both ears.
     mid = np.sin(2*np.pi*440*t) + np.sin(2*np.pi*443*t+.75)
@@ -784,13 +800,14 @@ def sidebands(process, rate, room):
 
     # A new hit in the same band must still get its attack lift.
     u = np.maximum(0, t-1)
-    bed = .025*(np.sin(2*np.pi*440*t) + np.sin(2*np.pi*443*t+.75))
-    x = bed + .21*np.sin(2*np.pi*440*u)*np.exp(-50*u)
     start = rate + (1428 if rate == 48000 else 1427)
     hit = slice(start, start+rate//100)
-    off, auto = (process(np.column_stack((x, x)), rate, room, mode, check_fp=True)[hit]
-                 for mode in (flags & ~(3 << 9), flags))
-    assert np.all(np.linalg.norm(auto, axis=0) > 1.02*np.linalg.norm(off, axis=0)), (rate, room)
+    for notes in ((440, 443), (440, 450, 460)):
+        bed = .025*sum(np.sin(2*np.pi*hz*t+.75*i) for i, hz in enumerate(notes))
+        x = bed + .21*np.sin(2*np.pi*440*u)*np.exp(-50*u)
+        off, auto = (process(np.column_stack((x, x)), rate, room, mode, check_fp=True)[hit]
+                     for mode in (flags & ~(3 << 9), flags))
+        assert np.all(np.linalg.norm(auto, axis=0) > 1.02*np.linalg.norm(off, axis=0)), (rate, room, notes)
 
     # Repeated strikes also fit in five FFT lines. Keep the lift after
     # a second of repetitions, including a note with weaker harmonics.

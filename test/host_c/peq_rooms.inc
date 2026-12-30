@@ -65,13 +65,15 @@ static int rate;
 static volatile int *feed, *mono, *fade;
 static float pcm[4096 * 2];
 
-static volatile int *flag(const char *path) {
+static volatile int *map_words(const char *path, unsigned count) {
+    unsigned bytes = count * sizeof(int);
     int fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0600);
-    assert(fd >= 0 && !ftruncate(fd, 4));
-    void *p = mmap(0, 4, PROT_WRITE | PROT_READ, MAP_SHARED, fd, 0);
+    assert(fd >= 0 && !ftruncate(fd, bytes));
+    void *p = mmap(0, bytes, PROT_WRITE | PROT_READ, MAP_SHARED, fd, 0);
     assert(p != MAP_FAILED && !close(fd));
     return p;
 }
+static volatile int *flag(const char *path) { return map_words(path, 1); }
 static int mode(int id) { return FEED_SURROUND | id << ROOM_SHIFT; }
 static void track(int hz, int setting) {
     rate = hz;
@@ -178,7 +180,7 @@ static void new_controls(void) {
     /* Replace the mapped DSE word as demo does at startup. Negotiation
      * and playback must now agree that the room is off. */
     assert(!munmap((void *)feed, sizeof *feed));
-    feed = flag(CROSSFEED_FILE ".tmp");
+    feed = map_words(CROSSFEED_FILE ".tmp", FEED_WORDS);
     assert(!rename(CROSSFEED_FILE ".tmp", CROSSFEED_FILE));
     volatile int *swap = flag(SWAP_FILE), *night = flag(NIGHT_LISTENING_FILE);
     *swap = 1;
@@ -1346,6 +1348,49 @@ static void format_gap(void) {
     }
 }
 
+/* Check both sides of a rate change through the negotiated player filter. */
+static double tone_level(int hz, int setting) {
+    track(hz, setting);
+    int n = hz / 20;
+    double energy = 0;
+    for (int j = 0; j < 20; ++j) {
+        for (int i = 0; i < n; ++i)
+            pcm[2*i] = pcm[2*i+1] = .125 * sin(2 * M_PI * 1000 * i / hz);
+        af_data data = {pcm, 8*n, hz, 2, 0x1d, 4};
+        assert(af.play(&af, &data) == &data && data.len == 8*n);
+        if (j >= 10)
+            for (int i = 0; i < 2*n; ++i) energy += pcm[i]*pcm[i];
+    }
+    assert(feed[FEED_UNAVAILABLE] == !room_rate(hz) && *feed == setting);
+    stop();
+    return 10 * log10(energy / (10*n*.125*.125));
+}
+
+static void unsupported_rate(void) {
+    int automatic = WIDTH_SMART | (WIDTH_AUTO << WIDTH_SHIFT);
+    int spatial = mode(ROOM_SPATIAL) | automatic | (DYNAMICS_AUTO << DYNAMICS_SHIFT) |
+                  (SPECTRAL_FULL << CONTRAST_SHIFT);
+    int studio = mode(ROOM_STUDIO) | automatic;
+    for (int i = 0; i < 2; ++i) {
+        int setting = i ? studio : spatial;
+        double fallback = tone_level(32000, setting);
+        assert(fabs(fallback + 8) < .01);
+        assert(fabs(fallback - tone_level(48000, setting)) < .5);
+    }
+    track(32000, mode(ROOM_STUDIO));
+    assert(play(1, .5f) == 1 && fabsf(pcm[0] + .199054f) < .00001f);
+    assert(!d->room && !d->request);
+    *feed = 0;
+    assert(play(320, .5f) == 320 && fabsf(pcm[0] + .199054f) < .001f);
+    assert(play(321, .5f) == 321 && fabsf(pcm[0] + .35f) < .001f);
+    assert(play(1024, .5f) == 1024);
+    for (int i = 0; i < 2048; ++i) assert(pcm[i] == .5f * ((i * 37 % 257) - 128) / 128);
+    *feed = mode(ROOM_SPATIAL);
+    assert(play(640, .5f) == 640 && fabsf(pcm[0] + .5f) < .001f);
+    assert(play(1, .5f) == 1 && fabsf(pcm[0] + .199054f) < .00001f);
+    stop();
+}
+
 static void effects(void) {
     peq_preset p;
     peq_default(&p);
@@ -1456,10 +1501,7 @@ int main(void) {
         for (int j = 0; j < 2048; ++j) assert(pcm[j] == .5f * ((j * 37 % 257) - 128) / 128);
         stop();
     }
-    track(32000, mode(ROOM_STUDIO));
-    quiet();
-    assert(!d->room && !d->request);
-    stop();
+    unsupported_rate();
     assert(!room_prepare(room_key(48000 * 16, ROOM_SPATIAL))); /* beyond the final half-band stage */
     return 0;
 }
