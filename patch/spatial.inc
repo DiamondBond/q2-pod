@@ -11,7 +11,8 @@
 
 /* Modified for Spatial, Studio, adaptive Dynamics, quiet gaps, stereo placement,
  * long decay detection, the grouped delay search, smoother synthesis and
- * a wider 44.1 kHz passband. Includes Spatial depth, gap and beat history.
+ * a wider 44.1 kHz passband. Includes Spatial depth, gap and beat history
+ * and treble protection for the shared attack detector.
  * Included by surround.c for its packed stereo FFT.
  * Separate the front and surrounding speakers before either room response.
  * Four overlapping window products sum to unity. One pair of hops
@@ -203,7 +204,13 @@ static void spatial_impact(spatial *x) {
     unsigned edge[] = { 1, x->bass + 1, x->body + 1, x->top + 1 };
     float top = 0, second = 0;
     double *end = x->power[edge[3]];
-    float floor = .001f * (end[0] + end[1]) + 1e-10f;
+    /* When almost everything is above 8 kHz, window leakage alone can
+     * rise in two bands at once. Keep the reference for Dynamics at
+     * least 1% of the full spectrum, including the treble that leaked. */
+    double power = end[0] + end[1];
+    double minimum = .01 * (x->power[FREQ][0] + x->power[FREQ][1]);
+    if (x->dynamics && power < minimum) power = minimum;
+    float floor = .001f * power + 1e-10f;
     for (unsigned j = 0; j < 3; ++j) {
         double *a = x->power[edge[j]], *b = x->power[edge[j + 1]];
         float e = b[0] - a[0] + (b[1] - a[1]);

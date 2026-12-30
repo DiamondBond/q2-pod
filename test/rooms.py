@@ -551,6 +551,11 @@ def auto_dynamics(process, rate, room):
 
 
 def treble_attacks(process, rate):
+    def change(y, start, a, b):
+        section = y[:, start+round(a*rate):start+round(b*rate)]
+        off, auto = np.sum(section**2, axis=1)
+        return 10*np.log10(auto/off)
+
     # Check the direct attack and its reflection separately in each ear.
     # A centred hit and either pan must get the same upper-band treatment.
     at = rate//3
@@ -566,13 +571,8 @@ def treble_attacks(process, rate):
                 sos = signal.butter(4, band, 'bandpass', fs=rate, output='sos')
                 y = signal.sosfiltfilt(sos, pair, axis=1)
 
-                def change(a, b):
-                    section = y[:, start+round(a*rate):start+round(b*rate)]
-                    off, auto = np.sum(section**2, axis=1)
-                    return 10*np.log10(auto/off)
-
-                direct = change(-.002, .0025)
-                reflected = change(.003, .065)
+                direct = change(y, start, -.002, .0025)
+                reflected = change(y, start, .003, .065)
                 if room == 3 and band[0] == 6000:
                     assert np.all((.10 < direct) & (direct < .18)), direct
                     assert np.all((-1.8 < reflected) & (reflected < -1.4)), reflected
@@ -586,6 +586,25 @@ def treble_attacks(process, rate):
     for room in ROOMS:
         off, auto = (process(x, rate, room, flags | (d << 9), check_fp=True) for d in (0, 3))
         assert np.max(abs(off[rate//2:]-auto[rate//2:])) < 1e-5
+
+    # A broadband hit over a settled pair must still get its direct lift
+    # and quieter new reflections. Subtract the pair in each mode and
+    # measure only the treble around the two notes.
+    t = np.arange(2*rate)/rate
+    tone = .005*(np.sin(2*np.pi*9100*t) + np.sin(2*np.pi*9140*t+.75))
+    bed = np.column_stack((tone, tone))
+    hit = bed.copy()
+    hit[rate] += .4
+    pair = np.stack([process(hit, rate, 3, mode, check_fp=True) -
+                     process(bed, rate, 3, mode, check_fp=True)
+                     for mode in (flags, flags | (3 << 9))])
+    start = np.argmax(abs(pair[0]).max(axis=1))
+    sos = signal.butter(4, (8800, 9900), 'bandpass', fs=rate, output='sos')
+    y = signal.sosfiltfilt(sos, pair, axis=1)
+    direct = change(y, start, -.002, .0025)
+    reflected = change(y, start, .003, .065)
+    assert np.all((.07 < direct) & (direct < .22)), (rate, direct)
+    assert np.all((-1.9 < reflected) & (reflected < -1.1)), (rate, reflected)
 
 
 def treble_tail(process, rate):
@@ -729,6 +748,15 @@ def sidebands(process, rate, room):
             ratio = residual(.18*pair, [hz, hz+3], setting)
             assert ratio < .001, (rate, room, hz, pan, setting, ratio)
 
+    # A fast beat can cross both averages in a hop. A quieter second
+    # tone can barely lift the first. Above 8 kHz even the leakage
+    # into the lower bands can suggest a new hit.
+    for hz, gap, level in ((440, 25, 1), (9100, 2, .2), (9100, 20, 1),
+                           (9100, 40, 1), (14767, 55, 1)):
+        pair = .18*(np.sin(2*np.pi*hz*t) + level*np.sin(2*np.pi*(hz+gap)*t+.75))
+        ratio = residual(np.column_stack((pair, pair)), [hz, hz+gap])
+        assert ratio < 1e-5, (rate, room, hz, gap, level, ratio)
+
     # Two pairs beat together. A quieter bass note on the right changes
     # the balance while the centred pair dips and recovers in both ears.
     mid = np.sin(2*np.pi*440*t) + np.sin(2*np.pi*443*t+.75)
@@ -747,6 +775,16 @@ def sidebands(process, rate, room):
     off, auto = (process(np.column_stack((x, x)), rate, room, mode, check_fp=True)[hit]
                  for mode in (flags & ~(3 << 9), flags))
     assert np.all(np.linalg.norm(auto, axis=0) > 1.02*np.linalg.norm(off, axis=0)), (rate, room)
+
+    # A regularly struck bass drum also fits in three FFT lines. Keep
+    # the lift on each new hit after a full second of repetitions.
+    u = (np.arange(len(t)) % (rate//5))/rate
+    kick = .4*np.sin(2*np.pi*60*t)*np.exp(-6.5*u)
+    off, auto = (process(np.column_stack((kick, kick)), rate, room, mode, check_fp=True)
+                 for mode in (flags & ~(3 << 9), flags))
+    for at in range(start, 2*rate, rate//5):
+        hit = slice(at, at+rate//100)
+        assert np.linalg.norm(auto[hit]) > 1.025*np.linalg.norm(off[hit]), (rate, room, at)
     if room == 5:
         return
 

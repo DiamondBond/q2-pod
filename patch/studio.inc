@@ -11,7 +11,8 @@
 
 /* Modified for shared analysis, quiet gaps, treble attacks, reflections,
  * stereo placement, Smart Width pan protection, close pitches and packed gain
- * and angle loads, Spatial depth, quiet treble decays and unequal or centred pairs. */
+ * and angle loads, Spatial depth, quiet treble decays and beats between
+ * unequal or centred notes, including fast beats. */
 
 /* The bass drum needn't make the voice louder to count as an attack.
  * A decaying peak rejects repeated cycles. A note sliding between bands
@@ -95,7 +96,7 @@ static float bass_pair(spatial *x) {
 /* A pair within a single FFT main lobe can lose coherence at every beat.
  * Look for sustained phase motion concentrated in three lines. Include the
  * neighbouring bands because both gains contribute at a band boundary. */
-static float close_pair(spatial *x, spatial_bin *b, unsigned lo, unsigned hi, float peak) {
+static float track_pair(spatial *x, spatial_bin *b, unsigned lo, unsigned hi, float peak) {
     const double *a = x->power[lo], *z = x->power[hi];
     float power = (z[0] - a[0]) + (z[1] - a[1]);
     float scale = 1 / (power + 1e-12f);
@@ -104,23 +105,24 @@ static float close_pair(spatial *x, spatial_bin *b, unsigned lo, unsigned hi, fl
     b->turn = track_power(b->turn, __builtin_fabsf(phase - b->phase), .04f);
     float focus = unit(peak * scale);
     b->focus = track_power(b->focus, focus, .06f);
-    /* Release immediately for a new broadband attack. */
-    return smooth_level((b->turn - .001f) * 250) * smooth_level((b->focus - .87f) * 14) *
-           smooth_level((focus - .5f) * 4);
+    /* Release both the phase and envelope checks on a broadband attack. */
+    return smooth_level((focus - .5f) * 4);
 }
 
-/* Centred notes beat without changing phase between ears. On the way
- * out of each dip the power overtakes its fast average before reaching
- * the slow one. Count those hops only in a sustained narrow band.
- * A fresh attack well above the slow mean clears the history at once. */
-static float beat_recovery(spatial_bin *b, float power, float focus) {
-    if (focus < .87f || power > 3 * b->mid) {
+/* Centred notes beat without changing phase between ears. Count repeated
+ * recoveries from below the slow mean in a sustained narrow band. A fresh
+ * attack well above the slow mean clears the history at once. */
+static float beat_recovery(spatial_bin *b, float power, float match, int dip) {
+    if (!match || power > 3 * b->mid) {
         b->rebound = 0;
         return 0;
     }
-    float rising = power > 1.10f * b->energy && power < b->mid;
+    /* With a dip already established, even a shallow recovery counts
+     * when one of the two notes is much quieter than the other. */
+    float rising = dip ? power > 1.01f * b->energy
+                       : power > 1.10f * b->energy && power < b->mid;
     b->rebound = track_power(b->rebound, rising, .01f);
-    return smooth_level((b->rebound - .01f) * 40) * smooth_level((focus - .87f) * 14);
+    return smooth_level((b->rebound - .01f) * 40) * match;
 }
 
 /* Use repeated broad attacks as evidence of a dry recording only while
@@ -249,18 +251,24 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         float right = j + 1 < COUNT ? b[1].energy : 0;
         float adjacent = left > right ? left : right;
         left = b->energy;
+        /* A fast beat can jump past both averages in one hop. Check for
+         * a dip before updating them. In the two bass bands a kick fits
+         * in three lines too, so still require a rise below the mean. */
+        int dip = j >= 2 && b->energy < b->mid;
         float rise = studio_attack(b, p, total, !j, v->impact, j > 1 ? adjacent : 0);
-        float steady = 0;
+        float narrow = 1;
         if (check_pairs && j >= 2) {
             float peak = peaks[j - 1] > peaks[j] ? peaks[j - 1] : peaks[j];
             if (peak < peaks[j + 1]) peak = peaks[j + 1];
             unsigned end = j + 2 < COUNT ? edges[j + 2] + 1 : FREQ;
-            steady = close_pair(x, b, edges[j - 1] - 1, end, peak);
+            narrow = track_pair(x, b, edges[j - 1] - 1, end, peak);
         }
         /* Only Dynamics needs the envelope check. A shared beat alone
          * says nothing about the stereo image or the bass pan. */
         float focus = j < 2 ? v->bass_focus : b->focus;
-        float beat = beat_recovery(b, p, check_pairs ? focus : 0);
+        float match = check_pairs ? smooth_level((focus - .87f) * 14) : 0;
+        float steady = j < 2 ? 0 : smooth_level((b->turn - .001f) * 250) * match * narrow;
+        float beat = beat_recovery(b, p, match, dip) * narrow;
         float sustain = beat > steady ? beat : steady;
         float onset_gain = analysis_sample(rise * (1 - sustain));
         if (id == ROOM_DIRECT) steady = 0;
