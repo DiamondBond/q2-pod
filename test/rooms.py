@@ -809,7 +809,7 @@ def sidebands(process, rate, room):
                      for mode in (flags & ~(3 << 9), flags))
         assert np.all(np.linalg.norm(auto, axis=0) > 1.02*np.linalg.norm(off, axis=0)), (rate, room, notes)
 
-    # Repeated strikes also fit in five FFT lines. Keep the lift after
+    # Repeated strikes also fit in the pair detector. Keep the lift after
     # a second of repetitions, including a note with weaker harmonics.
     u = (np.arange(len(t)) % (rate//5))/rate
     for hz, minimum in ((60, 1.025), (350, 1.05), (440, 1.05), (9100, 1.01)):
@@ -826,6 +826,16 @@ def sidebands(process, rate, room):
             assert gain > minimum, (rate, room, hz, at, gain)
     if room == 5:
         return
+
+    # Opposite pans just over four FFT lines apart beat slowly from
+    # one hop to the next. Check the bass and treble with effects off and on.
+    gap = 193 if rate == 48000 else 178
+    for hz in (190, 6600):
+        pair = (np.sin(2*np.pi*hz*t)[:, None]*[1, .36] +
+                np.sin(2*np.pi*(hz+gap)*t+.75)[:, None]*[.36, 1])
+        for setting in (0, flags):
+            ratio = residual(.16*pair, [hz, hz+gap], setting)
+            assert ratio < 2e-5, (rate, room, hz, gap, setting, ratio)
 
     # Around two FFT lines apart the notes can cancel in the summed
     # cross spectrum. Check both the bass correction and the reflections.

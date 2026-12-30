@@ -15,7 +15,8 @@
  * unequal or centred notes, including fast beats and repeated strikes.
  * Match detector frequencies and response times across room rates.
  * Keep unequal stereo pairs steady across two FFT lines and recognise
- * deep beats in sustained chords. */
+ * deep beats in sustained chords. Cover pairs near the hop rate and
+ * taper the reflected side blend through the treble. */
 
 /* The bass drum needn't make the voice louder to count as an attack.
  * A decaying peak rejects repeated cycles. A note sliding between bands
@@ -71,8 +72,8 @@ static float studio_side_rise(spatial *x) {
     return extra > 1e-8f * scale ? smooth_level(extra / scale) : 0;
 }
 
-/* Leave a line on either side of two peaks two lines apart. */
-enum { PAIR_RADIUS = 2, PAIR_LINES = 2 * PAIR_RADIUS + 1 };
+/* Leave a line on either side of peaks a hop rate (four lines) apart. */
+enum { PAIR_RADIUS = 3, PAIR_LINES = 2 * PAIR_RADIUS + 1 };
 
 /* Near two lines apart, opposite contributions to the cross spectrum
  * can hide the phase motion. The stereo covariance determinant divided
@@ -245,7 +246,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         bias = x->width * extra + .20f * mid * (2 - mid);
         recover = .15f * smooth_level(2 * extra);
     }
-    float treble = id != ROOM_DIRECT && x->dynamics == DYNAMICS_AUTO ? 1.f / x->top : 0;
+    float treble = 1.f / x->top;
     float residual = id == ROOM_SPATIAL ? spatial_depth(x, total) : .38f;
     float projected = 1 - residual;
     /* Per-band power at -60 dBFS plus 0.2% of the 200 ms mix power.
@@ -257,7 +258,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
     float left = 0, solo = 0, prior_pan = 0, prior_send = 0;
     int check_pairs = id != ROOM_DIRECT || x->dynamics;
     float pair_gain = check_pairs ? bass_pair(x) : 0;
-    /* Find each five-line peak once and share it across adjacent bands.
+    /* Find each narrow peak once and share it across adjacent bands.
      * The bass detector already covers the first two bands. */
     float peaks[COUNT + 1] = { 0 };
     if (check_pairs) {
@@ -284,7 +285,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         left = b->energy;
         /* A fast beat can jump past both averages in one hop. Check for
          * a dip before updating them. In the two bass bands a kick fits
-         * in five lines too, so still require a rise below the mean. */
+         * in the same span too, so still require a rise below the mean. */
         int dip = j >= 2 && b->energy < b->mid;
         float rise = studio_attack(x, b, p, total, !j, v->impact, j > 1 ? adjacent : 0);
         float narrow = 1;
@@ -334,7 +335,8 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         prior_pan = here;
         /* Spatial's longer reflections can reinforce a cymbal attack. Ease
          * both ears' new reflections and the direct lift from 4 to 8 kHz. */
-        float high = smooth_level((lo + hi) * treble - 1);
+        float taper = smooth_level((lo + hi) * treble - 1);
+        float high = id != ROOM_DIRECT && x->dynamics == DYNAMICS_AUTO ? taper : 0;
         float attack = id == ROOM_SPATIAL ? high : 0;
         /* Stop before squaring a vanishing release at the foot of the ramp. */
         float wet = 1 - .18f * attack * smooth_level(onset_gain > 1e-6f ? 8 * onset_gain : 0);
@@ -475,7 +477,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         b->side_send = b->side_send > 0 && power > 1e-14f
                      ? track_power(x, b->side_send, target, .045f) : target;
         float blend = smooth_level((centre - 14.f) / 12.f) *
-                      (1 - smooth_level((lo + hi) / x->top - 1.f)) *
+                      (1 - taper) *
                       smooth_level((b->motion - .025f) / .05f) * .5f;
         if (lo <= edges[4]) blend += (1 - blend) * pair_gain;
         if (blend < 1e-6f) blend = 0;
