@@ -19,7 +19,8 @@
  * taper the reflected side blend through the treble. Recognise fast
  * recoveries in the two lowest bands and pairs with bass harmonics.
  * Steady the reflections of separated notes across band boundaries
- * and follow slow beats across the harmonics of sustained notes. */
+ * and follow slow beats across the harmonics of sustained notes.
+ * Steady the bass pan and reflections of harmonically dense chords. */
 
 /* The bass drum needn't make the voice louder to count as an attack.
  * A decaying peak rejects repeated cycles. A note sliding between bands
@@ -229,6 +230,36 @@ static float spatial_depth(spatial *x, float power) {
     return .38f * (1 + .055f * s->depth);
 }
 
+/* A chord can fill too many lines for harmonic_focus yet stay in the
+ * same bands. Count pairs of lines whose power changes by more than
+ * a factor of 1.5, capping each vote so one fundamental can't hide
+ * a changing backing. Overlapping harmonics can beat within a pair,
+ * so give those changes less weight when the peaks are distinct. */
+static float sustained_chord(spatial *x, float total) {
+    spatial_stream *v = &x->stream;
+    float weight = 0, moving = 0;
+    float bound = total / (FREQ / 2);
+    for (unsigned k = 0; k < FREQ / 2; ++k) {
+        const double *a = x->power[2 * k], *z = x->power[2 * (k + 1)];
+        float here = (z[0] - a[0]) + (z[1] - a[1]);
+        float past = v->spectrum[k];
+        v->spectrum[k] = here;
+        float energy = past + here;
+        float level = energy > bound ? bound : energy;
+        weight += level;
+        moving += __builtin_fabsf(here - past) > .2f * energy ? level : 0;
+    }
+    float flux = moving / (weight + 1e-12f);
+    flux *= 1 - .7f * smooth_level((v->pair_focus - .05f) / .45f);
+    v->flux = !v->scene.frames || total < 1e-12f ? 1 : track_power(x, v->flux, flux, .055f);
+    /* Let small fluctuations at the edge pass without moving the pan. */
+    float low = smooth_level((.32f - v->flux) / .10f);
+    float high = smooth_level((.40f - v->flux) / .10f);
+    if (v->held < low) v->held = low;
+    if (v->held > high) v->held = high;
+    return v->held;
+}
+
 static void studio_split(spatial *x, pair *front, pair *room, const float *in, int id) {
     /* About two auditory bands per interval. The first four FFT lines
      * share a detector. Interpolate between centres before synthesis. */
@@ -326,7 +357,9 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         tonal = smooth_level((v->pair_focus - .60f) / .12f) * smooth_level((focus - .12f) / .18f);
     } else
         v->pair_focus = v->pair_phase = v->pair_turn = 0;
-    v->separated = smooth_level((v->pair_turn - .001f) * 1000) * tonal;
+    float rotation = smooth_level((v->pair_turn - .001f) * 1000);
+    v->separated = rotation * tonal;
+    float chord = id != ROOM_DIRECT ? rotation * sustained_chord(x, total) : 0;
     for (unsigned j = 0; j < COUNT; ++j) {
         unsigned lo = edges[j], hi = edges[j + 1];
         const double *a = x->power[lo], *z = x->power[hi];
@@ -492,6 +525,13 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         /* Stabilise the pan correction and both uses of the projection
          * without withholding the attack of a note in another band. */
         if (v->separated > steady) steady = v->separated;
+        /* Release the chord guard for a fresh strike and its body.
+         * Leave Smart Width and the direct transient lift independent. */
+        float held = 0;
+        if (id != ROOM_DIRECT) {
+            b->onset = track_power(x, b->onset, rise, rise > b->onset ? 1 : .075f);
+            held = chord * (1 - unit(3 * v->impact + 3 * b->onset));
+        }
         /* Restore bass lost to crossfeed. For a pan, compensate both
          * components equally. A wide backing under a centred source
          * needs the correction on the difference component alone. */
@@ -505,7 +545,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
             float phase = image.phase * (1 + rank);
             float coherent = smooth_level((rank - .86f) / .08f);
             float pan = unit(rank - real - coherent * phase * phase / (rank + real + 1e-15f)) * rank;
-            pan *= (1 - pair_gain) * (1 - steady);
+            pan *= (1 - pair_gain) * (1 - (steady > held ? steady : held));
             mid *= 1 + bass[j] * pan;
             side *= 1 + bass[j] * (1.4f - .4f * pan);
         }
@@ -563,6 +603,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
             float turning = smooth_level((b->turning - .50f) / .25f);
             if (turning > steady) steady = turning;
         }
+        if (held > steady) steady = held;
         send *= 1 - steady;
         stable_send += (1 - stable_send) * steady;
         if (!j) prior_send = stable_send;

@@ -15,6 +15,7 @@
  * and treble protection for the shared attack detector. Band edges and
  * detector time constants follow the room rate. Track separated stereo
  * notes across analysis bands for the reflected difference and short decay check.
+ * Keep spectral flux and attack history for sustained chords.
  * Included by surround.c for its packed stereo FFT.
  * Separate the front and surrounding speakers before either room response.
  * Four overlapping window products sum to unity. One pair of hops
@@ -38,7 +39,7 @@ typedef struct {
     covariance band;
     float energy, mid, side, width, width_power, rise, detail;
     float side_send, motion, last_phase, turning;
-    float phase, turn, focus, rebound, falls;
+    float phase, turn, focus, rebound, falls, onset;
 } spatial_bin;
 /* Boundaries between FFT lines at 48 kHz. The copy detector covers
  * whole bands at both rates. Size its history for the finer grid. */
@@ -77,6 +78,7 @@ typedef struct {
     float side_body;
     float bass_power, bass_phase, bass_turn, bass_focus;
     float pair_phase, pair_turn, pair_focus, separated;
+    float flux, held, spectrum[FREQ / 2];
     unsigned pan_hold, closed;
     width_meter meter;
     dynamics_meter crest;

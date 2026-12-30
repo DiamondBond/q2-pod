@@ -762,6 +762,18 @@ def close_pitches(process, rate, room):
     # Fixed pans, including a fixed polarity reversal, don't move.
     for pan in ([a, b], [1, -1]):
         assert pair(997, 4, pan, pan, 0) < 1e-5
+    # A sustained chord can fill the bass and many reflection bands.
+    # Alternating pans must not make the bass correction or room beat.
+    chord = np.zeros((len(t), 2))
+    notes = []
+    for i, hz in enumerate((220, 294, 370, 440)):
+        pan = [1, .2] if i % 2 else [.2, 1]
+        for h in range(1, 11):
+            chord += np.sin(2*np.pi*h*hz*t + .75*(h+i))[:, None]*pan/h
+            notes.append(h*hz)
+    ratio = residual(.35*chord/abs(chord).max(), sorted(set(notes)), 0)
+    assert ratio < .001, (rate, room, ratio)
+
     for flags in (0, AUTO | (3 << 9) | (1 << 14)):
         # The direct bass correction must not follow phase as if it were a pan.
         for hz in (30, 45, 55, 100, 190, 250, 275, 355, 365, 395, 425):
