@@ -12,14 +12,14 @@
 
 OPENBLAS_NUM_THREADS=1 python3 -B assets/surround/studio.py path/to/angle_0.0.mat
 Modified to limit centre ripple and ear level differences on held notes
-in both rooms and redistribute early reflection energy in Spatial.
+in both rooms and refine Spatial's early reflections across the vocal range.
 Only the finished WAVs go on the player.
 """
 from pathlib import Path
 import sys
 
 import numpy as np
-from scipy.fft import irfft, rfft
+from scipy.fft import irfft, rfft, rfftfreq
 from scipy.optimize import minimize
 from scipy.sparse import csr_matrix
 
@@ -204,33 +204,44 @@ def first_arrivals(wet):
     return wet + change[:, None]*[.5, -.5, .5, -.5]
 
 
-def smooth_centre(dry, wet, goal, limit_db):
+def smooth_centre(dry, wet, goal, spatial):
     # A cancellation common to both ears passes the ear balance check.
     # Bound the combined magnitude at full return, moving only the early
     # midrange reflections. Restore their energy inside the same window.
     early = window(T[:ROOM], 2.6, 3.6, 60, 105)
-    band = window(F, 300, 600, 3800, 5400)
+    if spatial:
+        # Resolve peaks between the original FFT lines. Tighten the bound
+        # near Spectral Contrast's 3.5 kHz dip while keeping the same target
+        # for listeners who switch contrast off.
+        n, steps = 2*N, 160
+        hz = rfftfreq(n, 1/RATE)
+        goal = np.interp(hz, F, goal)
+        limit = gain(1.45 - .4*window(hz, 2400, 3400, 3500, 3850))
+        band = window(hz, 300, 500, 3800, 5400)
+    else:
+        n, steps = N, 24
+        hz, limit = F, gain(.9)
+        band = window(hz, 300, 600, 3800, 5400)
     # Favour the lower octaves when returning energy so the wider upper
     # bands don't take most of it.
-    weight = band/np.maximum(F, 300)**.4
+    weight = band/np.maximum(hz, 300)**.4
     # Preserve the 1 kHz level and phase used to match the bypass gain.
     reference = np.exp(2j*np.pi*1000*np.arange(ROOM)/RATE)
     basis = 2*early*reference/early.sum()
 
     def correction(spectrum):
-        delta = early*inverse(spectrum)[:ROOM]
+        delta = early*irfft(spectrum, n=n)[:ROOM]
         return delta - (basis*(reference.conj() @ delta)).real
 
-    front = fft(.5*dry.sum(axis=1))
+    front = rfft(.5*dry.sum(axis=1), n=n)
     before = .5*wet.sum(axis=1)
     after = before.copy()
-    limit = gain(limit_db)
-    for _ in range(24):
-        h = front + fft(after)
+    for _ in range(steps):
+        h = front + rfft(after, n=n)
         ratio = np.maximum(abs(h)/goal, 1e-9)
         change = h*(np.clip(ratio, 1/limit, limit)/ratio - 1)
         after += 1.25*correction(band*change)
-        restore_energy(before, after, correction(weight*fft(after)))
+        restore_energy(before, after, correction(weight*rfft(after, n=n)))
     # Equal changes on all four paths preserve both the stereo difference
     # input and the measured difference between ears for a centred input.
     return wet + .5*(after-before)[:, None]
@@ -247,10 +258,11 @@ def fit(pair, room, spatial):
         centre = np.pad(components(dry)[0], ((0, N-FRONT), (0, 0)))
         steady_centre(centre, mid)
         wet = speakers(mid, side)[:ROOM]
-    wet = balance_centre(dry, wet)
-    if spatial:
-        wet = first_arrivals(wet)
-    return dry, smooth_centre(dry, wet, target[:, 0], 1.7 if spatial else .9)
+        # Balance each ear against the newly fitted centre, then shift the
+        # timing of the ear difference without disturbing the common level.
+        wet = smooth_centre(dry, wet, target[:, 0], spatial)
+        return dry, first_arrivals(balance_centre(dry, wet))
+    return dry, smooth_centre(dry, balance_centre(dry, wet), target[:, 0], spatial)
 
 
 if __name__ == '__main__':

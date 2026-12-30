@@ -126,7 +126,7 @@ typedef struct {
 } room_file;
 static const room_file files[ROOM_LIMIT][2] = {
     [ROOM_SPATIAL] = { { PEQ_ROOT "/etc/spatial-48000.wav", 0x9d428656 },
-                       { PEQ_ROOT "/etc/spatial-room-48000.wav", 0x434afbfc } },
+                       { PEQ_ROOT "/etc/spatial-room-48000.wav", 0xecea928e } },
     [ROOM_STUDIO] = { { PEQ_ROOT "/etc/studio-48000.wav", 0xab176a08 },
                       { PEQ_ROOT "/etc/studio-room-48000.wav", 0xda84f707 } },
 };
