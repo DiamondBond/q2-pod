@@ -11,7 +11,7 @@ import pytest
 
 import host
 import test_nav_loop as NL  # Now Playing's update (NP_UPDATE) and the window manager's paint (Wm)
-from conftest import O, Config, Deques, Files, Rows, claim, favdir_card, fnv1a, high_halves, in_fork, libc, ui_name
+from conftest import O, Config, Deques, Files, Game, Rows, claim, favdir_card, fnv1a, high_halves, in_fork, libc, ui_name
 from test_nav_display_library import Ple  # playlists.c's editor state
 from test_navigation import directory
 from test_coverflow import PLAYLISTS, Cf  # coverflow.c's state, and its scope for the playlists' covers
@@ -20,6 +20,8 @@ from test_playlist_art import real_sqlite
 from test_nav_loop import stock_bytes  # noqa: F401 (fixture)
 from test_nav_playing import rename_row  # noqa: F401
 from test_playlist_repair import PLAYLIST, Repair  # playlist_repair.c's state
+from test_station import stn  # station.c's state
+from test_headset import source, top_window  # a source app as the owner, and a page on top
 
 W_X, W_PARENT, W_EMITTER = O['W_X'], O['W_PARENT'], O['W_EMITTER']
 EMIT_TYPE, EMIT_NEXT = O['EMIT_TYPE'], O['EMIT_NEXT']
@@ -1146,6 +1148,31 @@ def test_a_song_paused_under_a_dark_hold_stays_where_it_was(fw):
 def test_a_lit_hold_of_a_side_button_is_left_to_stock(fw):
     side_seek = dark(fw, 60, lit=1)
     assert [side_seek(KEY_FWD_BTN, phase) for phase in (3, 1, 2)] == [0, 0, 0] and not fw.calls('player_seek_time')
+
+
+@pytest.mark.parametrize('why', ['paused', 'station', 'source', 'tidal_album', 'sourcenp_page', 'game', 'no_position'])
+def test_a_dark_hold_with_no_local_song_to_seek_is_left_to_stock(fw, why):
+    """Local music paused, another owner of the keys, a streaming page on top, a card game with the sound, or a player
+    that can't tell the position."""
+    side_seek = dark(fw, -1 if why == 'no_position' else 60, status=3 if why == 'paused' else 2)
+    if why == 'station':
+        stn(fw).active = 1
+    elif why == 'source':
+        source(fw)
+    elif why in ('tidal_album', 'sourcenp_page'):
+        top_window(fw, why)
+    elif why == 'game':
+        gm = fw.var('addon__gm', Game)
+        gm.pid, gm.audio = 4321, 1
+    assert [side_seek(KEY_FWD_BTN, phase) for phase in (3, 1, 2)] == [0, 0, 0] and not fw.calls('player_seek_time')
+
+
+def test_a_long_press_after_a_lost_release_seeks_to_the_old_target_once(fw):
+    side_seek = dark(fw, 60)
+    assert [side_seek(KEY_FWD_BTN, phase) for phase in (3, 1)] == [1, 1]  # and the release never comes
+    dark(fw, 120)  # the song has played on since
+    assert [side_seek(KEY_FWD_BTN, phase) for phase in (3, 2, 1)] == [1, 1, 0]  # then the next press is stock's
+    assert [args[0] for _, args in fw.calls('player_seek_time')] == [65]
 
 
 STAND_IN_LOGS = []  # each stand-in's log: its code writes there at every call, until the child exits
