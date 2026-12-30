@@ -380,12 +380,13 @@ def test_the_second_failed_start_sets_the_theme_aside(fw, card, ct):
 
 @pytest.mark.parametrize('pick', [False, True])
 def test_a_theme_turned_off_after_failed_starts_leaves_no_blur_on(fw, card, pick):
-    lines = b'color bg #123456', b'blur on', b'coverflow blur on', b'popup blur on', b'full cover on'
+    lines = b'color bg #123456', b'blur on', b'blur dim 40', b'coverflow blur on', b'popup blur on', b'full cover on'
     theme = theme_file(b'name Slate', b'base compact', *lines) if pick else theme_file(*lines)
     keys = 'POD_BLUR', 'POD_CF_BLUR', 'POD_POPUP_BLUR', 'POD_FULL_COVER'
     card.files.update({PICK if pick else DST: theme, TRY: b'2'})
     start(fw, THEME=INDEX['compact'], **({'THEME_ID': 'slate'} if pick else {}))
     assert TRY not in card.files and [pod_value(fw, k) for k in keys] == [0, 0, 0, 0]
+    assert fw.fn('card_theme_blur_dim', C.c_int)() == -1
 
 
 def test_a_start_that_cant_keep_count_runs_without_the_theme(fw, card, ct):
@@ -2143,9 +2144,43 @@ def test_raised_controls_are_opt_in(fw):
     (b'blur dim 0', 0), (b'blur dim 35', 35), (b'blur dim 90', 90), (b'blur dim 040', 40),
     (b'blur dim 91', -1), (b'blur dim -1', -1), (b'blur dim 35 extra', -1), (b'blur dim 35 ', -1),
     (b'blur dim  35', -1), (b'blur dim 0040', -1), (b'blur dim x', -1), (b'blur dim', -1), (b'blur on', -1),
+    (b'blur dim ', -1), (b'blur dim -0', -1), (b'blur dim +1', -1), (b'blur dim 0\r0', -1),
 ])
 def test_blur_dim_takes_zero_to_ninety(fw, line, want):
     assert parse(fw, theme_file(line)) and fw.fn('card_theme_blur_dim', C.c_int)() == want
+
+
+@pytest.mark.parametrize('lines, dim, on', [
+    ((b'blur on', b'blur dim 40'), 40, 1),
+    ((b'blur dim 40', b'blur on'), 40, 1),
+    ((b'blur dim 40',), 40, 0),
+    ((b'blur dim 0',), 0, 0),
+    ((b'blur on', b'blur dim 40', b'blur off'), 40, 0),
+    ((b'blur on', b'blur dim 0', b'blur dim 40', b'blur dim 91', b'blur dim'), 40, 1),
+])
+def test_blur_dim_is_a_studio_setting_independent_of_the_blur_switch(fw, card, lines, dim, on):
+    card.files[DST] = theme_file(*lines, nl=b'\r\n')
+    start(fw)
+    assert pod_value(fw, 'POD_BLUR') == on
+    assert fw.fn('card_theme_blur_dim', C.c_int)() == dim
+    assert fw.fn('card_theme_on', C.c_int)() == 1 and card.files[TRY] == b'1'
+    del card.files[DST]
+    fw.fn('card_theme_load', None)()
+    assert fw.fn('card_theme_blur_dim', C.c_int)() == -1 and not fw.fn('card_theme_on', C.c_int)()
+
+
+@pytest.mark.parametrize('theme', ['classic-light', 'classic-modern'])
+def test_classic_ignores_blur_dim(fw, card, theme):
+    card.files[DST] = theme_file(b'blur dim 40')
+    start(fw, THEME=INDEX[theme])
+    assert fw.fn('card_theme_blur_dim', C.c_int)() == -1 and TRY not in card.files
+
+
+def test_a_picked_themes_blur_dim_keeps_the_saved_switches(fw, card):
+    card.files[PICK] = theme_file(b'name Slate', b'base compact', b'blur on', b'blur dim 40')
+    start(fw, THEME=INDEX['compact'], THEME_ID='slate', BLUR_4_slate=2)
+    assert not pod_value(fw, 'POD_BLUR') and pod_value(fw, 'POD_CF_BLUR')
+    assert fw.fn('card_theme_blur_dim', C.c_int)() == 40 and fw.fn('card_theme_on', C.c_int)() == 2
 
 
 # A theme's corners line: the selected row's radius and insets under Rounded Corners
