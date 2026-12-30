@@ -793,7 +793,7 @@ def test_an_unreadable_ratings_copy_waits_for_a_retry(fw, error):
     assert lib.run() and lib.copy() == RC_HEADER + theirs + b'song\t4\t/mnt/mmc/mine.flac\t\n' + rc_end(original)
 
 
-@pytest.mark.parametrize('fault', ['seek', 'read', 'close', 'table'])
+@pytest.mark.parametrize('fault', ['open', 'seek', 'read', 'close', 'table'])
 def test_another_q2_s_copy_not_read_to_its_end_stays_on_the_card(fw, st, fault):
     """docs/internals.md: a read that can't finish ends the pass unwritten with no hash kept, and the next one reads the
     file again. Here a later page of it fails, or the table it changed isn't saved."""
@@ -814,20 +814,48 @@ def test_another_q2_s_copy_not_read_to_its_end_stays_on_the_card(fw, st, fault):
         failed = fault == 'close' and f in later
         later.discard(f)
         return card.fclose(f) or -failed
+
+    def fopen(path, mode, *_):
+        if C.string_at(path) == RC_FILE.encode() and lib.rc().pos:  # a page after the first
+            card.errno()[0] = 5  # EIO
+            return 0
+        return card.fopen(path, mode)
     fw.mock('fw_fread', fread), fw.mock('fw_fclose', fclose)
     fw.mock('fw_ferror', lambda f, *_: fault == 'read' and f in later)
     if fault == 'seek':
         fw.mock('fw_fseek', lambda f, at, whence, *_: -1 if lib.rc().pos else card.fseek(f, at, whence))
     elif fault == 'table':
         rename_fails_onto(lib, '/mnt/data/ringnav-ratings')
+    elif fault == 'open':
+        fw.mock('fw_fopen', fopen)
     assert lib.run(100)
     assert lib.copy() == theirs and RC_MINE not in card.files
     fw.mock('fw_fseek', card.fseek), fw.mock('fw_fread', card.fread), fw.mock('fw_ferror', lambda *_: 0)
-    fw.mock('fw_fclose', card.fclose), fw.mock('fw_rename', card.rename)
+    fw.mock('fw_fclose', card.fclose), fw.mock('fw_rename', card.rename), fw.mock('fw_fopen', card.fopen)
     if fault == 'table':  # a read that failed is tried again by itself
         fw.fn('ratings_copy_due', None)()
     assert lib.run(100) and lib.words(0) == {lib.listen_key(record(lib.keep, first)) & ~7 | 3, lib.listen_key(record(lib.keep, last)) & ~7 | 4}
     assert lib.copy().startswith(RC_HEADER) and lib.copy().endswith(rc_end(theirs))
+
+
+def test_a_copy_that_grows_before_its_lines_are_read_is_read_again_by_the_next_pass(fw, st):
+    """The lines read must be the file the pass began with: else it ends unwritten, this Q2's own copy not begun."""
+    first, later = b'/mnt/mmc/first.flac', b'/mnt/mmc/later.flac'
+    theirs = RC_HEADER + b'song\t3\t' + first + b'\t\n'
+    grown = theirs + b'song\t4\t' + later + b'\t\n'
+    lib = Library(fw, {RC_FILE: theirs})
+    lib.song(first), lib.song(later)
+
+    def fread(p, size, n, f, *_):
+        if n == RC_LINE and lib.card.open[f][0] == RC_FILE:  # the page of the copy's lines
+            lib.card.files[RC_FILE] = grown
+        return lib.card.fread(p, size, n, f)
+    fw.mock('fw_fread', fread)
+    assert lib.run()
+    assert lib.copy() == grown and RC_MINE not in lib.card.files
+    assert not any('songtable' in q for q in lib.sql)
+    fw.mock('fw_fread', lib.card.fread)
+    assert lib.run() and lib.copy() == grown + rc_end(grown)
 
 
 @pytest.mark.parametrize('unreadable', [RC_FILE, RC_FILE + '.1'])
@@ -1588,16 +1616,42 @@ def test_a_failed_songtable_check_ends_the_pass_unwritten(fw, st):
 
 
 def test_a_key_line_gives_its_table_the_rating_and_a_bad_one_is_passed_over(fw, st):
-    """A rating another Q2 couldn't name (ratings.c rc_key): its table, hearts and 8 hex digits. A table past 2, a 5
-    for a song (My Fav goes by its path), hex that isn't 8 digits or a key of 0 is passed over."""
+    """A rating another Q2 couldn't name (ratings.c rc_key): its table, hearts and 8 hex digits. A table that isn't one
+    digit 0 to 2, a 5 for a song (My Fav goes by its path), hex that isn't 8 digits or a key of 0 is passed over."""
     artist_id = fw.fn('artist_id', C.c_uint, C.c_char_p)
     song, album, artist = 0x12345670, 0xabcdef00, artist_id(b'Someone')
     theirs = RC_HEADER + key_line(3, 0, song) + key_line(4, 1, album) + key_line(5, 2, artist) + (
-        b'key\t2\t3\t11111110\nkey\t5\t0\t22222220\nkey\t2\t0\t3333333\nkey\t2\t0\t4444444g\nkey\t2\t0\t00000000\n')
+        b'key\t2\t3\t11111110\nkey\t5\t0\t22222220\nkey\t2\t0\t3333333\nkey\t2\t0\t4444444g\nkey\t2\t0\t00000000\n'
+        b'key\t2\t10\t55555550\nkey\t2\t/\t66666660\nkey\t2\t0\t7777g770\nkey\t2\t0\t888888880\n')
     lib = Library(fw, {RC_FILE: theirs})
     assert lib.run()
     assert (lib.kept(0, song), lib.kept(1, album), lib.kept(2, artist)) == (3, 4, 5)
-    assert lib.words(0) == {song | 3}  # none of the bad lines kept
+    assert lib.words(0) == {song | 3} and lib.words(1) == {album | 4}  # none of the bad lines kept
+
+
+def test_a_song_line_takes_a_cue_start_of_nine_digits_and_no_more(fw, st):
+    nine, ten = b'/mnt/mmc/nine.flac', b'/mnt/mmc/ten.flac'
+    theirs = RC_HEADER + b'song\t3\t' + nine + b'\t123456789\nsong\t3\t' + ten + b'\t1234567890\n'
+    lib = Library(fw, {RC_FILE: theirs})
+    assert lib.run()
+    assert lib.words(0) == {lib.listen_key(record(lib.keep, nine, cue=123456789)) & ~7 | 3}
+
+
+def test_an_album_named_unknown_album_with_an_artist_or_a_folder_is_not_the_unknown_card(fw, st):
+    """Only a line with both empty is the Unknown Album card; with either, it is an album by that name."""
+    theirs = RC_HEADER + b'album\t3\tUnknown Album\tBand\t\nalbum\t4\tUnknown Album\t\t/mnt/mmc/Loose\n'
+    lib = Library(fw, {RC_FILE: theirs})
+    assert lib.run()
+    by_artist = lib.album_id(record(lib.keep, b'/', b'Unknown Album', b'Band'))
+    by_folder = lib.album_id(record(lib.keep, b'/mnt/mmc/Loose/', b'Unknown Album', b''))
+    assert (lib.kept(1, by_artist), lib.kept(1, by_folder)) == (3, 4)
+    assert lib.kept(1, lib.album_id(record(lib.keep, rid=-1))) == 0
+
+
+def test_an_artist_line_with_no_name_is_passed_over(fw, st):
+    lib = Library(fw, {RC_FILE: RC_HEADER + b'artist\t3\t\nartist\t4\tBand\n'})
+    assert lib.run()
+    assert lib.words(2) == {fw.fn('artist_id', C.c_uint, C.c_char_p)(b'Band') & ~7 | 4}
 
 
 def many_favs(fw, kept):
