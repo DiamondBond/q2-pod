@@ -1319,7 +1319,8 @@ def crossfeed_check(tmp):
 
 
 class Night(C.Structure):  # night_listening.c's night_dsp, as peq.h lays it out
-    _fields_ = [('heard', C.c_double), ('lift', C.c_double), ('room', C.c_double), ('gain', C.c_float), ('on', C.c_int)]
+    _fields_ = [('heard', C.c_double), ('lift', C.c_double), ('room', C.c_double), ('gain', C.c_float), ('on', C.c_int),
+                ('sum', C.c_double), ('cap', C.c_float), ('used', C.c_uint)]
 
 def width_tail_check(tmp):
     """Smart Width's filter must not decay into denormals when a song stops: a MIPS FPU traps on each. Built apart from
@@ -1511,6 +1512,12 @@ def night_check(tmp):
             part[2 * hit] = .8
             out = run(Night.from_buffer_copy(quiet), part, 2, rate=rate)
             assert out[2 * hit:] == part[2 * hit:], (rate, hit)
+    # A detector step can span reads and a gapless track boundary.
+    passage = sine(-45, 2459) + sine(-9, 2048) + noise
+    for rate in (44100, 48000, 192000):
+        reference = run(Night.from_buffer_copy(quiet), passage, 2, rate, block=1024)
+        for block in (1, 33, 511):
+            assert run(Night.from_buffer_copy(quiet), passage, 2, rate, block=block) == reference
     # one sharp peak takes the lift, and it comes back over about 0.2 s
     d = Night.from_buffer_copy(quiet)
     part = sine(-45, 48000); part[0] = part[1] = 0.2

@@ -82,7 +82,7 @@ static const float half_352[] = {
 
 enum {
     HIGH_BLOCK = BLOCK * 2,
-    BATCH = 32, /* stereo frames, two per MSA register */
+    BATCH = MIX_BATCH, /* stereo frames, two per MSA register */
     WING = sizeof half_88 / sizeof *half_88,
     LEVELS = 3,
     MAX_FACTOR = 1 << LEVELS,
@@ -818,8 +818,8 @@ static void oversample(true_peak *p, const float *x, float *hi) {
     memmove(p->quad, p->quad + 8 * BATCH, 16 * WING4);
 }
 
-static float measure_peak(true_peak *p) {
-    if (quiet_block(p)) {
+static float measure_peak(true_peak *p, int mix) {
+    if (!mix && quiet_block(p)) {
         p->cold = 1;
         return 0;
     }
@@ -874,8 +874,42 @@ static float measure_peak(true_peak *p) {
     return peak;
 }
 
+/* Crossfade already has the mixed samples in hand. Centre the same 8x
+ * detector on the next batch without delaying playback or allocating
+ * a room. Keep the original, unattenuated history across decoder reads. */
+float mix_peak(const float *a, unsigned frames, int nch, int start) {
+    enum { PAST = PEAK_DELAY - PEAK_LAG, AHEAD = BATCH + PEAK_LAG };
+    static true_peak mix;
+    if (start) {
+        for (int i = 0; i < PAST; ++i) {
+            mix.audio[2 * i] = a[0];
+            mix.audio[2 * i + 1] = a[nch - 1];
+        }
+        mix.cold = 1;
+    }
+    float *next = mix.audio + 2 * PAST;
+    unsigned n = frames < AHEAD ? frames : AHEAD;
+    if (nch == 2)
+        memcpy(next, a, 2 * n * sizeof(float));
+    else
+        for (unsigned i = 0; i < n; ++i) next[2 * i] = next[2 * i + 1] = a[i];
+    for (unsigned i = n; i < AHEAD; ++i) {
+        next[2 * i] = next[2 * i - 2];
+        next[2 * i + 1] = next[2 * i - 1];
+    }
+    /* A flat or slowly rising mix already has its crest at the samples.
+     * Let the per-frame limiter follow it without stepping ahead. */
+    unsigned i = 0;
+    while (i < 2 * n && __builtin_fabsf(next[i] - (next - 2)[i]) < .0001f) ++i;
+    float top = i < 2 * n ? measure_peak(&mix, 1) : 0;
+    mix.cold = n < AHEAD || i == 2 * n;
+    unsigned done = n < BATCH ? n : BATCH;
+    memmove(mix.audio, mix.audio + 2 * done, 2 * PAST * sizeof(float));
+    return top;
+}
+
 static void next_peak(true_peak *p, int fade) {
-    float peak = measure_peak(p);
+    float peak = measure_peak(p, 0);
     if (peak < x_ceiling) peak = x_ceiling;
     memmove(p->audio, p->audio + 2 * BATCH, 8 * PEAK_DELAY);
     p->from = p->peaks.goal;

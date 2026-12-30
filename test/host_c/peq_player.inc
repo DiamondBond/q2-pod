@@ -1619,6 +1619,28 @@ static void mix_peak_check(void) {
         }
         a.uninit(&a);
     }
+    /* A quarter-rate cosine at 45 degrees peaks halfway between samples.
+     * The two tracks separately fit, and even their mixed samples fit.
+     * Check the reconstructed crest and the stereo gain at the midpoint. */
+    xfade_view(1000);
+    for (int track_no = 0; track_no < 2; ++track_no) {
+        track(&a, 48000);
+        for (unsigned n = 0; n < (track_no ? 50000u : 480000u); n += 1024) {
+            for (int i = 0; i < 1024; ++i) {
+                buf[2*i] = (i + 1) & 2 ? -.61f : .61f;
+                buf[2*i+1] = -.5f * buf[2*i];
+            }
+            unsigned k = feed_play(&a, buf, n + 1024, 48000);
+            for (unsigned i = 0; i < k; ++i) {
+                float l = buf[2*i];
+                assert(buf[2*i+1] == -.5f * l);
+                if (track_no && n + i == 24000)
+                    assert(fabsf(l) > .68f && fabsf(l) * sqrtf(2) <= 1);
+                if (!track_no || n + i >= 48000) assert(fabsf(l) == .61f);
+            }
+        }
+        a.uninit(&a);
+    }
 }
 /* A fade of ms over a track of the given seconds: the hold's tail comes out in order, and the next track's first
  * ms mix it in at equal power. */

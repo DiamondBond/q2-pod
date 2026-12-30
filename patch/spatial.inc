@@ -63,6 +63,7 @@ typedef struct {
     float floor[3], impact;
     float wet_early[2 * EARLY], wet_late[2 * BLOCK];
     float side_body;
+    float bass_l, bass_r, bass_phase, bass_turn, bass_focus;
     unsigned pan_hold, closed;
     width_meter meter;
     dynamics_meter crest;

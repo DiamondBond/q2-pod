@@ -626,10 +626,17 @@ def close_pitches(process, rate, room):
         assert neighbours(997, 4, pan, pan, 0) < 1e-5
     for flags in (0, AUTO | (3 << 9) | (1 << 14)):
         # The direct bass correction must not follow phase as if it were a pan.
-        for hz in (100, 250):
+        for hz in (30, 45, 55, 100, 190, 250, 275, 355, 365, 395, 425):
             for gap in (1, 2, 4):
                 ratio = neighbours(hz, gap, [a, b], [b, a], flags)
                 assert ratio < (.015 if gap == 4 else .003), (rate, room, flags, hz, gap, ratio)
+        # A split pair can hide most of its modulation outside the two nearest lines.
+        x = .25*np.column_stack((np.sin(2*np.pi*55*t), np.sin(2*np.pi*59*t+.75)))
+        y = process(x, rate, room, flags, check_fp=True)
+        bins = np.fft.rfft(y[-2*rate:], axis=0)
+        carriers = np.linalg.norm(bins[[110, 118]])
+        bins[[110, 118]] = 0
+        assert np.linalg.norm(bins[40:40001]) < .001*carriers, (rate, room, flags)
         for gap in (.5, 1, 2, 4):
             for pan in ([a, b], [1, 0]):
                 ratio = neighbours(997, gap, pan, pan[::-1], flags)

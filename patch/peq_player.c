@@ -135,6 +135,11 @@ static int control(af_instance *af, int command, void *arg) {
             peq_load_active(&s->preset);
             peq_reset(&s->dsp, in->rate, in->nch, &s->preset);
             if (in->nch == 2) room_setup(&s->stereo, feed_continues(s));
+#ifdef __mips__
+            /* Mono fades can also use the convolver's SIMD peak meter.
+             * Check the CPU at negotiation, outside the audio callback. */
+            if (in->nch == 1) s->stereo.unavailable = !have_msa();
+#endif
             s->fresh = 1;
         }
         af->data->format = AF_FORMAT_FLOAT_LE;
@@ -266,6 +271,7 @@ static struct {
     int ended;      /* the holder's file ended by itself: no press up at its uninit */
     int smooth;     /* keep the curve chosen when the hold began through the whole mix */
     int over;       /* EQ or software volume could leave held frames above full scale */
+    int first_peak; /* restart the mixed-signal detector at this rate */
     long long last; /* now_ns of the last block held or mixed */
     double pts;     /* the last block's position, holding or mixing */
     float *kernel;  /* a cross-rate mix only */
@@ -467,6 +473,7 @@ static unsigned prepare_fade(player_state *s, unsigned frames, int nch, int rate
         else if (!xf.total && (stopped || now - xf.last > (xf.ended ? XF_COLD_NS : XF_STALE_NS)))
             xf.len = 0;
         else if (!xf.total || rate != xf.out) {
+            xf.first_peak = 1;
             double step = (double)xf.rate / rate;
             if (!xf.total) xf.pos = 0;
             xf.left = (unsigned)((xf.len - xf.pos) / step);
@@ -812,7 +819,7 @@ static void reset_levels(void) {
  * this, which may bring them under. Limit the overlap here too, once, with
  * the same gain history. With EQ off, release the cut by the end of the mix. */
 static void eq_limit(float *a, unsigned frames, int nch, int rate, float room, unsigned enabled,
-                     unsigned mix_left) {
+                     unsigned mix_left, int preview) {
     if (!enabled && !eq_over && !mix_left) return;
     if (rate != peak_rate) {
         eq_peaks = (peak_window){ 0 };
@@ -821,7 +828,8 @@ static void eq_limit(float *a, unsigned frames, int nch, int rate, float room, u
     /* With no cut to release, scan pairs of samples until the first
      * overload or both EQ and Crossfade detection end. Resume at the
      * start of the affected frame even for an odd channel count. */
-    if (!eq_over) {
+    preview = preview && mix_left && nch <= 2;
+    if (!eq_over && !preview) {
         unsigned active = enabled > mix_left ? enabled : mix_left;
         unsigned samples = (active < frames ? active : frames) * nch, i = 0;
         while (i + 1 < samples && __builtin_fabsf(a[i]) * room <= 1 &&
@@ -835,8 +843,24 @@ static void eq_limit(float *a, unsigned frames, int nch, int rate, float room, u
         frames -= done;
     }
     float release = 1 - 10.0f / rate;
+    float demand = 0;
+    unsigned batch = 0;
     for (float *end = a + frames * nch; a < end; a += nch) {
         float top = 0;
+        /* The two tracks were limited separately. Their sum can cross
+         * full scale between samples. Use one gain for the mixed pair. */
+        if (preview && mix_left) {
+            if (!batch) {
+                unsigned n = (end - a) / nch;
+                demand = mix_peak(a, n < mix_left ? n : mix_left, nch, xf.first_peak) * room;
+                xf.first_peak = 0;
+                /* Leave a small allowance for rounding and the gain ramp. */
+                if (demand > 1) demand *= 1.0005f;
+                batch = MIX_BATCH;
+            }
+            --batch;
+            top = demand;
+        }
         int on = enabled != 0;
         if (on) --enabled;
         unsigned left = mix_left;
@@ -999,7 +1023,8 @@ static af_data *play(af_instance *af, af_data *data) {
         data->len = (int)(frames * 4 * data->nch);
         /* EQ may be off or volume higher by the time a held frame plays. */
         if (!mute && !mix_left && xf.len && xf.over) enabled = frames;
-        eq_limit(data->audio, frames, data->nch, data->rate, room, enabled, mix_left);
+        eq_limit(data->audio, frames, data->nch, data->rate, room, enabled, mix_left,
+                 !s->stereo.unavailable);
         if (cast) cast_tap_block(cast, s, data->audio, frames, data->nch, data->rate);
         tap(data->audio, frames, data->nch, data->rate);
         if (mute) memset(data->audio, 0, (unsigned)data->len);

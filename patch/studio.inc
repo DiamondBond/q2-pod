@@ -65,6 +65,35 @@ static float studio_side_rise(spatial *x) {
     return extra > 1e-8f * scale ? smooth_level(extra / scale) : 0;
 }
 
+/* A close pair in the bass can rotate through both ears without either
+ * note moving. Check the balance across the whole pair, including when
+ * it straddles a band edge. Average over several periods of the low note. */
+static float bass_pair(spatial *x) {
+    spatial_stream *v = &x->stream;
+    const double *p = x->power[12];
+    float l = p[0] - .5f * x->dc.l, r = p[1] - .5f * x->dc.r;
+    v->bass_l = track_power(v->bass_l, l, .06f);
+    v->bass_r = track_power(v->bass_r, r, .06f);
+    float energy = v->bass_l + v->bass_r;
+    /* A constant interchannel delay also has quadrature energy. Only
+     * follow a changing phase in a sustained, narrow group of lines. */
+    float phase = p[3] / (l + r + 1e-15f);
+    v->bass_phase = follow_component(v->bass_phase, phase);
+    v->bass_turn = track_power(v->bass_turn, __builtin_fabsf(phase - v->bass_phase), .04f);
+    float peak = 0;
+    for (int i = 0; i <= 9; ++i) {
+        const double *a = x->power[i], *z = x->power[i + 3];
+        float band = z[0] - a[0] + z[1] - a[1];
+        if (band > peak) peak = band;
+    }
+    float focus = peak / (p[0] + p[1] + 1e-15);
+    v->bass_focus = track_power(v->bass_focus, focus, .06f);
+    if (energy < 1e-12f) return 0;
+    float equal = 1 - smooth_level((__builtin_fabsf(v->bass_l - v->bass_r) / energy - .04f) * 12);
+    return equal * smooth_level((v->bass_turn - .002f) * 180) *
+           smooth_level((v->bass_focus - .94f) * 25);
+}
+
 static void studio_split(spatial *x, pair *front, pair *room, const float *in, int id) {
     /* About two auditory bands per interval. The first four FFT lines
      * share a detector. Interpolate between centres before synthesis. */
@@ -111,6 +140,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
     four last = { 0 }, prior = { 0 };
     unsigned at = 0;
     float left = 0, solo = 0, prior_pan = 0, prior_send = 0;
+    float pair_gain = id == ROOM_DIRECT ? 0 : bass_pair(x);
     for (unsigned j = 0; j < COUNT; ++j) {
         unsigned lo = edges[j], hi = edges[j + 1];
         const double *a = x->power[lo], *z = x->power[hi];
@@ -240,6 +270,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
             float phase = image.phase * (1 + rank);
             float coherent = smooth_level((rank - .86f) / .08f);
             float pan = unit(rank - real - coherent * phase * phase / (rank + real + 1e-15f)) * rank;
+            pan *= 1 - pair_gain;
             mid *= 1 + bass[j] * pan;
             side *= 1 + bass[j] * (1.4f - .4f * pan);
         }
@@ -280,6 +311,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         float blend = smooth_level(((lo + hi) - 14.f) / 12.f) *
                       (1 - smooth_level((lo + hi) / x->top - 1.f)) *
                       smooth_level((b->motion - .025f) / .05f) * .5f;
+        if (lo < 12) blend += (1 - blend) * pair_gain;
         if (blend < 1e-6f) blend = 0;
         send *= 1 - blend;
         float stable_send = b->side_send * blend;

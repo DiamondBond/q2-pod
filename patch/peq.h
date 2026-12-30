@@ -517,14 +517,19 @@ static inline int ramp_on(const stereo_ramp *r) { return r->choice || r->left; }
 void stereo_reset(stereo_dsp *d, int rate);
 void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting);
 unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stereo_output *out);
+enum { MIX_BATCH = 32 };
+float mix_peak(const float *a, unsigned frames, int nch, int start);
 /* Night Listening's filter (night_listening.c): one for every instance, so a track change keeps the
  * lift. */
 #define NL_LEVELS 3 /* Off, Low, High */
 typedef struct {
     double heard;      /* the level heard, as mean square */
     double lift, room; /* even a one-frame step at 384 kHz must move the gain */
-    float gain;        /* what the last frame got */
+    float gain;        /* gain at the last complete detector step */
     int on;
+    double sum;
+    float cap;
+    unsigned used;
 } night_dsp;
 void night_run(night_dsp *d, float *audio, unsigned frames, int nch, int rate, int level);
 /* A mapped setting belongs to one negotiated track. */
