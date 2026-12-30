@@ -2120,6 +2120,31 @@ def test_an_untagged_song_has_no_go_to(hold, recs):
     assert 'Go to Album' not in rows and 'Go to Artist' not in rows and hold.title() == '1'  # the name less its type
 
 
+def test_a_card_apps_song_has_no_go_to_where_its_app_takes_none(hold, recs):
+    hold.card.files['/mnt/mmc/.foo/q2app'] = b'name=Foo\n'  # no goto=1, and the Library holds no app's song
+    hold.now_playing([recs(path='/mnt/mmc/.foo/a.flac', title='A', album='Abbey Road', artist='The Beatles')] * 2)
+    hold.hold()
+    assert hold.menu() == [row for row in PLAYING_ROWS if not row.startswith('Go to')]
+
+
+@pytest.mark.parametrize('cls', [0xff10, 0xff11])
+def test_an_albums_own_track_list_has_no_go_to_album(hold, recs, cls):
+    hold.songs_page('localclass_page', [song(recs, i) for i in range(3)], sel=1, cls=cls)
+    hold.hold()
+    assert hold.menu() == ['Play Next', 'Add to Queue', 'Add to Favourites', 'Add to Playlist', 'Go to Artist',
+                           'Start Selection']
+
+
+@pytest.mark.parametrize('shown, offered', [('Abbey Road', False), ('Revolver', True)])
+def test_go_to_album_is_left_out_where_cover_flow_shows_that_album_alone(hold, recs, ui, fw, shown, offered):
+    cf = cover_flow(fw, ui, 2)  # TRACKS
+    cf.scoped, cf.albums = 3, hold.deques.new([song(recs, 0, album=shown)])  # ALBUM_TRACKS: that album's page
+    hold.now_playing([song(recs, i) for i in range(3)])
+    hold.hold()
+    rows = hold.menu()
+    assert ('Go to Album' in rows) == offered and 'Go to Artist' in rows
+
+
 def test_now_playing_offers_a_books_chapters(hold, recs, ui):
     hold.now_playing([recs(path=f'/mnt/mmc/Music/{i}.m4b', title=f'Book {i}') for i in range(3)])
     hold.hold()
@@ -2352,6 +2377,19 @@ def test_a_queue_changed_under_the_menu_is_left_alone(hold, recs, ui):
     hold.pick('Add to Queue')
     assert ui.toasts == ['Queue unchanged'] and len(hold.deques[hold.queue]) == 4
     assert hold.dialog not in ui.stack and not ui.timers  # no blink: the menu closes at once
+
+
+def test_a_playing_song_retagged_under_the_menu_leaves_the_queue_alone(hold, recs, ui, fw):
+    songs = [song(recs, i) for i in range(3)]
+    hold.now_playing(songs)
+    hold.open_menu()
+    queue_hash = fw.fn('queue_hash', C.c_uint, C.c_void_p)
+    before = queue_hash(hold.queue)
+    hold.deques[hold.queue][1] = recs(path=field(songs[1], REC_PATH), title='Another', album='Abbey Road', artist='The Beatles')
+    assert queue_hash(hold.queue) == before  # the queue's hash reads no tags: only the playing record's own differs
+    hold.pick('Add to Queue')
+    assert ui.toasts == ['Queue unchanged'] and len(hold.deques[hold.queue]) == 3
+    assert hold.dialog not in ui.stack and not ui.timers
 
 
 # Play Next and Add to Queue that worked: the chosen row blinks, dark then lit, and the menu closes; no toast. The
@@ -2821,6 +2859,14 @@ def test_a_choice_picked_is_played_and_ticked_next_time(hold, recs, ui, fw):
     assert ticked_rows(ui, hold.view()) == ['Repeat All']
 
 
+def test_a_choice_playback_refuses_says_the_queue_is_unchanged(hold, recs, ui, fw, qm):
+    hold.now_playing([song(recs, 0)] * 65537)  # one past QUEUE_LIMIT: advanced play takes none of it
+    hold.choose('Shuffle')
+    hold.pick('All Songs')
+    assert ui.toasts == ['Queue unchanged'] and fw.fn('playback_option', C.c_int, C.c_int)(0) == 0
+    assert not qm('qm_choice').value and hold.dialog not in ui.stack  # it reached playback: a stale record keeps the choice
+
+
 class Mn(C.Structure):
     """addon.c's options (mn): the rows an action's reply gave, for the hold menu."""
     _fields_ = [('n', C.c_int), ('row', C.c_int), ('title', C.c_char * 128), ('text', (C.c_char * 64) * 6),
@@ -3174,6 +3220,34 @@ def test_a_range_can_be_cancelled_and_a_changed_first_song_drops_it(hold, recs, 
     hold.deques[show][1] = song(recs, 7)
     hold.hold()
     assert hold.menu()[-1] == 'Start Selection'
+
+
+@pytest.mark.parametrize('moved', ['row', 'page'])
+def test_no_selection_starts_on_a_changed_row_or_under_another_window(hold, recs, ui, fw, moved):
+    hold.songs_page('allmusic_page', [song(recs, i) for i in range(3)], sel=1)
+    hold.open_menu()
+    over = ui.window('msginfo_dialog', 'dialog') if moved == 'page' else 0
+    if moved == 'row':
+        hold.deques[fw.var('fw_ctx_p_deque_showlist', C.c_uint).value][1] = song(recs, 7)
+    hold.pick('Start Selection')
+    assert hold.dialog not in ui.stack and not ui.toasts
+    ui.close(over)  # the changed row's case has none
+    hold.hold()
+    assert hold.menu()[-1] == 'Start Selection'
+
+
+def test_a_selection_is_not_added_under_another_window(hold, recs, ui, fw):
+    rows, _ = picker(hold, recs, ui, fw)
+    hold.songs_page('allmusic_page', [song(recs, i) for i in range(3)], sel=0)
+    hold.choose('Start Selection')
+    fw.fn('ringnav_select', None, C.c_void_p, C.c_int, C.c_int)(hold.list, 2, 3)
+    hold.open_menu()
+    over = ui.window('msginfo_dialog', 'dialog')
+    hold.pick('Add Selection to Playlist')
+    assert not rows and ui.toasts == ['On the last song, hold Play/Pause']  # no picker came up
+    ui.close(over)
+    hold.hold()
+    assert hold.menu()[:2] == ['Add Selection to Playlist', 'Cancel Selection']  # the first song still marked
 
 
 # Every row of more than a song adds its own songs, as Play Next queues them.
@@ -3590,6 +3664,25 @@ def test_a_folders_walk_stops_past_the_most_add_to_playlist_adds(hold, recs, ui,
     fw.mock('mclLoadPlayList', lambda q, at, cls, *_: loaded.append(len(hold.deques[q])))
     hold.choose(row)
     assert len(read) == listed and (loaded == [900] if row == 'Play Next' else ui.toasts == ['Too many songs to add'])
+
+
+def test_a_folders_walk_takes_only_its_songs_and_folders(hold, recs, ui, fw, mcl):
+    C.memmove(C.addressof(fw.var('fw_ctx_g_folder_path', C.c_char)), b'/mnt/mmc/Music\0', 15)
+    hold.songs_page('folder_page', [recs(name='Jazz', kind=4)], sel=0)
+    first, last = song(recs, 0), song(recs, 1)
+    listing = [first, recs(name='Jazz.m3u', kind=7), last]  # 7: neither a song nor a folder
+    read, loaded = [], []
+
+    def directory(path, *_):
+        read.append(cstr(path))
+        hold.deques[fw.var('fw_ctx_tools_pdeq_directory', C.c_uint).value].extend(listing)
+        return 0
+    fw.mock('toolsLoadDirectory', directory)
+    fw.var('fw_ctx_mcl_pdeqplaylist', C.c_uint).value = hold.deques.new()
+    mcl.type = 1
+    fw.mock('mclLoadPlayList', lambda q, at, cls, *_: loaded.append(list(hold.deques[q])))
+    hold.choose('Add to Queue')
+    assert read == ['/mnt/mmc/Music/Jazz'] and loaded == [[first, last]] and not ui.toasts
 
 
 def during_the_toast(ui, act):
@@ -4919,6 +5012,20 @@ def test_resume_on_a_books_chapter_plays_from_the_saved_place(hold, recs, ui, st
     assert p.seeks == []
     p.poll(1)
     assert p.seeks == ([offset] if offset else [])
+
+
+def test_resume_plays_the_lists_songs_alone_from_the_saved_chapter(hold, recs, ui, st):
+    chapters = book(recs)
+    hold.card.files[RESUME_FILE] = places_file((key_of(BOOK), 900))
+    hold.songs_page('folder_page', [recs(name='Extras', kind=4), *chapters], sel=1, cls=1)
+    hold.hold()
+    assert hold.menu()[0] == 'Resume'
+    played = []
+    ui.routes['playing_page'] = lambda ctx: played.append((list(hold.deques[C.c_void_p.from_address(ctx).value]),
+                                                         C.c_int.from_address(ctx + 8).value))
+    hold.pick('Resume')
+    assert played == [(chapters, 1)]  # the folder left out, so the place's index still names its chapter
+    assert (st('rs_go').value, st('rs_go_key', C.c_uint).value) == (300, key_of(BOOK, 600))
 
 
 def test_resume_with_its_place_gone_says_so(hold, recs, ui, st):
