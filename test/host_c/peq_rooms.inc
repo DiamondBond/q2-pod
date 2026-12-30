@@ -1393,6 +1393,39 @@ static void fade_attack(int overlap) {
     stop();
 }
 
+/* Fade in a quiet track from silence. The limiter previews the room at
+ * each read boundary, but only played samples may advance the lift. */
+static double night_fade(int frames) {
+    *fade = 1000;
+    track(48000, mode(ROOM_STUDIO));
+    peq_pts = 10 - 24 * 4096.0 / rate;
+    int held = 0;
+    for (int i = 0; i < 24; ++i) held += 4096 - play(4096, 0);
+    assert(held == rate);
+    af.uninit(&af);
+    *fade = 0;
+    track(48000, mode(ROOM_STUDIO));
+    double energy = 0;
+    /* play() repeats every 257 frames. Both read sizes feed the same PCM. */
+    for (int at = 0; at < 200 * 257; at += frames) {
+        assert(play(frames, .01f) == frames);
+        for (int i = 0; i < 2 * frames; ++i) energy += pcm[i] * pcm[i];
+    }
+    stop();
+    return energy;
+}
+
+static void night_preview(void) {
+    volatile int *level = flag(NIGHT_LISTENING_FILE);
+    double off = night_fade(8 * 257);
+    *level = 2;
+    double high = night_fade(8 * 257);
+    assert(off > 0 && high > off);
+    assert(fabs(night_fade(257) - high) < high * 1e-5);
+    *level = 0;
+    assert(!munmap((void *)level, sizeof *level));
+}
+
 /* At one quarter the sample rate the peak is the hypotenuse of two
  * successive samples. Phase the left speaker so both samples fall below
  * the ceiling at the near ear, with an overload between them. */
@@ -1859,6 +1892,7 @@ int main(void) {
     }
     fade_attack(0);
     fade_attack(1);
+    night_preview();
     fallback_peak();
     linked_attack();
     limiter_batches(44100);
