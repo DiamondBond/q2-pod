@@ -850,7 +850,6 @@ class Startup:
         self.fw, self.names, self.disk, self.files = fw, names, disk, disk.files
         self.pid, self.ended, self.timer, self.now, self.toasts, self.back = -1, {}, None, 0, [], 0
         self.ents, self.listing = [], []
-        fw.mock('stock_systemset_trampoline', lambda *_: 0)  # Settings supplies the stock rows
         fw.mock('fw_access', disk.access)
         fw.mock('fw_opendir', lambda path, *_: (self.listing.__setitem__(slice(None), list(self.names)), 0x55)[1]
                 if C.string_at(path).decode() == CLIP_DIR else 0)
@@ -2485,6 +2484,7 @@ class Settings:
         self.view = ui.add('scroll_view', self.win, name='scroll_view_sysset')
         for i in range(10):
             ui.add('list_item', self.view, name=f'stock_{i}')
+        fw.mock('stock_systemset_trampoline', lambda *_: 0)  # Settings supplies the stock rows
         fw.var('g_keytone_flag', C.c_ubyte).value = keytone
         fw.fn('ringnav_systemset', C.c_int, C.c_void_p, C.c_void_p)(self.win.addr, None)
 
@@ -2641,7 +2641,6 @@ def test_controls_opens_display_as_its_own_page(fw, keytone):
 def test_a_failed_keyboard_pick_keeps_the_previous_layout_and_the_picker_open(fw):
     ui = Ui(fw)
     Config(fw, KBLAYOUT=1)
-    fw.mock('stock_systemset_trampoline', lambda *_: 0)
     settings = Settings(fw, ui, 0)
     page = Display(fw, ui)
     ui.click(button_of(settings.view, 'Controls'))

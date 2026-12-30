@@ -34,6 +34,7 @@ class App:
         fw.mock('fw_connect', self.connect)
         fw.mock('fw_select', lambda *_: 1)
         fw.mock('fw_send', self.send)
+        fw.mock('spot_shut', lambda *_: 0)
         fw.mock('fw_recv', self.recv)
         fw.mock('fw_clock_gettime', self.clock)
 
