@@ -8,7 +8,7 @@
     - **Smart Width Auto** locks the width slider but keeps your manual setting. Turning on or resuming DSE switches off **Mono Audio** and **Night Listening**.
     - **Studio** and **Spatial** keep closely spaced notes steadier and centred vocals more even between ears. The last reflections fade out at a natural stop, and 44.1 kHz tracks retain more treble.
     - Switching presets loads their settings and keeps your manual width. If you turn **Dynamics** off in **Spatial**, it stays off when you return. Nearby bass notes and centred harmonies produce fewer extra tones.
-    - **Dynamics Auto** keeps closely spaced high notes steady while preserving the attack of repeated notes and cymbal hits.
+    - **Dynamics Auto** keeps closely spaced bass and high notes steady while preserving the attack of repeated notes, kicks and cymbal hits.
     - **Studio** and **Spatial** keep stereo width and attack timing more consistent between 44.1 and 48 kHz. **Crossfade** keeps the −1 dBTP target when mixing DSE tracks.
     - **Studio** and **Spatial** produce fewer extra tones in the bass and reflections when two sustained notes play at different levels on opposite sides.
     - Centred vocals and instruments keep a more even level across midrange notes in **Studio** and **Spatial**.

@@ -16,7 +16,8 @@
  * Match detector frequencies and response times across room rates.
  * Keep unequal stereo pairs steady across two FFT lines and recognise
  * deep beats in sustained chords. Cover pairs near the hop rate and
- * taper the reflected side blend through the treble. */
+ * taper the reflected side blend through the treble. Recognise fast
+ * recoveries in the two lowest bands too. */
 
 /* The bass drum needn't make the voice louder to count as an attack.
  * A decaying peak rejects repeated cycles. A note sliding between bands
@@ -283,10 +284,10 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         float right = j + 1 < COUNT ? b[1].energy : 0;
         float adjacent = left > right ? left : right;
         left = b->energy;
-        /* A fast beat can jump past both averages in one hop. Check for
-         * a dip before updating them. In the two bass bands a kick fits
-         * in the same span too, so still require a rise below the mean. */
-        int dip = j >= 2 && b->energy < b->mid;
+        /* A fast beat can jump past both averages in one hop, even in
+         * the bass. Check for a dip before updating them. beat_recovery
+         * compares the rise with the updated averages to let kicks through. */
+        int dip = b->energy < b->mid;
         float rise = studio_attack(x, b, p, total, !j, v->impact, j > 1 ? adjacent : 0);
         float narrow = 1;
         if (check_pairs && j >= 2) {

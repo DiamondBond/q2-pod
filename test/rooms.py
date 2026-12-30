@@ -769,10 +769,10 @@ def sidebands(process, rate, room):
             ratio = residual(.18*pair, [hz, hz+3], setting)
             assert ratio < .001, (rate, room, hz, pan, setting, ratio)
 
-    # A fast beat can cross both averages in a hop. A quieter second
-    # tone can barely lift the first. Above 8 kHz even the leakage
-    # into the lower bands can suggest a new hit.
-    for hz, gap, level in ((440, 25, 1), (9100, 2, .2), (9100, 20, 1),
+    # A fast beat can cross both averages in a hop, even in the two
+    # lowest bands. A quiet second tone can barely lift the first.
+    # Above 8 kHz even leakage into lower bands can suggest a new hit.
+    for hz, gap, level in ((131, 17, 1), (220, 28, 1), (440, 25, 1), (9100, 2, .2), (9100, 20, 1),
                            (9100, 40, 1), (14767, 55, 1)):
         pair = .18*(np.sin(2*np.pi*hz*t) + level*np.sin(2*np.pi*(hz+gap)*t+.75))
         ratio = residual(np.column_stack((pair, pair)), [hz, hz+gap])
@@ -807,9 +807,9 @@ def sidebands(process, rate, room):
     u = np.maximum(0, t-1)
     start = rate + (1428 if rate == 48000 else 1427)
     hit = slice(start, start+rate//100)
-    for notes in ((440, 443), (440, 450, 460)):
+    for notes in ((131, 148), (220, 248), (440, 443), (440, 450, 460)):
         bed = .025*sum(np.sin(2*np.pi*hz*t+.75*i) for i, hz in enumerate(notes))
-        x = bed + .21*np.sin(2*np.pi*440*u)*np.exp(-50*u)
+        x = bed + .21*np.sin(2*np.pi*notes[0]*u)*np.exp(-50*u)
         off, auto = (process(np.column_stack((x, x)), rate, room, mode, check_fp=True)[hit]
                      for mode in (flags & ~(3 << 9), flags))
         assert np.all(np.linalg.norm(auto, axis=0) > 1.02*np.linalg.norm(off, axis=0)), (rate, room, notes)
