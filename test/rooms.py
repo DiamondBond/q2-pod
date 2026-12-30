@@ -792,7 +792,7 @@ def sidebands(process, rate, room):
                  for mode in (flags & ~(3 << 9), flags))
     assert np.all(np.linalg.norm(auto, axis=0) > 1.02*np.linalg.norm(off, axis=0)), (rate, room)
 
-    # Repeated strikes also fit in three FFT lines. Keep the lift after
+    # Repeated strikes also fit in five FFT lines. Keep the lift after
     # a second of repetitions, including a note with weaker harmonics.
     u = (np.arange(len(t)) % (rate//5))/rate
     for hz, minimum in ((60, 1.025), (350, 1.05), (440, 1.05), (9100, 1.01)):
@@ -809,6 +809,15 @@ def sidebands(process, rate, room):
             assert gain > minimum, (rate, room, hz, at, gain)
     if room == 5:
         return
+
+    # Around two FFT lines apart the notes can cancel in the summed
+    # cross spectrum. Check both the bass correction and the reflections.
+    for low, high, level in ((440, 523, .3), (512, 606, .3), (1100, 1200, .3),
+                             (1100, 1200, .5), (3100, 3200, .1)):
+        pair = np.column_stack((np.sin(2*np.pi*low*t), level*np.sin(2*np.pi*high*t+.75)))
+        for setting in (0, flags):
+            ratio = residual(.15*pair, [low, high], setting)
+            assert ratio < 2e-5, (rate, room, low, high, level, setting, ratio)
 
     a, b = np.cos(np.pi/8), np.sin(np.pi/8)
     for hz, gap in ((350, 4), (485, 8), (600, 12), (997, 4), (3100, 20), (6000, 12),

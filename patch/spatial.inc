@@ -163,7 +163,7 @@ static void spatial_prepare(spatial *x, unsigned rate, int id) {
     /* An edge at k splits lines k-1 and k. Move that midpoint to
      * the nearest gap on this grid. The last band ends at Nyquist. */
     for (unsigned j = 1; j < ROOM_BANDS; ++j)
-        x->edges[j] = ((2 * edges48[j] - 1) * 24000 + rate - 1) / rate;
+        x->edges[j] = (unsigned short)(((2 * edges48[j] - 1) * 24000 + rate - 1) / rate);
     x->edges[ROOM_BANDS] = FREQ;
     /* A hop at 44.1 kHz lasts 160/147 as long. Tabulate the equivalent
      * exponential weights here, outside the audio callback. */

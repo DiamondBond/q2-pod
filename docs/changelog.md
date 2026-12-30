@@ -10,6 +10,7 @@
     - Switching presets loads their settings and keeps your manual width. If you turn **Dynamics** off in **Spatial**, it stays off when you return. Nearby bass notes and centred harmonies produce fewer extra tones.
     - **Dynamics Auto** keeps closely spaced high notes steady while preserving the attack of repeated notes and cymbal hits.
     - **Studio** and **Spatial** keep stereo width and attack timing more consistent between 44.1 and 48 kHz. **Crossfade** keeps the −1 dBTP target when mixing DSE tracks.
+    - **Studio** and **Spatial** produce fewer extra tones in the bass and reflections when two sustained notes play at different levels on opposite sides.
   - **Playback and controls**
     - In an album or **Library → Songs**, turn the wheel up from the first song to select **Play All**.
     - From settings opened via **Quick Settings** or the **DSP Panel**, hold **Return** to go back to Now Playing or Home.

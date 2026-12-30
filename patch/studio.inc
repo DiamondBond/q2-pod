@@ -13,7 +13,8 @@
  * stereo placement, Smart Width pan protection, close pitches and packed gain
  * and angle loads, Spatial depth, quiet treble decays and beats between
  * unequal or centred notes, including fast beats and repeated strikes.
- * Match detector frequencies and response times across room rates. */
+ * Match detector frequencies and response times across room rates.
+ * Keep unequal stereo pairs steady across two FFT lines. */
 
 /* The bass drum needn't make the voice louder to count as an attack.
  * A decaying peak rejects repeated cycles. A note sliding between bands
@@ -69,23 +70,38 @@ static float studio_side_rise(spatial *x) {
     return extra > 1e-8f * scale ? smooth_level(extra / scale) : 0;
 }
 
-/* Two fixed bass notes can rotate in phase even when one is panned and
- * the other centred. Follow the whole pair across band edges. A single
- * source moving between ears changes levels without rotating in phase. */
+/* Leave a line on either side of two peaks two lines apart. */
+enum { PAIR_RADIUS = 2, PAIR_LINES = 2 * PAIR_RADIUS + 1 };
+
+/* Near two lines apart, opposite contributions to the cross spectrum
+ * can hide the phase motion. The stereo covariance determinant divided
+ * by total power squared still detects two distinct pans. It vanishes
+ * for a single source with a fixed pan or phase. Cap this extra cue so
+ * one hop alone stays below the .001 threshold. */
+static float pair_motion(const spatial *x, float *mean, float turn, double l, double r,
+                         double re, double im, float scale) {
+    float phase = (float)im * scale;
+    *mean = follow_component(x, *mean, phase);
+    float change = __builtin_fabsf(phase - *mean);
+    double split = (l * r - re * re - im * im) * scale * scale;
+    if (split > .01) split = .01;
+    if (split > change && split > 1e-18) change = split;
+    return track_power(x, turn, change, .04f);
+}
+
+/* Follow the whole pair across all five bands that share the bass send.
+ * Count DC only once in both channel powers and their cross spectrum. */
 static float bass_pair(spatial *x) {
     spatial_stream *v = &x->stream;
-    unsigned end = x->edges[4] + 1;
+    unsigned end = x->edges[5];
     const double *p = x->power[end];
     float l = p[0] - .5f * x->dc.l, r = p[1] - .5f * x->dc.r;
     v->bass_power = track_power(x, v->bass_power, l + r, .06f);
-    /* A constant interchannel delay also has quadrature energy. Only
-     * follow a changing phase in a sustained, narrow group of lines. */
-    float phase = p[3] / (l + r + 1e-15f);
-    v->bass_phase = follow_component(x, v->bass_phase, phase);
-    v->bass_turn = track_power(x, v->bass_turn, __builtin_fabsf(phase - v->bass_phase), .04f);
+    v->bass_turn = pair_motion(x, &v->bass_phase, v->bass_turn, l, r,
+                               p[2] - .5f * x->dc.re, p[3], 1 / (l + r + 1e-15f));
     float peak = 0;
-    for (unsigned i = 0; i + 3 <= end; ++i) {
-        const double *a = x->power[i], *z = x->power[i + 3];
+    for (unsigned i = 0; i + PAIR_LINES <= end; ++i) {
+        const double *a = x->power[i], *z = x->power[i + PAIR_LINES];
         float band = z[0] - a[0] + z[1] - a[1];
         if (band > peak) peak = band;
     }
@@ -96,16 +112,13 @@ static float bass_pair(spatial *x) {
            smooth_level((v->bass_focus - .94f) * 25);
 }
 
-/* A pair within a single FFT main lobe can lose coherence at every beat.
- * Look for sustained phase motion concentrated in three lines. Include the
- * neighbouring bands because both gains contribute at a band boundary. */
+/* Require sustained motion or separation in a narrow group of lines.
+ * Include the neighbouring bands because both gains contribute at a boundary. */
 static float track_pair(spatial *x, spatial_bin *b, unsigned lo, unsigned hi, float peak) {
     const double *a = x->power[lo], *z = x->power[hi];
-    float power = (z[0] - a[0]) + (z[1] - a[1]);
-    float scale = 1 / (power + 1e-12f);
-    float phase = (float)(z[3] - a[3]) * scale;
-    b->phase = follow_component(x, b->phase, phase);
-    b->turn = track_power(x, b->turn, __builtin_fabsf(phase - b->phase), .04f);
+    double l = z[0] - a[0], r = z[1] - a[1];
+    float scale = 1 / ((float)(l + r) + 1e-12f);
+    b->turn = pair_motion(x, &b->phase, b->turn, l, r, z[2] - a[2], z[3] - a[3], scale);
     float focus = unit(peak * scale);
     b->focus = track_power(x, b->focus, focus, .06f);
     /* Release both the phase and envelope checks on a broadband attack. */
@@ -232,14 +245,14 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
     float left = 0, solo = 0, prior_pan = 0, prior_send = 0;
     int check_pairs = id != ROOM_DIRECT || x->dynamics;
     float pair_gain = check_pairs ? bass_pair(x) : 0;
-    /* Find each three-line peak once and share it across adjacent bands.
+    /* Find each five-line peak once and share it across adjacent bands.
      * The bass detector already covers the first two bands. */
     float peaks[COUNT + 1] = { 0 };
     if (check_pairs) {
         for (unsigned j = 1; j < COUNT; ++j) {
-            unsigned end = j + 1 < COUNT ? edges[j + 1] : FREQ - 1;
+            unsigned end = j + 1 < COUNT ? edges[j + 1] : FREQ - PAIR_RADIUS;
             for (unsigned k = edges[j]; k < end; ++k) {
-                const double *a = x->power[k - 1], *z = x->power[k + 2];
+                const double *a = x->power[k - PAIR_RADIUS], *z = x->power[k + PAIR_RADIUS + 1];
                 float p = (z[0] - a[0]) + (z[1] - a[1]);
                 if (p > peaks[j]) peaks[j] = p;
             }
@@ -259,15 +272,15 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         left = b->energy;
         /* A fast beat can jump past both averages in one hop. Check for
          * a dip before updating them. In the two bass bands a kick fits
-         * in three lines too, so still require a rise below the mean. */
+         * in five lines too, so still require a rise below the mean. */
         int dip = j >= 2 && b->energy < b->mid;
         float rise = studio_attack(x, b, p, total, !j, v->impact, j > 1 ? adjacent : 0);
         float narrow = 1;
         if (check_pairs && j >= 2) {
             float peak = peaks[j - 1] > peaks[j] ? peaks[j - 1] : peaks[j];
             if (peak < peaks[j + 1]) peak = peaks[j + 1];
-            unsigned end = j + 2 < COUNT ? edges[j + 2] + 1 : FREQ;
-            narrow = track_pair(x, b, edges[j - 1] - 1, end, peak);
+            unsigned end = j + 2 < COUNT ? edges[j + 2] + PAIR_RADIUS : FREQ;
+            narrow = track_pair(x, b, edges[j - 1] - PAIR_RADIUS, end, peak);
         }
         /* Only Dynamics needs the envelope check. A shared beat alone
          * says nothing about the stereo image or the bass pan. */
