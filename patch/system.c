@@ -692,6 +692,16 @@ int ringnav_card_umount(const char *cmd) {
     pw.usb_retry = g_usblink_status == 2 && readonly && !result;
     return result;
 }
+
+/* switch_wifitransport's kill of thttpd as the Wi-Fi transfer page closes. An upload is a process
+ * of its own (q2cgi) and its head reads the client's socket, so it wrote the card on after that: it
+ * ends too, and its page removes the work file. thttpd first, so that it starts no other. */
+int ringnav_transfer_close(const char *cmd) {
+    int result = system(cmd);
+    system("killall -q head");
+    return result;
+}
+
 /* User boot logo (docs/boot.md): the card's LOGO_SRC is kept as LOGO_DST, which the splash shows at
  * power-on, each time the card is mounted (boot, the end of USB storage). A 375x320 one is turned
  * upright by stock ffmpeg; anything but a 320x375 baseline JPEG is refused and LOGO_DST kept. No
