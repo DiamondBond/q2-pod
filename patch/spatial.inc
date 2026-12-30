@@ -13,7 +13,8 @@
  * long decay detection, the grouped delay search, smoother synthesis and
  * a wider 44.1 kHz passband. Includes Spatial depth, gap and chord beat history
  * and treble protection for the shared attack detector. Band edges and
- * detector time constants follow the room rate.
+ * detector time constants follow the room rate. Track separated stereo
+ * notes across analysis bands for the reflected difference.
  * Included by surround.c for its packed stereo FFT.
  * Separate the front and surrounding speakers before either room response.
  * Four overlapping window products sum to unity. One pair of hops
@@ -75,6 +76,7 @@ typedef struct {
     float wet_early[2 * EARLY], wet_late[2 * BLOCK];
     float side_body;
     float bass_power, bass_phase, bass_turn, bass_focus;
+    float pair_phase, pair_turn, pair_focus;
     unsigned pan_hold, closed;
     width_meter meter;
     dynamics_meter crest;
@@ -186,7 +188,7 @@ static void spatial_prepare(spatial *x, unsigned rate, int id) {
         if (id != ROOM_DIRECT) {
             int studio = id == ROOM_STUDIO;
             x->taper[k] *= 1 - (studio ? .655f : .312f) * smooth_level((f - 4500) / 1000)
-                             - (studio ? .149f : .256f) * smooth_level((f - 8500) / 1500)
+                             - (studio ? .1508f : .2524f) * smooth_level((f - 8500) / 1500)
                              + (studio ? .538f : .465f) * smooth_level((f - 10500) / 6000);
         }
     }

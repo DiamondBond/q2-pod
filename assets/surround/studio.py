@@ -12,7 +12,7 @@
 
 OPENBLAS_NUM_THREADS=1 python3 -B assets/surround/studio.py path/to/angle_0.0.mat
 Modified to limit centre ripple and ear level differences on held notes
-in both rooms and refine Spatial's early reflections across the vocal range.
+through the treble in both rooms and refine Spatial's early reflections.
 Only the finished WAVs go on the player.
 """
 from pathlib import Path
@@ -207,7 +207,7 @@ def first_arrivals(wet):
 def smooth_centre(dry, wet, goal, spatial):
     # A cancellation common to both ears passes the ear balance check.
     # Bound the combined magnitude at full return, moving only the early
-    # midrange reflections. Restore their energy inside the same window.
+    # reflections. Restore their energy inside the same window.
     early = window(T[:ROOM], 2.6, 3.6, 60, 105)
     if spatial:
         # Resolve peaks between the original FFT lines. Tighten the bound
@@ -236,12 +236,19 @@ def smooth_centre(dry, wet, goal, spatial):
     front = rfft(.5*dry.sum(axis=1), n=n)
     before = .5*wet.sum(axis=1)
     after = before.copy()
-    for _ in range(steps):
-        h = front + rfft(after, n=n)
-        ratio = np.maximum(abs(h)/goal, 1e-9)
-        change = h*(np.clip(ratio, 1/limit, limit)/ratio - 1)
-        after += 1.25*correction(band*change)
-        restore_energy(before, after, correction(weight*rfft(after, n=n)))
+    # Fit the treble separately so filling a narrow notch near 10 kHz
+    # cannot take energy from the vocal range or change the direct pair.
+    treble = window(hz, 3500, 4900, 16000, 17600)
+    for count, region, bound, energy in (
+        (steps, band, limit, weight),
+        (48, treble, gain(1.75 if spatial else 1.3), treble/np.maximum(hz, 3500)),
+    ):
+        for _ in range(count):
+            h = front + rfft(after, n=n)
+            ratio = np.maximum(abs(h)/goal, 1e-9)
+            change = h*(np.clip(ratio, 1/bound, bound)/ratio - 1)
+            after += 1.25*correction(region*change)
+            restore_energy(before, after, correction(energy*rfft(after, n=n)))
     # Equal changes on all four paths preserve both the stereo difference
     # input and the measured difference between ears for a centred input.
     return wet + .5*(after-before)[:, None]
@@ -258,11 +265,11 @@ def fit(pair, room, spatial):
         centre = np.pad(components(dry)[0], ((0, N-FRONT), (0, 0)))
         steady_centre(centre, mid)
         wet = speakers(mid, side)[:ROOM]
-        # Balance each ear against the newly fitted centre, then shift the
-        # timing of the ear difference without disturbing the common level.
-        wet = smooth_centre(dry, wet, target[:, 0], spatial)
-        return dry, first_arrivals(balance_centre(dry, wet))
-    return dry, smooth_centre(dry, balance_centre(dry, wet), target[:, 0], spatial)
+    # Balance each ear against the newly fitted centre, then shift the
+    # timing of Spatial's ear difference without disturbing the common level.
+    wet = smooth_centre(dry, wet, target[:, 0], spatial)
+    wet = balance_centre(dry, wet)
+    return dry, first_arrivals(wet) if spatial else wet
 
 
 if __name__ == '__main__':

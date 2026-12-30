@@ -198,23 +198,31 @@ def room_response(process, rate, room):
         # Check narrow cancellations at either ear, including between the
         # frequency bins used to fit the room. Use a linear centre impulse.
         mono = process(x+x[:, ::-1], rate, room)
-        l, r = np.fft.rfft(mono, n=rate, axis=0)[250:10001].T
+        l, r = np.fft.rfft(mono, n=rate, axis=0)[250:16001].T
         assert np.max(abs((l-r)/(l+r))) < .17
         imbalance = np.max(abs(20*np.log10(abs(l/r))))
         assert imbalance < (1.9 if room == 3 else 2), (rate, room, imbalance)
         # A dip at both ears leaves their ratio unchanged. Check the full
         # 500–3500 Hz span at 1 Hz spacing, including the comb near 1.8 kHz.
-        def ripple(left, right):
-            power = (abs(left)**2 + abs(right)**2)[500-250:3501-250]
+        def ripple(left, right, lo=500, hi=3500):
+            power = (abs(left)**2 + abs(right)**2)[lo-250:hi+1-250]
             return np.ptp(10*np.log10(power))
 
         span = ripple(l, r)
         assert span < (3.2 if room == 3 else 2.5), (rate, room, span)
+        # Include the narrow cancellation common to both ears near 10.16 kHz.
+        for lo, hi, limit in ((3500, 8500, 3.7 if room == 3 else 2.8),
+                              (8500, 16000, 4.1 if room == 3 else 3.6)):
+            span = ripple(l, r, lo, hi)
+            assert span < limit, (rate, room, lo, span)
         if room == 3:
             # Full range contrast can deepen the dip near 3.5 kHz.
             preset = process(x+x[:, ::-1], rate, room, AUTO | (3 << 9) | (1 << 14))
-            span = ripple(*np.fft.rfft(preset, n=rate, axis=0)[250:10001].T)
+            l, r = np.fft.rfft(preset, n=rate, axis=0)[250:16001].T
+            span = ripple(l, r)
             assert span < 3.15, (rate, room, span)
+            span = ripple(l, r, 8500, 16000)
+            assert span < 4, (rate, room, span)
 
         # Test all four delay lanes in both directions and both limits.
         # Compare the settled side energy with Smart Width off.
@@ -862,6 +870,15 @@ def sidebands(process, rate, room):
         for setting in (0, flags):
             ratio = residual(.16*pair, [hz, hz+gap], setting)
             assert ratio < 2e-5, (rate, room, hz, gap, setting, ratio)
+
+    # Unequal pans near two and three times the hop rate can put a
+    # sideband only a few Hz from the quieter note, even across bands.
+    for low, high in ((440, 1008), (711, 1234), (870, 1251), (9900, 10277)):
+        pair = (np.sin(2*np.pi*low*t)[:, None]*[1, .35] +
+                .7*np.sin(2*np.pi*high*t+.75)[:, None]*[.35, 1])
+        for setting in (0, AUTO if room == 4 else flags):
+            ratio = residual(.16*pair, [low, high], setting)
+            assert ratio < 2e-5, (rate, room, low, high, setting, ratio)
 
     # Around two FFT lines apart the notes can cancel in the summed
     # cross spectrum. Check both the bass correction and the reflections.

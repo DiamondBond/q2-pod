@@ -17,7 +17,8 @@
  * Keep unequal stereo pairs steady across two FFT lines and recognise
  * deep beats in sustained chords. Cover pairs near the hop rate and
  * taper the reflected side blend through the treble. Recognise fast
- * recoveries in the two lowest bands and pairs with bass harmonics. */
+ * recoveries in the two lowest bands and pairs with bass harmonics.
+ * Steady the reflections of separated notes across band boundaries. */
 
 /* The bass drum needn't make the voice louder to count as an attack.
  * A decaying peak rejects repeated cycles. A note sliding between bands
@@ -92,11 +93,12 @@ static float pair_motion(const spatial *x, float *mean, float turn, double l, do
     return track_power(x, turn, change, .04f);
 }
 
-/* Follow the whole pair across all five bands that share the bass send.
- * Count DC only once in both channel powers and their cross spectrum. */
+/* Look past the five bands that share the bass send. A wide backing
+ * straddling the cutoff can look like a narrow pair below it. Count DC
+ * only once in both channel powers and their cross spectrum. */
 static float bass_pair(spatial *x) {
     spatial_stream *v = &x->stream;
-    unsigned end = x->edges[5];
+    unsigned end = x->edges[7];
     const double *p = x->power[end];
     float l = p[0] - .5f * x->dc.l, r = p[1] - .5f * x->dc.r;
     v->bass_power = track_power(x, v->bass_power, l + r, .06f);
@@ -111,7 +113,7 @@ static float bass_pair(spatial *x) {
     }
     /* Overtones can spread a pair beyond seven consecutive lines.
      * The sum of squared power shares is 1/N for N equally strong
-     * lines. Count a sparse spectrum too, still requiring motion. */
+     * lines. Allow five effective lines across the wider bass range. */
     double squares = 0;
     for (unsigned i = 0; i < end; ++i) {
         const double *a = x->power[i], *z = x->power[i + 1];
@@ -120,7 +122,7 @@ static float bass_pair(spatial *x) {
         squares += power * power;
     }
     float focus = peak / (p[0] + p[1] + 1e-15);
-    float sparse = unit(4.5 * squares * scale * scale);
+    float sparse = unit(5 * squares * scale * scale);
     if (sparse > focus) focus = sparse;
     v->bass_focus = track_power(x, v->bass_focus, focus, .06f);
     if (v->bass_power < 1e-12f) return 0;
@@ -274,15 +276,37 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
     float pair_gain = check_pairs ? bass_pair(x) : 0;
     /* Find each narrow peak once and share it across adjacent bands.
      * The bass detector already covers the first two bands. */
-    float peaks[COUNT + 1] = { 0 };
+    float peaks[COUNT + 1] = { 0 }, separated = 0;
     if (check_pairs) {
+        float first = 0, both = 0;
         for (unsigned j = 1; j < COUNT; ++j) {
             unsigned end = j + 1 < COUNT ? edges[j + 1] : FREQ - PAIR_RADIUS;
             for (unsigned k = edges[j]; k < end; ++k) {
                 const double *a = x->power[k - PAIR_RADIUS], *z = x->power[k + PAIR_RADIUS + 1];
                 float p = (z[0] - a[0]) + (z[1] - a[1]);
                 if (p > peaks[j]) peaks[j] = p;
+                /* Keep the strongest earlier window ending before this
+                 * one. Overlapping windows would count one note twice. */
+                if (id != ROOM_DIRECT && k >= PAIR_RADIUS + PAIR_LINES) {
+                    const double *u = x->power[k - PAIR_RADIUS - PAIR_LINES];
+                    float prior_peak = (a[0] - u[0]) + (a[1] - u[1]);
+                    if (prior_peak > first) first = prior_peak;
+                    if (first + p > both) both = first + p;
+                }
             }
+        }
+        /* A spacing near a multiple of the hop rate can still beat slowly
+         * in the interpolated projection. Require a persistent stereo split
+         * and nearly all the power in two narrow groups of lines. */
+        if (id != ROOM_DIRECT) {
+            const double *p = x->power[FREQ];
+            float scale = 1 / (total + 1e-12f);
+            v->pair_turn = pair_motion(x, &v->pair_phase, v->pair_turn,
+                                       p[0], p[1], p[2], p[3], scale);
+            float focus = unit(both * scale);
+            v->pair_focus = track_power(x, v->pair_focus, focus, .06f);
+            separated = smooth_level((v->pair_turn - .001f) * 250) *
+                        smooth_level((v->pair_focus - .94f) * 25) * smooth_level((focus - .5f) * 4);
         }
     }
     for (unsigned j = 0; j < COUNT; ++j) {
@@ -439,6 +463,9 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
             b->width_power = squared;
         float lift = 1 + lift_limit * onset_gain *
                          (j < 4 ? 1.09f : j < 13 ? .94f : .66f - .26f * attack);
+        /* Stabilise the pan correction and both uses of the projection
+         * without withholding the attack of a note in another band. */
+        if (separated > steady) steady = separated;
         /* Restore bass lost to crossfeed. For a pan, compensate both
          * components equally. A wide backing under a centred source
          * needs the correction on the difference component alone. */
