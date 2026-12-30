@@ -2213,14 +2213,14 @@ def test_centre_return_cycles_crossfeed_in_place_replacing_one_nonmodal_notice(f
 
 def test_centre_return_explains_when_the_other_headphone_effect_pauses_or_resumes(fw, stock_bytes):
     ui, config, press = sound_gesture(fw, stock_bytes, 19, CROSSFEED=2)
-    assert press() == 'Realistic Surround: On\nCrossfeed: Paused'
-    assert press() == 'Realistic Surround: Off\nCrossfeed: Medium'
-    assert press() == 'Realistic Surround: On\nCrossfeed: Paused'
+    assert press() == 'DSE: On\nCrossfeed: Paused'
+    assert press() == 'DSE: Off\nCrossfeed: Medium'
+    assert press() == 'DSE: On\nCrossfeed: Paused'
     config.values[b'CENTRERETURN'] = b'18'
-    assert press() == 'Crossfeed: Medium\nRealistic Surround: Paused'
+    assert press() == 'Crossfeed: Medium\nDSE: Paused'
     assert press() == 'Crossfeed: High'
-    assert press() == 'Crossfeed: Off\nRealistic Surround: On'
-    assert press() == 'Crossfeed: Low\nRealistic Surround: Paused'
+    assert press() == 'Crossfeed: Off\nDSE: On'
+    assert press() == 'Crossfeed: Low\nDSE: Paused'
     assert len(ui.top.children) == 1
     fw.mock('write_int_config', lambda *_: -1)
     assert press() == 'Could not save setting'

@@ -402,6 +402,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
     <li>Hold <b>Playback</b> for the EQ, or select <b>Settings → Playback → EQ</b>. For brightness select <b>Settings → System → Display → Brightness</b>, turn and push Centre.</li>
     <li><b>Output Options</b> sets the headphone jack to Line Out for an amplifier or powered speakers. <b>Touch required</b> for this tile. Line Out sets volume to maximum. Disconnect headphones before confirming the prompt. Switch back before reconnecting them.</li>
   </ul>
+  <p><b>Line Out</b> automatically bypasses <a href="#channels">Crossfeed</a> and both <a href="#dse">DSE presets</a>, <b>Studio</b> and <b>Spatial</b>. The Q2 remembers your selection for when you switch back to headphones. <b>Stereo Width</b> and <b>Dynamics</b> still work on Line Out.</p>
   </div>
   </div>
 
@@ -936,19 +937,20 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   <ol class="steps">
     <li>Open <b>Playback → EQ → Advanced</b>. Set the curve or load a file under <b>Presets</b>.</li>
     <li>Open <b>Presets → Save editor preset</b>. Tap <b>Output gain</b> or push Centre to cycle through <b>Keep current</b>, <b>Low</b> and <b>High</b>. This is the same <b>Gain</b> setting as in <a href="#volume">Playback → Volume</a> and Quick Settings. <b>Preamp</b> adjusts the curve’s level in dB separately.</li>
-    <li>Choose a <b>Crossfeed</b> level or turn on <b>Realistic Surround</b> to use the preset selected in <a href="#dse">Playback → DSE</a>. If you set both, the last one you turn on plays. The preset remembers which one is <b>Paused</b>.</li>
-    <li>Choose a <b>Stereo Width</b> percentage, set <b>Smart Width</b> to <b>Off</b>, <b>On</b> or <b>Auto</b> and choose a <b>Dynamics</b> level. With Smart Width Auto, leave Stereo Width at <b>Keep current</b> to keep your manual percentage.</li>
+    <li>Choose a <b>Crossfeed</b> level or turn on <a href="#dse">DSE</a>. If you set both, the last one you turn on plays. The EQ preset remembers which one is <b>Paused</b>.</li>
+    <li>From Q2 Pod 2.1.6, use the <b>Presets</b> row below <b>DSE</b> to save <b>Studio</b> or <b>Spatial</b> with this EQ. Choose <b>Off</b> to remove the room effect without turning DSE off. <b>Keep current</b> leaves the selection in <a href="#dse">Playback → DSE</a> unchanged.</li>
+    <li>For automatic stereo width, set <b>Smart Width</b> to <b>Auto</b>. Leave <b>Stereo Width</b> at <b>Keep current</b> to keep your manual percentage for later. To use a specific percentage, choose it under <b>Stereo Width</b> and set <b>Smart Width</b> to <b>On</b> or <b>Off</b>. Choose a <b>Dynamics</b> level.</li>
     <li>To make a copy, choose a free slot from <b>Save as Manual 01</b> to <b>Save as Manual 10</b>. To replace a loaded file, choose <b>Update</b> beside its name and confirm. Saving leaves playback unchanged.</li>
     <li>Press Return and select <b>Rename a preset</b>. Name each copy after the headphones you use with it.</li>
   </ol>
   <h3>When you change headphones</h3>
-  <p>For example, save <b>Headphones</b> with High gain, <a href="#dse">Realistic Surround</a> on, Stereo Width at <b>Keep current</b> and both <b>Smart Width</b> and <b>Dynamics</b> on <b>Auto</b>. Save <b>IEMs</b> with Low gain, Low crossfeed, Surround off, 100% width and both Smart Width and Dynamics off. <b>Lower the volume before switching.</b> High gain can sound louder at the same volume. Line Out locks gain.</p>
+  <p>For example, save <b>Headphones</b> with High gain and <b>Spatial</b>, and <b>IEMs</b> with Low gain and <b>Studio</b>. Set <b>DSE</b> to <b>On</b> for both. Studio and Spatial use <b>Smart Width Auto</b> unless you save a different mode. <b>Lower the volume before switching.</b> High gain can sound louder at the same volume. Line Out locks gain.</p>
   <ul>
     <li>In <b>Simple → Presets</b>, choose <b>IEMs.peq</b> to hear the preset and its settings immediately.</li>
     <li>In <b>Advanced → Presets</b>, load the file, then select <b>Apply changes</b>. If the preset uses High gain, the Q2 shows <b>Apply will select High gain</b> first. Turn on <b>Enabled</b> to hear the curve if Advanced EQ is off.</li>
   </ul>
   <p>The Q2 saves the curve first, then each output setting separately. If a save fails or the Q2 loses power, only some choices may have changed. Check the message at the top. If gain is still High, lower the volume. In <b>Advanced</b>, select <b>Retry preset settings</b> before editing. In <b>Simple</b>, in the DSP Panel or after a restart, choose the preset again.</p>
-  <p>For firmware before 2.1.5, save a copy with <b>Smart Width Auto</b> changed to <b>On</b> and <b>Dynamics Auto</b> changed to <b>Low</b>. You can also use <b>Keep current</b> for either row. For firmware without Smart Width or Dynamics, set both rows to <b>Keep current</b>.</p>
+  <p>For firmware before 2.1.6, save a copy with <b>Presets</b> set to <b>Keep current</b>. For firmware before 2.1.5, also change <b>Smart Width Auto</b> to <b>On</b> and <b>Dynamics Auto</b> to <b>Low</b>. You can also use <b>Keep current</b> for either row. For firmware without Smart Width or Dynamics, set both rows to <b>Keep current</b>.</p>
   </div>
 
   <div class="sec">
@@ -1053,7 +1055,7 @@ p:has(+ ul), p:has(+ ol), p:has(+ table), p:has(+ pre), .task, h2, h3, .lead { b
   </table>
   <p>On Q2 Pod 2.1.5, <b>Presets</b> replaces <b>Room</b>. New players start with <b>Spatial</b> selected. If you had Room set to Off, Presets stays Off.</p>
   <p>Smart Width Auto keeps your manual percentage for when you choose On or Off. Until you save one, the slider shows <b>115% in Studio or Off</b> and <b>130% in Spatial</b>. A saved percentage follows you across presets and outputs.</p>
-  <p>You can change presets with DSE off or paused. Smart Width is shared with <a href="#channels">Channels</a>. Your regular Dynamics setting stays in use until DSE resumes.</p>
+  <p>You can change presets with DSE off or paused. You can also <a href="#eqgear">save a DSE preset with each headphone or IEM EQ</a>. Smart Width is shared with <a href="#channels">Channels</a>. Your regular Dynamics setting stays in use until DSE resumes.</p>
   <p>Rooms work with stereo music at 44.1, 48, 88.2, 96, 176.4, 192, 352.8 and 384 kHz. Playback stays at the original rate. Other rates play without the room effect.</p>
   <div class="note"><p>Leave <b>Crossfade</b> off. Turning on or resuming DSE switches <b>Night Listening</b> and <b>Mono Audio</b> off.</p></div>
   </div>
@@ -1585,7 +1587,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   <div class="sec">
   <h2 id="sound-shortcuts">Sound shortcuts</h2>
   <p>In <a href="#settings-controls">System settings → Controls → Shortcut Gesture</a>, choose <b>DSP Panel</b>. Press and release <b>Centre + Return</b> to open four controls over your current screen. Tap a control or turn the wheel and press Centre. The outline follows the wheel. A control lights up while its effect is active.</p>
-  <p>The wheel starts on <b>EQ</b> at the top. Turn clockwise for <b>Smart Width</b> on the right, <b>Dynamics</b> at the bottom and <b>DSE</b> on the left. Tap <b>DSE</b> to resume your selection if DSE is off or paused. With Presets set to Off, the active tile reads <b>On</b>. Tap it for Studio. Further taps switch between Studio and Spatial. Hold <b>DSE</b> on the screen or hold Centre with DSE selected to open <a href="#dse">Playback → DSE</a>, even when the tile reads <b>Bypassed</b>. You can turn DSE off there or with <b>Toggle Surround</b>. Press Return to see your changes on the panel.</p>
+  <p>The wheel starts on <b>EQ</b> at the top. Turn clockwise for <b>Smart Width</b> on the right, <b>Dynamics</b> at the bottom and <b>DSE</b> on the left. Tap <b>DSE</b> to resume your selection if DSE is off or paused. With Presets set to Off, the active tile reads <b>On</b>. Tap it for Studio. Further taps switch between Studio and Spatial. Hold <b>DSE</b> on the screen or hold Centre with DSE selected to open <a href="#dse">Playback → DSE</a>, even when the tile reads <b>Bypassed</b>. You can turn DSE off there or with <b>Toggle DSE</b>. Press Return to see your changes on the panel.</p>
   <p>Tap <b>EQ</b> or press Centre once to switch EQ off or back on. Hold <b>EQ</b> on the screen or hold Centre with EQ selected to open <a href="#eq3">Presets</a>. Your saved presets come first.</p>
   <p>Tap <b>Smart Width</b> to compare On or Auto with Off at your saved percentage. Hold the tile or hold Centre with it selected to adjust <a href="#channels">Stereo Width</a>. In Auto, the player shows where to switch back to manual control. Choosing On at 100% or below opens the slider. Tap a <b>Bypassed</b> control to see why it’s unavailable.</p>
   <p>The panel closes after five seconds of inactivity. You can also press Return or Centre + Return, tap × or tap outside it. The DSE settings, preset list and width slider stay open until you finish.</p>
@@ -1594,7 +1596,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   <ul>
     <li><b>EQ Presets</b> opens <a href="#eq3">Simple → Presets</a>. Pick a preset to hear it immediately, including any saved output settings. You return to your screen with the preset name. Press Return to cancel.</li>
     <li><b>Cycle Crossfeed</b> steps through Off → Low → Medium → High → Off. If Crossfeed is paused, the first press restores the last level.</li>
-    <li><b>Toggle Surround</b> turns <a href="#dse">DSE</a> on or off without changing the selected preset. When one effect pauses or resumes the other, both settings appear briefly on your screen.</li>
+    <li><b>Toggle DSE</b> turns <a href="#dse">DSE</a> on or off without changing the selected preset. When one effect pauses or resumes the other, both settings appear briefly on your screen.</li>
     <li><b>Toggle Smart Width</b> compares On or Auto with Off. If you switch Auto off, the shortcut brings it back until you change the manual width or restart the player. To select Auto again, go to <a href="#dse">Playback → DSE</a>.</li>
     <li><b>Cycle Dynamics</b> steps through Off → Auto → Low → High → Off.</li>
   </ul>

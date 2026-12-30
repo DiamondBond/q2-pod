@@ -39,7 +39,7 @@ class Band(C.Structure):
 
 class Preset(C.Structure):
     _fields_ = [('count', C.c_int), ('bypass', C.c_int), ('preamp', C.c_double), ('bands', Band * BANDS),
-                ('balance', C.c_double), ('automatic', C.c_ushort), ('width_mode', C.c_ubyte), ('dynamics', C.c_ubyte),
+                ('balance', C.c_double), ('automatic', C.c_ubyte), ('room', C.c_ubyte), ('width_mode', C.c_ubyte), ('dynamics', C.c_ubyte),
                 ('output_gain', C.c_ubyte), ('width', C.c_ubyte),
                 ('crossfeed', C.c_ubyte), ('surround', C.c_ubyte)]
 
@@ -859,11 +859,15 @@ def test_a_picker_opens_centred_on_its_value(fw, pick, value, title, rows, row):
         assert p.captions()[0].startswith('Auto (') and p.captions()[1] == '+12.0 dB' and p.captions()[-1] == '-24.0 dB'
 
 
-def test_the_width_picked_leaves_the_wheel_on_its_row(fw):
+@pytest.mark.parametrize('visible', [3, 5])
+def test_the_width_picked_leaves_the_wheel_on_its_row(fw, visible):
     p = page(fw).advanced()
+    rh = fw.fn('page_h', C.c_int, C.c_int)(48)
+    p.props[(p.page, 'h')] = 48 + visible * rh
     p.click('Presets', 'Save editor preset', 'Stereo Width', '140%')
     at, count = (p.props[(p.ui.view, k)] for k in ('_ringnav_index', '_ringnav_count'))
     assert p.captions()[at] == 'Stereo Width 140%' and count == len(p.rows())  # another count, and ringnav starts at the top
+    assert p.props[(p.ui.view, 'offset')] == max(0, at + 1 - visible) * rh
 
 
 def test_a_picked_preamp_at_its_top_opens_on_its_row_not_auto(fw):
@@ -933,9 +937,9 @@ def test_a_page_the_card_no_longer_fills_is_its_last(fw):
 def test_saving_offers_ten_slots_and_asks_before_replacing(fw):
     p = page(fw, state(fw, EQ_PEQ, peq=peak(fw, 6))).advanced()
     p.click('Presets', 'Save editor preset')
-    options = ('Output gain', 'Crossfeed', 'Realistic Surround', 'Stereo Width', 'Smart Width', 'Dynamics')
-    assert p.captions()[:6] == [f'{label} Keep current' for label in options]
-    assert p.captions()[6:] == [f'Save as Manual {k:02}' for k in range(1, 11)] and p.title() == 'Save editor preset'
+    options = ('Output gain', 'Crossfeed', 'DSE', 'Presets', 'Stereo Width', 'Smart Width', 'Dynamics')
+    assert p.captions()[:len(options)] == [f'{label} Keep current' for label in options]
+    assert p.captions()[len(options):] == [f'Save as Manual {k:02}' for k in range(1, 11)] and p.title() == 'Save editor preset'
     p.click('Save as Manual 03')
     assert f'{SAVED}/Manual 03.peq' in p.card.files and p.title() == 'Preset saved; active EQ unchanged'
     assert 'Save as Manual 03' not in p.captions()
@@ -1474,7 +1478,7 @@ def test_the_file_that_plays_is_still_known_after_a_switch_and_another_file_s_de
     reopen(p)
     assert 'Enabled Off' in p.captions() and 'Presets Desk' in p.captions()
     p.click('Presets', 'Save editor preset')
-    assert p.captions()[6] == 'Update Desk'
+    assert p.captions()[7] == 'Update Desk'
 
 
 def test_a_page_replaced_lets_go_at_once_and_its_late_destroy_leaves_the_new_one(fw):
@@ -1716,7 +1720,7 @@ def test_two_presets_on_the_same_jack_switch_gain_and_stereo_effects_with_the_eq
     p.click('Presets', 'Import from SD /EQ', 'Headphones.txt')
     p.ret()
     p.click('Headphones.peq', 'Presets', 'Save editor preset')
-    assert p.captions()[6] == 'Update Headphones'
+    assert p.captions()[7] == 'Update Headphones'
     p.click('Stereo Width', '110%', 'Smart Width', 'Smart Width Off', 'Dynamics', 'Dynamics Off', 'Dynamics Auto')
     p.click('Output gain', 'Output gain Low', 'Crossfeed', 'Update Headphones', 'Replace existing preset? Confirm')
     assert p.captions()[:2] == ['Output gain High', 'Crossfeed Off']
@@ -1728,7 +1732,7 @@ def test_two_presets_on_the_same_jack_switch_gain_and_stereo_effects_with_the_eq
     p.click('Stereo Width', '100%', 'Smart Width On', 'Smart Width Auto', 'Smart Width Keep current', 'Dynamics Low', 'Dynamics High',
             'Dynamics Keep current', 'Save as Manual 01')
     assert p.captions()[:2] == ['Output gain Low', 'Crossfeed Low']
-    assert p.captions()[3:6] == ['Stereo Width 100%', 'Smart Width Off', 'Dynamics Off']
+    assert p.captions()[4:7] == ['Stereo Width 100%', 'Smart Width Off', 'Dynamics Off']
     assert p.card.files[ACTIVE] == before and p.card.files[f'{IMPORT}/Headphones.txt'] == text
     assert not p.config and not gain
     p.ret()
@@ -1751,6 +1755,51 @@ def test_two_presets_on_the_same_jack_switch_gain_and_stereo_effects_with_the_eq
     simple_presets(p)
     p.click('Headphones.peq')
     assert gain[-1] == (1, 1) and shared['/tmp/q2crossfeed'] == headphones
+
+
+def test_saved_eq_presets_recall_their_own_dse_preset_on_apply_and_from_simple(fw):
+    from test_crossfeed import DIRECT, SPATIAL, STUDIO
+    p, shared = dsp_page(fw, EQ_PEQ)
+    p.advanced().click('Presets', 'Save editor preset', 'DSE', 'DSE Off')
+    before = p.card.files[ACTIVE]
+    for slot, name, choice in [(1, 'Keep current', 0), (2, 'Off', 6), (3, 'Studio', 5), (4, 'Spatial', 4)]:
+        assert p.captions()[2:4] == ['DSE On', f'Presets {name}']
+        p.click(f'Save as Manual {slot:02}')
+        file = p.card.files[f'{SAVED}/Manual {slot:02}.peq']
+        assert Preset.from_buffer_copy(file, 8).room == choice
+        p.click('Presets')
+    assert p.captions()[3] == 'Presets Keep current'
+    p.ret()
+    p.ret()
+    assert p.card.files[ACTIVE] == before and not p.config
+    p.click('Apply changes')  # Spatial was saved, the next turn was discarded.
+    assert shared['/tmp/q2crossfeed'] == SPATIAL
+    reopen(p).click('Presets', 'Save editor preset')
+    assert p.captions()[3] == 'Presets Spatial' and 'Update Manual 04' in p.captions()
+    p.ret()
+    p.ret()
+    p.tab(50)
+    for slot, word in [(2, DIRECT), (3, STUDIO), (1, STUDIO), (4, SPATIAL)]:
+        simple_presets(p)
+        p.click(f'Manual {slot:02}.peq')
+        assert shared['/tmp/q2crossfeed'] == word
+    assert [v for _, key, v in p.config if key == 'DSEXROOM'] == [3, 7, 4, 3]
+
+
+@pytest.mark.parametrize('failed', [b'DSEXROOM', b'WIDTHMODE', b'DSECONTRAST'])
+def test_retry_finishes_the_dse_preset_even_if_the_room_was_already_saved(fw, failed):
+    from test_crossfeed import STUDIO
+    p, shared = dsp_page(fw, EQ_PEQ, SURROUND=1, DSEXROOM=3, STEREOWIDTH=6, WIDTHMODE=1)
+    p.advanced().click('Presets', 'Save editor preset', 'Presets', 'Presets Off', 'Save as Manual 01')
+    p.ret()
+    p.ret()
+    fw.mock('write_int_config', lambda v, s, k, *_: -int(C.string_at(k) == failed))
+    p.click('Apply changes')
+    assert p.title() == 'EQ applied. Check output settings' and shared['/tmp/q2crossfeed'] != STUDIO
+    p.card.fail_writes = True  # no second EQ write
+    fw.mock('write_int_config', lambda *_: 0)
+    p.click('Retry preset settings')
+    assert p.title() == 'Applied' and shared['/tmp/q2crossfeed'] == STUDIO
 
 
 def test_a_translated_gain_and_crossfeed_do_not_read_as_the_sliders_bass_and_treble(fw, lang):  # noqa: F811
@@ -1776,7 +1825,7 @@ def test_advanced_recalls_the_choices_only_on_apply_and_only_once(fw):
     p.click('Presets', 'Pair.peq')
     assert p.title() == 'Apply will select High gain'
     p.click('Presets', 'Save editor preset')
-    assert p.captions()[:2] == ['Output gain High', 'Crossfeed Medium'] and p.captions()[6] == 'Update Pair'
+    assert p.captions()[:2] == ['Output gain High', 'Crossfeed Medium'] and p.captions()[7] == 'Update Pair'
     p.click('Crossfeed Medium', 'Crossfeed High', 'Output gain High', 'Update Pair', 'Cancel replacement')
     assert p.captions()[:2] == ['Output gain Keep current', 'Crossfeed Keep current']
     p.ret()
@@ -1806,14 +1855,14 @@ def test_preset_width_and_headphone_priority_wait_for_apply_then_survive_a_round
     p.click('Presets', 'Save editor preset', 'Stereo Width')
     assert p.title() == 'Stereo Width' and p.captions() == ['Keep current'] + [f'{k}%' for k in range(50, 151, 5)]
     p.click('140%')
-    assert p.ui.screen == SAVES and p.props[(p.ui.view, '_ringnav_index')] == 3
+    assert p.ui.screen == SAVES and p.props[(p.ui.view, '_ringnav_index')] == 4
     p.click('Stereo Width 140%')
     assert p.props[(p.ui.view, '_ringnav_index')] == 19
     p.ret()
-    p.click('Crossfeed', 'Crossfeed Off', 'Crossfeed Low', 'Realistic Surround', 'Realistic Surround Off')
-    assert p.captions()[1:4] == ['Crossfeed Paused', 'Realistic Surround On', 'Stereo Width 140%']
+    p.click('Crossfeed', 'Crossfeed Off', 'Crossfeed Low', 'DSE', 'DSE Off')
+    assert p.captions()[1:5] == ['Crossfeed Paused', 'DSE On', 'Presets Keep current', 'Stereo Width 140%']
     p.click('Save as Manual 01', 'Crossfeed Paused')
-    assert p.captions()[1:3] == ['Crossfeed Medium', 'Realistic Surround Paused']
+    assert p.captions()[1:3] == ['Crossfeed Medium', 'DSE Paused']
     p.click('Stereo Width', '105%', 'Save as Manual 02')
     assert p.card.files[ACTIVE] == before and not p.config
     p.ret()
@@ -1836,34 +1885,34 @@ def test_preset_width_and_headphone_priority_wait_for_apply_then_survive_a_round
 
 
 def test_the_save_screen_s_crossfeed_and_surround_always_make_a_preset_that_holds_what_it_shows(fw):
-    """docs/manual/guide.html: of Crossfeed and Surround the last one turned on plays, the preset remembers which one is
+    """docs/manual/guide.html: of Crossfeed and DSE the last one turned on plays, the preset remembers which one is
     Paused, and Keep current on any row keeps the existing choice."""
     p = page(fw, state(fw, EQ_PEQ, peq=peak(fw, 3))).advanced()
 
     def shown():
-        return [c.removeprefix(k) for c, k in zip(p.captions()[1:4], ('Crossfeed ', 'Realistic Surround ', 'Stereo Width '))]
+        return [c.removeprefix(k) for c, k in zip(p.captions()[1:5], ('Crossfeed ', 'DSE ', 'Presets ', 'Stereo Width '))]
 
     def press(row):
         p.click(row)
         return shown()[:2]
 
     p.click('Presets', 'Save editor preset')
-    assert [press('Realistic Surround') for _ in range(2)] == [['Keep current', 'Off'], ['Keep current', 'On']]
+    assert [press('DSE') for _ in range(2)] == [['Keep current', 'Off'], ['Keep current', 'On']]
     assert [press('Crossfeed') for _ in range(5)] == [
         ['Off', 'On'], ['Low', 'Paused'], ['Medium', 'Paused'], ['High', 'Paused'], ['Keep current', 'On']]
     press('Crossfeed')
     assert press('Crossfeed') == ['Low', 'Paused']
     p.click('Save as Manual 01')
     assert p.title() == 'Preset saved; active EQ unchanged'
-    assert press('Realistic Surround') == ['Paused', 'On'] and press('Crossfeed') == ['Low', 'Paused']  # back, not on
-    assert [press('Realistic Surround') for _ in range(2)] == [['Paused', 'On'], ['Low', 'Keep current']]
-    assert press('Realistic Surround') == ['Low', 'Off']
+    assert press('DSE') == ['Paused', 'On'] and press('Crossfeed') == ['Low', 'Paused']  # back, not on
+    assert [press('DSE') for _ in range(2)] == [['Paused', 'On'], ['Low', 'Keep current']]
+    assert press('DSE') == ['Low', 'Off']
     assert [press('Crossfeed') for _ in range(5)] == [
         ['Medium', 'Off'], ['High', 'Off'], ['Keep current', 'Off'], ['Off', 'Off'], ['Low', 'Off']]
     p.click('Stereo Width', '120%')
-    assert shown() == ['Low', 'Off', '120%']
+    assert shown() == ['Low', 'Off', 'Keep current', '120%']
     p.click('Stereo Width', 'Keep current', 'Save as Manual 02')
-    assert shown() == ['Low', 'Off', 'Keep current']
+    assert shown() == ['Low', 'Off', 'Keep current', 'Keep current']
     held = [Preset.from_buffer_copy(p.card.files[f'{SAVED}/Manual {k}.peq'], 8) for k in ('01', '02')]
     assert [(h.crossfeed, h.surround, h.width) for h in held] == [(2, 3, 0), (2, 1, 0)]
 
@@ -1874,14 +1923,14 @@ def test_apply_straight_after_a_save_takes_the_stereo_settings_just_saved(fw, le
     shared = Shared(fw)
     p = page(fw, state(fw, EQ_PEQ, peq=peak(fw, 3))).advanced()
     fw.mock('fw_rename', lambda src, dst, *_: (shared if C.string_at(dst).startswith(b'/tmp/') else p.card).rename(src, dst))
-    p.click('Presets', 'Save editor preset', 'Realistic Surround', 'Realistic Surround Off', 'Stereo Width', '120%')
+    p.click('Presets', 'Save editor preset', 'DSE', 'DSE Off', 'Stereo Width', '120%')
     p.click('Smart Width', 'Smart Width Off', 'Dynamics', 'Dynamics Off')
     if level == 'High':
         p.click('Dynamics Auto', 'Dynamics Low')
     p.click('Save as Manual 01')
     p.ret()
     p.click('Save editor preset')
-    assert p.captions()[2:7] == ['Realistic Surround On', 'Stereo Width 120%', 'Smart Width On', f'Dynamics {level}', 'Update Manual 01']
+    assert p.captions()[2:8] == ['DSE On', 'Presets Keep current', 'Stereo Width 120%', 'Smart Width On', f'Dynamics {level}', 'Update Manual 01']
     p.ret()
     p.ret()
     assert not p.config
@@ -1892,12 +1941,12 @@ def test_apply_straight_after_a_save_takes_the_stereo_settings_just_saved(fw, le
                              ('Q2POD', 'STEREOWIDTH', 7), ('Q2POD', 'WIDTHMODE', 1)}
     assert shared['/tmp/q2crossfeed'] == (8 << 3) | 256 | (stored << 9)
     reopen(p).click('Presets', 'Save editor preset')
-    assert p.captions()[4:7] == ['Smart Width On', f'Dynamics {level}', 'Update Manual 01']
+    assert p.captions()[5:8] == ['Smart Width On', f'Dynamics {level}', 'Update Manual 01']
 
 
-def test_only_the_named_preset_needs_a_new_reader_for_smart_and_dynamics(fw):
+def test_only_the_named_preset_needs_a_new_reader_for_room_smart_and_dynamics(fw):
     pair = peak(fw, 5)
-    pair.width_mode, pair.dynamics = 2, 3
+    pair.room, pair.width_mode, pair.dynamics = 5, 2, 3
     path = f'{SAVED}/Desk.peq'
     p = page(fw, files={path: b'Q2PEQ02\0' + bytes(pair), f'{OUTPUTS}/usb': saved(state(fw))})
     output = fw.fn('eq_output', None, C.c_char_p)
@@ -1906,7 +1955,7 @@ def test_only_the_named_preset_needs_a_new_reader_for_smart_and_dynamics(fw):
     active = p.card.files[ACTIVE]
     output(b'usb')
     p.settle()
-    assert (p.ui.draft.width_mode, p.ui.draft.dynamics) == (0, 0)
+    assert (p.ui.draft.room, p.ui.draft.width_mode, p.ui.draft.dynamics) == (0, 0, 0)
     assert p.card.files[path] == b'Q2PEQ02\0' + bytes(pair)
     assert p.card.files[f'{OUTPUTS}/3.5mm'] == active
     previous = EqState.from_buffer_copy(active, 8).peq
@@ -1927,7 +1976,7 @@ def test_an_import_is_a_copy_that_leaves_the_draft_being_edited_alone(fw):
     assert p.title() == 'Preset saved; active EQ unchanged'
     p.ret()
     p.click('Save editor preset')
-    assert p.captions()[0] == 'Output gain High' and p.captions()[6] == 'Update Desk'
+    assert p.captions()[0] == 'Output gain High' and p.captions()[7] == 'Update Desk'
     assert (p.ui.draft.bands[0].gain, p.ui.draft.bands[0].frequency) == (4, 1000)
     assert Preset.from_buffer_copy(p.card.files[f'{SAVED}/HD650.peq'], 8).bands[0].gain == -3
 
@@ -2135,8 +2184,8 @@ def test_an_output_change_cancels_replacement_of_a_different_draft_without_recal
     output(b'usb')
     p.settle()
     assert p.ui.screen == SAVES and p.captions()[:2] == ['Output gain High', 'Crossfeed Medium']
-    assert p.captions()[4:6] == ['Smart Width On', 'Dynamics High']
-    assert p.captions()[6] == 'Save as Manual 01'
+    assert p.captions()[5:7] == ['Smart Width On', 'Dynamics High']
+    assert p.captions()[7] == 'Save as Manual 01'
     assert p.card.files[path] == original and p.ui.draft.bands[0].gain == 2
     assert not p.config and not fw.calls('mclSetGainMode')
 
@@ -2164,7 +2213,7 @@ def test_a_stock_preset_cannot_update_a_same_named_file_or_recall_its_gain(fw):
     p = page(fw, files={path: original}).advanced()
     p.click('Presets', 'Rock.peq', 'Presets', 'Stock presets', 'Rock', 'Apply changes', 'Preamp', '-3.0 dB')
     p.click('Presets', 'Save editor preset')
-    assert p.captions()[6] == 'Save as Manual 01'
+    assert p.captions()[7] == 'Save as Manual 01'
     assert p.card.files[path] == original and not p.config and not fw.calls('mclSetGainMode')
 
 

@@ -602,9 +602,10 @@ static int headphones(int level, int mode, int room, mix_edit edit) {
     pod_settings();
     if (mode < 0) mode = level > 0 && surround ? SURROUND_PAUSED : surround;
     if (level < 0) level = st.crossfeed;
-    if (room < 0) room = listening_room;
+    /* An explicit choice loads its defaults even on a retry with the room already saved. */
+    int preset = room >= 0;
+    if (!preset) room = listening_room;
     int from = active_room(), to = surround_active(level, mode) ? room : ROOM_LIMIT;
-    int preset = room != listening_room;
     int speakers = preset && room != ROOM_DIRECT;
     if (speakers && !edit.smart) edit.smart = SMART_AUTO + 1;
     int editing = width_editing();
@@ -630,7 +631,7 @@ static int headphones(int level, int mode, int room, mix_edit edit) {
             dyn = preset_dynamics(room);
         else if (from != to && room != ROOM_DIRECT && dyn == 2)
             dyn = 1;
-        if (edit.dyn) dyn = edit.dyn - 1;
+        if (edit.dyn && to != ROOM_LIMIT) dyn = edit.dyn - 1;
         if (width < 0 && mixes[room] < 0) width = WIDTH_BY_ROOM;
         int live = width < 0 ? v % WIDTH_STEPS : room_width(room, width);
         int smart = edit.smart ? edit.smart - 1 : width_mode;
@@ -650,7 +651,7 @@ static int headphones(int level, int mode, int room, mix_edit edit) {
      * mustn't bring Surround back or apply a preset to the wrong mix. */
     int set_contrast = speakers || (first_dse && to == ROOM_STUDIO);
     int ok = (mode || save_channel(POD_SURROUND, 0)) && save_channel(POD_CROSSFEED, level) &&
-             ((!mode && room == listening_room) || save_channel(POD_ROOM, room)) &&
+             ((!mode && !preset) || save_channel(POD_ROOM, room)) &&
              (!mode || save_channel(POD_SURROUND, mode));
     int save_dynamics = ok && to == ROOM_LIMIT && edit.dyn;
     if (ok) {
@@ -663,8 +664,7 @@ static int headphones(int level, int mode, int room, mix_edit edit) {
     }
     /* A partial save can still change the active room. */
     int now = active_room();
-    if (now != from || (preset && now == ROOM_LIMIT) ||
-        (to == from && now != ROOM_LIMIT && edit.dyn)) {
+    if (now != from || preset || (now != ROOM_LIMIT && edit.dyn)) {
         int mix = remembered_mix(now);
         dynamics = mix / (2 * WIDTH_STEPS);
         /* Match startup if the room saved but the first WIDTHMODE write failed. */
@@ -693,11 +693,11 @@ static int headphones(int level, int mode, int room, mix_edit edit) {
 const char *eq_preset_output(const peq_preset *p) {
     int gain = p->output_gain - 1, level = p->crossfeed - 1;
     const char *error = 0;
-    int effects = p->width || p->width_mode || p->dynamics;
+    int effects = p->room || p->width || p->width_mode || p->dynamics;
     int channels = 0;
     if (level >= 0 || p->surround || effects) {
         mix_edit edit = { p->width, p->width_mode, p->dynamics };
-        if (!headphones(level, p->surround - 1, -1, edit)) {
+        if (!headphones(level, p->surround - 1, p->room - 1, edit)) {
             if (effects || p->surround || pod_value(POD_SURROUND))
                 channels = 1;
             else
@@ -825,8 +825,7 @@ static const char *pod_name(int i, int v) {
         { N_("Wheel Typing") },
         { N_("Extra Layout") },
         { N_("Stereo Width") },
-        { N_("Realistic Surround: Off"), N_("Realistic Surround: On"),
-          N_("Realistic Surround: Paused") },
+        { N_("DSE: Off"), N_("DSE: On"), N_("DSE: Paused") },
         { N_("Smart Width: Off"), N_("Smart Width: On") },
         { N_("Dynamics: Off"), N_("Dynamics: Low"), N_("Dynamics: High"), N_("Dynamics: Auto") },
         { N_("Blur") },
@@ -843,10 +842,7 @@ static const char *pod_name(int i, int v) {
     return names[i][v];
 }
 
-const char *room_name(void) {
-    int room = pod_value(POD_ROOM);
-    return room == ROOM_STUDIO ? "Studio" : room == ROOM_SPATIAL ? "Spatial" : tr("Off");
-}
+const char *room_name(void) { return dse_preset_name(pod_value(POD_ROOM)); }
 
 void pod_text(int i) {
     if (!sg.pod_label[i]) return; /* its row has gone (setting_gone) */
@@ -955,7 +951,7 @@ int channel_step(int i) {
         if (!level || mode != SURROUND_ON) level = (level + 1) % 4;
         mode = -1;
     }
-    return headphones(level, mode, listening_room, edit);
+    return headphones(level, mode, -1, edit);
 }
 
 void width_auto_notice(widget_t *top) {
@@ -1032,7 +1028,7 @@ int pod_click(void *ctx, event_t *event) {
     }
     if (i == POD_WIDTH_MODE) {
         mix_edit edit = { .smart = (width_mode + 1) % SMART_MODES + 1 };
-        if (!headphones(st.crossfeed, surround, listening_room, edit)) goto refused;
+        if (!headphones(st.crossfeed, surround, -1, edit)) goto refused;
         return 0;
     }
     if (i == POD_CROSSFEED || i == POD_SURROUND || i == POD_DYNAMICS || i == POD_ROOM) {

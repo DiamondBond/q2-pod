@@ -227,7 +227,7 @@ def test_a_width_preview_blocks_preset_and_power_changes_until_saved(fw, mode):
     heard = shared['/tmp/q2crossfeed']
     assert not step(POD['POD_ROOM']) and not step(POD['POD_SURROUND'])
     apply = fw.fn('eq_preset_output', C.c_char_p, C.POINTER(Preset))
-    for preset in (Preset(width=11), Preset(width_mode=3)):
+    for preset in (Preset(width=11), Preset(width_mode=3), Preset(room=5)):
         assert apply(C.byref(preset)) == b'EQ applied. Check output settings'
     assert not p.config and shared['/tmp/q2crossfeed'] == heard
     assert pod_value(fw, 'POD_ROOM') == 3 and pod_value(fw, 'POD_SURROUND') == mode
@@ -236,6 +236,32 @@ def test_a_width_preview_blocks_preset_and_power_changes_until_saved(fw, mode):
     assert step(POD['POD_ROOM']) and pod_value(fw, 'POD_ROOM') == 5
     assert mix(fw) == (9, 1, int(mode == 1))
     assert ('Q2POD', 'DSEDIRECT', 72) in p.config  # 140%, Smart on, Low
+
+
+@pytest.mark.parametrize('mode', [0, 1, 2])
+def test_an_eq_room_choice_alone_keeps_dse_power_and_crossfeed_priority(fw, mode):
+    p, shared = dsp_page(fw, SURROUND=mode, CROSSFEED=2, DSEXROOM=3, DYNAMICS=1)
+    apply = fw.fn('eq_preset_output', C.c_char_p, C.POINTER(Preset))
+    assert not apply(C.byref(Preset(room=5)))  # Studio
+    assert pod_value(fw, 'POD_SURROUND') == mode and pod_value(fw, 'POD_ROOM') == 4
+    assert ('Q2POD', 'DSEXROOM', 4) in p.config
+    if mode != 1:
+        assert shared['/tmp/q2crossfeed'] == 2 | AUTO_WIDTH | (1 << 9)
+        assert fw.fn('channel_step', C.c_int, C.c_int)(POD['POD_SURROUND'])
+    assert shared['/tmp/q2crossfeed'] == STUDIO
+
+
+@pytest.mark.parametrize('mode', [0, 1, 2])
+def test_eq_overrides_apply_to_the_playing_mix_when_selecting_a_room(fw, mode):
+    _, shared = dsp_page(fw, SURROUND=mode, CROSSFEED=2, DSEXROOM=3)
+    apply = fw.fn('eq_preset_output', C.c_char_p, C.POINTER(Preset))
+    # Studio with 110%, Smart Width Off and Dynamics Low.
+    assert not apply(C.byref(Preset(room=5, width=7, width_mode=1, dynamics=2)))
+    assert mix(fw) == (6, 0, 1)
+    if mode != 1:
+        assert shared['/tmp/q2crossfeed'] == 2 | (7 << 3) | (1 << 9)
+        assert fw.fn('channel_step', C.c_int, C.c_int)(POD['POD_SURROUND'])
+    assert mix(fw) == (6, 0, int(mode == 1))  # a paused Studio kept its own default
 
 
 @pytest.mark.parametrize('saved', [None, 0, 1, 2, 3])

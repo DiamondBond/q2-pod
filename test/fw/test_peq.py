@@ -41,7 +41,7 @@ V1_BANDS = Preset.bands.offset + 10 * C.sizeof(Band)
 
 def test_structs_are_the_saved_layout():
     assert (C.sizeof(Band), C.sizeof(Preset), V2) == (32, 992, 984)
-    assert (Preset.width_mode.offset, Preset.dynamics.offset, Preset.output_gain.offset) == (986, 987, 988)
+    assert (Preset.room.offset, Preset.width_mode.offset, Preset.dynamics.offset, Preset.output_gain.offset) == (985, 986, 987, 988)
 
 
 def api(fw):
@@ -132,9 +132,11 @@ def test_a_flat_3eq_is_all_identity(fw):
 # peq_valid
 
 GOOD = (('count', 0), ('count', 30), ('bypass', 1), ('preamp', -60), ('preamp', 24), ('balance', -12), ('balance', 12), ('automatic', 2),
+        ('room', 0), ('room', 4), ('room', 5), ('room', 6),
         ('width_mode', 2), ('width_mode', 3), ('dynamics', 3), ('dynamics', 4), ('output_gain', 2), ('crossfeed', 4), ('width', 11), ('width', 21), ('surround', 2))
 BAD = (('count', -1), ('count', 31), ('bypass', 2), ('bypass', -1), ('preamp', -60.001), ('preamp', 24.001), ('preamp', math.nan),
        ('preamp', math.inf), ('balance', -12.001), ('balance', 12.001), ('balance', math.nan), ('automatic', 3), ('automatic', -1),
+       ('room', 1), ('room', 2), ('room', 3), ('room', 7), ('room', 255),
        ('width_mode', 4), ('dynamics', 5), ('output_gain', 3), ('crossfeed', 5), ('width', 22), ('surround', 3), ('surround', 4))
 BAND_GOOD = (('enabled', 0), ('enabled', 3), ('type', 2), ('frequency', 20), ('frequency', 20000), ('gain', -24), ('gain', 24), ('q', 0.1), ('q', 10))
 BAND_BAD = (('enabled', -1), ('enabled', 4), ('type', -1), ('type', 3), ('frequency', 19.99), ('frequency', 20000.1), ('frequency', math.nan),
@@ -175,7 +177,7 @@ def oracle_valid(p):
         return math.isfinite(x) and lo <= x <= hi
     if not 0 <= p.count <= BANDS or p.bypass not in (0, 1) or not within(p.preamp, -60, 24) or not within(p.balance, -12, 12):
         return False
-    if not 0 <= p.automatic <= 2 or p.width_mode > 3 or p.dynamics > 4 or p.output_gain > 2 or p.crossfeed > 4:
+    if p.automatic > 2 or p.room not in (0, 4, 5, 6) or p.width_mode > 3 or p.dynamics > 4 or p.output_gain > 2 or p.crossfeed > 4:
         return False
     if p.width > 21 or p.surround > 3 or (p.surround == 3 and p.crossfeed < 2):
         return False
@@ -1405,7 +1407,7 @@ def test_the_old_preamp_word_and_channel_bytes_round_trip_without_selecting_effe
     card = Card(fw, {'/a': before})
     q = Preset()
     assert g.peq_load(b'/a', r(q))
-    assert (q.automatic, q.width_mode, q.dynamics, q.width) == (2, 0, 0, 17)
+    assert (q.automatic, q.room, q.width_mode, q.dynamics, q.width) == (2, 0, 0, 0, 17)
     assert g.peq_save(b'/b', r(q), 0) == 1 and card.files['/b'] == before
 
 

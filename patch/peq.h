@@ -141,8 +141,7 @@ typedef struct {
     double preamp;
     peq_band bands[PEQ_BANDS];
     double balance;
-    unsigned short automatic;
-    unsigned char width_mode, dynamics;
+    unsigned char automatic, room, width_mode, dynamics;
     unsigned char output_gain, width, crossfeed, surround;
 } peq_preset;
 #define PEQ_PRESET_V2 __builtin_offsetof(peq_preset, automatic)
@@ -1417,6 +1416,9 @@ const char *tr_key(const char *key);
 void language_sync(void);
 int language_pack(const char *dir);
 void language_removed(void);
+static inline const char *dse_preset_name(int room) {
+    return room == ROOM_STUDIO ? "Studio" : room == ROOM_SPATIAL ? "Spatial" : tr("Off");
+}
 static inline const char *smart_width_name(int mode) {
     return mode == SMART_AUTO ? tr("Auto") : mode == SMART_ON ? tr("On") : tr("Off");
 }

@@ -94,7 +94,7 @@ enum {
 enum { BACK = 1000, APPLY, RESET, BYPASS, PER_OUTPUT, MENU, IMPORT, SAVE, ENABLE, TYPE, RAISE, LOWER, TYPED, CHANNEL, STEP,
        YES, CANCEL, DELETE, BALANCE, PREAMP, GAIN, STEREO_WIDTH, /* pickers in picks[] order */
        FREQUENCY, QUALITY, /* and these two the value menu */ KEYBOARD, STOCK, FILE_PREV, FILE_NEXT, RENAME, NAMED, IMPORT_ALL, EXPORT,
-       OUTPUT_GAIN, CROSSFEED, SURROUND, UPDATE_PRESET, RETRY_OUTPUT, WIDTH_MODE, DYNAMICS };
+       OUTPUT_GAIN, CROSSFEED, SURROUND, UPDATE_PRESET, RETRY_OUTPUT, WIDTH_MODE, DYNAMICS, DSE_PRESET };
 /* clang-format on */
 #define FILE_PAGE 128
 #define GRAPH_W (375 - 2 * PEQ_GRAPH_X)
@@ -785,6 +785,7 @@ static void save_candidate(int replace) {
         ui.draft.output_gain = ui.candidate.output_gain;
         ui.draft.crossfeed = ui.candidate.crossfeed;
         ui.draft.surround = ui.candidate.surround;
+        ui.draft.room = ui.candidate.room;
         ui.draft.width = ui.candidate.width;
         ui.draft.width_mode = ui.candidate.width_mode;
         ui.draft.dynamics = ui.candidate.dynamics;
@@ -803,8 +804,8 @@ static const char *apply(int on) {
     if (!eq_edit(&s)) return tr("Apply failed; active EQ unchanged");
     s.peq = ui.draft;
     /* Only named presets need these choices. Older readers of the active
-     * and per-output EQ include both bytes in the Auto preamp word. */
-    s.peq.width_mode = s.peq.dynamics = 0;
+     * and per-output EQ include these bytes in the Auto preamp word. */
+    s.peq.room = s.peq.width_mode = s.peq.dynamics = 0;
     if (on) s.peq.bypass = s.hold = 0;
     if (!s.peq.bypass) s.mode = EQ_PEQ; /* the draft shows On only while PEQ plays */
     if (!eq_commit(&s)) return tr("Apply failed; active EQ unchanged");
@@ -1038,7 +1039,13 @@ static int action(void *ctx, event_t *event) {
         ui.candidate.surround = ui.candidate.surround == SURROUND_PAUSED + 1
                                     ? SURROUND_ON + 1
                                     : (ui.candidate.surround + 1) % 3;
-    else if (id == WIDTH_MODE)
+    else if (id == DSE_PRESET) {
+        int room = ui.candidate.room - 1;
+        ui.candidate.room = room == ROOM_DIRECT    ? ROOM_STUDIO + 1
+                            : room == ROOM_STUDIO  ? ROOM_SPATIAL + 1
+                            : room == ROOM_SPATIAL ? 0
+                                                   : ROOM_DIRECT + 1;
+    } else if (id == WIDTH_MODE)
         ui.candidate.width_mode = (ui.candidate.width_mode + 1) % (SMART_MODES + 1);
     else if (id == DYNAMICS)
         ui.candidate.dynamics = (unsigned char)(next_dynamics(ui.candidate.dynamics - 1, 1) + 1);
@@ -1249,21 +1256,23 @@ static int screen_rows(widget_t *view, int rh, int fresh, int *offset) {
         static const char *const levels[] = { N_("Crossfeed: Off"), N_("Crossfeed: Low"),
                                               N_("Crossfeed: Medium"), N_("Crossfeed: High") };
         unsigned gain = ui.candidate.output_gain, feed = ui.candidate.crossfeed;
-        unsigned room = ui.candidate.surround;
-        const char *level = feed > 1 && room == SURROUND_ON + 1 ? tr("Paused")
-                            : feed                              ? tr(levels[feed - 1])
-                                                                : tr("Keep current");
+        unsigned dse = ui.candidate.surround, room = ui.candidate.room;
+        const char *level = feed > 1 && dse == SURROUND_ON + 1 ? tr("Paused")
+                            : feed                             ? tr(levels[feed - 1])
+                                                               : tr("Keep current");
         const char *end = feed ? strstr(level, ": ") : 0;
         row_dim(view, n++, tr("Output gain"),
                 gain ? tr_key(gain == 1 ? "gain_low" : "gain_high") : tr("Keep current"),
                 OUTPUT_GAIN, 0);
         row_dim(view, n++, tr("Crossfeed"), end ? end + 2 : level, CROSSFEED, 0);
-        row_dim(view, n++, tr("Realistic Surround"),
-                !room                     ? tr("Keep current")
-                : room == 1               ? tr("Off")
-                : room == SURROUND_ON + 1 ? tr("On")
-                                          : tr("Paused"),
+        row_dim(view, n++, tr("DSE"),
+                !dse                     ? tr("Keep current")
+                : dse == 1               ? tr("Off")
+                : dse == SURROUND_ON + 1 ? tr("On")
+                                         : tr("Paused"),
                 SURROUND, 0);
+        row_dim(view, n++, tr("Presets"), room ? dse_preset_name(room - 1) : tr("Keep current"),
+                DSE_PRESET, 0);
         if (ui.candidate.width)
             snprintf(value, sizeof(value), "%d%%", width_percent(ui.candidate.width - 1));
         row_dim(view, n++, tr("Stereo Width"), ui.candidate.width ? value : tr("Keep current"),
@@ -1415,7 +1424,8 @@ static int render(const void *unused) {
         offset = offset < 0 ? 0 : offset > (last + 1) * rh - rows ? (last + 1) * rh - rows : offset;
         /* clang-format on */
     } else if (ui.screen == SAVES && ui.rendered == PICK) {
-        selection = 3; /* back on Stereo Width */
+        selection = 4; /* back on Stereo Width */
+        if ((selection + 1) * rh > rows) offset = (selection + 1) * rh - rows;
     } else if (ui.screen == CONFIRM) {
         /* Cancel, as every confirm opens: a second Centre deletes or replaces nothing */
         selection = 1;
@@ -1671,12 +1681,14 @@ static void page_load(void) {
     load(&s);
     if (ui.applied[0]) {
         /* Keep the preset's choices for Update while its curve still matches. */
+        ui.draft.room = ui.named.room;
         ui.draft.width_mode = ui.named.width_mode;
         ui.draft.dynamics = ui.named.dynamics;
         ui.named.bypass = ui.draft.bypass;
         /* NOLINTNEXTLINE(bugprone-suspicious-memory-comparison): no padding in peq_preset */
         if (memcmp(&ui.draft, &ui.named, sizeof(ui.named))) {
             ui.applied[0] = 0;
+            ui.draft.room = s.peq.room;
             ui.draft.width_mode = s.peq.width_mode;
             ui.draft.dynamics = s.peq.dynamics;
         }
