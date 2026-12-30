@@ -1078,6 +1078,25 @@ def test_songs_added_during_browsing_keep_the_row_and_centre_on_the_same_cue_tra
     assert clicks.seen == [(table.holder(12 + above).at, EVT_CLICK)]
 
 
+def test_a_folder_opened_again_with_new_files_keeps_its_chosen_song(fw, ui):
+    """Files copied into a folder sort before the chosen song: opened again, the folder keeps that song chosen at the same height."""
+    from test_nav_library_pages import Songs
+    song = Songs()
+    folder(fw, '/mnt/mmc/Music')
+    live = song(name=b'Live', kind=4)  # a folder in it, listed first
+    tracks = [song(f'/mnt/mmc/Music/{i:02d}.flac'.encode()) for i in range(3, 32)]
+    show_songs(fw, [live, *tracks])
+    table = chosen(fw, ui, Table(fw, ui, 30, name='folder_page'), 12)
+    top = table.client.int(O['TABLE_TOP'])
+    assert top > 0
+    added = [song(f'/mnt/mmc/Music/{i:02d}.flac'.encode()) for i in (1, 2)]
+    show_songs(fw, [live, *added, *tracks])
+    again = Table(fw, ui, 32, name='folder_page')
+    paint(fw, again)
+    assert again.selected == 14 and again.client.int(O['TABLE_TOP']) == top + 2 * ROW_H
+    assert above_text(fw, again.view) == ['2 new above']
+
+
 def reopened_with_songs_above(fw, ui, song, row, above):
     """Row `row` of 30 songs chosen, then the page reopened after a rescan put `above` new ones before it: the new
     table, with the notice up."""
