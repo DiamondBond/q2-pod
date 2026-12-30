@@ -2891,15 +2891,16 @@ def patch_avrcp(out, daemon):
     return bytes(data)
 
 def compile_helper(out, cat, src, name, rels):
-    """Link patch/{src}.c and start.c as name against the stock rootfs's libraries rels."""
+    """Link patch/{src}.c and start.c as name against the stock rootfs's libraries rels, with the stack guard
+    (tools/thirdparty.py ARCH), whose value is ld.so's."""
     libs = []
-    for rel in rels:
+    for rel in [*rels, 'lib/ld-2.28.so']:
         libs.append(out/rel.rsplit('/', 1)[-1])
         libs[-1].write_bytes(cat(rel))
     objs = [out/f'{s}.o' for s in (src, 'start')]
     for o in objs:
         run('clang', *[f for f in FLAGS if f not in ('-mno-abicalls', '-G0')], '-mnan=2008', '-mabs=2008',
-            '-mabicalls', '-c', ROOT/'patch'/f'{o.stem}.c', '-o', o)
+            '-mabicalls', '-fstack-protector-strong', '-c', ROOT/'patch'/f'{o.stem}.c', '-o', o)
     run('ld.lld', '-m', 'elf32ltsmip', '-e', '__start', '--dynamic-linker', '/lib/ld-linux-mipsn8.so.1',
         '--image-base=0x400000', '-z', 'noexecstack', '--gc-sections', '-s', '--hash-style=sysv', '--build-id=none',
         *objs, *libs, '-o', out/name)

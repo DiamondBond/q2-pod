@@ -1303,6 +1303,8 @@ def validate_assets(directory):
     from build import MPRIS
     publisher = read('rootfs.squashfs', MPRIS)
     assert sha(publisher) == manifest['q2mpris_sha256'] and publisher[:4] == b'\x7fELF'
+    for name in ('q2video', 'q2boot', 'q2startup', 'q2mpris', *(['q2remote'] if manifest['dev'] else [])):  # the stack guard
+        assert re.search(r' UND __stack_chk_fail\b', run('readelf', '--dyn-syms', '-W', directory/name)), name
     assert read('rootfs.squashfs', S90PLAY) == expected_start
     assert read('rootfs.squashfs', S11LOGO) == read('stock.squashfs', S11LOGO).replace(*LOGO_HOOK)  # the card's logo, if saved
     # Card apps without root (build.py APP_UID): q2mount, executable, from the mdev script and USB storage's end, and
