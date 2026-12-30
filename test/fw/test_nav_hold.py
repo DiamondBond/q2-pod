@@ -3766,7 +3766,7 @@ def test_an_albums_rows_add_leaves_the_kept_albums_list_as_it_was(hold, recs, ui
     held_row(hold, recs, fw, 'albums', songs)
     show = fw.var('fw_ctx_p_deque_showlist', C.c_uint).value
     fw.var('fw_ctx_tools_pdeq_directory', C.c_uint).value = hold.deques.new()  # stock's staging deque, empty
-    fw.fn('albums_made', None, C.c_int, C.c_uint)(1, fw.var('library_gen', C.c_uint).value)
+    fw.fn('albums_made', None, C.c_int, C.c_int, C.c_uint)(0xf003, 1, fw.var('library_gen', C.c_uint).value)
     was = [C.string_at(r, O['REC_SIZE']) for r in hold.deques[show]]
     load = fw.fn('ringnav_localclass', C.c_int, C.c_int)
     hold.pick('Add to Playlist')
