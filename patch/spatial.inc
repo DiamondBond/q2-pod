@@ -14,7 +14,7 @@
  * a wider 44.1 kHz passband. Includes Spatial depth, gap and chord beat history
  * and treble protection for the shared attack detector. Band edges and
  * detector time constants follow the room rate. Track separated stereo
- * notes across analysis bands for the reflected difference.
+ * notes across analysis bands for the reflected difference and short decay check.
  * Included by surround.c for its packed stereo FFT.
  * Separate the front and surrounding speakers before either room response.
  * Four overlapping window products sum to unity. One pair of hops
@@ -76,7 +76,7 @@ typedef struct {
     float wet_early[2 * EARLY], wet_late[2 * BLOCK];
     float side_body;
     float bass_power, bass_phase, bass_turn, bass_focus;
-    float pair_phase, pair_turn, pair_focus;
+    float pair_phase, pair_turn, pair_focus, separated;
     unsigned pan_hold, closed;
     width_meter meter;
     dynamics_meter crest;
@@ -536,7 +536,9 @@ static void spatial_decay(spatial *x) {
                 if (x->edges[j + 1] <= x->bass + 1) continue;
                 const spatial_bin *b = x->stream.bin + j;
                 total += b->mid;
-                if (b->falls > .04f && b->rebound > .01f) beats += b->mid;
+                if ((b->falls > .04f && b->rebound > .01f) ||
+                    (x->stream.separated > .5f && b->turn > .001f))
+                    beats += b->mid;
             }
             if (beats > .5f * total) tail = 0;
         }

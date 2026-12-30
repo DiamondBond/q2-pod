@@ -721,46 +721,74 @@ def width_onset(process, rate, room):
     assert np.all((.5*settled < early) & (early < .85*settled)), (rate, room, early, settled)
 
 
+def harmonic_pair(t, hz, gap, count, cross=.35, stretched=False):
+    notes = []
+    x = np.zeros((len(t), 2))
+    for i in range(2*count):
+        h = i//2 + 1
+        f = h*(hz + (i % 2)*gap)
+        phase = .75*i
+        if stretched:
+            # Piano-like stretch, rounded to a bin of the two-second FFT.
+            f += .5*round(.00004*hz*h**3)
+            phase *= i
+        notes.append(f)
+        pan = [cross, 1] if i % 2 else [1, cross]
+        x += np.sin(2*np.pi*f*t + phase)[:, None]*pan/h
+    return x*(.4/np.max(abs(x))), notes
+
+
 def close_pitches(process, rate, room):
-    # Measure the two neighbours one beat frequency outside the pair.
     # Two seconds after settling include a whole cycle even at 0.5 Hz.
+    # Count all the extra lines, including products far from either note.
     t = np.arange(3*rate)/rate
     a, b = np.cos(np.pi/8), np.sin(np.pi/8)
 
-    def neighbours(hz, gap, left, right, flags):
+    def residual(x, notes, flags):
+        y = process(x, rate, room, flags, check_fp=True)
+        bins = np.fft.rfft(y[-2*rate:], axis=0)
+        lines = np.rint(2*np.asarray(notes)).astype(int)
+        level = np.linalg.norm(bins[lines])
+        assert level > .05*rate, (rate, room, notes, level)
+        bins[lines] = 0
+        return np.linalg.norm(bins[40:40001])/level
+
+    def pair(hz, gap, left, right, flags):
         low = np.sin(2*np.pi*hz*t)[:, None]
         high = np.sin(2*np.pi*(hz+gap)*t+.75)[:, None]
         x = low*left + high*right
-        y = process(.25*x/abs(x).max(), rate, room, flags, check_fp=True)
-        bins = 2*hz + int(2*gap)*np.arange(-1, 3)
-        z = np.fft.rfft(y[-2*rate:], axis=0)[bins]
-        level = np.linalg.norm(z[1:3])
-        assert level > .05*rate
-        return max(np.linalg.norm(z[0]), np.linalg.norm(z[3])) / level
+        return residual(.25*x/abs(x).max(), [hz, hz+gap], flags)
 
     # Fixed pans, including a fixed polarity reversal, don't move.
     for pan in ([a, b], [1, -1]):
-        assert neighbours(997, 4, pan, pan, 0) < 1e-5
+        assert pair(997, 4, pan, pan, 0) < 1e-5
     for flags in (0, AUTO | (3 << 9) | (1 << 14)):
         # The direct bass correction must not follow phase as if it were a pan.
         for hz in (30, 45, 55, 100, 190, 250, 275, 355, 365, 395, 425):
             for gap in (1, 2, 4):
-                ratio = neighbours(hz, gap, [a, b], [b, a], flags)
-                assert ratio < (.015 if gap == 4 else .003), (rate, room, flags, hz, gap, ratio)
-        # A split pair can hide most of its modulation outside the two nearest lines.
-        # The slowest beat can be mistaken for a fixed phase near the first FFT bin.
-        for low, high in ((55, 59), (45, 45.5)):
-            x = .25*np.column_stack((np.sin(2*np.pi*low*t), np.sin(2*np.pi*high*t+.75)))
-            y = process(x, rate, room, flags, check_fp=True)
-            bins = np.fft.rfft(y[-2*rate:], axis=0)
-            lines = [2*low, int(2*high)]
-            carriers = np.linalg.norm(bins[lines])
-            bins[lines] = 0
-            assert np.linalg.norm(bins[40:40001]) < .001*carriers, (rate, room, flags, low)
+                ratio = pair(hz, gap, [a, b], [b, a], flags)
+                assert ratio < .001, (rate, room, flags, hz, gap, ratio)
+        # A slow beat with a quieter second note can resemble a fixed pan.
+        for hz, gap, level in ((55, 4, 1), (45, .5, 1), (110, .5, .1)):
+            ratio = pair(hz, gap, [1, 0], [0, level], flags)
+            assert ratio < .001, (rate, room, flags, hz, gap, level, ratio)
         for gap in (.5, 1, 2, 4):
             for pan in ([a, b], [1, 0]):
-                ratio = neighbours(997, gap, pan, pan[::-1], flags)
-                assert ratio < (.015 if gap == 4 else .008), (rate, room, flags, gap, pan, ratio)
+                ratio = pair(997, gap, pan, pan[::-1], flags)
+                assert ratio < .001, (rate, room, flags, gap, pan, ratio)
+
+        # Sustained notes beat at a different rate in every harmonic.
+        # Include the bass, the midrange and a pair reaching the treble trim.
+        for hz, gap, count, cross in ((30, .5, 12, 1), (82, .5, 8, .35), (165, 1, 8, .35),
+                                      (330, 4, 12, 0), (440, 1, 8, .35), (659, 4, 4, .35),
+                                      (1046, .5, 8, .35)):
+            x, notes = harmonic_pair(t, hz, gap, count, cross)
+            ratio = residual(x, notes, flags)
+            assert ratio < .001, (rate, room, flags, hz, gap, count, ratio)
+        for hz, gap in ((165, 4), (220, .5)):
+            x, notes = harmonic_pair(t, hz, gap, 12, .65, stretched=True)
+            ratio = residual(x, notes, flags)
+            assert ratio < .001, (rate, room, flags, hz, gap, ratio)
 
 
 def sidebands(process, rate, room):
@@ -817,7 +845,7 @@ def sidebands(process, rate, room):
     left = .14*mid + .028*bass
     right = left + .028*np.sin(2*np.pi*80*t)
     ratio = residual(np.column_stack((left, right)), [80, 83, 440, 443])
-    assert ratio < (.0001 if room == 5 else .004), (rate, room, ratio)
+    assert ratio < (.0001 if room == 5 else .001), (rate, room, ratio)
 
     # A new hit in the same band must still get its attack lift.
     u = np.maximum(0, t-1)
@@ -851,12 +879,7 @@ def sidebands(process, rate, room):
     # Overtones can lie outside the group containing both fundamentals.
     # Neither the bass pan nor the reflected difference should follow the beat.
     for hz, gap, count in ((277, 10, 2), (190, 13, 3), (162, 6, 4)):
-        lines = [h*f for h in range(1, count+1) for f in (hz, hz+gap)]
-        pair = np.zeros((len(t), 2))
-        for i, f in enumerate(lines):
-            pan = [.35, 1] if i % 2 else [1, .35]
-            pair += np.sin(2*np.pi*f*t + .75*i)[:, None]*pan/(i//2+1)
-        pair *= .4/np.max(abs(pair))
+        pair, lines = harmonic_pair(t, hz, gap, count)
         for setting in (0, AUTO if room == 4 else flags):
             ratio = residual(pair, lines, setting)
             assert ratio < .0001, (rate, room, hz, gap, count, setting, ratio)
@@ -1086,6 +1109,14 @@ def auto_width(process, rate):
     def pair(m, s):
         return np.column_stack((m+s, m-s))
 
+    # A band-limited stereo backing can occupy as few FFT lines as two
+    # rich notes. It should still widen once the detectors settle.
+    band = signal.butter(8, (1000, 2200), 'bandpass', fs=rate, output='sos')
+    m, s = signal.sosfilt(band, noise[:, :2*rate])
+    backing = pair(.025*m/m.std(), .011*s/s.std())
+    plain, auto = (process(backing, rate, 3, w)[rate:] for w in (0, AUTO))
+    assert np.linalg.norm(auto-plain) > .01*np.linalg.norm(plain), rate
+
     x = np.vstack((pair(mid, .35*side), 10**(-30/20)*pair(mid+bass, .5*side+.04*top),
                    pair(mid, .50*side), pair(mid+.15*top, .5*side), pair(mid, .60*side)))
     for room in (*ROOMS, 5, 0):
@@ -1264,7 +1295,6 @@ def check(process, old=None):
             room_response(process, rate, room)
             if rate in RATES[:2]:
                 balance(process, rate, room)
-                close_pitches(process, rate, room)
                 reflections(process, rate, room)
                 for speaker in (0, 1):
                     intersample(process, rate, speaker, room)
@@ -1278,6 +1308,7 @@ def check(process, old=None):
             width_dynamics(process, rate, room, noise)
             delayed_side(process, rate, room)
             if rate in RATES[:2]:
+                close_pitches(process, rate, room)
                 sidebands(process, rate, room)
                 mixed_delay(process, rate, room)
                 width_onset(process, rate, room)

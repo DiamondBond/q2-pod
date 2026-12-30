@@ -18,7 +18,8 @@
  * deep beats in sustained chords. Cover pairs near the hop rate and
  * taper the reflected side blend through the treble. Recognise fast
  * recoveries in the two lowest bands and pairs with bass harmonics.
- * Steady the reflections of separated notes across band boundaries. */
+ * Steady the reflections of separated notes across band boundaries
+ * and follow slow beats across the harmonics of sustained notes. */
 
 /* The bass drum needn't make the voice louder to count as an attack.
  * A decaying peak rejects repeated cycles. A note sliding between bands
@@ -85,12 +86,35 @@ enum { PAIR_RADIUS = 3, PAIR_LINES = 2 * PAIR_RADIUS + 1 };
 static float pair_motion(const spatial *x, float *mean, float turn, double l, double r,
                          double re, double im, float scale) {
     float phase = (float)im * scale;
-    *mean = follow_component(x, *mean, phase);
+    /* A quieter note can take two seconds to turn through one cycle.
+     * Compare against an 86 ms average so the change survives the turn. */
+    *mean = analysis_sample(*mean + hop_step(x, .06f) * (phase - *mean));
     float change = __builtin_fabsf(phase - *mean);
     double split = (l * r - re * re - im * im) * scale * scale;
     if (split > .01) split = .01;
     if (split > change && split > 1e-18) change = split;
     return track_power(x, turn, change, .04f);
+}
+
+/* Count FFT lines with at least 1/4096 of the power and a fraction for
+ * quieter lines. A loud fundamental can otherwise hide a broad backing.
+ * Also require distinct peaks. Noise in a narrow band can fit in the
+ * same number of lines but spreads its power more evenly. */
+static float harmonic_focus(const spatial *x, float total) {
+    if (total < 1e-12f) return 0;
+    float limit = total / 4096, used = 0;
+    double squares = 0;
+    for (unsigned k = 0; k < FREQ; ++k) {
+        const double *a = x->power[k], *z = x->power[k + 1];
+        double power = (z[0] - a[0]) + (z[1] - a[1]);
+        squares += power * power;
+        used += power > limit ? limit : power;
+        if (used >= 72 * limit) return 0;
+    }
+    /* Six equally strong lines give full weight. A few more can still
+     * contribute while the fundamentals cancel at the bottom of a beat. */
+    float concentration = squares / ((double)total * total);
+    return smooth_level((72 - used / limit) / 16) * unit(6 * concentration);
 }
 
 /* Look past the five bands that share the bass send. A wide backing
@@ -147,7 +171,7 @@ static float track_pair(spatial *x, spatial_bin *b, unsigned lo, unsigned hi, fl
  * recoveries from below the slow mean in a sustained narrow band. A fresh
  * attack well above the slow mean clears the history at once. */
 static float beat_recovery(const spatial *x, spatial_bin *b, float power, float match, int dip,
-                           float peak) {
+                           float peak, float adjacent) {
     /* A chord can exceed the two-note bound of 1.76 times the fast
      * average. Look for repeated steep falls as well as rises. Ignore
      * the end of a decay once the fast average has fallen away too. */
@@ -161,7 +185,9 @@ static float beat_recovery(const spatial *x, spatial_bin *b, float power, float 
         if (local > match) match = local;
     }
     int strike = power > 3 * b->mid || (dip && power > 1.8f * b->energy);
-    if (!match || power > 4.5f * b->mid || (strike && !deep)) {
+    /* Closely spaced bass harmonics can spill across the band edge.
+     * Use the same share of the neighbour as the attack detector. */
+    if (!match || power > 4.5f * (b->mid + .39f * adjacent) || (strike && !deep)) {
         b->rebound = 0;
         return 0;
     }
@@ -276,39 +302,31 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
     float pair_gain = check_pairs ? bass_pair(x) : 0;
     /* Find each narrow peak once and share it across adjacent bands.
      * The bass detector already covers the first two bands. */
-    float peaks[COUNT + 1] = { 0 }, separated = 0;
+    float peaks[COUNT + 1] = { 0 };
     if (check_pairs) {
-        float first = 0, both = 0;
         for (unsigned j = 1; j < COUNT; ++j) {
             unsigned end = j + 1 < COUNT ? edges[j + 1] : FREQ - PAIR_RADIUS;
             for (unsigned k = edges[j]; k < end; ++k) {
                 const double *a = x->power[k - PAIR_RADIUS], *z = x->power[k + PAIR_RADIUS + 1];
                 float p = (z[0] - a[0]) + (z[1] - a[1]);
                 if (p > peaks[j]) peaks[j] = p;
-                /* Keep the strongest earlier window ending before this
-                 * one. Overlapping windows would count one note twice. */
-                if (id != ROOM_DIRECT && k >= PAIR_RADIUS + PAIR_LINES) {
-                    const double *u = x->power[k - PAIR_RADIUS - PAIR_LINES];
-                    float prior_peak = (a[0] - u[0]) + (a[1] - u[1]);
-                    if (prior_peak > first) first = prior_peak;
-                    if (first + p > both) both = first + p;
-                }
             }
         }
-        /* A spacing near a multiple of the hop rate can still beat slowly
-         * in the interpolated projection. Require a persistent stereo split
-         * and nearly all the power in two narrow groups of lines. */
-        if (id != ROOM_DIRECT) {
-            const double *p = x->power[FREQ];
-            float scale = 1 / (total + 1e-12f);
-            v->pair_turn = pair_motion(x, &v->pair_phase, v->pair_turn,
-                                       p[0], p[1], p[2], p[3], scale);
-            float focus = unit(both * scale);
-            v->pair_focus = track_power(x, v->pair_focus, focus, .06f);
-            separated = smooth_level((v->pair_turn - .001f) * 250) *
-                        smooth_level((v->pair_focus - .94f) * 25) * smooth_level((focus - .5f) * 4);
-        }
     }
+    /* Wait for sustained notes but release on the first broad attack.
+     * Only a persistent stereo split can change the width or reflections. */
+    float tonal = 0;
+    if (check_pairs || x->width) {
+        const double *p = x->power[FREQ];
+        float scale = 1 / (total + 1e-12f);
+        v->pair_turn = pair_motion(x, &v->pair_phase, v->pair_turn,
+                                   p[0], p[1], p[2], p[3], scale);
+        float focus = harmonic_focus(x, total);
+        v->pair_focus = track_power(x, v->pair_focus, focus, .02f);
+        tonal = smooth_level((v->pair_focus - .60f) / .12f) * smooth_level((focus - .12f) / .18f);
+    } else
+        v->pair_focus = v->pair_phase = v->pair_turn = 0;
+    v->separated = smooth_level((v->pair_turn - .001f) * 1000) * tonal;
     for (unsigned j = 0; j < COUNT; ++j) {
         unsigned lo = edges[j], hi = edges[j + 1];
         const double *a = x->power[lo], *z = x->power[hi];
@@ -339,9 +357,13 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         float match = check_pairs ? smooth_level((focus - .87f) * 14) : 0;
         float steady = j < 2 ? 0 : smooth_level((b->turn - .001f) * 250) * match * narrow;
         float peak = hi - lo <= PAIR_LINES ? p : peaks[j];
-        float beat = beat_recovery(x, b, p, match * narrow, dip, peak);
+        /* Protect a partial recovering below its own average. A narrow
+         * peak here keeps the guard off a cymbal under a held note. */
+        float partial = tonal ? tonal * smooth_level((peak / (power + 1e-12f) - .4f) * 5) : 0;
+        float beat = beat_recovery(x, b, p, match * narrow, dip, peak, partial * adjacent);
         float sustain = beat > steady ? beat : steady;
-        float onset_gain = analysis_sample(rise * (1 - sustain));
+        float onset_guard = p < b->mid && partial > sustain ? partial : sustain;
+        float onset_gain = analysis_sample(rise * (1 - onset_guard));
         if (id == ROOM_DIRECT) steady = 0;
         /* The width onset below squares the remaining rise. */
         rise = analysis_sample(rise * (1 - steady));
@@ -384,6 +406,10 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
          * Use one curve for both feeds, up to 0.49 dB, leaving old echoes alone. */
         float trim = 1;
         if (high && b->mid > 0) {
+            /* A steady chord can fade as a whole. Require local phase
+             * motion, recoveries or deep dips before protecting its treble. */
+            partial *= smooth_level((b->turn + b->rebound - .001f) * 500 + 50 * b->falls);
+            if (partial > sustain) sustain = partial;
             float fill = b->side * b->side / (b->mid + 1e-15f);
             if (fill < .40f) fill = .40f;
             float early = .70f * (.88f * b->mid - fill * b->energy);
@@ -465,7 +491,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
                          (j < 4 ? 1.09f : j < 13 ? .94f : .66f - .26f * attack);
         /* Stabilise the pan correction and both uses of the projection
          * without withholding the attack of a note in another band. */
-        if (separated > steady) steady = separated;
+        if (v->separated > steady) steady = v->separated;
         /* Restore bass lost to crossfeed. For a pan, compensate both
          * components equally. A wide backing under a centred source
          * needs the correction on the difference component alone. */
