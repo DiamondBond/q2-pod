@@ -1187,8 +1187,8 @@ typedef union {
     };
 } airpods_t;
 void airpods_update(airpods_t pods), headset_listen(int mode);
-int headset_headphones(void);    /* headset.c: Crossfeed's output: Bluetooth or a headphone jack */
-void crossfeed_sync(void);       /* crossfade.c: the level demo writes to CROSSFEED_FILE */
+int headset_headphones(void); /* headset.c: Crossfeed's output: Bluetooth or a headphone jack */
+void crossfeed_sync(void);    /* crossfade.c: the level demo writes to CROSSFEED_FILE */
 int room_unavailable(void);
 void night_listening_sync(void); /* and to NIGHT_LISTENING_FILE */
 /* media_owner: what holds the output; LOCAL is stock's player, Tidal's queue too */

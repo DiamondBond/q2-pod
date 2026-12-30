@@ -950,8 +950,8 @@ static af_data *play(af_instance *af, af_data *data) {
         int fresh = s->fresh;
         if (sought || !last_id) reset_levels();
         if (fresh) adopt(s);
-        int level = watch_setting(&s->feed, CROSSFEED_FILE, data->rate, frames,
-                                  &s->stereo.unavailable);
+        int level =
+            watch_setting(&s->feed, CROSSFEED_FILE, data->rate, frames, &s->stereo.unavailable);
         int filtering = !s->dsp.current.bypass || s->dsp.ramp || s->dsp.waiting || level ||
                         stereo_on(&s->stereo);
         if (filtering) {
