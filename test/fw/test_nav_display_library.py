@@ -4845,6 +4845,31 @@ def test_go_to_album_lists_its_own_albums_songs_of_two_with_one_name(fw, records
     assert load(0xff10) == 2 and load.shown() == [b'Queen 1', b'Queen 2']
 
 
+@pytest.mark.parametrize('route', ['open covers', 'artist setting', 'album gone', 'page refused'])
+def test_go_to_album_uses_cover_flow_only_when_it_can_open_the_tracks(fw, records, route):
+    ui = Ui(fw)
+    ui.window('playing_page')
+    # gh_songs holds titles and album tags. Use title-only rows, with no path lookup.
+    Config(fw, THEME=CLASSIC, ARTISTCF=int(route != 'open covers'), SCANDURATIONS=0)
+    fw.mock('navigator_window_is_exist', lambda name, *_: route == 'open covers' and C.string_at(name) == b'coverflow_page')
+    fw.mock('window_create', lambda *_: 0 if route == 'page refused' else ui.window('coverflow_page').addr)
+    fw.mock('widget_factory_create_widget', lambda f, kind, parent, x, y, w, *_: ui.new(C.string_at(kind).decode(), parent, x, y, w, 0))
+    lib = Library(fw)
+    songs = gh_songs(records)
+    for i, row in enumerate(songs):
+        C.c_int.from_address(row + O['REC_TRACK']).value = 1 + i % 2
+    lib.query('getMusicByAlbum', songs[2:] if route == 'album gone' else songs[::-1])
+    playing = records.song(album=b'Greatest Hits', artist=b'Queen', album_artist=b'Queen', path=b'/m/Queen/GH/01.flac')
+    fw.fn('queue_menu__qm_goto', None, C.c_void_p, C.c_int)(playing, 1)
+    c = cf(fw)
+    if route in ('album gone', 'page refused'):
+        assert not c.page and [C.string_at(a[0]) for _, a in fw.calls('navigator_to')] == [b'playerjumpinfo_page']
+        assert bool(fw.calls('window_create')) == (route == 'page refused')
+    else:
+        assert c.page == ui.wm.children[-1].addr and not c.covers and not fw.calls('navigator_to')
+        assert [field(r, 'title') for r in lib.d[c.tracks]] == [b'Queen 1', b'Queen 2']
+
+
 def test_an_album_opened_from_elsewhere_forgets_the_last_albums_row(fw, records):
     lib = Library(fw)
     songs = gh_songs(records)
