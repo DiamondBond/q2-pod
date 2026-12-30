@@ -916,6 +916,14 @@ def test_a_ratings_list_closes_with_its_page(fw, ui, song, st):
     assert 'Loved' in ui.shown(ui.top())
 
 
+def test_a_ratings_list_already_open_is_not_opened_again(fw, ui, song):
+    Rated(fw, ui, song)
+    call(fw, 'rated_open', 4)
+    page = ui.top()
+    call(fw, 'rated_open', 1)
+    assert ui.windows == [page] and 'All Rated' in ui.shown(page)
+
+
 def shuffle_rated(fw, ui, library, held, close=False):
     """rated_hold's pass for list held (Top Rated, Loved, All Rated, Disliked), the Ratings menu open (or closed
     since the hold): test_nav_hold.py holds the menu's rows."""
@@ -1016,6 +1024,23 @@ def test_no_rated_artists_says_so(fw, ui):
     assert ui.toasts == ['No rated artists yet'] and len(ui.windows) == 1
 
 
+@pytest.mark.parametrize('broken', ['table', 'database', 'library'])
+def test_rated_artists_that_cannot_be_listed_say_none_are_rated(fw, ui, broken):
+    """The table unreadable, the database failing after its rows, or the only rated artist gone from the library."""
+    artist = fw.fn('artist_id', C.c_uint, C.c_char_p)(b'Gone' if broken == 'library' else b'Queen')
+    files = Files(fw, {'/mnt/data/ringnav-artist-ratings': ratings((artist, 4))})
+    db = ArtistDb(fw)
+    if broken == 'table':
+        files.fail_open = 5  # EIO
+    elif broken == 'database':
+        def corrupt(*args):  # the rows, then SQLITE_CORRUPT
+            db.run(*args)
+            return 0 if db.asked[-1].startswith('PRAGMA') else 11
+        fw.mock('sqlite3_exec', corrupt)
+    call(fw, 'rated_artists')
+    assert ui.toasts == ['No rated artists yet'] and not ui.windows
+
+
 @pytest.mark.parametrize('artist_type, want', [
     (0, [('Wings', HEART * 5), ('abba', HEART * 3 + NO_HEART * 2), ('Queen', HEART * 3 + NO_HEART * 2)]),
     (1, [('abba', HEART * 3 + NO_HEART * 2), ('Queen', HEART * 3 + NO_HEART * 2)]),  # Wings is under Paul McCartney
@@ -1044,6 +1069,20 @@ def test_a_rated_artists_row_opens_its_artist_page(fw, ui):
         (C.string_at(name), C.c_int.from_address(ctx).value, field(C.c_void_p.from_address(ctx + 8).value, 'artist'))))
     ui.click(ui.top(), 0)
     assert seen == [(b'localmusic/artistinfo_page', 0xf004, b'Queen')]
+
+
+def test_a_rated_artists_row_waits_while_an_artist_page_is_open(fw, ui):
+    Files(fw)
+    ArtistDb(fw)
+    rate_artists(fw, (b'Queen', 4))
+    call(fw, 'rated_artists')
+    windows = {b'artistinfo_page'}  # the open ones navigator_window_is_exist finds
+    fw.mock('navigator_window_is_exist', lambda name, *_: C.string_at(name) in windows)
+    ui.click(ui.top(), 0)
+    assert not ui.went
+    windows.clear()
+    ui.click(ui.top(), 0)
+    assert ui.went == ['localmusic/artistinfo_page']
 
 
 def test_rated_artists_give_the_wheel_the_row_pitch_past_512(fw, ui):
@@ -1749,6 +1788,15 @@ def test_a_short_press_opens_nothing(fw, ui, song, mcl):
     assert heart.picker() is None and not fw.calls('pointer_event_init')
 
 
+def test_a_streamed_track_opens_no_picker(fw, ui, song, mcl):
+    """Neither from the queue menu's Rate nor from a held heart, whose press then isn't aborted."""
+    heart = Heart(fw, ui, song, mcl, fav=True)
+    mcl.type = 0x2000  # a stream's queue
+    assert fw.fn('rate_open', C.c_int)() == 0
+    heart.hold()
+    assert heart.picker() is None and not fw.calls('pointer_event_init')
+
+
 def test_the_wheel_moves_the_rating_and_return_leaves_it(fw, ui, song, mcl):
     heart = Heart(fw, ui, song, mcl, kept=3)
     heart.hold()
@@ -1818,6 +1866,15 @@ def test_the_release_of_the_hold_that_opened_the_picker_picks_nothing(fw, ui, so
     assert ui.handler(hearts_[1], EVT_CLICK)() == STOP and heart.kept() == 3  # one press, one tap
 
 
+def test_a_picker_opened_without_a_hold_takes_a_tap_at_once(fw, ui, song, mcl):
+    """The queue menu's Rate (rate_open): no finger is down on the heart, so there is no release to wait out."""
+    fw.mock('time_now_ms', lambda *_: 100)  # within RATE_SETTLE_MS of 0, what rate_at is with no hold
+    heart = Heart(fw, ui, song, mcl, kept=1)
+    assert fw.fn('rate_open', C.c_int)() == 1
+    assert heart.tap(ui.kids[heart.panel()][2]) == STOP
+    assert heart.kept() == 2 and heart.picker() is None
+
+
 def test_a_tap_on_the_rating_it_has_takes_it_away(fw, ui, song, mcl):
     heart = Heart(fw, ui, song, mcl, kept=3)
     heart.hold()
@@ -1834,14 +1891,14 @@ def test_the_picker_is_made_once_per_window(fw, ui, song, mcl):
     assert len(ui.kids[heart.win]) == made and heart.picker() == ('1 of 5', hearts(1))
 
 
-def test_classic_s_picker_counts_hearts_and_a_tap_outside_leaves_it(fw, ui, song, mcl):
-    Config(fw, THEME=b'1')
+@pytest.mark.parametrize('light, half', [(b'0', 'd'), (b'1', 'l')], ids=['dark', 'light'])
+def test_classic_s_picker_counts_hearts_and_a_tap_outside_leaves_it(fw, ui, song, mcl, light, half):
+    Config(fw, THEME=b'1', LIGHT=light)
     heart = Heart(fw, ui, song, mcl, kept=1)
     heart.hold()
     caption, images = heart.picker()
-    on, off = images[0], images[1]  # Classic's own lit and unlit heart
-    assert caption == '1 Heart' and images == hearts(1, on, off) and on != off
-    assert not {on, off} & {'play_fav', 'play_unfav'}  # not Now Playing's
+    on, off = f'classic_light_heart_on_{half}', f'classic_light_heart_off_{half}'  # Classic's own, not Now Playing's
+    assert caption == '1 Heart' and images == hearts(1, on, off)
     heart.key(KEY_NEXT)
     assert heart.picker() == ('2 Hearts', hearts(2, on, off))
     out = ui.lookup(heart.win, 'rate_out', 0)
@@ -1940,6 +1997,22 @@ def test_a_tap_is_stock_s_toggle_and_forgets_the_kept_hearts(fw, ui, song, mcl):
     ui.handler(heart.heart, EVT_CLICK)(C.addressof(event))
     assert list(log[:2]) == [Heart.CTX, C.addressof(event)]
     assert heart.kept() == 0 and heart.copy_due() and heart.badge() is None
+
+
+@in_fork
+def test_a_tap_on_a_tidal_track_s_heart_is_stock_s_and_leaves_the_kept_rating_alone(fw, ui, song, mcl):
+    """Not a card app's song (app_fav -1), so stock's toggle; a stream has no rating here to forget."""
+    heart = Heart(fw, ui, song, mcl, kept=3)  # the record's path has hearts kept: they stay
+    fw.mock('tk_str_start_with', lambda s, p, *_: C.string_at(s).startswith(C.string_at(p)))
+    log = (C.c_long * 3)()
+    stock_stub(FAV_CLICK, 0, log)
+    tidal_id = C.create_string_buffer(b'12345678')
+    C.c_void_p.from_address(heart.track + O['REC_TIDAL_ID']).value = C.addressof(tidal_id)
+    mcl.type = 0xf1
+    event = C.create_string_buffer(0x40)
+    assert ui.handler(heart.heart, EVT_CLICK)(C.addressof(event)) == 0
+    assert list(log[:2]) == [Heart.CTX, C.addressof(event)]
+    assert heart.kept() == 3 and ui.image[heart.heart] == 'play_unfav' and not ui.toasts
 
 
 @in_fork
