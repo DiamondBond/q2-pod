@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""TagLib's ID3v2 reader, run by test/hci_emu.py's Emu: a small MIPS program reads each case's title, artist, album and
+"""TagLib's ID3v2 and APEv2 readers, run by test/hci_emu.py's Emu: a small MIPS program reads each case's title, artist, album and
 cover through the build's libtag_c and libtag, with the real ld.so and libc of the same image. The image is the build's
 rootfs.squashfs, whose libraries carry tools/build.py's patch_id3_frames; --stock reads stock.squashfs instead, which must
-fail. Each case's text and cover bytes must read as written; the frame orders are the issue's (#685). Usage:
+fail. Each case's text and cover bytes must read as written; the frame orders are the issue's (#685), and an APEv2 tag over 30 MB is none. Usage:
 test/taglib_id3.py BUILD_DIR [--stock]"""
 import pathlib, struct, subprocess, sys, tempfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]/'tools'))
@@ -90,6 +90,25 @@ def cases():
     yield 'data length indicator, size 4', tag(4, [text(4, 'TIT2', 'Song'), b'TRCK' + syncsafe(4) + b'\0\x01' + bytes(4), text(4, 'TPE1', 'Art')]), dict(title='Song', artist='Art', album='', cover=b'')
 
 
+def ape(size=0):
+    """An APEv2 tag at a file's end with one item, a title: of size bytes in all, its footer's 32 among them, or as few
+    as it takes. A larger one has a second item, binary as a cover is, for the rest."""
+    item = lambda key, value, kind=0: struct.pack('<2I', len(value), kind) + key + b'\0' + value
+    items = [item(b'Title', b'Ape song')]
+    if size: items.append(item(b'Rest', bytes(size - 32 - len(items[0]) - len(item(b'Rest', b''))), 2))
+    body = b''.join(items)
+    return body + b'APETAGEX' + struct.pack('<4I', 2000, len(body) + 32, len(items), 0) + bytes(8)
+
+
+APE_MAX = (30 << 20) + 32  # a tag's items and its footer
+
+
+def ape_cases():
+    yield 'APEv2 tag', ape(), 'Ape song'
+    yield 'APEv2 tag of the most', ape(APE_MAX), 'Ape song'
+    yield 'APEv2 tag a byte over', ape(APE_MAX + 1), ''
+
+
 def unpack(image, root):
     """The image's lib and usr/lib: the dynamic loader, libc and the TagLib libraries as the device has them."""
     subprocess.run(['unsquashfs', '-no-progress', '-d', str(root), '-f', str(image), 'lib', 'usr/lib'], check=True,
@@ -108,11 +127,12 @@ def driver(build, root, work):
     return work/'driver'
 
 
-def read(exe, root, work, data):
-    """The title, artist, album and cover bytes the driver reads from one file, or None when its output is short."""
+def read(exe, root, work, data, tail=b''):
+    """The title, artist, album and cover bytes the driver reads from one file, data before its frame and tail after it,
+    or None when its output is short."""
     mmc = work/'mmc'
     mmc.mkdir(exist_ok=True)
-    (mmc/'a.mp3').write_bytes(data + AUDIO)
+    (mmc/'a.mp3').write_bytes(data + AUDIO + tail)
     log = work/'out.log'
     e = Emu(exe, root, work, log=log, fsmap={'/mnt/mmc': str(mmc)}, argv=('driver', '/mnt/mmc/a.mp3'), env=('LC_ALL=C',))
     e.until(lambda: e.exited is not None, 20)
@@ -142,6 +162,13 @@ def main():
                 failures += 1
                 shown = None if got is None else got[:3] + (len(got[3]),)
                 print(f'FAIL {name}: read {shown}, want {(want["title"], want["artist"], want["album"], len(want["cover"]))}')
+        artist = tag(4, [text(4, 'TPE1', 'Art')])  # the file's ID3v2 tag still reads
+        for name, tail, title in ape_cases():
+            cs.append(name)
+            got = read(exe, root, work, artist, tail)
+            if got != (title, 'Art', '', b''):
+                failures += 1
+                print(f'FAIL {name}: read {got and got[:3]}, want {(title, "Art", "")}')
     print('stock' if STOCK else 'patched', 'failures', failures, 'of', len(cs))
     return 1 if failures else 0
 
