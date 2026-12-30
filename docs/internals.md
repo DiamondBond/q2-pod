@@ -24,6 +24,8 @@ For the path from a stock ZIP to a playing album, see [How Q2 Pod works](archite
 
 Checked MIPS prologues redirect into a payload at `0xb00000`, using the final unused `PT_NULL` program header. demo's `.pdr` section, outside every segment, is zeroed for rootfs space ([building.md](building.md)). Trampolines restore the stock GOT base and resume each original function after its PIC setup. The payload's code and constants are mapped readable and executable, never writable, so a stray write in demo stops it there instead of changing what it runs next. Its state is a second segment at `0xc30000`, writable and never executable: `.data` (the statics with an initial value), then the zero-filled `.scratch` and `.bss`, which the segment's memory size covers and the file does not. That segment takes the place of the program's `PT_NOTE` header, which neither Linux nor MIPS's `ld.so` makes any use of (`append_payload`, `tools/build.py`). hciplayer's, bluealsa's and bluealsa-aplay's payloads are split the same way; bluetoothd's and TagLib's have no state.
 
+Moving demo's state segment up by 64 KiB gives the payload's code and constants 1,216 KiB of address space in total. `SCRATCH_MAX` still limits the state to 256 KiB.
+
 `HOOKS`, `GRADIENT_LEAF` and `WM_PAINT_LEAF` in `tools/build.py` are the hooked entry points.
 
 | Stock callback                        | Address    | Purpose                                                                                                                                 |
