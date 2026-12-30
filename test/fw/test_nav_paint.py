@@ -1553,6 +1553,21 @@ def test_the_brightness_knob_travels_the_track_with_the_value(fw, world):
     assert {v: knobs[v] - knobs[0] for v in knobs} == {v: w * v // 100 for v in knobs}
 
 
+@pytest.mark.parametrize('low, high, value, percent', [
+    (20, 80, 10, 0), (20, 80, 35, 25), (20, 80, 90, 100),
+    (20, 20, 50, 0), (80, 20, 50, 0),
+])
+def test_brightness_clamps_to_the_slider_range_and_rests_at_the_start_without_one(fw, world, low, high, value, percent):
+    theme(fw, CLASSIC)
+    _, _, slider = quick_window(world)
+    expected = scrub(fw, world, slider, percent)
+    world.set(slider, 'min', low)
+    world.set(slider, 'max', high)
+    actual = scrub(fw, world, slider, value)
+    assert actual.art('classic_light_drop_knob') == expected.art('classic_light_drop_knob')
+    assert actual.fills == expected.fills and actual.fill == 0xff123456
+
+
 @pytest.mark.parametrize('value', [5, 6, 50, 100])
 def test_the_brightness_fill_shows_from_where_the_knob_no_longer_covers_it(fw, world, value):
     canvas = quick_scrub(fw, world, value)
