@@ -3340,6 +3340,27 @@ def test_a_half_copy_is_spread_in_columns_or_replaced_by_the_full_cover(fw, shor
     assert len(fw.calls('widget_load_image')) == len(fw.calls('widget_unload_image')) == 1
 
 
+def test_an_index_past_the_albums_gets_the_no_art_cover_and_reads_nothing(fw):
+    """An action card's index (Sort, New Playlist), at rest and going by letters."""
+    recs = [Rec(name, artist='Band') for name in ('One', 'Bare', 'Past')]
+    deque_of(fw, recs)
+    fw.mock('fw_deque_size', lambda *_: 2)  # two albums: a read past them would find the third's half copy
+    cf(fw).albums = 0x5000
+    key = fw.fn('album_key', C.c_uint, C.c_void_p)
+    copy = bytes(rgba(80, 80, lambda *_: (1, 2, 3, 255)))
+    Card(fw, {art(key(recs[0].p), '.half'): copy, art(key(recs[2].p), '.half'): copy})
+    base = fw.fn('fx_base', C.c_int)()
+    tex = (C.c_uint * ((base + 1) * ART * ART))()
+    fx = fw.var('fx', Fx)
+    fx.tex = C.addressof(tex)
+    fill = fw.fn('fx_fill', None, C.c_int, C.c_int, C.c_int)
+    for slot, a, half in ((0, 0, 1), (1, 1, 0), (2, 2, 0), (3, 2, 1)):
+        fill(slot, a, half)
+    no_art = fx.tex + base * ART * ART * 4
+    assert list(fx.art[:4]) == [fx.tex, no_art, no_art, no_art] and list(fx.half[:4]) == [1, 0, 0, 0]
+    assert not fw.calls('widget_load_image')
+
+
 def test_a_failed_cover_loader_is_retried_only_on_the_next_trip_by_letters(fw):
     rec = Rec('One', artist='Band')
     deque_of(fw, [rec])
@@ -3362,6 +3383,39 @@ def test_a_failed_cover_loader_is_retried_only_on_the_next_trip_by_letters(fw):
     fw.fn('ld_quit', None)()
     assert len(fw.calls('fw_pthread_join')) == 1 and not fx.stage and not fx.ld_on
     assert all(slot.state == LD_FREE for slot in fx.ld)
+
+
+@pytest.mark.parametrize('big', [0, 1])
+def test_a_cover_loader_that_can_t_start_leaves_the_frame_to_read_the_half_copies(fw, big):
+    """Going by letters: two a frame with Fast Navigation off; on, budgeted as half copies, not as decodes."""
+    Config(fw, BIGLIBRARY=big)  # Fast Navigation
+    recs = [Rec(name, artist='Band') for name in ('One', 'Two', 'Three')]
+    deque_of(fw, recs)
+    cf(fw).albums = 0x5000
+    key = fw.fn('album_key', C.c_uint, C.c_void_p)
+    files = {'/proc/meminfo': b'MemAvailable: 12000 kB\n'}  # no room for the letters' windows
+    for i, rec in enumerate(recs, 1):
+        files[art(key(rec.p))] = b'jpg'
+        files[art(key(rec.p), '.half')] = bytes(rgba(80, 80, lambda x, y, i=i: (i, 0, 0, 255)))
+    Card(fw, files)
+    fw.mock('fw_pthread_create', lambda *_: 1)
+    fw.mock('time_now_ms', lambda *_: 0)
+    th, fx = fw.var('th', Th), fw.var('fx', Fx)
+    th.on, th.jump, th.goal = 1, 1, 2  # going by letters, the row still on its way
+    tex = (C.c_uint * ((fw.fn('fx_base', C.c_int)() + 1) * ART * ART))()
+    fx.tex, fx.full_ms = C.addressof(tex), 50  # the last decode was slow
+    ring = (C.c_void_p * (2 * CF_WIDE_REACH + 1))()
+    window = fw.fn('coverflow_render__fx_window', None, C.c_int, C.c_int, C.c_void_p)
+
+    def frame():
+        window(0, 3, C.addressof(ring) + (CF_WIDE_REACH - CF_REACH) * C.sizeof(C.c_void_p))
+        return [C.c_uint.from_address(ring[CF_WIDE_REACH + j]).value for j in (0, 1, -1)], fx.todo
+
+    copies = [0xff010000, 0xff020000, 0xff030000]
+    assert frame() == ((copies, 0) if big else ([*copies[:2], 0], 1))  # the placeholder's texels are 0
+    assert frame() == (copies, 0)
+    assert fx.ld_on == -1 and len(fw.calls('fw_pthread_create')) == 1 and not fw.calls('widget_load_image')
+    fw.fn('ld_quit', None)()
 
 
 def test_an_unwanted_half_copy_in_flight_finishes_before_its_slot_is_reused(fw):
@@ -5420,19 +5474,38 @@ def pixels_of(bitmaps, b):
     return [list((C.c_uint * (line // 4)).from_buffer(pixels, y * line)) for y in range(len(pixels) // line)]
 
 
-def test_player_art_copies_the_centred_cover_by_columns_and_keeps_it_after_a_track_change(fw):
+@pytest.mark.parametrize('w, h', [(209, 209), (209, 104), (104, 209)])
+def test_player_art_copies_the_centred_cover_by_columns_and_keeps_it_after_a_track_change(fw, w, h):
     ui = Ui(fw)
     art = ui.make(ui.wm, 'image', w=209, h=209)
     ui[art].image = 'cover'
-    pixels = rgba(209, 209, lambda x, y: (x, y, 9, 255))
-    b = Bitmaps(fw, {'cover': (209, 209, pixels)})
+    pixels = rgba(w, h, lambda x, y: (x, y, 9, 255))
+    b = Bitmaps(fw, {'cover': (w, h, pixels)})
     copy = fw.fn('cf_player_art', C.c_void_p, C.c_void_p, C.c_int, C.c_int)
     tex = copy(art, 209, 1)
     assert tex and b.loads == ['cover'] and not b.unloads
+    left, top = (209 - w) // 2, (209 - h) // 2  # a longer side of 209: texel for texel, clear bars either side
     try:
         C.memset(pixels, 0, len(pixels))
         out = (C.c_uint * (209 * 209)).from_address(tex)
-        assert all(out[x * 209 + y] == 0xff000009 | x << 16 | y << 8 for x in range(209) for y in range(209))
+        assert all(out[x * 209 + y] == (0xff000009 | (x - left) << 16 | (y - top) << 8
+                                        if left <= x < left + w and top <= y < top + h else 0)
+                   for x in range(209) for y in range(209))
+    finally:
+        libc.free(tex)
+
+
+def test_player_art_s_scaled_cover_stops_at_the_first_row_of_its_bar(fw):
+    ui = Ui(fw)
+    art = ui.make(ui.wm, 'image', w=178, h=218)
+    ui[art].image = 'cover'
+    Bitmaps(fw, {'cover': (209, 104, rgba(209, 104, lambda x, y: (17, 34, 51, 255)))})
+    tex = fw.fn('cf_player_art', C.c_void_p, C.c_void_p, C.c_int, C.c_int)(art, 178, 1)
+    assert tex
+    try:
+        out = (C.c_uint * (178 * 178)).from_address(tex)
+        # 88 rows from 45; the step, rounded down, would still be inside the picture at row 133
+        assert all(out[x * 178 + y] == (0xff112233 if 45 <= y < 133 else 0) for x in range(178) for y in range(178))
     finally:
         libc.free(tex)
 
