@@ -741,6 +741,8 @@ hciplayer	0x422734	0x4	mplayer_main	`lui $4, 0x89` (26th of 37 such), after "xit
 hciplayer	0x42331c	0x4	mplayer_main	`sw $5, 0x14($4)`, after "key_events"; patch/peq_player.c AUDIO_DEMUXER, patch/peq_player.c forced_eof_c, tools/peq.py FORCED_EOF
 hciplayer	0x42332c	0x4	mplayer_main	`beq $5, $4, +224 words` (2nd of 2 such), after "key_events"; patch/peq_player.c forced_eof_c
 hciplayer	0x4235ec	0x4	mplayer_main	`bnez $2, -164 words` (44th of 49 such), after "touch /tmp/notsupport"; patch/peq_player.c preload_stale
+hciplayer	0x423a6c	0x4	sub_423a48	`lui $4, 0x42`; tools/peq.py MAIN, MAIN_HI, MAIN_LO
+hciplayer	0x423a70	0x4	sub_423a48	`addiu $4, $4, 0x918, forming mplayer_main`; tools/peq.py MAIN, MAIN_HI, MAIN_LO
 hciplayer	0x428820	0x4	mixer_setvolume	`lwc1 $f0, 0x777c($3)` (2nd of 2 such); patch/peq_player.c peq_open, tools/peq.py MIXER_WORDS
 hciplayer	0x428824	0x4	mixer_setvolume	`c.eq.s $f20, $f0`; tools/peq.py MIXER_WORDS
 hciplayer	0x428828	0x4	mixer_setvolume	`bc1t 0x428838`; tools/peq.py MIXER_VOLUME

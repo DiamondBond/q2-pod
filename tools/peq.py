@@ -99,6 +99,9 @@ STOP_FILL = (0x46c674, 0xac4322b4, 'stop_fill')  # sw $v1, 0x22b4($v0)
 # The header's length ends a track only when it's an MP3's Xing or Info frame count: stock's EOF once the position passed
 # it by 1 s, on a file (docs/internals.md#forced-eof). Every other length was an estimate, and cut real audio.
 FORCED_EOF = (0x42331c, 0xac850014, 'forced_eof')  # sw $a1, 0x14($a0)
+# The entry's load of main's address into $a0: the payload's guarded_main, which sets its stack guard and then runs main
+# (stack_guard.c, docs/internals.md#player-stack-guard)
+MAIN, MAIN_HI, MAIN_LO = 0x420918, (0x423a6c, 0x3c040042), (0x423a70, 0x24840918)
 # A second exit within a UI pass of the last is lost to demo; it waits (peq_player.c, docs/internals.md#a-bad-file-next).
 EXIT_HOLD = (0x422734, 0x3c040089, 'exit_hold')  # lui $a0, 0x89
 # A preload the song outran doesn't publish its stale context (peq_player.c, docs/internals.md#a-preload-too-late):
@@ -343,8 +346,8 @@ def compile_common(out, binary, player=False, flac_fast_paths=False):  # pragma:
     (out/'peq_platform.h').write_text('\n'.join(header)+'\n')
     (out/'peq_imports.S').write_text('\n'.join(asm)+'\n')
     flags = [*FLAGS, '-fno-math-errno', '-ffunction-sections', '-fdata-sections']
-    if player: flags += ['-mnan=2008']
-    names = (['peq.c', 'peq_player.c', 'crossfeed.c', 'stereo.c', 'surround.c', 'room_loader.c', 'night_listening.c', 'mp3_gapless.c', 'lavf_gapless.c'] + (list(FLAC_SOURCES) if flac_fast_paths else [])) if player else UI_SOURCES
+    if player: flags += ['-mnan=2008', '-fstack-protector-strong']
+    names = (['peq.c', 'peq_player.c', 'crossfeed.c', 'stereo.c', 'surround.c', 'room_loader.c', 'night_listening.c', 'mp3_gapless.c', 'lavf_gapless.c', 'stack_guard.c'] + (list(FLAC_SOURCES) if flac_fast_paths else [])) if player else UI_SOURCES
     objects = [out/(name+'.o') for name in names]
     # Only the convolver needs MSA. room_loader.c checks the kernel's HWCAP before calling it.
     # Packing unrelated scalar divides can evaluate 0/0 in unused MSA lanes.
@@ -375,7 +378,7 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
     j_hooks = (*PROBE_STOP, PRELOAD_PUBLISH, STOP_FILL, *PRELOAD_CLOSE, FLAC_GATE, SEEK_PACKET, SEEK_NOSYNC)
     run('ld.lld', '-m', 'elf32ltsmip', '--gc-sections', '-T', script, '-e', 'peq_open', '--undefined=mp3_seek', '--undefined=id3_gain',
         '--undefined=mp3_private_alloc', '--undefined=mp3_filter_entry', '--undefined=mp3_close', '--undefined=mp3_read', '--undefined=mp3_fill',
-        '--undefined=hci_idle_wait',
+        '--undefined=hci_idle_wait', '--undefined=guarded_main', f'--defsym=stock_main_trampoline={MAIN:#x}',
         '--undefined=hci_pause_wait', '--undefined=hci_command', '--undefined=rs_open', '--undefined=ao_init', '--undefined=ao_uninit',
         *(f'--undefined={name}' for _, _, name in (*jal_hooks, *j_hooks)),
         *(f'--undefined={symbol}' for symbol in FLAC_EXPORTS if flac_fast_paths),
@@ -391,6 +394,8 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
     patch_word(data, *PAUSE_WAIT, jal(ps['hci_pause_wait']), 'pause loop waits for a command')
     patch_word(data, *CMD_DONE, jal(ps['hci_command']), 'a command wakes the idle and pause loops')
     patch_word(data, *IDLE_WAIT, jal(ps['hci_idle_wait']), 'idle loop waits on the play flag')
+    for site, value in ((MAIN_HI, 0x3c040000 | ps['guarded_main'] + 0x8000 >> 16), (MAIN_LO, 0x24840000 | ps['guarded_main'] & 0xffff)):
+        patch_word(data, *site, value, 'main sets the stack guard first')
     for a, s, n in jal_hooks:
         patch_word(data, a, s, jal(ps[n]), n)
     for a, s, n in j_hooks:
