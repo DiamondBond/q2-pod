@@ -26,7 +26,7 @@
   "wheel": "Hjulet",
   "wheelText": "Jo hurtigere du drejer, desto hurtigere ruller listen. Menuerne husker, hvor du var. Hold Tilbage nede for at gå til Afspilles nu. Du kan også skrive med hjulet på engelsk eller med 35 andre tastaturlayout.",
   "eq": "EQ og DSP",
-  "eqText": "Justér op til 30 parametriske EQ-bånd, eller importér indstillinger fra AutoEQ og APO. Hver {1:hovedtelefonprofil} kan gemme forstærkning og crossfeed. Under {2} kan du vælge Studio eller Spatial i Room. Slå DSE til for at høre effekten. Fra version 2.1.5 kan du prøve Spatial med Smart Width og Dynamics på Auto og Spectral Contrast på Full range. Der er også fem {3:digitale filtre}, herunder NOS.",
+  "eqText": "Justér op til 30 parametriske EQ-bånd, eller importér indstillinger fra AutoEQ og APO. Hver {1:hovedtelefonprofil} kan gemme forstærkning og crossfeed.{2}{3:Avanceret DSP} er indbygget.",
   "lyrics": "Sangtekster og omslag",
   "lyricsText": "Synkroniserede sangtekster i {1}-format vises på afspilningsskærmen eller i fuld skærm. Q2 kan hente omslag og sangtekster.",
   "library": "Dit bibliotek",

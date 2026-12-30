@@ -26,7 +26,7 @@
   "wheel": "Das Rad",
   "wheelText": "Je schneller du drehst, desto schneller scrollst du. Menüs merken sich deine Position. Halte die Zurück-Taste gedrückt, um zur Wiedergabe zu gelangen. Zum Tippen stehen Englisch und 35 weitere Tastaturbelegungen zur Auswahl.",
   "eq": "EQ und DSP",
-  "eqText": "Stell bis zu 30 parametrische EQ-Bänder ein oder importiere AutoEQ- und APO-Profile. Jedes {1:Kopfhörerprofil} kann Verstärkung und Crossfeed speichern. Wähle unter {2} bei Room entweder Studio oder Spatial. Schalte DSE ein, um den Effekt zu hören. Probiere ab Version 2.1.5 Spatial mit Smart Width und Dynamics auf Auto und Spectral Contrast auf Full range. Dazu kommen fünf {3:Digitalfilter}, darunter NOS.",
+  "eqText": "Stell bis zu 30 parametrische EQ-Bänder ein oder importiere AutoEQ- und APO-Profile. Jedes {1:Kopfhörerprofil} kann Verstärkung und Crossfeed speichern.{2}{3:Erweitertes DSP} ist integriert.",
   "lyrics": "Songtexte und Cover",
   "lyricsText": "Synchronisierte Songtexte im Format {1} erscheinen auf dem Wiedergabebildschirm oder im Vollbild. Der Q2 kann Cover und Songtexte herunterladen.",
   "library": "Deine Bibliothek",

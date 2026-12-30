@@ -26,7 +26,7 @@
   "wheel": "A tárcsa",
   "wheelText": "Minél gyorsabban forgatod, annál gyorsabban gördül a lista. A menük megjegyzik, hol jártál. A Vissza gombot nyomva tartva a lejátszási képernyőre jutsz. A tárcsával gépelhetsz is angol és 35 további billentyűzetkiosztással.",
   "eq": "EQ és DSP",
-  "eqText": "Állíts be akár 30 parametrikus EQ-sávot, vagy importálj AutoEQ- és APO-beállításokat. Minden {1:fejhallgatóprofil} külön tárolhatja az erősítést és a csatornák keverését. A {2} menüben válaszd a Room beállításnál a Studio vagy a Spatial módot. Kapcsold be a DSE-t, hogy halld a hatást. A 2.1.5-ös verziótól próbáld ki a Spatial módot. A Smart Width és a Dynamics értéke legyen Auto, a Spectral Contrast értéke pedig Full range. Öt {3:digitális szűrő} is választható, köztük a NOS.",
+  "eqText": "Állíts be akár 30 parametrikus EQ-sávot, vagy importálj AutoEQ- és APO-beállításokat. Minden {1:fejhallgatóprofil} külön tárolhatja az erősítést és a csatornák keverését.{2}A lejátszóban {3:fejlett DSP} is van.",
   "lyrics": "Dalszövegek és borítók",
   "lyricsText": "Az időzített {1} dalszövegek a lejátszási képernyőn vagy teljes képernyőn jelennek meg. A Q2 borítókat és dalszövegeket is le tud tölteni.",
   "library": "Zenekönyvtár",

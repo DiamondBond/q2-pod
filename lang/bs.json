@@ -26,7 +26,7 @@
   "wheel": "Točkić",
   "wheelText": "Što brže okrećete točkić, brže se krećete kroz listu. Meniji pamte vašu poziciju. Držite tipku Nazad za povratak na ekran reprodukcije. Točkićem možete i pisati koristeći engleski i još 35 rasporeda tastature.",
   "eq": "EQ i DSP",
-  "eqText": "Podesite do 30 pojaseva parametarskog ekvilajzera ili uvezite postavke AutoEQ i APO. Svaki {1:profil slušalica} može sačuvati pojačanje i miješanje kanala. U meniju {2} za Room odaberite Studio ili Spatial. Uključite DSE da čujete efekat. Od verzije 2.1.5 isprobajte Spatial uz Smart Width i Dynamics na Auto te Spectral Contrast na Full range. Dostupno je i pet {3:digitalnih filtera}, uključujući NOS.",
+  "eqText": "Podesite do 30 pojaseva parametarskog ekvilajzera ili uvezite postavke AutoEQ i APO. Svaki {1:profil slušalica} može sačuvati pojačanje i miješanje kanala.{2}{3:Napredni DSP} je ugrađen.",
   "lyrics": "Tekstovi i omoti",
   "lyricsText": "Usklađeni tekstovi pjesama u formatu {1} prikazuju se na ekranu reprodukcije ili preko cijelog ekrana. Q2 može preuzeti omote i tekstove.",
   "library": "Vaša biblioteka",

@@ -26,7 +26,7 @@
   "wheel": "Tekerlek",
   "wheelText": "Tekerleği ne kadar hızlı çevirirseniz liste o kadar hızlı kayar. Menüler kaldığınız yeri hatırlar. Çalma ekranına dönmek için Geri düğmesini basılı tutun. Tekerlekle İngilizce ve 35 ek klavye düzeninde yazı yazabilirsiniz.",
   "eq": "EQ ve DSP",
-  "eqText": "30 banda kadar parametrik EQ ayarı yapın veya AutoEQ ve APO ön ayarlarını içe aktarın. Her {1:kulaklık profili} kazanç ve kanal karışımı ayarlarını saklayabilir. {2} menüsünde Room ayarı için Studio veya Spatial seçin. Etkiyi duymak için DSE’yi açın. 2.1.5 sürümünden itibaren Spatial modunu deneyin. Smart Width ve Dynamics için Auto, Spectral Contrast için Full range seçin. NOS dahil beş {3:dijital filtre} de sunulur.",
+  "eqText": "30 banda kadar parametrik EQ ayarı yapın veya AutoEQ ve APO ön ayarlarını içe aktarın. Her {1:kulaklık profili} kazanç ve kanal karışımı ayarlarını saklayabilir.{2}{3:Gelişmiş DSP} dahili olarak sunulur.",
   "lyrics": "Şarkı sözleri ve kapaklar",
   "lyricsText": "Zamanlanmış {1} şarkı sözleri çalma ekranında veya tam ekranda görünür. Q2 kapakları ve şarkı sözlerini indirebilir.",
   "library": "Kitaplığınız",

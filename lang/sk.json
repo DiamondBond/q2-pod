@@ -26,7 +26,7 @@
   "wheel": "Koliesko",
   "wheelText": "Čím rýchlejšie otáčate, tým rýchlejšie sa zoznam posúva. Ponuky si pamätajú vašu polohu. Podržaním tlačidla Späť sa vrátite k prehrávaniu. Kolieskom môžete písať v anglickom alebo v 35 ďalších rozloženiach klávesnice.",
   "eq": "Ekvalizér a DSP",
-  "eqText": "Upravte až 30 pásiem parametrického ekvalizéra alebo importujte predvoľby AutoEQ a APO. Každý {1:profil slúchadiel} môže uložiť zosilnenie a prelínanie kanálov. V ponuke {2} nastavte Room na Studio alebo Spatial. Efekt budete počuť po zapnutí DSE. Od verzie 2.1.5 vyskúšajte Spatial s funkciami Smart Width a Dynamics v režime Auto a so Spectral Contrast v režime Full range. K dispozícii je aj päť {3:digitálnych filtrov} vrátane NOS.",
+  "eqText": "Upravte až 30 pásiem parametrického ekvalizéra alebo importujte predvoľby AutoEQ a APO. Každý {1:profil slúchadiel} môže uložiť zosilnenie a prelínanie kanálov.{2}{3:Pokročilé DSP} je súčasťou prehrávača.",
   "lyrics": "Texty a obaly",
   "lyricsText": "Synchronizované texty vo formáte {1} sa zobrazujú pri prehrávaní aj na celej obrazovke. Q2 dokáže sťahovať obaly a texty skladieb.",
   "library": "Vaša knižnica",

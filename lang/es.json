@@ -26,7 +26,7 @@
   "wheel": "La rueda",
   "wheelText": "Cuanto más rápido giras, más rápido se desplaza la lista. Los menús recuerdan tu posición. Mantén pulsado Volver para ver lo que suena. También puedes escribir con la rueda en inglés o con otras 35 distribuciones de teclado.",
   "eq": "EQ y DSP",
-  "eqText": "Ajusta hasta 30 bandas de ecualización paramétrica o importa perfiles de AutoEQ y APO. Cada {1:perfil de auriculares} permite guardar la ganancia y el cruce de canales. En {2}, elige Studio o Spatial en Room. Activa DSE para escuchar el efecto. A partir de la versión 2.1.5, prueba Spatial con Smart Width y Dynamics en Auto y Spectral Contrast en Full range. También hay cinco {3:filtros digitales}, incluido NOS.",
+  "eqText": "Ajusta hasta 30 bandas de ecualización paramétrica o importa perfiles de AutoEQ y APO. Cada {1:perfil de auriculares} permite guardar la ganancia y el cruce de canales.{2}Incluye {3:DSP avanzado}.",
   "lyrics": "Letras y carátulas",
   "lyricsText": "Las letras sincronizadas en formato {1} se muestran en la pantalla de reproducción o a pantalla completa. El Q2 descarga letras y carátulas.",
   "library": "Tu biblioteca",

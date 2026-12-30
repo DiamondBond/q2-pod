@@ -26,7 +26,7 @@
   "wheel": "La molette",
   "wheelText": "Plus vous tournez vite, plus la liste défile vite. Les menus retiennent votre position. Maintenez Retour pour revenir à la lecture en cours. La molette permet aussi de saisir du texte en anglais ou avec 35 autres dispositions de clavier.",
   "eq": "Égaliseur et DSP",
-  "eqText": "Réglez jusqu’à 30 bandes d’égalisation paramétrique ou importez des préréglages AutoEQ et APO. Chaque {1:profil de casque} peut mémoriser le gain et le Crossfeed. Dans {2}, réglez Room sur Studio ou Spatial. Activez DSE pour entendre l’effet. À partir de la version 2.1.5, essayez Spatial avec Smart Width et Dynamics sur Auto et Spectral Contrast sur Full range. Cinq {3:filtres numériques} sont aussi proposés, dont NOS.",
+  "eqText": "Réglez jusqu’à 30 bandes d’égalisation paramétrique ou importez des préréglages AutoEQ et APO. Chaque {1:profil de casque} peut mémoriser le gain et le Crossfeed.{2}Le {3:DSP avancé} est intégré.",
   "lyrics": "Paroles et pochettes",
   "lyricsText": "Les paroles synchronisées au format {1} s’affichent sur l’écran de lecture ou en plein écran. Le Q2 peut télécharger les paroles et les pochettes.",
   "library": "Votre bibliothèque",
