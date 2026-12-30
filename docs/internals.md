@@ -453,7 +453,9 @@ CUE sheets went through the same `toolsIconvConvert(field, "utf-8", "gbk")` in t
 
 TagLib's reader (`libtag.so`, `patch_id3_frames` in `tools/build.py`) ends a tag at the first frame it won't take. Three words change that. A zero-size frame, such as an empty `WCOM`, is read and the tag goes on past it. A v2.2 `PIC` converted to `APIC` gets a size 4 less than its payload: TagLib gave the converted frame the 10-byte v2.4 header, so each picture moved the next frame 4 bytes too far. The size now makes the header and payload add up to the 6 bytes it had on disk.
 
-Limits: a data-length frame of 4 bytes is read as empty, where stock refused it. A `PIC` under 4 bytes wraps its size, and the reader still lands on the next frame. `test/taglib_id3.py BUILD_DIR` runs the built library's reader under Unicorn on the issue's frame orders; `--stock` runs the unpatched one, which fails.
+An APEv2 tag, at the end of an MP3, APE, WavPack or Musepack file, is read into RAM whole, and stock bounded the size its footer claims by the file's length alone: on a 110 MB file a footer could ask for nearly all of it, in demo, on a player with 128 MB. Four more words in `APE::Tag::read` (`0x9d440` to `0x9d44c`) take a tag over 30 MB as none, the size over which Shanling's TagLib already skips an ID3v2 tag. The file's other tags are read as before.
+
+Limits: a data-length frame of 4 bytes is read as empty, where stock refused it. A `PIC` under 4 bytes wraps its size, and the reader still lands on the next frame. `test/taglib_id3.py BUILD_DIR` runs the built library's reader under Unicorn on the issue's frame orders and on APEv2 tags at and over the limit; `--stock` runs the unpatched one, which fails.
 
 ## Arabic text
 

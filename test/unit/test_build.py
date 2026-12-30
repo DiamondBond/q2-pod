@@ -1794,10 +1794,11 @@ def test_patch_m4b_cover_names_itself_in_a_mapping_error(monkeypatch):
         build.patch_m4b_cover(bytes(raw))
 
 
-def test_patch_id3_frames_changes_only_the_two_empty_frame_checks_and_the_pic_size(monkeypatch):
-    raw = program((1, 0x1000, 0x50000, 0x50000, 0x21000, 0x21000, 5, 0x1000), size=0x22000)
-    # The three instructions in the file, at a different offset from their loaded addresses.
-    words = [(0xe2a0, 0x0040b825, 0x24570001), (0x13d0c, 0x1040005c, 0), (0x215d4, 0x00402825, 0x2445fffc)]
+def test_patch_id3_frames_changes_only_the_two_empty_frame_checks_the_pic_size_and_the_ape_tag_s(monkeypatch):
+    raw = program((1, 0x1000, 0x50000, 0x50000, 0x4f000, 0x4f000, 5, 0x1000), size=0x50000)
+    # The seven instructions in the file, at a different offset from their loaded addresses.
+    words = [(0xe2a0, 0x0040b825, 0x24570001), (0x13d0c, 0x1040005c, 0), (0x215d4, 0x00402825, 0x2445fffc),
+             (0x4e440, 0x8f998f5c, 0x2442ffdf), (0x4e444, 0x0320f809, 0x3c0301e0), (0x4e448, 0x00408825, 0x0043102b), (0x4e44c, 0x0051102b, 0)]
     expected = raw.copy()
     for offset, old, new in words:
         struct.pack_into('<I', raw, offset, old)
