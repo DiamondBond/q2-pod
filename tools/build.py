@@ -317,6 +317,11 @@ REMOTE = 'usr/bin/q2remote'
 # each demo and ends it, its player withdrawn, before an app takes over.
 MPRIS = 'usr/bin/q2mpris'
 MPRIS_LIBS = ['lib/libc-2.28.so', 'lib/libpthread-2.28.so', 'usr/lib/libdbus-1.so.3.19.15']
+# Wi-Fi transfer's server (docs/internals.md#safe-file-manager). thttpd runs a CGI for each request, as root and for
+# as long as the client takes, with no limit unless it is given one: past 16 at once it answers 503. Its log went to
+# /tmp, which is RAM, a line for every request until the page closes: /dev/null is thttpd's own word for no log.
+THTTPD_CONF = 'etc/thttpd.conf'
+THTTPD_HOOK = (b'\nlogfile=/var/log/thttpd.log\n', b'\nlogfile=/dev/null\ncgilimit=16\n')
 S90PLAY = 'etc/init.d/S90play'
 TAKEOVER_FLAG = '/tmp/q2pod-takeover'
 # Startup Screen. The picker saves a display-ready JPEG for both a picture and a clip's first
@@ -4422,7 +4427,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     (out/'S11logo').write_bytes(once(cat(S11LOGO), *LOGO_HOOK, 'Unexpected S11logo_display_shell'))
     (out/'bluealsa2').write_bytes(once(cat(BLUEALSA2), *BT_KEEPALIVE, 'Unexpected bluealsa2'))
     (out/'bluetoothd').write_bytes(zero_pdr(once(patch_avrcp(out, cat(BLUETOOTHD)), BT_GRACE[0], BT_GRACE[1], 'Unexpected bluetoothd'), BLUETOOTHD))
-    for path, hook in ((SD_MOUNT, SD_MOUNT_HOOK), (WIFI_CONNECT, WPA_HOOK), (DAC_LOADER, DAC_HOOK),
+    for path, hook in ((SD_MOUNT, SD_MOUNT_HOOK), (WIFI_CONNECT, WPA_HOOK), (THTTPD_CONF, THTTPD_HOOK), (DAC_LOADER, DAC_HOOK),
                        (PASSWD, PASSWD_HOOK), (GROUP, GROUP_HOOK)):
         (out/path.rsplit('/', 1)[-1]).write_bytes(once(cat(path), *hook, f'Unexpected {path}'))
     logo_data = logo.read_bytes()
@@ -4438,7 +4443,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
                       (S90PLAY.encode(), out/'S90play'), (S11LOGO.encode(), out/'S11logo'),
                       (BLUEALSA2.encode(), out/'bluealsa2'), (BLUETOOTHD.encode(), out/'bluetoothd'), (DEFAULT_CONFIG.encode(), out/'config.ini'),
                       (SD_MOUNT.encode(), out/'add_removesd.sh'), (WIFI_CONNECT.encode(), out/'wifi_connect.sh'),
-                      (DAC_LOADER.encode(), out/'codec_cs43131.sh'),
+                      (DAC_LOADER.encode(), out/'codec_cs43131.sh'), (THTTPD_CONF.encode(), out/'thttpd.conf'),
                       (PASSWD.encode(), out/'passwd'), (GROUP.encode(), out/'group'),
                       (LOGO.encode(), logo)):
         p = swap_inode(p, path, src)
