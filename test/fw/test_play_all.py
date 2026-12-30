@@ -7,7 +7,7 @@ import pytest
 from conftest import O, key_event
 from test_card_theme import INDEX, parse, theme_file
 from test_discs import ALBUM, classinfo
-from test_nav_lists import (EVT_CLICK, KEY_CENTER, KEY_NEXT, KEY_PREV, ROW_H, SLOW, Canvas, Clicks, Page,
+from test_nav_lists import (EVT_CLICK, KEY_CENTER, KEY_NEXT, KEY_PREV, ROW_H, SEL, SLOW, Canvas, Clicks, Page,
                             Table, chosen, key, paint, theme, titles, ui)  # noqa: F401 a fixture, by name
 from test_nav_painters import CLASSIC, MINIMAL, MODERN, style_ink
 
@@ -246,6 +246,33 @@ def test_leaving_or_rebuilding_the_page_drops_focus_before_either_widget_paints(
     assert any(lit(fw, view))
 
 
+@pytest.mark.parametrize('change', ['bar', 'list', 'selection'])
+def test_a_partial_rebuild_drops_play_all_and_its_bump_before_the_list_repaints(fw, ui, change):
+    page, view, _ = songs(fw, ui, True, 3)
+    paint(fw, page)
+    turn(fw, ui, KEY_PREV)
+    turn(fw, ui, KEY_PREV)
+    assert ui.due('fx_expire') and any(lit(fw, view))
+    if change == 'bar':
+        page.win.children.remove(view)
+        bar = ui.widget('view', page.win, view.box, name='view_navbar_allplay')
+        bar.children, view.children = view.children, []
+        for child in bar.children:
+            child.parent = bar
+            child.ptr(O['W_PARENT'], bar.at)
+    elif change == 'list':
+        page.win.children.remove(page.view)
+    else:
+        page.view.props[SEL] = 1
+    assert not any(lit(fw, view)) and not ui.due('fx_expire')
+    if change == 'list':
+        page.win.children.append(page.view)
+    clicks = Clicks(fw)
+    turn(fw, ui, KEY_CENTER)
+    ui.fire(ui.due('confirm_center')[0])
+    assert clicks.seen == [(page.rows[1 if change == 'selection' else 0].at, EVT_CLICK)]
+
+
 @pytest.mark.parametrize('change', ['button', 'count'])
 def test_centre_after_a_rebuild_cannot_start_track_one_in_place_of_play_all(fw, ui, change):
     page, view, play = songs(fw, ui, True, 2)
@@ -264,7 +291,7 @@ def test_centre_after_a_rebuild_cannot_start_track_one_in_place_of_play_all(fw, 
 
 @pytest.mark.parametrize('fault', ['absent', 'empty', 'label only', 'no label', 'sort only', 'hidden bar',
                                    'hidden play', 'disabled bar', 'no click', 'other page', 'other class',
-                                   'empty box', 'detached', 'missing child'])
+                                   'empty box', 'zero width', 'hidden label', 'detached', 'missing child'])
 def test_only_a_live_play_all_changes_the_songs_ring(fw, ui, fault):
     page, view, play = songs(fw, ui, False, 5)
     if fault == 'absent':
@@ -287,6 +314,10 @@ def test_only_a_live_play_all_changes_the_songs_ring(fw, ui, fault):
         play.ptr(O['W_EMITTER'], 0)
     elif fault == 'empty box':
         view.int(O['W_H'], 0)
+    elif fault == 'zero width':
+        play.int(O['W_W'], 0)
+    elif fault == 'hidden label':
+        view.children[0].visible = False
     elif fault == 'detached':
         play.ptr(O['W_PARENT'], 0)
     elif fault == 'missing child':
