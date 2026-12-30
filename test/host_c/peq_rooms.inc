@@ -772,9 +772,10 @@ static void side_onsets(int hz) {
     checked_free(s);
 }
 
-/* A tone at bin 132.5 falls on just two lines of the sine window.
+/* A tone midway across the 6.21 kHz boundary falls on just two lines of the sine window.
  * Compare it with two distinct notes of equal combined power in the same ear. */
 static void spatial_auto(int hz, int id) {
+    int edge = hz == 44100 ? 145 : 133;
     int flags = mode(id) | WIDTH_SMART | (WIDTH_AUTO << WIDTH_SHIFT) |
                 (DYNAMICS_AUTO << DYNAMICS_SHIFT);
     for (int split = 0; split <= 1; ++split) {
@@ -784,7 +785,8 @@ static void spatial_auto(int hz, int id) {
             for (int i = 0; i < 4096; ++i) {
                 double t = 2 * M_PI * (i % (2 * WINDOW)) / WINDOW;
                 double mid = sin(12.5 * t) + sin(42.5 * t);
-                double pan = split ? sin(130.5 * t) + sin(134.5 * t) : sqrt(2) * sin(132.5 * t);
+                double pan = split ? sin((edge-2.5) * t) + sin((edge+1.5) * t)
+                                   : sqrt(2) * sin((edge-.5) * t);
                 int frame = (block - 32) * 4096 + i;
                 float gain = .05f * (frame < 0 ? 1 : exp(-8.0 * frame / hz));
                 pcm[2*i] = gain * (mid + pan);
@@ -798,13 +800,13 @@ static void spatial_auto(int hz, int id) {
                 assert(x->automatic && x->dynamics == DYNAMICS_AUTO);
                 assert(fabsf(x->stream.meter.share - 1.f / 3) < .001f);
                 assert(fabsf(x->stream.meter.average - weight / 3) < .01f);
-                assert(x->gain[132][1] == 1 && x->angle[132][0] == 1 && !x->stream.scene.trim);
+                assert(x->gain[edge-1][1] == 1 && x->angle[edge-1][0] == 1 && !x->stream.scene.trim);
             }
         }
         /* Both rooms ease the fading treble equally in the direct and reflected
          * paths. Only Spatial also reduces later reflections as the centre fades. */
-        float gain = x->gain[132][1];
-        assert(fabsf(x->angle[132][0] - gain) < 1e-5f);
+        float gain = x->gain[edge-1][1];
+        assert(fabsf(x->angle[edge-1][0] - gain) < 1e-5f);
         if (id == ROOM_DIRECT)
             assert(gain == 1);
         else
@@ -1093,6 +1095,43 @@ static void room_reset(int hz, int id) {
     stop();
 }
 
+/* Two aligned quarter-rate tones, each .54 at the samples and .76
+ * between them. Only the reconstructed overlap exceeds the ceiling.
+ * Keep it even if the next track no longer has a room. */
+static void crossfade_peak(int id, const float *wave, int dry, float volume) {
+    peq_volume = volume;
+    *fade = 1000 | (dry ? XF_SMOOTH : 0);
+    track(48000, mode(id));
+    peq_pts = 10 - 24 * 4096.0 / rate;
+    for (int track_no = 0; track_no < 2; ++track_no) {
+        for (int n = 0; n < (track_no ? 13 : 24) * 4096; n += 4096) {
+            for (int i = 0; i < 4096; ++i) {
+                pcm[2*i] = track_no && dry ? (i & 2 ? -.54f : .54f) : .72f * wave[i%4];
+                pcm[2*i+1] = 0;
+            }
+            peq_pts += 4096.0 / rate;
+            af_data data = {pcm, sizeof pcm, rate, 2, 0x1d, 4};
+            assert(af.play(&af, &data) == &data);
+            if (!track_no) continue;
+            assert(data.len == sizeof pcm);
+            if (n <= 24000 && n + 4096 > 24000) {
+                int at = 2 * (24000 - n);
+                float peak = hypotf(pcm[at], pcm[at+2]);
+                if (volume == 1) assert(peak > .88f && peak <= x_ceiling);
+                else assert(fabsf(peak - 1.08f) < .0001f);
+            }
+            if (n >= 48000) assert(fabsf(pcm[0] - .54f) < .0001f);
+        }
+        if (!track_no) {
+            af.uninit(&af);
+            *fade = 0;
+            track(48000, dry ? 0 : mode(id));
+        }
+    }
+    stop();
+    peq_volume = 1;
+}
+
 /* At one quarter the sample rate the peak is the hypotenuse of two
  * successive samples. Phase the left speaker so both samples fall below
  * the ceiling at the near ear, with an overload between them. */
@@ -1124,6 +1163,9 @@ static void intersample(int id) {
         }
     }
     stop();
+    crossfade_peak(id, wave, 0, 1);
+    crossfade_peak(id, wave, 1, 1);
+    crossfade_peak(id, wave, 0, .5f);
 }
 
 /* A hot transient in the right ear must not step the gain of the

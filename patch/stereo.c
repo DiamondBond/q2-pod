@@ -208,11 +208,11 @@ static inline float ambience(stereo_dsp *d, float l, float r) {
     if (++h->measured >= window) {
         width_image image = width_analyse(h->ll, h->rr, h->lr, 0);
         float total = .5f * (h->mid_power + h->side_power);
-        width_measure(&h->meter, h->side_power, total, 2 * window);
+        width_measure(&h->meter, h->side_power, total, 2 * window, .10f, 1.f / 128);
         if (h->gap) {
             /* Interpolate with the same estimate a fresh entrance gets. */
             width_meter fresh = { 0 };
-            width_measure(&fresh, h->side_power, total, 2 * window);
+            width_measure(&fresh, h->side_power, total, 2 * window, .10f, 1.f / 128);
             h->meter.share += h->gap * (fresh.share - h->meter.share);
             h->meter.average += h->gap * (fresh.average - h->meter.average);
             h->gap = 0;

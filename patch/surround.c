@@ -117,8 +117,7 @@ typedef struct {
     int cold;
     unsigned at;
 } true_peak;
-static const float x_ceiling = .89125094f; /* 10^(-1/20), -1 dBTP */
-static const float dse_gain = .5012f;      /* 6 dB headroom, including Room Off */
+static const float dse_gain = .5012f; /* 6 dB headroom, including Room Off */
 
 /* Check the interleaved floats too. The two rooms have identical headers. */
 typedef struct {

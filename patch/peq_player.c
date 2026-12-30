@@ -262,6 +262,7 @@ static struct {
     float *ring, *local;  /* original samples and, only with effects, the local render */
     unsigned cap;         /* frames per version, sharing the allocation for short fades */
     unsigned head, len;   /* frames held from head */
+    unsigned rendered;    /* through the last frame of a room still in the local hold */
     unsigned total, left; /* the mix: its frames at the next track's rate, and those still to go */
     double pos, step;     /* its read position in the held frames, and held frames per frame out */
     int out, mixer;       /* the mix's output rate, and the instance that mixed last */
@@ -515,7 +516,7 @@ static unsigned prepare_fade(player_state *s, unsigned frames, int nch, int rate
         if (xf.local == xf.ring + XF_FLOATS / 2) xf.local = 0;
         xf.cap = cap;
         xf.head = 0, xf.owner = s->id, xf.rate = rate, xf.nch = nch, xf.length = length;
-        xf.stops = said >> XF_STOPS, xf.ended = xf.over = 0;
+        xf.stops = said >> XF_STOPS, xf.ended = xf.over = xf.rendered = 0;
         xf.smooth = said & XF_SMOOTH;
     }
     xf.last = now, xf.pts = pts;
@@ -629,6 +630,7 @@ static unsigned crossfade(float *ring, float *a, unsigned frames, int nch, int o
     if (nch == 2) route_audio(&route, a, k, 0);
     xf.head = (xf.head + k) % cap;
     xf.len -= k;
+    xf.rendered = xf.rendered > k ? xf.rendered - k : 0;
     return k;
 }
 
@@ -819,7 +821,7 @@ static void reset_levels(void) {
  * this, which may bring them under. Limit the overlap here too, once, with
  * the same gain history. With EQ off, release the cut by the end of the mix. */
 static void eq_limit(float *a, unsigned frames, int nch, int rate, float room, unsigned enabled,
-                     unsigned mix_left, int preview) {
+                     unsigned mix_left, int preview, int dse) {
     if (!enabled && !eq_over && !mix_left) return;
     if (rate != peak_rate) {
         eq_peaks = (peak_window){ 0 };
@@ -829,7 +831,7 @@ static void eq_limit(float *a, unsigned frames, int nch, int rate, float room, u
      * overload or both EQ and Crossfade detection end. Resume at the
      * start of the affected frame even for an odd channel count. */
     preview = preview && mix_left && nch <= 2;
-    if (!eq_over && !preview) {
+    if (!eq_over && !preview && !dse) {
         unsigned active = enabled > mix_left ? enabled : mix_left;
         unsigned samples = (active < frames ? active : frames) * nch, i = 0;
         while (i + 1 < samples && __builtin_fabsf(a[i]) * room <= 1 &&
@@ -842,17 +844,20 @@ static void eq_limit(float *a, unsigned frames, int nch, int rate, float room, u
         a += done * nch;
         frames -= done;
     }
+    /* Apply the room ceiling to both the sample and reconstructed peaks
+     * of the sum. A decoder read can continue past the last mixed frame. */
+    float mix_scale = dse ? room / x_ceiling : room;
     float release = 1 - 10.0f / rate;
     float demand = 0;
     unsigned batch = 0;
     for (float *end = a + frames * nch; a < end; a += nch) {
-        float top = 0;
+        float top = 0, scale = mix_left ? mix_scale : room;
         /* The two tracks were limited separately. Their sum can cross
          * full scale between samples. Use one gain for the mixed pair. */
         if (preview && mix_left) {
             if (!batch) {
                 unsigned n = (end - a) / nch;
-                demand = mix_peak(a, n < mix_left ? n : mix_left, nch, xf.first_peak) * room;
+                demand = mix_peak(a, n < mix_left ? n : mix_left, nch, xf.first_peak) * scale;
                 xf.first_peak = 0;
                 /* Leave a small allowance for rounding and the gain ramp. */
                 if (demand > 1) demand *= 1.0005f;
@@ -867,12 +872,12 @@ static void eq_limit(float *a, unsigned frames, int nch, int rate, float room, u
         if (mix_left) --mix_left;
         if (on || left) {
             if (nch == 2) {
-                float l = __builtin_fabsf(a[0]) * room, r = __builtin_fabsf(a[1]) * room;
+                float l = __builtin_fabsf(a[0]) * scale, r = __builtin_fabsf(a[1]) * scale;
                 if (l > top) top = l;
                 if (r > top) top = r;
             } else {
                 for (int c = 0; c < nch; ++c) {
-                    float v = __builtin_fabsf(a[c]) * room;
+                    float v = __builtin_fabsf(a[c]) * scale;
                     if (v > top) top = v;
                 }
             }
@@ -1017,6 +1022,10 @@ static af_data *play(af_instance *af, af_data *data) {
         if (quiet || night.on) night_run(&night, data->audio, frames, data->nch, data->rate, quiet);
         unsigned mix_left = 0;
         float *ring = mute || !xf.local ? xf.ring : xf.local;
+        /* A room in the tail can outlive the setting. The speaker uses
+         * the original ring and never inherits the headphone ceiling. */
+        if (want && xf.local && s->stereo.room) xf.rendered = xf.len + frames;
+        int dse = !mute && (s->stereo.room || (xf.total && xf.pos < xf.rendered));
         frames = crossfade(ring, data->audio, frames, data->nch, eq || s->stereo.cut > 0, want,
                            &mix_left);
         route.left = frames < route.left ? route.left - frames : 0;
@@ -1024,7 +1033,7 @@ static af_data *play(af_instance *af, af_data *data) {
         /* EQ may be off or volume higher by the time a held frame plays. */
         if (!mute && !mix_left && xf.len && xf.over) enabled = frames;
         eq_limit(data->audio, frames, data->nch, data->rate, room, enabled, mix_left,
-                 !s->stereo.unavailable);
+                 !s->stereo.unavailable, mix_left && dse);
         if (cast) cast_tap_block(cast, s, data->audio, frames, data->nch, data->rate);
         tap(data->audio, frames, data->nch, data->rate);
         if (mute) memset(data->audio, 0, (unsigned)data->len);

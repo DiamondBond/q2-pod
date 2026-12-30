@@ -9,7 +9,7 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Modified for shared analysis, dithered pauses and the Smart Width taper. */
+/* Modified for shared analysis, dithered pauses, the Smart Width taper and room timing. */
 #ifndef Q2_WIDTH_H
 #define Q2_WIDTH_H
 
@@ -81,7 +81,8 @@ static const float quiet_power = 5e-10f;
  * mid and side power. Normalise each hop first so a loud passage can't
  * set the width of a quiet one that follows. Start Auto at half scale.
  * A dithered pause must leave the next entrance at that same setting. */
-static inline void width_measure(width_meter *m, float difference, float total, float weight) {
+static inline void width_measure(width_meter *m, float difference, float total, float weight,
+                                 float fast, float slow) {
     if (!(total > quiet_power * weight)) {
         *m = (width_meter){ 0 };
         return;
@@ -89,8 +90,8 @@ static inline void width_measure(width_meter *m, float difference, float total, 
     /* Keep even a long mono passage clear of subnormals. */
     float share = difference > 1e-7f * total ? difference / total : 1e-7f;
     if (!m->share) m->share = share, m->average = .40f;
-    m->share += .10f * (share - m->share);
-    m->average += (share - m->average) / 128;
+    m->share += fast * (share - m->share);
+    m->average += slow * (share - m->average);
 }
 
 /* Ease off near mono and before the sides reach the centre's level.

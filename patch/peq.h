@@ -525,6 +525,7 @@ void stereo_reset(stereo_dsp *d, int rate);
 void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting);
 unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stereo_output *out);
 enum { MIX_BATCH = 32 };
+static const float x_ceiling = .89125094f; /* -1 dBTP for a room and its crossfaded output */
 float mix_peak(const float *a, unsigned frames, int nch, int start);
 /* Night Listening's filter (night_listening.c): one for every instance, so a track change keeps the
  * lift. */

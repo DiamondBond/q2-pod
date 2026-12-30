@@ -263,6 +263,22 @@ def rate_match(process):
         delta = 20*np.log10(levels[0]/levels[1])
         assert np.max(abs(delta)) < .03, (room, np.argmax(abs(delta))+20, np.max(abs(delta)))
 
+        # The centred impulse leaves Smart Width idle. Play the same
+        # two panned notes near a band edge through each preset's Auto mix.
+        flags = AUTO if room == 4 else AUTO | (3 << 9) | (1 << 14)
+        for low, high in ((940, 1050), (1000, 1100), (6300, 6600)):
+            levels = []
+            for rate in (44100, 48000):
+                t = np.arange(2*rate)/rate
+                a = .085*np.sin(2*np.pi*low*t)
+                b = .085*np.sin(2*np.pi*high*t+.75)
+                x = np.column_stack((a+.27*b, b+.27*a))
+                y = process(x, rate, room, flags, check_fp=True)[-rate:]
+                tones = np.fft.rfft(y, axis=0)[[low, high]]/rate
+                levels.append([np.linalg.norm(tones), np.linalg.norm(tones[:, 0]-tones[:, 1])])
+            delta = 20*np.log10(np.divide(*levels))
+            assert np.max(abs(delta)) < .05, (room, low, high, delta)
+
 
 def reflections(process, rate, room):
     # Probe the same room before and after eight dry bursts, then those
@@ -464,7 +480,7 @@ def balance(process, rate, room):
     assert np.max(abs(left.sum(axis=1)-normal.sum(axis=1))) < 1e-6
     wide = left[:, 0]-left[:, 1]
     plain = normal[:, 0]-normal[:, 1]
-    studio = (.22, .34 if rate == 44100 else .28, .365, .25, .39, .215)
+    studio = (.22, .28, .365, .25, .39, .215)
     spatial = (.64, .47, .48, .36, .41, .18)
     for hz, target in zip((4000, 6350, 8000, 10080, 12700, 16000), studio if room == 4 else spatial):
         added = transfer(wide, plain, hz)
@@ -1050,8 +1066,9 @@ def auto_width(process, rate):
     gain, _ = backing_gain(moving)
     assert np.ptp(gain) < .3 and np.min(gain) > .5, (rate, gain)
 
-    # Hold the pan and let the note drift over the boundary at bin 133.
-    bins = 132.5 + np.interp(t, [1, 1.25, 2.5, 2.75], [-3, 0, 0, 3])
+    # Hold the pan and let the note drift over the boundary near 6.21 kHz.
+    edge = 145 if rate == 44100 else 133
+    bins = edge-.5 + np.interp(t, [1, 1.25, 2.5, 2.75], [-3, 0, 0, 3])
     moving = pair(mid, .5*side)
     moving[:, 0] += .032*np.sin(2*np.pi*np.cumsum(bins)/1024)
     left, right = (backing_gain(x) for x in (moving, moving[:, ::-1]))
@@ -1064,7 +1081,7 @@ def auto_width(process, rate):
     # must not get the extra width allowed for a single moving note.
     phase = 2*np.pi*rate*t/1024
     separate = pair(mid, .5*side)
-    separate[:, 0] += .032/np.sqrt(2)*(np.sin(131*phase) + np.sin(134*phase))
+    separate[:, 0] += .032/np.sqrt(2)*(np.sin((edge-2)*phase) + np.sin((edge+1)*phase))
     gain, _ = backing_gain(separate)
     assert np.all((.3 < gain) & (gain < .85)), (rate, gain)
 
@@ -1115,7 +1132,10 @@ def auto_width(process, rate):
     held = .22*top*np.clip(500*(t-2.5), 0, 1)
     for pan in ((1, 1), (1, 0), (1, -1)):
         gain = backing_levels(bed+held[:, None]*pan, 3, rate//50)[100:]
-        assert gain[:20].mean() > .9 and np.max(abs(gain[42:])) < .001, (rate, pan, gain)
+        # The change starts at frame 25. Keep width through the 160 ms
+        # hold and finish the fade by the 260–280 ms frame at either rate.
+        assert gain[:20].mean() > .9 and gain[32] > .4, (rate, pan, gain)
+        assert np.max(abs(gain[38:])) < .001, (rate, pan, gain)
         assert np.max(abs(np.diff(gain[24:]))) < .33, (rate, pan, gain)
 
 

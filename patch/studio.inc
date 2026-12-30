@@ -12,31 +12,32 @@
 /* Modified for shared analysis, quiet gaps, treble attacks, reflections,
  * stereo placement, Smart Width pan protection, close pitches and packed gain
  * and angle loads, Spatial depth, quiet treble decays and beats between
- * unequal or centred notes, including fast beats and repeated strikes. */
+ * unequal or centred notes, including fast beats and repeated strikes.
+ * Match detector frequencies and response times across room rates. */
 
 /* The bass drum needn't make the voice louder to count as an attack.
  * A decaying peak rejects repeated cycles. A note sliding between bands
  * carries some of its old threshold with it. Mean amplitude squared over
  * mean power approaches one for sustained sounds. Ask for a larger rise
  * there unless the broad bands also agree on an attack. */
-static float studio_attack(spatial_bin *b, float power, float total, int bass, float impact,
-                           float adjacent) {
+static float studio_attack(const spatial *x, spatial_bin *b, float power, float total, int bass,
+                           float impact, float adjacent) {
     float peak = b->detail;
     float guard = adjacent * .39f;
     if (guard > peak) peak = guard;
     float ref = b->energy > peak ? b->energy : peak;
     float stability = unit(b->side * b->side / (b->mid + 1e-15f));
-    b->side = track_power(b->side, __builtin_sqrtf(power), .045f);
-    b->mid = track_power(b->mid, power, .045f);
+    b->side = track_power(x, b->side, __builtin_sqrtf(power), .045f);
+    b->mid = track_power(x, b->mid, power, .045f);
     float threshold = 1.43f + 2.25f * smooth_level((stability - .70f) / .15f);
     float floor = .0014f * total + 1e-12f;
     float rise = unit((power - threshold * ref) / (.82f * power + floor));
     float together = impact * unit((power - 1.34f * peak) / (.85f * power + floor));
     if (together > rise) rise = together;
-    b->energy = track_power(b->energy, power, .24f);
-    b->detail = (power > b->detail ? power : b->detail) * (bass ? .80f : .76f);
+    b->energy = track_power(x, b->energy, power, .24f);
+    b->detail = (power > b->detail ? power : b->detail) * (1 - hop_step(x, bass ? .20f : .24f));
     if (b->detail < 1e-18f) b->detail = 0;
-    b->rise = track_power(b->rise, rise, rise > b->rise ? 1 : .33f);
+    b->rise = track_power(x, b->rise, rise, rise > b->rise ? 1 : .33f);
     return b->rise;
 }
 
@@ -52,7 +53,8 @@ static float studio_side_rise(spatial *x) {
     float side = difference > 1e-18 ? (float)difference : 0;
     /* The doubled one-sided spectra and sine window put the summed
      * stereo power at WINDOW squared times the mean channel power. */
-    width_measure(&x->stream.meter, side, (float)total, WINDOW * WINDOW);
+    width_measure(&x->stream.meter, side, (float)total, WINDOW * WINDOW,
+                  hop_step(x, .10f), hop_step(x, 1.f / 128));
     /* Count consecutive windows beyond the width limits. A loud hit
      * can keep the averaged meter there long after the backing returns. */
     if (x->automatic && (side <= .04f * total || side >= .80f * total)) {
@@ -61,7 +63,7 @@ static float studio_side_rise(spatial *x) {
         x->stream.closed = 0;
     float extra = side - 1.8f * x->stream.side_body;
     float scale = .65f * side + .01f * (float)total + 1e-12f;
-    x->stream.side_body = track_power(x->stream.side_body, side, .10f);
+    x->stream.side_body = track_power(x, x->stream.side_body, side, .10f);
     /* The band envelope squares this result again. Drop tiny residuals
      * before either square can underflow on the player. */
     return extra > 1e-8f * scale ? smooth_level(extra / scale) : 0;
@@ -72,22 +74,23 @@ static float studio_side_rise(spatial *x) {
  * source moving between ears changes levels without rotating in phase. */
 static float bass_pair(spatial *x) {
     spatial_stream *v = &x->stream;
-    const double *p = x->power[12];
+    unsigned end = x->edges[4] + 1;
+    const double *p = x->power[end];
     float l = p[0] - .5f * x->dc.l, r = p[1] - .5f * x->dc.r;
-    v->bass_power = track_power(v->bass_power, l + r, .06f);
+    v->bass_power = track_power(x, v->bass_power, l + r, .06f);
     /* A constant interchannel delay also has quadrature energy. Only
      * follow a changing phase in a sustained, narrow group of lines. */
     float phase = p[3] / (l + r + 1e-15f);
-    v->bass_phase = follow_component(v->bass_phase, phase);
-    v->bass_turn = track_power(v->bass_turn, __builtin_fabsf(phase - v->bass_phase), .04f);
+    v->bass_phase = follow_component(x, v->bass_phase, phase);
+    v->bass_turn = track_power(x, v->bass_turn, __builtin_fabsf(phase - v->bass_phase), .04f);
     float peak = 0;
-    for (int i = 0; i <= 9; ++i) {
+    for (unsigned i = 0; i + 3 <= end; ++i) {
         const double *a = x->power[i], *z = x->power[i + 3];
         float band = z[0] - a[0] + z[1] - a[1];
         if (band > peak) peak = band;
     }
     float focus = peak / (p[0] + p[1] + 1e-15);
-    v->bass_focus = track_power(v->bass_focus, focus, .06f);
+    v->bass_focus = track_power(x, v->bass_focus, focus, .06f);
     if (v->bass_power < 1e-12f) return 0;
     return smooth_level((v->bass_turn - .001f) * 250) *
            smooth_level((v->bass_focus - .94f) * 25);
@@ -101,10 +104,10 @@ static float track_pair(spatial *x, spatial_bin *b, unsigned lo, unsigned hi, fl
     float power = (z[0] - a[0]) + (z[1] - a[1]);
     float scale = 1 / (power + 1e-12f);
     float phase = (float)(z[3] - a[3]) * scale;
-    b->phase = follow_component(b->phase, phase);
-    b->turn = track_power(b->turn, __builtin_fabsf(phase - b->phase), .04f);
+    b->phase = follow_component(x, b->phase, phase);
+    b->turn = track_power(x, b->turn, __builtin_fabsf(phase - b->phase), .04f);
     float focus = unit(peak * scale);
-    b->focus = track_power(b->focus, focus, .06f);
+    b->focus = track_power(x, b->focus, focus, .06f);
     /* Release both the phase and envelope checks on a broadband attack. */
     return smooth_level((focus - .5f) * 4);
 }
@@ -112,7 +115,7 @@ static float track_pair(spatial *x, spatial_bin *b, unsigned lo, unsigned hi, fl
 /* Centred notes beat without changing phase between ears. Count repeated
  * recoveries from below the slow mean in a sustained narrow band. A fresh
  * attack well above the slow mean clears the history at once. */
-static float beat_recovery(spatial_bin *b, float power, float match, int dip) {
+static float beat_recovery(const spatial *x, spatial_bin *b, float power, float match, int dip) {
     /* Two held notes give a sinusoid in band power. Its peak relative
      * to the updated fast average is at most 2 - .24 = 1.76. Leave a
      * small margin, then let a new strike through on the very same hop. */
@@ -124,7 +127,7 @@ static float beat_recovery(spatial_bin *b, float power, float match, int dip) {
      * when one of the two notes is much quieter than the other. */
     float rising = dip ? power > 1.01f * b->energy
                        : power > 1.10f * b->energy && power < b->mid;
-    b->rebound = track_power(b->rebound, rising, .01f);
+    b->rebound = track_power(x, b->rebound, rising, .01f);
     return smooth_level((b->rebound - .01f) * 40) * match;
 }
 
@@ -132,7 +135,8 @@ static float beat_recovery(spatial_bin *b, float power, float match, int dip) {
  * exposed tails are scarce. Follow both over about 450 ms, relaxing to
  * neutral in gaps. Change the reflected residual by at most half a dB,
  * leaving the projected source, direct sound and echoes in flight alone. */
-static float spatial_depth(spatial_stream *v, float power) {
+static float spatial_depth(spatial *x, float power) {
+    spatial_stream *v = &x->stream;
     scene_state *s = &v->scene;
     int active = power > quiet_power * WINDOW * WINDOW;
     /* Keep the normal decay across short rests. After half a second of
@@ -140,32 +144,28 @@ static float spatial_depth(spatial_stream *v, float power) {
      * Count analysis hops, independent of the player's read sizes. */
     if (active)
         s->gap = 0;
-    else if (s->gap < 96)
+    else if (s->gap < x->gap_hops)
         ++s->gap;
     else {
-        s->hold = track_power(s->hold, 0, .03f);
-        s->trim = track_power(s->trim, 0, .03f);
+        s->hold = track_power(x, s->hold, 0, .03f);
+        s->trim = track_power(x, s->trim, 0, .03f);
     }
-    s->articulation = track_power(s->articulation, active ? v->impact : 0, .012f);
-    s->ambience = track_power(s->ambience, active ? s->hold + s->trim : 0, .012f);
+    s->articulation = track_power(x, s->articulation, active ? v->impact : 0, .012f);
+    s->ambience = track_power(x, s->ambience, active ? s->hold + s->trim : 0, .012f);
     float dry = smooth_level((s->articulation - .012f) * 20);
     float wet = smooth_level((s->ambience - .035f) * 6);
     /* A hard edit can register as a single large impact. Smooth the
      * combined request for another 40 ms before it reaches the send. */
     float target = dry * (1 - wet) - wet;
-    s->depth = analysis_sample(s->depth + .12f * (target - s->depth));
+    s->depth = analysis_sample(s->depth + hop_step(x, .12f) * (target - s->depth));
     return .38f * (1 + .055f * s->depth);
 }
 
 static void studio_split(spatial *x, pair *front, pair *room, const float *in, int id) {
     /* About two auditory bands per interval. The first four FFT lines
      * share a detector. Interpolate between centres before synthesis. */
-    static const unsigned short edges[] = {
-        0,  4,  6,  8,   11,  14,  18,  23,  29,  36,  44,  54,
-        65, 78, 93, 111, 133, 159, 190, 227, 271, 324, 388, FREQ
-    };
-    enum { COUNT = sizeof edges / sizeof *edges - 1 };
-    _Static_assert((int)COUNT <= ROOM_BANDS, "Studio band state");
+    const unsigned short *edges = x->edges;
+    enum { COUNT = ROOM_BANDS };
     spatial_stream *v = &x->stream;
     scene_state *s = &v->scene;
     delayed_copy(x, in, edges, COUNT);
@@ -186,9 +186,12 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
      * remaining fraction of a smooth fade to the gain, squared for
      * the power average. If interrupted it resumes from that level. */
     float release = 0;
-    if (v->closed > WIDTH_HOLD) {
-        float left = WIDTH_HOLD + WIDTH_FADE - v->closed;
-        float keep = smooth_level(left / WIDTH_FADE) / smooth_level((left + 1) / WIDTH_FADE);
+    float elapsed = v->closed * x->hop;
+    if (elapsed >= WIDTH_HOLD + WIDTH_FADE)
+        release = 1;
+    else if (elapsed > WIDTH_HOLD) {
+        float left = WIDTH_HOLD + WIDTH_FADE - elapsed;
+        float keep = smooth_level(left / WIDTH_FADE) / smooth_level((left + x->hop) / WIDTH_FADE);
         release = 1 - keep * keep;
     }
     const float settle = 1.f / 80;
@@ -218,7 +221,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         recover = .15f * smooth_level(2 * extra);
     }
     float treble = id != ROOM_DIRECT && x->dynamics == DYNAMICS_AUTO ? 1.f / x->top : 0;
-    float residual = id == ROOM_SPATIAL ? spatial_depth(v, total) : .38f;
+    float residual = id == ROOM_SPATIAL ? spatial_depth(x, total) : .38f;
     float projected = 1 - residual;
     /* Per-band power at -60 dBFS plus 0.2% of the 200 ms mix power.
      * The crest meter sums both channels, the FFT uses their mean. */
@@ -247,7 +250,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         const double *a = x->power[lo], *z = x->power[hi];
         covariance band = { z[0] - a[0], z[1] - a[1], z[2] - a[2], z[3] - a[3] };
         spatial_bin *b = v->bin + j;
-        follow_power(&b->band, band);
+        follow_power(x, &b->band, band);
         float power = band.l + band.r;
         /* DC has no negative-frequency partner. */
         float p = j ? power : power - .5f * (x->dc.l + x->dc.r);
@@ -258,7 +261,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
          * a dip before updating them. In the two bass bands a kick fits
          * in three lines too, so still require a rise below the mean. */
         int dip = j >= 2 && b->energy < b->mid;
-        float rise = studio_attack(b, p, total, !j, v->impact, j > 1 ? adjacent : 0);
+        float rise = studio_attack(x, b, p, total, !j, v->impact, j > 1 ? adjacent : 0);
         float narrow = 1;
         if (check_pairs && j >= 2) {
             float peak = peaks[j - 1] > peaks[j] ? peaks[j - 1] : peaks[j];
@@ -271,7 +274,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         float focus = j < 2 ? v->bass_focus : b->focus;
         float match = check_pairs ? smooth_level((focus - .87f) * 14) : 0;
         float steady = j < 2 ? 0 : smooth_level((b->turn - .001f) * 250) * match * narrow;
-        float beat = beat_recovery(b, p, match, dip) * narrow;
+        float beat = beat_recovery(x, b, p, match, dip) * narrow;
         float sustain = beat > steady ? beat : steady;
         float onset_gain = analysis_sample(rise * (1 - sustain));
         if (id == ROOM_DIRECT) steady = 0;
@@ -345,7 +348,8 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         /* Only widen the residual. Leave space for the lead where the
          * two speakers overlap most, and back off on attacks and delays. */
         /* Most protection from about 1 to 4.5 kHz at either base rate. */
-        float guard = smooth_level((lo + hi) / 28.f - .6f) * smooth_level(3.05f - (lo + hi) / 99.f);
+        float centre = edges48[j] + edges48[j + 1];
+        float guard = smooth_level(centre / 28.f - .6f) * smooth_level(3.05f - centre / 99.f);
         /* Spatial uses less contrast between the vocal range and the sides. */
         float amount = id == ROOM_SPATIAL ? .68f - .05f * guard : 1 - .78f * guard;
         /* A strong centre elsewhere can hide a wide band. Reserve the
@@ -356,7 +360,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         float lag = v->copies.lag[j], delayed = v->copies.delayed[j];
         /* A moving double can disappear between checks. Withhold the
          * pan discount for about a quarter second after a strong band matches. */
-        if (delayed > .24f && power > .03f * total) v->pan_hold = 48;
+        if (delayed > .24f && power > .03f * total) v->pan_hold = x->pan_hops;
         float width = limit * image.detail * (1 - lag) * (1 - rise) * amount;
         width *= 1 - protect * v->copies.pan[j];
         /* In an unbalanced band the source estimate can put some of a
@@ -368,7 +372,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         float onset = smooth_level(3 * rise + new_side);
         float follow = width > b->width ? .11f + .29f * onset
                                         : (!width || lag ? .52f : .39f) + .20f * onset;
-        b->width = track_power(b->width, width, follow);
+        b->width = track_power(x, b->width, width, follow);
         /* Auto follows the RMS of the added gain in each band. Keep the
          * fast estimate for attacks and shed the stored gain more quickly
          * on a coherent source or copy. Manual width uses the fast path. */
@@ -383,8 +387,10 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
             float wide = smooth_level((.16f - common) / .16f);
             float pan = smooth_level((imbalance - .24f) / .14f);
             step += .25f * delayed + .16f * (fixed > wide ? fixed : wide) + .10f * pan;
+            step = hop_step(x, step);
             step += release * (1 - step);
-            b->width_power = track_power(b->width_power, squared, step);
+            b->width_power += step * (squared - b->width_power);
+            if (b->width_power < 1e-18f) b->width_power = 0;
             float held = __builtin_sqrtf(b->width_power);
             applied = held > applied ? applied + (held - applied) * (1 - rise) : held;
         } else
@@ -432,7 +438,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
                                       phase - .002f) / .012f);
         b->last_phase = instant.phase;
         float rate = .065f + (1 - present) * (.8f - .065f);
-        b->motion = power > 1e-14f ? track_power(b->motion, motion * present, rate) : 0;
+        b->motion = power > 1e-14f ? track_power(x, b->motion, motion * present, rate) : 0;
 
         /* For side S and projected source P, fraction is the real part
          * of their cross power divided by the power of S. Match the
@@ -441,11 +447,11 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         float target = send * __builtin_sqrtf(residual * residual +
             (2 * residual * projected + projected * projected * 2 * rank / (1 + rank)) * fraction);
         b->side_send = b->side_send > 0 && power > 1e-14f
-                     ? track_power(b->side_send, target, .045f) : target;
-        float blend = smooth_level(((lo + hi) - 14.f) / 12.f) *
+                     ? track_power(x, b->side_send, target, .045f) : target;
+        float blend = smooth_level((centre - 14.f) / 12.f) *
                       (1 - smooth_level((lo + hi) / x->top - 1.f)) *
                       smooth_level((b->motion - .025f) / .05f) * .5f;
-        if (lo < 12) blend += (1 - blend) * pair_gain;
+        if (lo <= edges[4]) blend += (1 - blend) * pair_gain;
         if (blend < 1e-6f) blend = 0;
         send *= 1 - blend;
         float stable_send = b->side_send * blend;
@@ -455,8 +461,8 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         /* Between the bass and treble, two close notes can stay coherent
          * while their relative phase rotates. After sustained rotation,
          * reflect the original difference so the gain stops beating. */
-        if (id != ROOM_DIRECT && lo >= 14 && hi <= x->top) {
-            b->turning = power > 1e-14f ? track_power(b->turning, moving * present, .035f) : 0;
+        if (id != ROOM_DIRECT && lo >= edges[5] && hi <= x->top) {
+            b->turning = power > 1e-14f ? track_power(x, b->turning, moving * present, .035f) : 0;
             float turning = smooth_level((b->turning - .50f) / .25f);
             if (turning > steady) steady = turning;
         }
@@ -484,7 +490,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         last = next;
     }
     /* Ease the strongest pan out of this hop's contribution to Auto's
-     * 128-hop average only when the mix leans to one ear. Keep the
+     * slow average only when the mix leans to one ear. Keep the
      * fast whole-mix veto, including for two opposing pans. */
     if (v->pan_hold)
         --v->pan_hold;
@@ -492,7 +498,8 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         const double *a = x->power[x->bass + 1], *z = x->power[x->width_end];
         float l = z[0] - a[0], r = z[1] - a[1];
         float balance = __builtin_fabsf(l - r) / (l + r);
-        v->meter.average -= (.70f / 128) * (solo / (l + r)) * smooth_level((balance - .08f) / .12f);
+        v->meter.average -= .70f * hop_step(x, 1.f / 128) * (solo / (l + r)) *
+                            smooth_level((balance - .08f) / .12f);
     }
     /* Repeated diffuse decays suggest the recording already has a room.
      * Keep the two ears linked and allow the last reflection to die away. */
@@ -500,17 +507,17 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         float busy = smooth_level((roots * roots / ((COUNT - 3) * sum) - .45f) / .39f);
         float space = smooth_level((diffuse / sum - .17f) / .54f);
         float decay = space * smooth_level((.72f - sum / (s->baseline + 1e-12f)) / .55f);
-        s->baseline = track_power(s->baseline, sum, s->frames ? .035f : 1);
-        s->hold = track_power(s->hold, decay, decay > s->hold ? .08f : .004f);
+        s->baseline = track_power(x, s->baseline, sum, s->frames ? .035f : 1);
+        s->hold = track_power(x, s->hold, decay, decay > s->hold ? .08f : .004f);
         float hit = unit(attacks / sum);
         float target = (1 - .145f * busy) * (1 - .31f * space) * (1 - .34f * s->hold) - .09f * hit * busy;
-        s->room = track_power(s->room, target, target < s->room ? .22f : .04f);
+        s->room = track_power(x, s->room, target, target < s->room ? .22f : .04f);
         s->frames = 1;
     } else {
         /* Use the normal releases through silence. */
-        s->baseline = track_power(s->baseline, 0, .035f);
-        s->hold = track_power(s->hold, 0, .004f);
-        s->room = track_power(s->room, 1, .04f);
+        s->baseline = track_power(x, s->baseline, 0, .035f);
+        s->hold = track_power(x, s->hold, 0, .004f);
+        s->room = track_power(x, s->room, 1, .04f);
     }
 
     for (unsigned k = 0; k < SHORT_BINS; ++k) {

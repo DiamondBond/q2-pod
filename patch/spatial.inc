@@ -12,7 +12,8 @@
 /* Modified for Spatial, Studio, adaptive Dynamics, quiet gaps, stereo placement,
  * long decay detection, the grouped delay search, smoother synthesis and
  * a wider 44.1 kHz passband. Includes Spatial depth, gap and beat history
- * and treble protection for the shared attack detector.
+ * and treble protection for the shared attack detector. Band edges and
+ * detector time constants follow the room rate.
  * Included by surround.c for its packed stereo FFT.
  * Separate the front and surrounding speakers before either room response.
  * Four overlapping window products sum to unity. One pair of hops
@@ -38,13 +39,19 @@ typedef struct {
     float side_send, motion, last_phase, turning;
     float phase, turn, focus, rebound;
 } spatial_bin;
-/* Whole bands from roughly 500 Hz to 8 kHz at either base rate. */
-enum { ROOM_BANDS = 23, COPY_FIRST = 11, COPY_END = 190 };
+/* Boundaries between FFT lines at 48 kHz. The copy detector covers
+ * whole bands at both rates. Size its history for the finer grid. */
+enum { COPY_FIRST = 11, COPY_END = 190, COPY_LIMIT = (COPY_END * DOWN + UP - 1) / UP };
+static const unsigned short edges48[] = {
+    0,  4,  6,  8,   COPY_FIRST, 14, 18, 23, 29, 36, 44, 54,
+    65, 78, 93, 111, 133, 159, COPY_END, 227, 271, 324, 388, FREQ
+};
+enum { ROOM_BANDS = sizeof edges48 / sizeof *edges48 - 1, HOP_STEPS = 128 };
 typedef struct {
     unsigned tick;
     int delay;
     float match, lag[ROOM_BANDS], delayed[ROOM_BANDS], pan[ROOM_BANDS];
-    float cross[COPY_END - COPY_FIRST][2];
+    float cross[COPY_LIMIT - COPY_FIRST][2];
 } copy_meter;
 typedef struct {
     float low, high, fall;
@@ -77,6 +84,9 @@ typedef struct spatial {
     bank room, early;
     float right[WINDOW];
     unsigned direct, bass, body, top, lag_frames, width_end;
+    unsigned short edges[ROOM_BANDS + 1];
+    unsigned pan_hops, gap_hops;
+    float hop, step[HOP_STEPS + 1];
     int automatic, dynamics;
     float window[WINDOW], taper[FREQ];
     float width, crest_step;
@@ -150,6 +160,20 @@ static void spatial_prepare(spatial *x, unsigned rate, int id) {
     x->bass = 240 * WINDOW / rate;
     x->body = 1100 * WINDOW / rate;
     x->top = 8000 * WINDOW / rate;
+    /* An edge at k splits lines k-1 and k. Move that midpoint to
+     * the nearest gap on this grid. The last band ends at Nyquist. */
+    for (unsigned j = 1; j < ROOM_BANDS; ++j)
+        x->edges[j] = ((2 * edges48[j] - 1) * 24000 + rate - 1) / rate;
+    x->edges[ROOM_BANDS] = FREQ;
+    /* A hop at 44.1 kHz lasts 160/147 as long. Tabulate the equivalent
+     * exponential weights here, outside the audio callback. */
+    x->hop = 48000.f / rate;
+    x->pan_hops = (48 * rate + 24000) / 48000;
+    x->gap_hops = (96 * rate + 24000) / 48000;
+    for (int i = 0; i <= HOP_STEPS; ++i) {
+        double a = (double)i / HOP_STEPS;
+        x->step[i] = rate == 48000 ? a : 1 - pow(1 - a, 48000. / rate);
+    }
     for (unsigned i = 0; i < WINDOW; ++i)
         x->window[i] = .7071067811865475 * sin((i + .5) * 3.141592653589793 / WINDOW);
     for (unsigned k = 0; k < FREQ; ++k) {
@@ -168,6 +192,14 @@ static void spatial_prepare(spatial *x, unsigned rate, int id) {
     }
     contrast_prepare(x, rate);
     x->stream.skip = PRE / HOP;
+}
+
+/* Interpolate changing weights too. A full attack is still immediate. */
+static inline float hop_step(const spatial *x, float a) {
+    if (a >= 1) return 1;
+    float t = a * HOP_STEPS;
+    int i = (int)t;
+    return x->step[i] + (t - i) * (x->step[i + 1] - x->step[i]);
 }
 
 static inline four spatial_flush(four v, float minimum) {
@@ -215,34 +247,35 @@ static void spatial_impact(spatial *x) {
         double *a = x->power[edge[j]], *b = x->power[edge[j + 1]];
         float e = b[0] - a[0] + (b[1] - a[1]);
         float rise = unit((e - 1.65f * s->floor[j]) / (.84f * e + floor));
-        s->floor[j] += .17f * (e - s->floor[j]);
+        s->floor[j] += hop_step(x, .17f) * (e - s->floor[j]);
         if (s->floor[j] < 1e-18f) s->floor[j] = 0;
         if (rise > top)
             second = top, top = rise;
         else if (rise > second)
             second = rise;
     }
-    s->impact *= .70f;
+    s->impact *= 1 - hop_step(x, .30f);
     if (second > s->impact) s->impact = second;
     if (s->impact < 1e-5f) s->impact = 0;
 }
 
 /* Each component can decay alone. Keep its square in the normal float
  * range when computing coherence, even with one channel still playing. */
-static inline float follow_component(float old, float sample) {
-    float v = .73f * old + .27f * sample;
+static inline float follow_component(const spatial *x, float old, float sample) {
+    float a = hop_step(x, .27f);
+    float v = (1 - a) * old + a * sample;
     return __builtin_fabsf(v) < 1e-18f ? 0 : v;
 }
 
-static inline void follow_power(covariance *v, covariance a) {
-    v->l = follow_component(v->l, a.l);
-    v->r = follow_component(v->r, a.r);
-    v->re = follow_component(v->re, a.re);
-    v->im = follow_component(v->im, a.im);
+static inline void follow_power(const spatial *x, covariance *v, covariance a) {
+    v->l = follow_component(x, v->l, a.l);
+    v->r = follow_component(x, v->r, a.r);
+    v->re = follow_component(x, v->re, a.re);
+    v->im = follow_component(x, v->im, a.im);
 }
 
-static inline float track_power(float old, float x, float a) {
-    float y = old + a * (x - old);
+static inline float track_power(const spatial *x, float old, float sample, float a) {
+    float y = old + hop_step(x, a) * (sample - old);
     return y > 1e-18f ? y : 0;
 }
 
@@ -260,9 +293,9 @@ static float delay_score(spatial *x, const float *input, int sides, int step, fl
     int lag = x->lag_frames;
     int first = sides ? 6 : 1;
     /* The fixed samples and the sliding ones see different parts of a
-     * transient. Anchor Auto's search on the louder channel in either
-     * orientation, especially when only the last hop has audio. */
-    int swap = !sides && x->automatic && x->power[FREQ][1] > x->power[FREQ][0];
+     * transient. Anchor both width modes on the louder channel so a
+     * left/right swap at an onset gives the same delay score. */
+    int swap = !sides && x->power[FREQ][1] > x->power[FREQ][0];
     float left = 0, maximum = 0;
     int count = 0;
     /* A fixed stride sees one phase of a tone at rate/8. Visit each
@@ -336,7 +369,7 @@ static float delay_score(spatial *x, const float *input, int sides, int step, fl
  * of M S* are left minus right power and -2 Im(L R*). */
 static float band_copy(spatial *x, unsigned lo, unsigned hi, float ms, float relief, float *pan) {
     *pan = 0;
-    if (lo < COPY_FIRST || hi > COPY_END) return ms;
+    if (lo < COPY_FIRST || hi > COPY_LIMIT) return ms;
     const double *a = x->power[lo], *z = x->power[hi];
     double power = (z[0] - a[0]) + (z[1] - a[1]), common = 2 * (z[2] - a[2]);
     /* Normalise first so a loud passage cannot outweigh a quiet one. */
@@ -346,8 +379,8 @@ static float band_copy(spatial *x, unsigned lo, unsigned hi, float ms, float rel
     for (unsigned k = lo; k < hi; ++k) {
         const double *u = x->power[k], *v = x->power[k + 1];
         float *c = x->stream.copies.cross[k - COPY_FIRST];
-        c[0] = follow_component(c[0], norm * (float)((v[0] - u[0]) - (v[1] - u[1])));
-        c[1] = follow_component(c[1], norm * (float)(2 * (u[3] - v[3])));
+        c[0] = follow_component(x, c[0], norm * (float)((v[0] - u[0]) - (v[1] - u[1])));
+        c[1] = follow_component(x, c[1], norm * (float)(2 * (u[3] - v[3])));
         coherence += __builtin_sqrtf(c[0] * c[0] + c[1] * c[1]);
         balance += __builtin_fabsf(c[0]);
         real += c[0];
@@ -384,7 +417,7 @@ static void delayed_copy(spatial *x, const float *input, const unsigned short *e
     /* A moving copy can lose coherence within each band. Only release
      * unrelated backing while the delay and polarity both stay put. */
     if (delay != m->delay) m->match = 0;
-    m->match = follow_component(m->match, ms);
+    m->match = follow_component(x, m->match, ms);
     float relief = ms * smooth_level((m->match - .65f) / .23f);
     for (unsigned j = 0; j < n; ++j) {
         float local = band_copy(x, edges[j], edges[j + 1], ms, relief, &m->pan[j]);
@@ -434,10 +467,11 @@ static float centre_power(const spatial *x, unsigned lo, unsigned hi) {
  * between windows. Smooth each band over about 65 ms. Once per window,
  * compare with eight windows ago (171-186 ms), keeping the eight
  * overlapping comparisons independent of one another. */
-static float long_decay(scene_state *s, float low, float high) {
+static float long_decay(spatial *x, float low, float high) {
+    scene_state *s = &x->stream.scene;
     decay_sample *now = &s->recent;
-    now->low = track_power(now->low, low, .08f);
-    now->high = track_power(now->high, high, .08f);
+    now->low = track_power(x, now->low, low, .08f);
+    now->high = track_power(x, now->high, high, .08f);
     if (!s->next) {
         decay_sample *past = &s->history[s->oldest];
         float fall = 0;
@@ -473,8 +507,8 @@ static void spatial_decay(spatial *x) {
     /* A dithered gap can look like repeated falls below a loud passage.
      * The power of L+R is twice the stereo sum for a centred source. */
     if (centre <= 2 * quiet_power * WINDOW * WINDOW) mid = 0;
-    s->average = track_power(s->average, mid, .035f);
-    float slow = long_decay(s, mid ? low : 0, mid ? high : 0);
+    s->average = track_power(x, s->average, mid, .035f);
+    float slow = long_decay(x, mid ? low : 0, mid ? high : 0);
     /* A coherent source fading in both bands can look like a long tail.
      * Require diffuse stereo energy for this slow estimate. Short, exposed
      * decays still count even in a mono recording. */
@@ -496,9 +530,9 @@ static void spatial_decay(spatial *x) {
     s->centre[s->next] = mid;
     s->next = (s->next + 1) % (WINDOW / HOP);
     /* Ease in over about half a second and out over two. */
-    s->decay = track_power(s->decay, tail, .03f);
+    s->decay = track_power(x, s->decay, tail, .03f);
     float trim = .20f * smooth_level((s->decay - .12f) / .20f);
-    s->trim = track_power(s->trim, trim, trim > s->trim ? .010f : .0025f);
+    s->trim = track_power(x, s->trim, trim, trim > s->trim ? .010f : .0025f);
 }
 
 static void spatial_hop(struct surround *s, unsigned at, unsigned start) {
