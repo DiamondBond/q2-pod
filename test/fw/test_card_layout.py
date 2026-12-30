@@ -584,3 +584,54 @@ def test_empty_hidden_cache_and_tag_leave_the_offline_store_usable(fw):
     card = Volume(fw, {old: b'me/q2-foo Foo\n', SOURCES: b'cut', legacy_tag: b'v1', POD + b'store/apps/foo.tag': b''})
     assert Store(fw, card, wifi=0).labels() == ['Installed']
     assert card.files[old] == b'me/q2-foo Foo\n' and card.files[legacy_tag] == b'v1'
+
+
+@pytest.mark.parametrize('end', [b'\n', b'\r\n'])
+def test_the_opt_in_reads_with_either_line_end(fw, end):
+    card = Volume(fw, {OLD + b'q2app': b'name=Foo' + end + b'relocatable=1' + end, OLD + b'q2-foo': b'app'})
+    card.mount()
+    assert card.folder(APP[:-1]) and not card.folder(OLD[:-1])
+
+
+def test_an_app_stays_at_the_root_while_something_else_is_in_its_new_folder(fw):
+    """A folder of its name with no app in it, left by hand or by a cut copy: nothing there is written over."""
+    card = Volume(fw, {APP + b'notes': b'mine', SOURCES: b'me/q2-foo Foo\n'})
+    store_net(fw, {**FOO, '.foo/q2app': PORTABLE})
+    s = Store(fw, card, wifi=0)
+    s.online_click()
+    assert s.run() == 0 and s.labels() == ['Installed'] and card.files[OLD + b'q2-foo'] == FOO['.foo/q2-foo']
+    assert {k: v for k, v in card.files.items() if k.startswith(APP)} == {APP + b'notes': b'mine'}
+
+
+def test_a_new_app_that_can_t_be_taken_back_has_no_backup_to_check(fw):
+    card = Volume(fw, {SOURCES: b'me/q2-foo Foo\n'})
+    store_net(fw, {**FOO, '.foo/q2app': PORTABLE})
+    card.blocked |= {POD + b'store/staging/foo.files', APP[:-1]}
+    s = Store(fw, card, wifi=0)
+    s.online_click()
+    s.run()
+    assert s.toasts[-1] == "Can't write to the card" and not card.folder(POD + b'store/foo.app-old')
+
+
+@pytest.mark.parametrize('why', ['another copy', 'unreadable'])
+def test_a_removal_s_retry_never_takes_an_app_it_isn_t_sure_of(fw, why):
+    """An unfinished removal, and since then the app put back whole, or a card that can't say if it is unfinished."""
+    pending = POD + b'apps/foo.removing'
+    kept = {APP + b'userdata/save': b'mine', **({APP + b'q2app': PORTABLE, APP + b'q2-foo': b'new'} if why == 'another copy' else {})}
+    card = Volume(fw, {**kept, pending: b'old', POD + b'store/apps/foo.tag': b'1.0', SOURCES: b'me/q2-foo Foo\n'})
+    s = Store(fw, card, wifi=0)
+    assert s.labels() == ['Installed']
+    s.click()
+    s.click()
+    if why == 'unreadable':
+        errno = fw.fn('fw___errno_location', C.POINTER(C.c_int))
+
+        def access(path, *_):
+            name = C.string_at(path)
+            if name != pending and (name in card.files or card.folder(name)):
+                return 0
+            errno()[0] = 5 if name == pending else 2  # EIO, ENOENT
+            return -1
+        fw.mock('fw_access', access)
+    s.run()
+    assert s.toasts[-1] == "Can't write to the card" and {k: card.files.get(k) for k in kept} == kept
