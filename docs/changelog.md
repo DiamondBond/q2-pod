@@ -8,7 +8,7 @@
     - **Smart Width Auto** locks the width slider but keeps your manual setting. Turning on or resuming DSE switches off **Mono Audio** and **Night Listening**.
     - **Studio** and **Spatial** keep closely spaced notes steadier and centred vocals more even between ears. The last reflections fade out at a natural stop, and 44.1 kHz tracks retain more treble.
     - Switching presets loads their settings and keeps your manual width. If you turn **Dynamics** off in **Spatial**, it stays off when you return. Nearby bass notes and centred harmonies produce fewer extra tones.
-    - **Dynamics Auto** keeps closely spaced high notes steady while letting new cymbal hits stand out.
+    - **Dynamics Auto** keeps closely spaced high notes steady while preserving the attack of repeated notes and cymbal hits.
   - **Playback and controls**
     - In an album or **Library → Songs**, turn the wheel up from the first song to select **Play All**.
     - From settings opened via **Quick Settings** or the **DSP Panel**, hold **Return** to go back to Now Playing or Home.

@@ -12,7 +12,7 @@
 /* Modified for shared analysis, quiet gaps, treble attacks, reflections,
  * stereo placement, Smart Width pan protection, close pitches and packed gain
  * and angle loads, Spatial depth, quiet treble decays and beats between
- * unequal or centred notes, including fast beats. */
+ * unequal or centred notes, including fast beats and repeated strikes. */
 
 /* The bass drum needn't make the voice louder to count as an attack.
  * A decaying peak rejects repeated cycles. A note sliding between bands
@@ -113,7 +113,10 @@ static float track_pair(spatial *x, spatial_bin *b, unsigned lo, unsigned hi, fl
  * recoveries from below the slow mean in a sustained narrow band. A fresh
  * attack well above the slow mean clears the history at once. */
 static float beat_recovery(spatial_bin *b, float power, float match, int dip) {
-    if (!match || power > 3 * b->mid) {
+    /* Two held notes give a sinusoid in band power. Its peak relative
+     * to the updated fast average is at most 2 - .24 = 1.76. Leave a
+     * small margin, then let a new strike through on the very same hop. */
+    if (!match || power > 3 * b->mid || (dip && power > 1.8f * b->energy)) {
         b->rebound = 0;
         return 0;
     }

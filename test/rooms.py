@@ -776,15 +776,21 @@ def sidebands(process, rate, room):
                  for mode in (flags & ~(3 << 9), flags))
     assert np.all(np.linalg.norm(auto, axis=0) > 1.02*np.linalg.norm(off, axis=0)), (rate, room)
 
-    # A regularly struck bass drum also fits in three FFT lines. Keep
-    # the lift on each new hit after a full second of repetitions.
+    # Repeated strikes also fit in three FFT lines. Keep the lift after
+    # a second of repetitions, including a note with weaker harmonics.
     u = (np.arange(len(t)) % (rate//5))/rate
-    kick = .4*np.sin(2*np.pi*60*t)*np.exp(-6.5*u)
-    off, auto = (process(np.column_stack((kick, kick)), rate, room, mode, check_fp=True)
-                 for mode in (flags & ~(3 << 9), flags))
-    for at in range(start, 2*rate, rate//5):
-        hit = slice(at, at+rate//100)
-        assert np.linalg.norm(auto[hit]) > 1.025*np.linalg.norm(off[hit]), (rate, room, at)
+    for hz, minimum in ((60, 1.025), (350, 1.05), (440, 1.05), (9100, 1.01)):
+        phase = 2*np.pi*hz*t
+        note = np.sin(phase)
+        if hz == 350:
+            note += .2*np.sin(2*phase) + .1*np.sin(3*phase)
+        note *= .25*np.exp(-6.5*u)
+        off, auto = (process(np.column_stack((note, note)), rate, room, mode, check_fp=True)
+                     for mode in (flags & ~(3 << 9), flags))
+        for at in range(start, 2*rate, rate//5):
+            hit = slice(at, at+rate//100)
+            gain = np.linalg.norm(auto[hit])/np.linalg.norm(off[hit])
+            assert gain > minimum, (rate, room, hz, at, gain)
     if room == 5:
         return
 
