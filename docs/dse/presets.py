@@ -25,6 +25,7 @@ import tempfile
 import numpy as np
 import scipy
 from scipy import signal
+from scipy.io import wavfile
 
 REVISIONS = {
     '2.0.8': '3e91ffef5101a615fbe0fbfd2a975ca8e0f25feb',
@@ -38,6 +39,8 @@ FS = 48000
 HZ = 1000 * 2**(np.arange(-16, 13)/3)
 WINDOW = 16384
 CHECK_WINDOWS = (WINDOW//2, WINDOW*2, WINDOW*4)
+OCTAVES = (125, 250, 500, 1000, 2000, 4000, 8000)
+DECAY_MS = range(0, 500, 10)
 ROOMS = {'Studio': 4, 'Spatial': 3}
 AUTO = (31 << 3) | 256
 FIXED = (18 << 3) | 256 | (1 << 9)  # Smart Width On at 115%, Dynamics Low
@@ -252,10 +255,10 @@ def curves(root, out):
     m, s = tests['pink_pair'](FS, 10*FS)
     x = np.column_stack((m+s, m-s)).astype('f').astype(float)
 
-    def levels(y):
+    def levels(y, match=True):
         y = y[FS//2:19*FS//2]
         mid_side = np.column_stack((y[:, 0]+y[:, 1], y[:, 0]-y[:, 1]))*.5
-        return db(spectrum(mid_side))-loudness(y)
+        return db(spectrum(mid_side)) - (loudness(y) if match else 0)
 
     ref = levels(x)
     rows = []
@@ -264,6 +267,9 @@ def curves(root, out):
             y = render(x, FS, room, flags)
             result = levels(y[1428:])-ref
             rows.extend([name, mode, hz, a, b] for hz, (a, b) in zip(HZ, result))
+        # Isolate the width control. Loudness matching would also move the centre.
+        off, auto = (levels(render(x, FS, room, flags)[1428:], match=False) for flags in (0, AUTO))
+        rows.extend([name, 'Auto vs 100%', hz, a, b] for hz, (a, b) in zip(HZ, auto-off))
     write_csv(out/'pink.csv', ['room', 'controls', 'Hz', 'mid_dB', 'side_dB'], rows)
 
     # With Presets Off the direct path has no speaker or reflection filters.
@@ -284,6 +290,55 @@ def curves(root, out):
 
 def difference(a, b):
     return db(np.sum(a*a)/np.sum(b*b))
+
+
+def filter_tests(folder, render, name, room):
+    """Inspect the two fitted files separately, then check the rendered centre."""
+    def centre(suffix):
+        rate, h = wavfile.read(folder/'assets/surround'/f'{name.lower()}{suffix}-48000.wav')
+        if rate != FS or h.shape[1] != 4:
+            raise ValueError('Expected four paths at 48 kHz')
+        h = h.astype(float)
+        return h[:, :2] + h[:, 2:]  # LL + RL, LR + RR
+
+    front, reflections = centre(''), centre('-room')
+    direct = abs(np.fft.rfft(front[:, 0], n=FS))
+    level = 20*np.log10(direct/direct[1000])
+    yield 'front_p95_abs_vs_1k_500_4000_Hz_dB', np.percentile(abs(level[500:4001]), 95)
+    # Signed zero-lag interaural correlation in octaves of the reflection file.
+    reflected = np.fft.rfft(reflections, n=FS, axis=0)
+    for hz in OCTAVES:
+        yield f'front_{hz}_Hz_vs_1k_dB', level[hz]
+        lo, hi = np.ceil([hz/np.sqrt(2), hz*np.sqrt(2)]).astype(int)
+        l, r = reflected[lo:hi].T
+        yield f'reflections_{hz}_Hz_r', np.vdot(l, r).real/(np.linalg.norm(l)*np.linalg.norm(r))
+
+    x = pulse(FS).astype('f')
+    reference = runpy.run_path(str(folder/'test/rooms.py'))['reference'](x, FS, room)
+    yield 'partition_error_dB', difference(render(x, FS, room)-reference, reference)
+
+
+def treble_tests(render, room):
+    """The fading high band over a held note from test/rooms.py, pooled over both ears."""
+    t = np.arange(FS)/FS
+    u = np.maximum(t-.2, 0)
+    filt = signal.butter(5, (6500, 14000), fs=FS, btype='bandpass', output='sos')
+    noise = signal.sosfilt(filt, np.random.default_rng(53).normal(size=(FS, 2)), axis=0)
+    env = (1-np.exp(-2500*u))*(.4*np.exp(-150*u)+.6*np.exp(-5*u))
+    x = .09*noise*env[:, None] + .024*np.sin(2*np.pi*1100*t[:, None])
+    pair = np.stack([render(x, FS, room, AUTO | FULL | d) for d in (0, DYNAMICS)])
+    start = FS//5 + arrival(render, FS, room)
+    high = signal.sosfiltfilt(filt, pair, axis=1)
+    low = signal.sosfiltfilt(signal.butter(4, 2200, fs=FS, output='sos'), pair, axis=1)
+
+    def change(band, a, b):
+        off, auto = band[:, start+a*FS//1000:start+b*FS//1000]
+        return difference(auto, off)
+
+    for ms in DECAY_MS:
+        yield f'treble_{ms}_{ms+10}_ms_dB', change(high, ms, ms+10)
+    yield 'treble_240_430_ms_dB', change(high, 240, 430)
+    yield 'low_240_430_ms_dB', change(low, 240, 430)
 
 
 def spatial_tests(render, rate, room):
@@ -370,10 +425,12 @@ def peak_test(render, rate, room):
     amp = z[np.argmax(abs(z))]
     x[:, 0] = wave*np.cos(.5*np.pi*n + np.pi/4 - np.angle(amp))*1.065/abs(amp)
     # Signal a downstream volume cut in the reference run so the limiter sees headroom.
-    for label, cut in [('with_headroom', .5), ('limited', 0)]:
-        y = render(x, rate, room, cut=cut)
+    raw, limited = (render(x, rate, room, cut=cut) for cut in (.5, 0))
+    for label, y in [('with_headroom', raw), ('limited', limited)]:
         yield f'{label}_sample_dBFS', 20*np.log10(abs(y).max())
         yield f'{label}_peak_dBTP', true_peak(y, 48, len(y)-48)
+    for ear, a, b in zip(('left', 'right'), limited.T, raw.T):
+        yield f'{ear}_gain_dB', difference(a[i:i+128], b[i:i+128])
 
 
 def sustained(render, rate, room, flags):
@@ -408,6 +465,9 @@ def room_tests(render, rate, room):
     direct = y[at-round(.001*rate):at+round(.0025*rate)]
     early = y[at+round(.0025*rate):at+round(.08*rate)]
     late = y[at+round(.08*rate):at+round(.25*rate)]
+    l, r = np.fft.rfft(np.vstack((direct, early)), n=rate, axis=0)[500:4001].T
+    yield 'first_80ms_p95_ear_gap_dB', np.percentile(abs(20*np.log10(abs(l)/abs(r))), 95)
+    yield 'first_80ms_p95_phase_deg', np.percentile(abs(np.angle(l*r.conj(), deg=True)), 95)
     yield 'early_vs_direct_dB', difference(early, direct)
     yield 'late_vs_direct_dB', difference(late, direct)
     for label, section in [('early', early), ('late', late)]:
@@ -418,6 +478,8 @@ def room_tests(render, rate, room):
     left = render(pulse(rate, (1, 0)), rate, room)
     peak = np.argmax(abs(left), axis=0)
     yield 'hard_left_peak_lag_us', (peak[1]-peak[0])*1e6/rate
+    near, far = left[peak[0]-round(.001*rate):peak[0]+round(.0025*rate)].T
+    yield 'hard_left_direct_ear_gap_dB', difference(near, far)
 
 
 def probes(root, out, delays):
@@ -435,6 +497,9 @@ def probes(root, out, delays):
                 record('Preset', sustained(render, rate, room, PRESETS[name]))
                 record('Stage tests', spatial_tests(render, rate, room))
                 record('Peak test', peak_test(render, rate, room))
+                if rate == FS:
+                    record('Room filters', filter_tests(root/version, render, name, room))
+                    record('Treble decay', treble_tests(render, room))
         if version == CURRENT:
             base = {}
             for rate in (44100, FS, 88200, 96000, 176400, 192000, 352800, 384000):
@@ -461,6 +526,8 @@ def summary(out):
 
     music_rows = read('music.csv')
     pink = read('pink.csv')
+    probes = {(name, key): float(value) for v, name, rate, mode, key, value in read('probes.csv')
+              if v == CURRENT and int(rate) == FS and mode in ('Room filters', 'Treble decay')}
     contrast = np.array(read('contrast.csv'), float)
     manifest = json.loads((out/'manifest.json').read_text())
     clips = list(manifest['clips'])
@@ -476,11 +543,14 @@ def summary(out):
         return dict(table=[x[:, 1].max(), np.median(x[:, 2]), np.median(tone)],
                     spread=np.percentile(tone, [10, 90, 100]).tolist())
 
+    def noise_levels(name, mode):
+        noise = np.array([r[3:] for r in pink if r[:2] == [name, mode]], float)
+        return dict(mid=noise[:, 0], side=noise[:, 1])
+
     def series(name, mode):
         x = data(CURRENT, name, 'Preset' if mode == 'Preset' else '115% '+mode)
         a, b, c = np.percentile(x[:, 4:], [10, 50, 90], axis=0)
-        noise = np.array([r[3:] for r in pink if r[:2] == [name, mode]], float)
-        result = dict(**stats(x), lo=a, music=b, hi=c, mid=noise[:, 0], side=noise[:, 1])
+        result = dict(**stats(x), lo=a, music=b, hi=c, **noise_levels(name, mode))
         if mode != 'Preset':
             off = data(CURRENT, name, '115% Off')
             result['pair'] = np.median(x[:, 4:]-off[:, 4:], axis=0)
@@ -488,6 +558,10 @@ def summary(out):
 
     bypass = stats(data('', 'Bypass', ''))
     presets = {name: series(name, 'Preset') for name in ROOMS}
+    components = {name: dict(**noise_levels(name, 'Auto vs 100%'),
+                             correlation=[probes[name, f'reflections_{f}_Hz_r'] for f in OCTAVES],
+                             decay=[probes[name, f'treble_{t}_{t+10}_ms_dB'] for t in DECAY_MS])
+                  for name in ROOMS}
     sets = {}
     for i, mode in enumerate(CONTRAST, 1):
         sets[mode] = {name: series(name, mode) for name in ROOMS}
@@ -496,7 +570,8 @@ def summary(out):
                for v, n, m, _, _ in settings() if m == '100%']
     studio, spatial = (data(CURRENT, name, 'Preset')[:, 3] for name in ROOMS)
     values = dict(hz=HZ, contour=manifest['contour'], f=contrast[:, 0], sets=sets,
-                  presets=presets, history=history, count=len(clips),
+                  presets=presets, history=history, components=components, octaves=OCTAVES,
+                  decay_ms=[t+5 for t in DECAY_MS], count=len(clips),
                   closer=int(np.sum(studio < spatial)))
 
     def numbers(obj):
