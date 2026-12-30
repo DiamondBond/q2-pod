@@ -113,21 +113,30 @@ def sha256(path):
     return h.hexdigest()
 
 
+FETCH_MAX = 64 << 20  # bytes of one download: the largest archive is under a quarter of it
+
+
 def fetch(url, digest, name):
-    """The file at url, downloaded once into the cache and checked against digest."""
+    """The file at url, downloaded once into the cache and checked against digest. One past FETCH_MAX stops there, and
+    no part of a download that fails stays in the cache."""
     path = CACHE/'dl'/name
     if path.exists() and sha256(path) == digest:
         return path
     path.parent.mkdir(parents=True, exist_ok=True)
     print(f'thirdparty: fetching {url}', file=sys.stderr)
     part = path.with_suffix(path.suffix + '.part')
-    with urllib.request.urlopen(url, timeout=600) as r, open(part, 'wb') as f:
-        shutil.copyfileobj(r, f, 1 << 20)
-    got = sha256(part)
-    if got != digest:
-        part.unlink()
-        sys.exit(f'thirdparty: {url} has SHA-256 {got}, expected {digest}')
-    part.rename(path)
+    try:
+        with urllib.request.urlopen(url, timeout=600) as r, open(part, 'wb') as f:
+            while block := r.read(1 << 20):
+                if f.tell() + len(block) > FETCH_MAX:
+                    sys.exit(f'thirdparty: {url} is over {FETCH_MAX >> 20} MB')
+                f.write(block)
+        got = sha256(part)
+        if got != digest:
+            sys.exit(f'thirdparty: {url} has SHA-256 {got}, expected {digest}')
+        part.rename(path)
+    finally:
+        part.unlink(missing_ok=True)
     return path
 
 
