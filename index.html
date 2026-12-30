@@ -162,47 +162,46 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
 
 /* DSE */
 #dsp .head { margin-bottom: 30px; text-wrap: balance; }
-.listening { --sub: #bcbcc2; display: grid; grid-template-columns: 1.14fr 1fr; gap: 32px; padding: 30px; border-radius: 24px; color: #fafafa; background: #101115; }
+.listening { --sub: #c0c1cb; display: grid; grid-template-columns: 1fr 1.05fr; gap: 26px 44px; padding: 32px; border-radius: 24px; color: #fafafa; background: #101115; }
 .sound-field { position: relative; display: flex; flex-direction: column; min-width: 0; }
 .sound-field::before {
   content: ""; position: absolute; inset: 22px 0 0;
   background: radial-gradient(circle, #aacbff45 .7px, transparent 1px) center / 14px 14px;
   mask-image: radial-gradient(ellipse closest-side, #000 30%, transparent);
 }
-.phones { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--sub); }
-.dse { display: flex; flex: none; align-items: center; gap: 6px; margin-inline-end: auto; padding-inline-end: 14px; color: #fafafa; font-size: 13px; font-weight: 700; letter-spacing: .06em; }
+.phones { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; color: var(--sub); }
+.dse { display: flex; align-items: center; gap: 7px; margin-inline-end: auto; color: #fafafa; font-size: 16px; font-weight: 650; letter-spacing: -.02em; }
+.phones > span:last-child { display: flex; align-items: center; gap: 6px; }
 .phones svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; flex: none; }
 #field { position: relative; width: 100%; margin-block: auto; }
-.dse-overview { padding: 20px; border-radius: 16px; background: #1c1c1e; }
-.dse-overview p, .dse-overview dd { margin: 0; line-height: 1.45; text-wrap: pretty; }
-.dse-overview dd { font-size: 15px; color: var(--sub); }
-.dse-overview dd + dd { margin-top: 5px; font-size: 13px; color: #fafafa; }
-.dse-overview dl { margin: 16px 0 0; border-top: 1px solid #373739; }
-.dse-overview dt { margin: 12px 0 2px; font-size: 16px; font-weight: 600; }
+.sound-field p, .dse-overview dd { position: relative; margin: 0; font-size: 16px; line-height: 1.45; text-wrap: pretty; }
+.dse-overview { align-self: center; margin: 0; }
+.dse-overview dd + dd { margin-top: 7px; font-size: 13px; color: var(--sub); }
+.dse-overview dt { margin: 0 0 4px; font-size: 20px; font-weight: 600; letter-spacing: -.02em; }
+.dse-overview dd + dt { margin-top: 18px; padding-top: 16px; border-top: 1px solid #34363e; }
 .dse-overview dt:first-child { color: #9dcaff; }
 .dse-overview dt:last-of-type { color: #c1afff; }
-/* The engine's stages, in signal order. */
-.stages { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 32px; margin: -10px 0 -12px; padding: 14px 0 0; border-top: 1px solid #373739; list-style: none; line-height: 1.4; }
-.stages li { position: relative; margin: 0; }
-.stages li + li::before { content: ""; position: absolute; inset-inline-start: -21px; top: 7px; width: 6px; height: 6px; border: solid var(--sub); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
-:dir(rtl) .stages li + li::before { transform: rotate(-135deg); }
+.stages { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 24px; margin: 0; padding: 20px 0 0; border-top: 1px solid #34363e; list-style: none; line-height: 1.4; }
+.stages li { margin: 0; overflow-wrap: anywhere; }
 .stages b, .stages small { display: block; }
 .stages b { font-size: 14px; font-weight: 600; }
-.stages small { font-size: 13px; color: var(--sub); }
-@media (max-width: 760px) {
-  .stages { grid-template-columns: 1fr 1fr; margin-block: 0; }
-  .stages li + li::before { content: none; }
-}
-.dsp-link { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 24px; margin: 20px 0 0; font-weight: 500; }
-.dsp-link a::after { content: "\a0›"; }
+.stages small { font-size: 13px; color: var(--sub); text-wrap: balance; }
+.dsp-link { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin: 18px 0 0; font-size: 16px; font-weight: 500; }
 .dsp-link a { text-underline-offset: 4px; text-wrap: balance; }
+.dsp-link a:first-child { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.dsp-link svg { flex: none; }
+.dsp-link a:last-child { margin-inline-start: auto; }
+.dsp-link a:last-child::after { content: "\a0›"; }
 @media (max-width: 800px) {
-  .listening { grid-template-columns: minmax(0,1fr); gap: 18px; padding: clamp(16px, 5vw, 30px); }
+  .listening { grid-template-columns: minmax(0,1fr); gap: 22px; padding: clamp(18px, 5vw, 30px); }
   #field { height: clamp(120px, 38vw, 200px); }
+  .stages { grid-template-columns: 1fr 1fr; }
+  .dsp-link a:last-child { margin-inline-start: 0; }
+  .dse-overview { border-top: 1px solid #34363e; padding-top: 16px; }
 }
 @media (max-width: 420px) {
   #dsp .head p:not(.kick) { font-size: 18px; }
-  .dse-overview { padding: 16px; }
+  .dsp-link { font-size: 14px; gap: 12px; }
 }
 
 .store { background: var(--soft); border-radius: 22px; padding: 34px; }
@@ -569,36 +568,37 @@ html:lang(ar) { letter-spacing: normal; }
   <section id="dsp" aria-labelledby="dsp-title">
     <div class="head reveal">
       <h2 id="dsp-title" data-t="dsp">Advanced DSP</h2>
-      <p data-t="dspText">Binaural room simulation for IEMs and headphones.</p>
+      <p data-t="dspText">Let the chorus open up while the singer stays in place.</p>
     </div>
     <div class="listening reveal">
       <div class="sound-field">
         <div class="phones">
-          <span class="dse"><svg width="16" height="16" viewBox="0 0 14 14" aria-hidden="true"><path d="M1 5.5v3M4 3v8M7 .9v12.2M10 3v8M13 5.5v3"/></svg>DSE</span>
-          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16v-4a9 9 0 0 1 18 0v4M3 15a2 2 0 0 1 2-2h2v8H5a2 2 0 0 1-2-2zm18 0a2 2 0 0 0-2-2h-2v8h2a2 2 0 0 0 2-2z"/></svg>
-          <span data-t="dspPhones">Headphones &amp; IEMs</span>
+          <span class="dse"><svg width="18" height="18" viewBox="0 0 14 14" aria-hidden="true"><path d="M1 5.5v3M4 3v8M7 .9v12.2M10 3v8M13 5.5v3"/></svg>Diamond Sound Engine</span>
+          <span><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16v-4a9 9 0 0 1 18 0v4M3 15a2 2 0 0 1 2-2h2v8H5a2 2 0 0 1-2-2zm18 0a2 2 0 0 0-2-2h-2v8h2a2 2 0 0 0 2-2z"/></svg><span data-t="dspPhones">Headphones &amp; IEMs</span></span>
         </div>
         <canvas id="field" width="960" height="440" aria-hidden="true"></canvas>
+        <p data-t="dseIntro">DSE uses measurements from the University of Surrey’s listening room to model how two speakers sound at each ear.</p>
       </div>
-      <div class="dse-overview">
-        <p data-t="dseIntro">DSE uses real room measurements to recreate the sound of two speakers in front of you.</p>
-        <dl>
-          <dt>DSE Studio</dt>
-          <dd data-t="dspRoom">A focused reference sound with close, centred vocals.</dd>
-          <dd data-t="dseStudioSettings">Smart Width Auto · Dynamics Off · Spectral Contrast Off</dd>
-          <dt>DSE Spatial</dt>
-          <dd data-t="dspWide">A more immersive sound with a wider stage, greater depth and room ambience.</dd>
-          <dd data-t="dseSpatialSettings">Smart Width Auto · Dynamics Auto · Spectral Contrast Full</dd>
-        </dl>
-      </div>
-      <ol class="stages">
-        <li><b>Smart Width</b><small data-t="dseWidth">Wider edges, stable centre</small></li>
-        <li><b>Dynamics</b><small data-t="dseDynamics">Stronger attack and transients</small></li>
-        <li><b data-t="dsePresets">Presets</b><small>Studio · Spatial</small></li>
-        <li><b data-t="dseLimiter">Peak limiter</b><small data-t="dseLimit">Controls peaks, prevents clipping</small></li>
-      </ol>
+      <dl class="dse-overview">
+        <dt>Studio</dt>
+        <dd data-t="dspRoom">Favours early reflections and stays closer to the recording’s tonal balance.</dd>
+        <dd data-t="dseStudioSettings">Smart Width Auto · Dynamics Off · Spectral&nbsp;Contrast Off</dd>
+        <dt>Spatial</dt>
+        <dd data-t="dspWide">Adds depth and eases back on reflections when the recording already has a long decay.</dd>
+        <dd data-t="dseSpatialSettings">Smart Width Auto · Dynamics Auto · Spectral&nbsp;Contrast Full</dd>
+      </dl>
+      <ul class="stages">
+        <li><b>Smart Width</b><small data-t="dseWidth">Adapts across 23 bands</small></li>
+        <li><b>Dynamics</b><small data-t="dseDynamics">Lifts softer drum hits</small></li>
+        <li><b>Spectral Contrast</b><small data-t="dseContrast">Shapes treble above 2.5&nbsp;kHz</small></li>
+        <li><b data-t="dseLimiter">Peak limiter</b><small data-t="dseLimit">Targets −1 dBTP</small></li>
+      </ul>
     </div>
-    <p class="dsp-link"><a href="guide/#dsp" data-t="dspGuide">Recommended DSP pipeline</a> <a href="dse/studio-and-spatial.html" data-t="dspReport">Studio and Spatial measurements</a></p>
+    <div class="dsp-link">
+      <a href="dse/studio-and-spatial.html"><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3v14h16M5 12l4-5 4 3 5-7"/></svg><span data-t="dspReport">Studio &amp; Spatial measurements</span></a>
+      <a href="dse/studio-and-spatial.pdf" type="application/pdf">PDF ↓</a>
+      <a href="guide/#dsp" data-t="dspGuide">Recommended DSP pipeline</a>
+    </div>
   </section>
 
   <section id="apps">

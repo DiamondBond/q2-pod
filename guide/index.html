@@ -914,7 +914,7 @@
       <tr><td>Smooth Crossfade</td><td>Appears only when Crossfade is on. Eases the start and end of each fade without changing its length. Off by default.</td></tr>
       <tr><td><a href="#resume-skip">Resume &amp; Skip</a></td><td>Choose where to resume and whether to continue into the next folder or album.</td></tr>
       <tr><td><a href="#volume">Volume</a></td><td>Set the volume limit, starting volume, gain, ReplayGain and Night Listening.</td></tr>
-      <tr><td><a href="#dse">DSE</a></td><td>Choose Studio or Spatial, adjust width and dynamics, or try Spectral Contrast.</td></tr>
+      <tr><td><a href="#dse">DSE</a></td><td>Adjust width, dynamics and Spectral Contrast with or without a room.</td></tr>
       <tr><td><a href="#channels">Channels</a></td><td>Adjust balance, listen in mono, set Crossfeed or Stereo Width, or swap left and right.</td></tr>
       <tr><td><a href="#audio-output">Audio Output</a></td><td>Choose how the Q2 sends sound to your headphones or another device.</td></tr>
       <tr><td><a href="#libset">Library &amp; Folders</a></td><td>Choose views, rows, tags, sorting and folder options. See Chapter 9.</td></tr>
@@ -971,15 +971,15 @@
     <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
     <tbody>
       <tr><td>DSE</td><td>DSE starts <b>Off</b>. <b>Paused</b> means <a href="#channels">Crossfeed</a> is playing instead. Lower the volume before switching DSE off, as the level can rise.</td></tr>
-      <tr><td>Presets</td><td>Each switch loads the preset’s settings. <b>Studio</b> keeps vocals close and centred with Smart Width Auto, Dynamics Off and Spectral Contrast Off. <b>Spatial</b> adds depth and ambience with Smart Width Auto, Dynamics Auto and Spectral Contrast Full range. Spatial remembers if you turn Dynamics off.</td></tr>
+      <tr><td>Presets</td><td>Choose <b>Off</b> to remove the room and keep using Smart Width, Dynamics and Spectral Contrast. Leave <b>DSE</b> on. <b>Studio</b> keeps vocals close and centred with Smart Width Auto, Dynamics Off and Spectral Contrast Off. <b>Spatial</b> adds depth and ambience with Smart Width Auto, Dynamics Auto and Spectral Contrast Full range. Spatial remembers if you turn Dynamics off.</td></tr>
       <tr><td>Stereo Width</td><td>Turn the wheel or drag from 50% to 150% in 5% steps. Try 80% for a narrower stage or 100% for the original width. Centre or Return saves the change. Smart Width Auto locks the slider in both DSE and <a href="#channels">Channels</a>.</td></tr>
       <tr><td>Smart Width</td><td><b>Auto</b> adjusts width throughout playback, in any play order. Its limit ranges from 100% to 130%. In Spatial it can reach 150% for detail at the sides around 1–4.5 kHz. <b>On</b> uses your percentage as the limit above 100%. Both modes protect the centre and ease off on nearly mono and very wide recordings. <b>Off</b> applies your percentage directly.</td></tr>
       <tr><td>Dynamics</td><td>Cycle through <b>Off → Auto → Low → High</b>. Low brings out the start of a drum hit under a sustained note. Auto adds up to the same lift and backs off when peaks already stand out. In Spatial, Auto also softens the extra treble and reflections on sharp hits such as cymbal crashes. High gives attacks a stronger lift.</td></tr>
       <tr><td>Spectral Contrast</td><td><b>Full range</b> adds small peaks and dips from 2.5 to 20 kHz. <b>Presence only</b> stops at 7.075 kHz. Choose <b>Off</b> for neither. You can adjust this with DSE off and hear it when you turn DSE on.</td></tr>
     </tbody>
   </table>
-  <p>On Q2 Pod 2.1.5, <b>Presets</b> replaces <b>Room</b>. New players start with <b>Spatial</b> selected. If you had Room set to Off, DSE starts off with Spatial ready for next time. Other saved settings stay in place until you switch presets.</p>
-  <p>Smart Width Auto keeps your manual percentage for when you choose On or Off. Until you save one, the slider shows <b>115% in Studio</b> and <b>130% in Spatial</b>. A saved percentage follows you across presets and outputs.</p>
+  <p>On Q2 Pod 2.1.5, <b>Presets</b> replaces <b>Room</b>. New players start with <b>Spatial</b> selected. If you had Room set to Off, Presets stays Off.</p>
+  <p>Smart Width Auto keeps your manual percentage for when you choose On or Off. Until you save one, the slider shows <b>115% in Studio or Off</b> and <b>130% in Spatial</b>. A saved percentage follows you across presets and outputs.</p>
   <p>You can change presets with DSE off or paused. Smart Width is shared with <a href="#channels">Channels</a>. Your regular Dynamics setting stays in use until DSE resumes.</p>
   <p>Rooms work with stereo music at 44.1, 48, 88.2, 96, 176.4, 192, 352.8 and 384 kHz. Playback stays at the original rate. Other rates play without the room effect.</p>
   <div class="note"><p>Leave <b>Crossfade</b> off. Turning on or resuming DSE switches <b>Night Listening</b> and <b>Mono Audio</b> off.</p></div>
@@ -1512,7 +1512,7 @@ ffmpeg -ss HH:MM:SS -i book.m4b -map 0:a -c copy "book part 2.m4b"</pre>
   <div class="sec">
   <h3 id="sound-shortcuts">Sound shortcuts</h3>
   <p>In <a href="#settings-controls">System settings → Controls → Shortcut Gesture</a>, choose <b>DSP Panel</b>. Press and release <b>Centre + Return</b> to open four controls over your current screen. Tap a control or turn the wheel and press Centre. The outline follows the wheel. A control lights up while its effect is active.</p>
-  <p>The wheel starts on <b>EQ</b> at the top. Turn clockwise for <b>Smart Width</b> on the right, <b>Dynamics</b> at the bottom and <b>DSE</b> on the left. Tap <b>DSE</b> to resume your selection if DSE is off or paused. While DSE is on, each tap switches between the Studio and Spatial presets. Hold <b>DSE</b> on the screen or hold Centre with DSE selected to open <a href="#dse">Playback → DSE</a>, even when the tile reads <b>Bypassed</b>. You can turn DSE off there or with <b>Toggle Surround</b>. Press Return to see your changes on the panel.</p>
+  <p>The wheel starts on <b>EQ</b> at the top. Turn clockwise for <b>Smart Width</b> on the right, <b>Dynamics</b> at the bottom and <b>DSE</b> on the left. Tap <b>DSE</b> to resume your selection if DSE is off or paused. With Presets set to Off, the active tile reads <b>On</b>. Tap it for Studio. Further taps switch between Studio and Spatial. Hold <b>DSE</b> on the screen or hold Centre with DSE selected to open <a href="#dse">Playback → DSE</a>, even when the tile reads <b>Bypassed</b>. You can turn DSE off there or with <b>Toggle Surround</b>. Press Return to see your changes on the panel.</p>
   <p>Tap <b>EQ</b> or press Centre once to switch EQ off or back on. Hold <b>EQ</b> on the screen or hold Centre with EQ selected to open <a href="#eq3">Presets</a>. Your saved presets come first.</p>
   <p>Tap <b>Smart Width</b> to compare On or Auto with Off at your saved percentage. Hold the tile or hold Centre with it selected to adjust <a href="#channels">Stereo Width</a>. In Auto, the player shows where to switch back to manual control. Choosing On at 100% or below opens the slider. Tap a <b>Bypassed</b> control to see why it’s unavailable.</p>
   <p>The panel closes after five seconds of inactivity. You can also press Return or Centre + Return, tap × or tap outside it. The DSE settings, preset list and width slider stay open until you finish.</p>
