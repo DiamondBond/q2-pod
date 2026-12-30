@@ -6,6 +6,7 @@ import ctypes as C
 import pytest
 
 from conftest import O, Config, Deques, block, rgba
+from test_bidi import bidi, word  # noqa: F401 (word: stock's visual copy)
 from test_card_theme import DST, card, theme_file  # noqa: F401 (card: fixture)
 from test_lockscreen import WALLS, AURORA, Bitmaps, Window, draws, handlers, readable
 from test_upnext import Low
@@ -845,6 +846,31 @@ def test_a_wide_glass_clock_leaves_room_for_pm_and_the_date(fw, mcl, now, queue)
     x, _, w, _ = boxes['ampm']
     assert boxes['time'][0] >= 0 and x + w <= (boxes['date'][0] if queue else 375)
     assert sizes[1] < sizes[0] and sizes[1] * 0.56 * 5 <= boxes['time'][2]
+
+
+@pytest.mark.parametrize('style', ['0', '1', '3'])
+def test_the_slider_shapes_the_unlock_prompt_once_for_the_track_and_shine(fw, mcl, now, lang, word, style):
+    lang.files[COPY] = lines(('slide to unlock', 'slide to unlock', word))
+    g = Glance(fw, mcl, queue=1, LOCKSLIDER=style, LANG='de')
+    lcd = Lcd(fw)
+    lcd.paint(fw, g['slider'])
+    if style != '0':
+        for _ in range(20):
+            assert shine(fw) == RET_REPEAT
+    lcd.paint(fw, g['slider'])
+    assert len(lcd.texts) == (2 if style == '0' else 5)
+    assert all(text == word[::-1] for text, *_ in lcd.texts)
+    assert len(fw.calls('bidi_log2vis')) == 1
+
+
+def test_glass_keeps_the_original_prompt_when_stock_cannot_shape_it(fw, mcl, now, lang):
+    words = 'اسحب لفتح القفل'
+    lang.files['/mnt/data/q2-lang-ar.tsv'] = lines(('slide to unlock', 'slide to unlock', words), name='العربية')
+    bidi(fw, result=-1)
+    g = Glance(fw, mcl, queue=1, LOCKSLIDER='3', LANG='ar')
+    lcd = Lcd(fw)
+    lcd.paint(fw, g['slider'])
+    assert lcd.texts[0][0] == words and len(fw.calls('bidi_deinit')) == 1
 
 
 def test_a_long_glass_unlock_translation_fits_beside_the_knob(fw, mcl, now, lang):

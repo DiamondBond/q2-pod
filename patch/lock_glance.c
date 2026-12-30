@@ -79,6 +79,7 @@ static struct {
      * the words' width; a finger on the knob (drag, drag_dx its x less the knob's), and unlocking
      * under way (step) */
     widget_t *slider;
+    unsigned rtl[64]; /* the short unlock prompt in visual order, empty for left-to-right text */
     int knob, shine, words_x, words_w, drag, drag_dx, step;
     unsigned wheel_at; /* Wheel Unlocks: the last tick that moved the knob, 0 none since */
     unsigned shine_timer;
@@ -463,9 +464,14 @@ void glance_init(widget_t *win, widget_t *img, int picture, void *full) {
                                              G.right - G.x, G.track_h);
     if (gl.slider && gl.bare) widget_set_visible(gl.slider, 0, 0);
     gl.words = gl.slider ? new_label(gl.slider) : 0; /* the words' text alone: the slider draws */
+    gl.rtl[0] = 0;
     if (gl.words) {
         widget_set_text_utf8(gl.words, tr("slide to unlock"));
         widget_set_visible(gl.words, 0, 0);
+        /* Shape once on opening. The track and every band of shine draw the same text. */
+        const unsigned *s = widget_get_text(gl.words);
+        unsigned n = wide_len(s);
+        if (n < sizeof gl.rtl / sizeof *gl.rtl && bidi_visual(s, n, gl.rtl)) gl.rtl[n] = 0;
     }
     /* the flip's veil, over everything, last: it takes no touch */
     gl.veil = widget_factory_create_widget(widget_factory(), "view", top, 0, 0, GL_W, GL_H);
@@ -532,7 +538,7 @@ static void paint_picture(canvas_t *canvas) {
  * words brighter inside its bands, the innermost brightest, on the words alone. Glass, the larger
  * layout: lock_glass.c's pill, its own knob, and Classic's shine on the ink. */
 static void paint_slider(canvas_t *canvas) {
-    const unsigned *words = gl.words ? widget_get_text(gl.words) : 0;
+    const unsigned *words = gl.rtl[0] ? gl.rtl : gl.words ? widget_get_text(gl.words) : 0;
     int pale = ipod_light();
     unsigned n = wide_len(words), ink = flip_if(pale, 0xffffffu), on = flat_on();
     int tw = G.right - G.x, th = G.track_h, kw = LOOK.knob_w, kh = LOOK.knob_h;
