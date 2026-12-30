@@ -411,7 +411,7 @@ def test_compact_glass_home_insets_the_menu_and_keeps_the_art_in_place(fw, card,
     h.open(fw)
     width = 375 if full else O['HOME_SPLIT_W']
     assert ui.at(h.main) == (0, 10, width, 256)
-    assert ui.at(h.sets)[1] == 10 and ui.at(label)[0] == 36
+    assert ui.at(h.sets)[1] == 10 and ui.at(label)[0] == (36 if full else 34)
     assert ui.at(h.art) == (187, 0, 188, 294)
     canvas = Canvas(fw)
     box = (C.c_int * 4)(6, 1, width - 12, 30)
@@ -419,6 +419,48 @@ def test_compact_glass_home_insets_the_menu_and_keeps_the_art_in_place(fw, card,
         h.view, canvas.p, box, 13, 0)
     assert bounds(canvas) == (24, 1, 351 if full else 181, 31)
     inside_bezel((r[:4] for r in canvas.fills), top=36)
+
+
+@pytest.mark.parametrize('mark', [b'', b'home mark chevron', b'home mark none', b'home mark dot', b'home mark prompt'])
+def test_split_glass_home_fits_now_playing_before_the_chevron(fw, card, mcl, st, mark):
+    from fontTools.ttLib import TTFont
+    from conftest import ROOT, Deques
+    from test_nav_painters import Canvas as RowCanvas, Ui as Menu
+    card.files[PAIR] = theme_file(b'name Day', b'base compact', b'pair pictures', b'color bg #ffffff',
+                                 b'home mark chevron')
+    picked(fw, card, {}, lines=GLASS + (mark, b'pair day', b'page home_page', b'font btn_playing 23'), HOME=0, LIGHT=0)
+    fw.var('fw_ctx_mcl_pdeqplaylist', C.c_void_p).value = Deques(fw).new([1])
+    ui = Menu(fw)
+    win = ui.window('home_page', (0, 26, 375, 294))
+    menu = ui.add('list_view', win, (0, 0, 375, 256), 'list_view_home')
+    view = ui.add('scroll_view', menu, (0, 0, 375, 256), 'scroll_view_home')
+    view.byte_at(O['VIEW_VERTICAL']).value = 1
+    row = ui.add('view', view, (0, 0, 375, 32), 'btn_playing')
+    label = ui.add('hscroll_label', row, (39, 0, 303, 32), 'label_playing')
+    ui.set_text(label, 'Now Playing')
+    tap = ui.add('image', row, row.box, 'img_playing').clickable()
+    home = fw.var('coverflow_home__home', cover.Home)
+    home.win, home.list, home.view, home.art = win.addr, menu.addr, view.addr, ui.add('image', win).addr
+    fw.fn('coverflow_home_layout', None)()
+    assert row.visible and tap.box == (0, 0, 187, 32) and ui.text(label) == 'Now Playing'
+    assert label.props['style:normal:font_name'] == 'bold' and label.props['style:normal:font_size'] == 23
+    # AWTK rounds each glyph advance separately and keeps 2 px on each side of an hscroll_label.
+    with TTFont(ROOT/'assets/fonts/LiberationSans-Bold.ttf') as face:
+        scale = 23 / (face['hhea'].ascent - face['hhea'].descent)
+        cmap = face.getBestCmap()
+        advance = sum(int(face['hmtx'][cmap[c]][0] * scale + .5) for c in label.text)
+    x, _, width, _ = label.box
+    left, right = x + 2, x + width - 2
+    assert left == 36 and advance <= right - left
+    # A light palette can switch to a chevron without laying out the labels again.
+    st('light').value = 1
+    fw.fn('card_theme_light', None)()
+    canvas = RowCanvas(fw)
+    canvas.art['list_into'] = (50, 50)
+    st('sel_w', C.c_void_p).value, st('sel_y').value = view.addr, 16
+    fw.fn('navigation__paint_chevrons', None, C.c_void_p, C.c_void_p)(view.addr, canvas.addr)
+    assert right + 4 <= min(px for px, _ in canvas.px)
+    assert max(px for px, _ in canvas.px) < 181  # inside the highlight
 
 
 @pytest.mark.parametrize('width, height, radius, right', [(301, 48, 13, 295), (300, 48, 13, 300),

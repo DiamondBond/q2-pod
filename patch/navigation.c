@@ -1614,7 +1614,7 @@ static void paint_chevrons(widget_t *w, canvas_t *canvas) {
                           (home ? (ipod_home() == 1 ? HOME_FULL_CHEVRON_SHIFT : HOME_CHEVRON_SHIFT)
                                 : 0);
             int cy = home ? st.sel_y : r.y + r.h / 2;
-            if (home && card_theme_raised() && ipod_home() != 1) cx -= 5;
+            if (home && card_theme_raised() && ipod_home() != 1 && !compact_glass()) cx -= 5;
             if (card_theme_glass())
                 glass_chevron(canvas, cx, cy, st.sel_w == w && i == st.sel_row, mc);
             else if (mc) {

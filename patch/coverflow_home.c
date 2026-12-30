@@ -1314,7 +1314,13 @@ static void home_width(widget_t *w, int outer, int inner, int x, int end, int de
         /* home_list already caps the list and its scroll view at eight rows. */
         if (compact_glass()) {
             y = GLASS_MENU_TOP;
-            if (x < GLASS_MENU_TEXT) x = GLASS_MENU_TEXT;
+            if (outer == HOME_SPLIT_W) {
+                /* Keep one column across palette changes. With the label's 2 px margins,
+                 * 125 px fit from x 36, leaving 4 px before the chevron at x 165. */
+                x = GLASS_MENU_TEXT - 2;
+                end = 24;
+            } else if (x < GLASS_MENU_TEXT)
+                x = GLASS_MENU_TEXT;
         }
     }
     if (depth == 2 && P(w, W_PARENT) == home.view) {
