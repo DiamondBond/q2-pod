@@ -1649,6 +1649,31 @@ static void effects(void) {
     assert(!unlink(PEQ_ACTIVE));
 }
 
+/* Casting without a hold releases the renderer. Match the room's level
+ * from the first local frame, even while its filters are loading. */
+static void cast_resume(void) {
+    cast_tap *t = (cast_tap *)map_words(CAST_FILE, sizeof(cast_tap) / sizeof(int));
+    t->magic = CAST_MAGIC;
+    t->size = sizeof *t;
+    t->volume = -1;
+    for (int id = ROOM_SPATIAL; id < ROOM_LIMIT; ++id) {
+        track(CAST_RATE, mode(id));
+        t->mute = 1;
+        for (int i = 0; i < 12; ++i) {
+            t->want = CAST_CLOCK(now_ns());
+            assert(play(4096, .5f) == 4096);
+        }
+        assert(!d->room && !pcm[0]);
+        t->mute = 0;
+        assert(play(1024, .5f) == 1024);
+        float gain = id == ROOM_DIRECT ? .5012f : .39810717f;
+        assert(fabsf(pcm[0] + .5f * gain) < 1e-6f);
+        settled(id);
+        assert(!ramp_on(&d->fallback));
+        stop();
+    }
+}
+
 int main(void) {
     feed = flag(CROSSFEED_FILE);
     for (int part = 0; part < 2; ++part) {
@@ -1754,6 +1779,7 @@ int main(void) {
         mono_join(id, 48000);
         mono_join(id, 44100);
     }
+    cast_resume();
     assert(!room_prepare(room_key(48000 * 16, ROOM_SPATIAL))); /* beyond the final half-band stage */
     return 0;
 }

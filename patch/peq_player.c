@@ -1000,6 +1000,12 @@ static af_data *play(af_instance *af, af_data *data) {
         /* A successful hold already cleaned the source before copying it. */
         if (filtering && !want) clean_pcm(data->audio, frames, data->nch);
         int skip = mute && !want;
+        /* A mute without a hold can release the room. Resume at its
+         * fallback level until the replacement's delay has filled. */
+        if (cs.skipped && !skip && stereo && !mixed && surround && !s->stereo.room) {
+            s->stereo.started = 0;
+            s->stereo.fallback.choice = 1;
+        }
         cs.skipped = skip;
         if (skip) quiet = night.on = 0;
         unsigned enabled = !mute && eq ? frames : 0;
