@@ -2945,7 +2945,7 @@ def test_folder_cover_what_it_can_t_list_is_stock_s_song_alone(fw, track):
     assert tried == [track] and not listing.opens
 
 
-def test_art_keys_a_card_of_more_covers_than_the_first_array_holds_lists_every_one_sorted(fw):
+def test_art_keys_lists_a_mixed_cache_once_and_sorts_the_unsigned_keys(fw):
     # more than 2 * 1,024, so the array doubles twice; the keys come in no order, about half above 0x7fffffff
     keys = random.Random(5).sample(range(1 << 32), 2600)
     names = [b'%08x.jpg' % k for k in keys]
@@ -2957,11 +2957,11 @@ def test_art_keys_a_card_of_more_covers_than_the_first_array_holds_lists_every_o
     listing = Listing(fw, names)
     n = C.c_uint()
     found = fw.fn('art_keys', C.POINTER(C.c_uint), C.POINTER(C.c_uint))(r(n))
-    assert found
-    got = found[:n.value]
-    libc.free(found)
-    assert n.value == len(keys) and got == sorted(keys)
-    assert listing.opens == [b'/mnt/mmc/.coverflow']  # the one listing
+    try:
+        assert found and n.value == len(keys) and found[:n.value] == sorted(keys)
+    finally:
+        libc.free(found)
+    assert listing.opens == [b'/mnt/mmc/.coverflow'] and len(fw.calls('fw_closedir')) == 1
 
 
 def player_rig(fw, id3_path=b'/m/a.mp3', artist=b'Art', album=b'Alb'):
