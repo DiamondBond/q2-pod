@@ -1106,8 +1106,10 @@ static af_data *play(af_instance *af, af_data *data) {
             if (xf.peak_mode != mode) xf.first_peak = 1;
             xf.peak_mode = mode;
         }
+        /* A rendered room in the hold already proves the SIMD meter
+         * can run, even if the incoming rate cannot load a room. */
         eq_limit(data->audio, frames, data->nch, data->rate, room, enabled, mix_left,
-                 !s->stereo.unavailable, mix_left && dse, more);
+                 dse || !s->stereo.unavailable, mix_left && dse, more);
         if (cast) cast_tap_block(cast, s, data->audio, frames, data->nch, data->rate);
         tap(data->audio, frames, data->nch, data->rate);
         if (mute) memset(data->audio, 0, (unsigned)data->len);

@@ -1278,6 +1278,36 @@ static void crossfade_peak(int id, const float *wave, int dry, float volume) {
     peq_volume = 1;
 }
 
+/* A 32 kHz track cannot load the room. Its 8 kHz tone still adds to
+ * the one in the resampled tail, with the crest between samples. */
+static void fallback_peak(void) {
+    *fade = 1000;
+    track(48000, mode(ROOM_DIRECT));
+    peq_pts = 10 - 24 * 4096.0 / rate;
+    for (int song = 0; song < 2; ++song) {
+        for (int n = 0; n < (song ? 8 : 24) * 4096; n += 4096) {
+            for (int i = 0; i < 4096; ++i) {
+                pcm[2*i] = 1.72 * cos(2*M_PI*8000*(n+i)/rate + M_PI/4);
+                pcm[2*i+1] = 0;
+            }
+            peq_pts += 4096.0 / rate;
+            af_data data = {pcm, sizeof pcm, rate, 2, 0x1d, 4};
+            assert(af.play(&af, &data) == &data);
+            if (song && n <= 16000 && n + 4096 > 16000) {
+                int at = 2 * (16000 - n);
+                float peak = hypotf(pcm[at], pcm[at+2]);
+                assert(d->unavailable && peak > .88f && peak <= x_ceiling);
+            }
+        }
+        if (!song) {
+            af.uninit(&af);
+            *fade = 0;
+            track(32000, mode(ROOM_DIRECT));
+        }
+    }
+    stop();
+}
+
 /* A volume rise during the hold exposes a peak between samples before
  * the next track starts. It must stay level as newer renders arrive. */
 static void hold_peak(int id, const float *wave) {
@@ -1829,6 +1859,7 @@ int main(void) {
     }
     fade_attack(0);
     fade_attack(1);
+    fallback_peak();
     linked_attack();
     limiter_batches(44100);
     limiter_batches(384000);
