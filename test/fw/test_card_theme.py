@@ -682,11 +682,31 @@ def test_a_theme_can_set_the_bar_across_layouts_without_saving_either_bar_choice
 
 
 @pytest.mark.parametrize('line', [b'playing left', b'playing lock', b'playing lock  left', b'playing lock left ',
-                                  b'playing bar', b'playing bar auto', b'playing bar on '])
+                                  b'playing bar', b'playing bar auto', b'playing bar on ',
+                                  b'playing state', b'playing state auto', b'playing state off '])
 def test_a_preset_or_incomplete_lock_leaves_the_layout_alone(fw, card, line):
     card.files[DST] = theme_file(line)
     start(fw, THEME=INDEX['minimal'], NPCENTRED=1)
     assert fw.fn('np_layout', C.c_int)() == 1 and TRY not in card.files
+
+
+@pytest.mark.parametrize('lines, base, want', [
+    ((b'playing state off',), 255, 0),
+    ((b'playing state on',), 0, 255),
+    ((b'playing state off', b'playing state on'), 0, 255),
+    ((b'playing state on', b'playing state off'), 255, 0),
+    ((), 255, 255),
+    ((), 0, 0),
+])
+def test_playing_state_overrides_the_themes_art_glyph_opacity(fw, card, lines, base, want):
+    card.files[DST] = theme_file(*lines, nl=b'\r\n')
+    appearance(fw, Ui(fw), 'Now Playing', THEME=b'%d' % INDEX['modern'], NPCENTRED=b'0')
+    assert fw.fn('card_theme_state_op', C.c_int, C.c_int)(base) == want
+    if lines:
+        assert card.files[TRY] == b'1' and fw.fn('card_theme_on', C.c_int)() == 1
+    del card.files[DST]
+    fw.fn('card_theme_load', None)()
+    assert fw.fn('card_theme_state_op', C.c_int, C.c_int)(base) == base
 
 
 def test_under_classic_only_the_battery_row_is_the_card_themes(fw, card):

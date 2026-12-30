@@ -848,7 +848,9 @@ background and the status bar. `np_click` updates the rows only after the write 
 
 In a card theme's `theme.txt`, `playing lock left` or `playing lock centred` fixes the
 layout while the theme is active. Independently, `playing bar on` or `playing bar off`
-sets the status bar for both layouts. `np_options` applies the last valid line of each
+sets the status bar for both layouts, and `playing state off` or `playing state on`
+hides or shows the album-art play/pause glyph (`img_playstate`) while keeping its tap
+target active (`hide img_cover` still hides it). `np_options` applies the last valid line of each
 kind. Pressing a locked row says “Set by theme”. Changes to other rows start from
 `np_saved`, so neither lock overwrites the listener's choices. For a default the user
 can change, an installed theme can still use `playing left`, `playing centred` or

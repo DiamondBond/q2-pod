@@ -29,7 +29,7 @@ static struct card_theme {
     int battery, store, caps, home_mark, listed, raw;
     char name[CT_NAME], names[CT_ACCENTS][CT_ACCENT_NAME];
     unsigned char round[3], stock_switch, no_arrows, album_px, menu_backdrop, keep_icons, bar_lock,
-        glass, raised, album_header, transitions, popup;
+        state_lock, glass, raised, album_header, transitions, popup;
     int panel_style; /* 1 + PAGES_*, 0 follows the base */
     int playing;     /* 1 + NP_* for a fixed layout, 0 follows Appearance */
     const char *note;
@@ -262,6 +262,10 @@ static int card_theme_parse(char *text, unsigned n) {
             ct.bar_lock = NP_LEFT_FULL;
         else if (line(q, "playing bar on"))
             ct.bar_lock = NP_CENTRED_BAR;
+        else if (line(q, "playing state off"))
+            ct.state_lock = 1;
+        else if (line(q, "playing state on"))
+            ct.state_lock = 2;
         else
             card_rule_line(q);
     }
@@ -273,7 +277,7 @@ static void drop(int all) {
     ct.accent = ct.bg = ct.caps = ct.icon_tint = ct.home_mark_color = ct.sel_text = ct.raw = 0;
     ct.base = 0; /* rebuild the cached row even when the base scheme stays the same */
     ct.home_mark = ct.listed = ct.stock_switch = ct.no_arrows = ct.album_px = ct.menu_backdrop = 0;
-    ct.panel_style = ct.playing = ct.keep_icons = ct.bar_lock = 0;
+    ct.panel_style = ct.playing = ct.keep_icons = ct.bar_lock = ct.state_lock = 0;
     memset(ct.round, 0, sizeof ct.round);
     memset(ct.col, 0, sizeof ct.col);
     memset(ct.panel_col, 0, sizeof ct.panel_col);
@@ -483,7 +487,7 @@ static int panel_used(void) {
  * ponytail: a lone fade line shows and isn't seen here; it needs a test in theme_motion.c. */
 static int look_used(void) {
     return (ct.accent | ct.bg | ct.caps | ct.icon_tint | ct.home_mark | ct.playing | ct.bar_lock |
-            ct.no_arrows | ct.album_px | ct.round[0] | panel_used()) != 0;
+            ct.state_lock | ct.no_arrows | ct.album_px | ct.round[0] | panel_used()) != 0;
 }
 /* settings_read, once, before the first frame: the /mnt/data copy (the card may mount later), the
  * pick's while THEME_ID names one and its base is the theme (else it goes: a Reset, a cut pick,
@@ -748,6 +752,9 @@ int card_playing_layout(void) {
 }
 int card_theme_keep_icons(void) { return ct.keep_icons; }
 int card_theme_bar_locked(void) { return ct.bar_lock != 0; }
+int card_theme_state_op(int base) {
+    return ct.state_lock == 1 ? 0 : ct.state_lock == 2 ? 255 : base;
+}
 
 /* The card theme sets Accent while it supplies one, but a list of its own, which Accent picks
  * among, and Light Mode for a single fixed page.
