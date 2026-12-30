@@ -25,6 +25,7 @@ from build import STARTUP
 # Headless Q2 framebuffer for the packaged q2startup. Report each page flip without
 # penalising the emulated decoder for running more slowly than a physical player.
 FRAMEBUFFER = r'''
+#include <grp.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -32,6 +33,10 @@ FRAMEBUFFER = r'''
 __attribute__((constructor)) static void player_only(void) { unsetenv("LD_PRELOAD"); }
 int clock_gettime(clockid_t id, struct timespec *t) { t->tv_sec = t->tv_nsec = 0; return 0; }
 int usleep(useconds_t delay) { return 0; }
+/* the namespace has root alone: the child's change of user, answered here */
+int setgroups(size_t n, const gid_t *groups) { return n != 0; }
+int setgid(gid_t id) { return id != 1000; }
+int setuid(uid_t id) { return id != 1000; }
 int ioctl(int fd, unsigned cmd, unsigned *v) {
     switch (cmd) {
     case 0x4600: /* FBIOGET_VSCREENINFO */
