@@ -20,7 +20,8 @@
  * recoveries in the two lowest bands and pairs with bass harmonics.
  * Steady the reflections of separated notes across band boundaries
  * and follow slow beats across the harmonics of sustained notes.
- * Steady the bass pan and reflections of harmonically dense chords. */
+ * Steady the bass pan and reflections of harmonically dense chords
+ * and bass notes with a fixed phase difference. */
 
 /* The bass drum needn't make the voice louder to count as an attack.
  * A decaying peak rejects repeated cycles. A note sliding between bands
@@ -84,17 +85,50 @@ enum { PAIR_RADIUS = 3, PAIR_LINES = 2 * PAIR_RADIUS + 1 };
  * by total power squared still detects two distinct pans. It vanishes
  * for a single source with a fixed pan or phase. Cap this extra cue so
  * one hop alone stays below the .001 threshold. */
-static float pair_motion(const spatial *x, float *mean, float turn, double l, double r,
-                         double re, double im, float scale) {
-    float phase = (float)im * scale;
-    /* A quieter note can take two seconds to turn through one cycle.
-     * Compare against an 86 ms average so the change survives the turn. */
-    *mean = analysis_sample(*mean + hop_step(x, .06f) * (phase - *mean));
-    float change = __builtin_fabsf(phase - *mean);
+static float pair_split(double l, double r, double re, double im, float scale) {
     double split = (l * r - re * re - im * im) * scale * scale;
     if (split > .01) split = .01;
-    if (split > change && split > 1e-18) change = split;
-    return track_power(x, turn, change, .04f);
+    return split > 1e-18 ? split : 0;
+}
+
+static float pair_change(const spatial *x, float *mean, float value, float step) {
+    *mean = analysis_sample(*mean + hop_step(x, step) * (value - *mean));
+    return __builtin_fabsf(value - *mean);
+}
+
+static float pair_turn(const spatial *x, float turn, float change, float split) {
+    if (split > change) change = split;
+    /* Keep the full response to a new attack but don't carry more
+     * history than it takes to reach full separation in the bass. */
+    if (turn > .005f) turn = .005f;
+    return track_power(x, turn, change, change < turn ? .08f : .04f);
+}
+
+/* Near DC the two halves of a bass note overlap in the window. Its
+ * power can pulse while the imaginary cross spectrum stays steady.
+ * A shared swell does the reverse once normalised. Require motion
+ * in both estimates, allowing their peaks to fall on different hops. */
+static float pair_motion(const spatial *x, pair_meter *m, const double *p, float slope) {
+    double l = p[0] - .5f * x->dc.l, r = p[1] - .5f * x->dc.r;
+    float level = l + r, im = p[3];
+    m->power = track_power(x, m->power, level, .06f);
+    float phase = im / (level + 1e-12f);
+    float relative = pair_change(x, &m->phase, phase, .06f);
+    if (level > 4 * m->power) m->phase = phase;
+    /* A deep beat must not magnify the change at the bottom of a dip. */
+    float scale = 1 / ((level > m->power ? level : m->power) + 1e-12f);
+    float absolute = pair_change(x, &m->cross, im, .10f) * scale;
+    float split = pair_split(l, r, p[2] - .5f * x->dc.re, p[3], scale);
+    m->phase_turn = pair_turn(x, m->phase_turn, relative, split);
+    m->cross_turn = pair_turn(x, m->cross_turn, absolute, split);
+    float turn = m->phase_turn < m->cross_turn ? m->phase_turn : m->cross_turn;
+    /* Keep the original entry curve. Release a pair one decade lower
+     * so a quiet second note can turn through the same pan. */
+    float low = smooth_level((turn - .001f) * slope);
+    float high = smooth_level((turn - .0001f) * slope * 10);
+    if (m->held < low) m->held = low;
+    if (m->held > high) m->held = high;
+    return m->held;
 }
 
 /* Count FFT lines with at least 1/4096 of the power and a fraction for
@@ -125,11 +159,7 @@ static float bass_pair(spatial *x) {
     spatial_stream *v = &x->stream;
     unsigned end = x->edges[7];
     const double *p = x->power[end];
-    float l = p[0] - .5f * x->dc.l, r = p[1] - .5f * x->dc.r;
-    v->bass_power = track_power(x, v->bass_power, l + r, .06f);
-    float scale = 1 / (l + r + 1e-15f);
-    v->bass_turn = pair_motion(x, &v->bass_phase, v->bass_turn, l, r,
-                               p[2] - .5f * x->dc.re, p[3], scale);
+    float rotation = pair_motion(x, &v->bass_pair, p, 250);
     float peak = 0;
     for (unsigned i = 0; i + PAIR_LINES <= end; ++i) {
         const double *a = x->power[i], *z = x->power[i + PAIR_LINES];
@@ -147,12 +177,12 @@ static float bass_pair(spatial *x) {
         squares += power * power;
     }
     float focus = peak / (p[0] + p[1] + 1e-15);
+    float scale = 1 / (p[0] + p[1] - .5 * (x->dc.l + x->dc.r) + 1e-15);
     float sparse = unit(5 * squares * scale * scale);
     if (sparse > focus) focus = sparse;
     v->bass_focus = track_power(x, v->bass_focus, focus, .06f);
-    if (v->bass_power < 1e-12f) return 0;
-    return smooth_level((v->bass_turn - .001f) * 250) *
-           smooth_level((v->bass_focus - .94f) * 25);
+    if (v->bass_pair.power < 1e-12f) return 0;
+    return rotation * smooth_level((v->bass_focus - .94f) * 25);
 }
 
 /* Require sustained motion or separation in a narrow group of lines.
@@ -161,7 +191,12 @@ static float track_pair(spatial *x, spatial_bin *b, unsigned lo, unsigned hi, fl
     const double *a = x->power[lo], *z = x->power[hi];
     double l = z[0] - a[0], r = z[1] - a[1];
     float scale = 1 / ((float)(l + r) + 1e-12f);
-    b->turn = pair_motion(x, &b->phase, b->turn, l, r, z[2] - a[2], z[3] - a[3], scale);
+    /* A quieter note can take two seconds to turn through one cycle.
+     * Compare against an 86 ms average so the change survives the turn. */
+    double im = z[3] - a[3];
+    float change = pair_change(x, &b->phase, (float)im * scale, .06f);
+    float split = pair_split(l, r, z[2] - a[2], im, scale);
+    b->turn = track_power(x, b->turn, change > split ? change : split, .04f);
     float focus = unit(peak * scale);
     b->focus = track_power(x, b->focus, focus, .06f);
     /* Release both the phase and envelope checks on a broadband attack. */
@@ -346,18 +381,16 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
     }
     /* Wait for sustained notes but release on the first broad attack.
      * Only a persistent stereo split can change the width or reflections. */
-    float tonal = 0;
+    float tonal = 0, rotation = 0;
     if (check_pairs || x->width) {
-        const double *p = x->power[FREQ];
-        float scale = 1 / (total + 1e-12f);
-        v->pair_turn = pair_motion(x, &v->pair_phase, v->pair_turn,
-                                   p[0], p[1], p[2], p[3], scale);
+        rotation = pair_motion(x, &v->full_pair, x->power[FREQ], 1000);
         float focus = harmonic_focus(x, total);
         v->pair_focus = track_power(x, v->pair_focus, focus, .02f);
         tonal = smooth_level((v->pair_focus - .60f) / .12f) * smooth_level((focus - .12f) / .18f);
-    } else
-        v->pair_focus = v->pair_phase = v->pair_turn = 0;
-    float rotation = smooth_level((v->pair_turn - .001f) * 1000);
+    } else {
+        v->pair_focus = 0;
+        v->full_pair = (pair_meter){ 0 };
+    }
     v->separated = rotation * tonal;
     float chord = id != ROOM_DIRECT ? rotation * sustained_chord(x, total) : 0;
     for (unsigned j = 0; j < COUNT; ++j) {

@@ -762,6 +762,20 @@ def close_pitches(process, rate, room):
     # Fixed pans, including a fixed polarity reversal, don't move.
     for pan in ([a, b], [1, -1]):
         assert pair(997, 4, pan, pan, 0) < 1e-5
+    # Near the first FFT line a fixed lead can look like a moving pan.
+    hz = 43 if rate == 44100 else 47
+    phase = 2*np.pi*hz*t
+    for level, lead in ((.25, np.pi/15), (.032, np.pi/2)):
+        x = .35*np.column_stack((np.cos(phase), level*np.cos(phase+lead)))
+        ratio = residual(x, [hz], AUTO)
+        assert ratio < .001, (rate, room, hz, level, ratio)
+    # A shared swell changes the cross power but leaves the pan fixed.
+    phase = 2*np.pi*80*t
+    x = .2*np.column_stack((np.cos(phase), .07*np.cos(phase+.28)))
+    x *= (1 + .4*np.sin(np.pi*t))[:, None]
+    ratio = residual(x, [79.5, 80, 80.5], AUTO)
+    assert ratio < .001, (rate, room, ratio)
+
     # A sustained chord can fill the bass and many reflection bands.
     # Alternating pans must not make the bass correction or room beat.
     chord = np.zeros((len(t), 2))
@@ -781,6 +795,8 @@ def close_pitches(process, rate, room):
                 ratio = pair(hz, gap, [a, b], [b, a], flags)
                 assert ratio < .001, (rate, room, flags, hz, gap, ratio)
         # A slow beat with a quieter second note can resemble a fixed pan.
+        ratio = pair(55, .5, [1, .1], [0, .02], flags)
+        assert ratio < .001, (rate, room, flags, ratio)
         for hz, gap, level in ((55, 4, 1), (45, .5, 1), (110, .5, .1)):
             ratio = pair(hz, gap, [1, 0], [0, level], flags)
             assert ratio < .001, (rate, room, flags, hz, gap, level, ratio)
