@@ -4766,7 +4766,7 @@ class ResumeMachine(QueueMachine):
         elif name=='ftell': ret=self.open[a][2]
         elif name=='fclose':
             path,mode,_,data=self.open.pop(a)
-            if mode in ('wb','ab'): self.files[path]=data
+            if mode in ('wb','ab','a+b'): self.files[path]=data
         elif name=='access': ret=0 if self.text(a) in self.files else -1
         elif name=='time': ret=self.epoch
         elif name=='rename': self.renames+=self.text(b)!=RECORD; self.files[self.text(b)]=self.files.pop(self.text(a))

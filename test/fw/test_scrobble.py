@@ -267,7 +267,7 @@ def test_a_listen_starts_the_log_with_its_header_once_under_the_lock(fw):
     assert card.files[LOG] == HEADER + first + second
     names = [n for n, _ in fw.calls() if n in ('fw_pthread_mutex_lock', 'fw_fopen', 'fw_fclose', 'fw_pthread_mutex_unlock')]
     assert names == ['fw_pthread_mutex_lock', 'fw_fopen', 'fw_fclose', 'fw_pthread_mutex_unlock'] * 2
-    assert {m for p, m in card.opened} == {'ab'}
+    assert {m for p, m in card.opened} == {'a+b'}
 
 
 @pytest.mark.parametrize('path', (LOG, ROOT_LOG))
@@ -321,6 +321,35 @@ def test_a_listen_the_card_takes_only_part_of_leaves_the_log_as_it_was(fw, fail)
     card.fail.clear()
     assert append(second, len(second)) == 1 and card.files[LOG] == HEADER + first + second
     assert len(fw.calls('fw_pthread_mutex_lock')) == len(fw.calls('fw_pthread_mutex_unlock')) == 2
+
+
+@pytest.mark.parametrize('cut, sent', [(1, 2), (2, 2), (20, 1)], ids=['newline', 'last tab', 'middle'])
+def test_a_listen_is_a_line_of_its_own_whatever_the_log_ended_with(fw, cut, sent):
+    """A power cut, or an editor on a computer, leaves the last line without its end: it is ended first, so the listen
+    after it is read, and one that lacked nothing else still counts."""
+    first, second = line(title='One'), line(title='Two')
+    log = HEADER + first[:-cut]
+    card = Card(fw, {LOG: log})
+    append = fw.fn('scrobble_append', C.c_int, C.c_char_p, C.c_uint)
+    assert append(second, len(second)) == 1 and card.files[LOG] == log + b'\n' + second and not card.open
+    assert append(second, len(second)) == 1 and card.files[LOG] == log + b'\n' + second * 2  # ended once
+    result, card, net = upload(fw, log + b'\n' + second, LB_ONLY)
+    assert result == (1, 1, sent)
+
+
+def test_a_log_whose_last_line_can_t_be_ended_is_left_as_it_was(fw):
+    first, second = line(title='One'), line(title='Two')
+    card = Card(fw, {LOG: HEADER + first[:-1]})
+    append = fw.fn('scrobble_append', C.c_int, C.c_char_p, C.c_uint)
+    for fault in f'write:{LOG}', 'close':
+        card.fail = {fault}
+        assert append(second, len(second)) == 0 and card.files[LOG] == HEADER + first[:-1], fault
+    card.fail = set()
+    fw.mock('fw_fwrite', lambda data, size, n, f, *_: card.fwrite(data, size, n, f) if size * n > 1 else 0)  # its end alone
+    assert append(second, len(second)) == 0 and card.files[LOG] == HEADER + first[:-1]
+    fw.mock('fw_fwrite', card.fwrite)
+    fw.mock('fw_fread', lambda *_: 0)  # its last byte can't be read: taken as whole, as before
+    assert append(second, len(second)) == 1 and card.files[LOG] == HEADER + first[:-1] + second
 
 
 @pytest.mark.parametrize('files', ({}, {LOG: b''}), ids=('missing', 'empty'))
