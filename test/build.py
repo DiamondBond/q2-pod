@@ -1312,6 +1312,10 @@ def validate_assets(directory):
     from build import SD_MOUNT, SD_MOUNT_HOOK, WIFI_CONNECT, WPA_HOOK, PASSWD, PASSWD_HOOK, GROUP, GROUP_HOOK, Q2MOUNT, Q2MOUNT_SH, CARD_MOUNT_FMT, CARD_MOUNT_LINE
     assert read('rootfs.squashfs', SD_MOUNT) == read('stock.squashfs', SD_MOUNT).replace(*SD_MOUNT_HOOK)
     assert read('rootfs.squashfs', WIFI_CONNECT) == read('stock.squashfs', WIFI_CONNECT).replace(*WPA_HOOK)
+    from build import THTTPD_CONF, THTTPD_HOOK
+    conf = read('rootfs.squashfs', THTTPD_CONF)  # the transfer page's server: 16 requests at once, no log in RAM
+    assert conf == read('stock.squashfs', THTTPD_CONF).replace(*THTTPD_HOOK)
+    assert {b'cgilimit=16', b'logfile=/dev/null'} <= set(conf.split(b'\n')) and conf.count(b'logfile=') == 1
     for path, hook in ((PASSWD, PASSWD_HOOK), (GROUP, GROUP_HOOK)):  # APP_UID in audio for bluealsa's dbus policy
         assert read('rootfs.squashfs', path) == read('stock.squashfs', path).replace(*hook)
     from build import Q2WLAN, Q2WLAN_SH
