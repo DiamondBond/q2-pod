@@ -95,6 +95,17 @@ def test_glass_confirm_keeps_the_question_and_actions_on_one_sheet(fw, st, check
     assert canvas.restored()
 
 
+@pytest.mark.parametrize('glass', [False, True])
+def test_only_glass_raises_the_shut_down_buttons(fw, st, glass):
+    from test_nav_painters import shutdown_prompt
+    ui = modern(fw, st)
+    if glass:
+        assert parse(fw, theme_file(b'material glass'))
+    down = shutdown_prompt(fw, ui)
+    assert down.cancel.box[1::2] == down.enter.box[1::2] == (238 if glass else 250, 36)
+    assert [r for _, r, _ in down.canvas.texts] == [down.cancel.box, down.enter.box]
+
+
 @pytest.mark.parametrize('light', [0, 1])
 @pytest.mark.parametrize('accent', [b'1', b'4'])  # Crimson, Tidal: a dark and a bright fill
 def test_the_flat_cells_words_have_no_shadow(fw, st, light, accent):
