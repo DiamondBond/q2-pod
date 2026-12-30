@@ -81,6 +81,9 @@ int cover_blur(void **out, const unsigned char *data, const unsigned char *o, un
     for (int j = 0; !lock && j < gh; ++j) {
         int dim = popup ? 72 : (light ? 76 : 64) + 2 * j;
         if (glass) dim = popup ? 84 : light ? 82 + j : 76 + 2 * j;
+        int base = card_theme_blur_dim();
+        if (!popup && base >= 0) dim = base + 2 * j;
+        if (dim > 100) dim = 100;
         int fade = shelf && j > 2 ? (j < 6 ? j - 2 : 4) : 0;
         for (int i = 0; i < gw; ++i)
             for (int c = 0; c < 3; ++c) {

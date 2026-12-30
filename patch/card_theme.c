@@ -29,7 +29,7 @@ static struct card_theme {
     int battery, store, caps, home_mark, listed, raw;
     char name[CT_NAME], names[CT_ACCENTS][CT_ACCENT_NAME];
     unsigned char round[3], stock_switch, no_arrows, album_px, menu_backdrop, keep_icons, bar_lock,
-        state_lock, glass, raised, album_header, transitions, popup;
+        state_lock, glass, raised, album_header, transitions, popup, blur_dim;
     int panel_style; /* 1 + PAGES_*, 0 follows the base */
     int playing;     /* 1 + NP_* for a fixed layout, 0 follows Appearance */
     const char *note;
@@ -243,6 +243,13 @@ static int card_theme_parse(char *text, unsigned n) {
         if (line(q, "controls raised")) ct.raised = 1;
         if (line(q, "transitions classic")) ct.transitions = 1;
         if (line(q, "coverflow popup")) ct.popup = 1;
+        if (!strncmp(q, "blur dim ", 9)) {
+            const char *s = q + 9;
+            unsigned v = 0, digits = 0;
+            for (; *s >= '0' && *s <= '9' && digits < 3; ++digits)
+                v = v * 10 + (unsigned)(*s++ - '0');
+            if (digits && v <= 90 && eol(s)) ct.blur_dim = (unsigned char)(1 + v);
+        }
         if (!strncmp(q, "panel ", 6)) {
             if (line(q, "panel minimal"))
                 ct.panel_style = 1 + PAGES_STOCK;
@@ -277,7 +284,7 @@ static void drop(int all) {
     ct.accent = ct.bg = ct.caps = ct.icon_tint = ct.home_mark_color = ct.sel_text = ct.raw = 0;
     ct.base = 0; /* rebuild the cached row even when the base scheme stays the same */
     ct.home_mark = ct.listed = ct.stock_switch = ct.no_arrows = ct.album_px = ct.menu_backdrop = 0;
-    ct.panel_style = ct.playing = ct.keep_icons = ct.bar_lock = ct.state_lock = 0;
+    ct.panel_style = ct.playing = ct.keep_icons = ct.bar_lock = ct.state_lock = ct.blur_dim = 0;
     memset(ct.round, 0, sizeof ct.round);
     memset(ct.col, 0, sizeof ct.col);
     memset(ct.panel_col, 0, sizeof ct.panel_col);
@@ -755,6 +762,7 @@ int card_theme_bar_locked(void) { return ct.bar_lock != 0; }
 int card_theme_state_op(int base) {
     return ct.state_lock == 1 ? 0 : ct.state_lock == 2 ? 255 : base;
 }
+int card_theme_blur_dim(void) { return (int)ct.blur_dim - 1; }
 
 /* The card theme sets Accent while it supplies one, but a list of its own, which Accent picks
  * among, and Light Mode for a single fixed page.

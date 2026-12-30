@@ -810,6 +810,7 @@ int card_playing_layout(void);
 int card_theme_keep_icons(void);
 int card_theme_bar_locked(void);
 int card_theme_state_op(int base);
+int card_theme_blur_dim(void);
 int card_theme_sets(int i);
 void card_theme_ran(void);
 void card_theme_poll(void);

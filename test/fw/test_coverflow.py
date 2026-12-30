@@ -5559,6 +5559,33 @@ def test_album_blur_keeps_native_rows_and_reuses_the_frame(fw):
     assert max(red) > min(red) + 20 and max(abs(a - b) for a, b in zip(red, red[1:])) <= 4
 
 
+@pytest.mark.parametrize('dim_line, glass, top_range, bot_range', [
+    (None, False, (86, 98), (40, 52)),
+    (b'blur dim 0', False, (252, 255), (205, 217)),
+    (b'blur dim 40', False, (147, 159), (101, 113)),
+    (b'blur dim 40', True, (147, 159), (101, 113)),
+    (b'blur dim 90', False, (20, 32), (0, 8)),
+])
+def test_blur_dim_controls_cover_blur_tint(fw, dim_line, glass, top_range, bot_range):
+    lines = [b'q2theme 1', b'blur on']
+    if glass:
+        lines.append(b'material glass')
+    if dim_line:
+        lines.append(dim_line)
+    blob = b'\n'.join(lines + [b'end']) + b'\n'
+    Files(fw, {'/proc/meminfo': b'MemAvailable: 64000 kB\n', '/mnt/data/q2pod-theme': blob})
+    themed(fw, MINIMAL)
+    bitmaps, out = Bitmaps(fw), C.c_void_p()
+    blur = fw.fn('cover_blur', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_uint, C.c_uint, C.c_uint, C.c_int)
+    white = rgba(16, 16, lambda x, y: (255, 255, 255, 255))
+    assert blur(r(out), white, (C.c_ubyte * 3)(0, 1, 2), 16, 16, 64, 1)
+    _, pixels = bitmaps.made[0]
+    top_r = pixels[2]
+    bot_r = pixels[(319 * 375) * 4 + 2]
+    assert top_range[0] <= top_r <= top_range[1]
+    assert bot_range[0] <= bot_r <= bot_range[1]
+
+
 def screen_pixels(canvas):
     fb = (C.c_uint * (375 * 320))()
     for key, value in [('LCD_W', 375), ('LCD_H', 320), ('LCD_FORMAT', 3), ('LCD_LINE_LENGTH', 375 * 4)]:
