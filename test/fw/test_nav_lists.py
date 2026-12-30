@@ -1358,6 +1358,21 @@ def test_a_follow_glide_runs_as_long_as_coverflows_aim_says(fw, ui):
     assert easing == C.cast(fw.lib.coverflow_follow, C.c_void_p).value
 
 
+@pytest.mark.parametrize('direction', [-1, 1])
+def test_a_fast_cover_retargeted_just_ahead_keeps_moving_without_overshooting(fw, direction):
+    aim = fw.fn('coverflow_follow_aim', C.c_int, C.c_int, C.c_int, C.c_int)
+    share = fw.fn('coverflow_follow', C.c_float, C.c_float)
+    rest = aim(direction * 11, 90, -1)
+    aim(direction * 330, 90, -1)
+    # One time constant into the long glide the cover is at peak speed.
+    ms = aim(direction * 11, 90, 90)
+    assert 0 < ms < rest
+    steps = [share(t / ms) for t in range(ms + 1)]
+    assert steps[0] == 0 and steps[-1] == 1
+    assert all(a <= b for a, b in zip(steps, steps[1:]))
+    assert 11 * (1 - steps[-2]) < .5
+
+
 def test_coverflows_letter_shows_for_its_time_then_repaints_away(fw, ui):
     page = Page(ui, titles(10), name='coverflow_page')
     letter = fw.fn('coverflow_letter', None, C.c_void_p, C.c_uint, C.c_uint)
