@@ -1461,6 +1461,12 @@ def validate_assets(directory):
     ps = symbols(directory/'peq'/'peq.elf')
     flac = flac_words(True, ps)
     gates += [fileoff(old, a) for a, _, _ in flac]
+    # The entry's lui and addiu of main, now guarded_main's, whose object is one that has the stack guard.
+    from peq import MAIN_HI, MAIN_LO
+    gates += [fileoff(old, a) for a, _ in (MAIN_HI, MAIN_LO)]
+    hi, lo = (struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _ in (MAIN_HI, MAIN_LO))
+    assert (hi >> 16, lo >> 16) == (0x3c04, 0x2484) and (hi << 16) + ((lo & 0xffff ^ 0x8000) - 0x8000) & 0xffffffff == ps['guarded_main']
+    assert '__stack_chk_fail' in run('readelf', '-sW', directory/'peq/peq_player.c.o')
     # Lossy gapless: the window's room and the kept edit list.
     from peq import LAVF_PRIV, MOV_EDITS
     gates += [fileoff(old, a) for a, _, _ in (LAVF_PRIV, MOV_EDITS)]
