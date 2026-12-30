@@ -36,6 +36,7 @@ SCRATCH_MAX = 0x40000  # the most its state may fill, 256 KB: the segment is dem
 ROOTFS_FREE_MIN = 1 << 19  # bytes of stock's rootfs size a build must leave unused, 512 KiB (docs/building.md, Free space)
 RING_STEP = 48
 HOOKS = {
+    'main': (0x4761f0, 'guarded_main', 'main'),  # the payload's stack guard gets its value (stack_guard.c)
     # USB charging is inhibited before insertion and guarded through enumeration/disconnect.
     'switch_charge_enable': (0x501e2c, 'ringnav_usb_charge', None),
     'config_init': (0x5077b0, 'ringnav_usb_config', 'usb_config'),
@@ -2785,13 +2786,23 @@ def compile_all(commands):  # pragma: no mutate block
     with concurrent.futures.ThreadPoolExecutor(int(os.getenv('Q2_JOBS', '4'))) as pool:
         list(pool.map(lambda command: run(*command), commands))
 
+# The payload's files that read what a server, an app or a song sends. Their functions that keep a char array have the
+# stack guard (docs/internals.md#stack-guard); the whole payload's would take 18 KB of its room, these take 7.5.
+GUARDED = {'addon.c', 'addon_library.c', 'addon_player.c', 'airplay.c', 'app_store.c', 'btmeta.c', 'card_rules.c', 'card_theme.c', 'chapters.c', 'coverflow_art.c',
+           'lastfm_link.c', 'lyrics.c', 'netupdate.c', 'onlinematch.c', 'playlist_repair.c', 'playlists.c', 'q2spot.c', 'scrobble.c', 'secrets.c', 'settings_backup.c',
+           'station.c', 'tag_split.c', 'tags.c', 'theme_pictures.c', 'tidal.c', 'xiph.c'}
+
+def guard(name):
+    """The payload file's flags for the stack guard, after FLAGS, which leave it off."""
+    return ['-fstack-protector'] if name in GUARDED else []
+
 def compile_payload(out):  # pragma: no mutate block
     """Compile and link the payload."""
     from peq import compile_common
     lastfm_app(out)
     extra = compile_common(out, out/'stock-demo')  # also writes the libc/libcstl imports navigation.c uses
     nav = [out/f'{name[:-2]}.o' for name in NAVIGATION]
-    compile_all(('clang', *FLAGS, '-I', out, '-c', ROOT/'patch'/name, '-o', o) for name, o in zip(NAVIGATION, nav))
+    compile_all(('clang', *FLAGS, *guard(name), '-I', out, '-c', ROOT/'patch'/name, '-o', o) for name, o in zip(NAVIGATION, nav))
     # A stock function used as a value takes its stub's address, not stock's, unless peq.py's STOCK_BY_ADDRESS names it.
     for o in [*nav, *extra]:
         for line in run('readelf','-rW',o).splitlines():

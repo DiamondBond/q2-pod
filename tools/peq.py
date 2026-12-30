@@ -1,7 +1,7 @@
 """Checked Q2 V1.39 PEQ hooks and target ABI imports; no vendor code is distributed."""
 import re
 import struct
-from build import ROOT, FLAGS, FUNCTIONS, GLOBALS, PRIVATE_FUNCTIONS, append_payload, check, compile_all, fileoff, need, run, sha, symbols, jal, j, zero_pdr
+from build import ROOT, FLAGS, FUNCTIONS, GLOBALS, PRIVATE_FUNCTIONS, append_payload, check, compile_all, fileoff, guard, need, run, sha, symbols, jal, j, zero_pdr
 from ipod import patch_word
 
 PLAYER_SHA = 'a5b6cfb9dfc0609ee8a8acc0dae5bf2af7f2435b999fb2df313b19cf0a01ecea'
@@ -226,7 +226,7 @@ LIBC = {
 }
 
 # The payload's C beside navigation.c (build.py compile_payload), in link order; test/fw builds the same set.
-UI_SOURCES = ['peq.c', 'peq_ui.c', 'persistence.c', 'coverflow.c', 'coverflow_home.c', 'coverflow_art.c', 'coverflow_albums.c', 'coverflow_render.c', 'coverflow_thumb.c', 'coverflow_letters.c', 'coverflow_loader.c', 'coverflow_land.c', 'playlist_art.c', 'library_scope.c', 'scrobble.c', 'secrets.c', 'games.c', 'visualizer.c', 'playback.c', 'upnext.c', 'q2spot.c', 'addon.c', 'addon_library.c', 'addon_eq.c', 'addon_player.c', 'addon_wifi.c', 'addon_playing.c', 'app_user.c', 'tidal.c', 'netupdate.c', 'app_store.c', 'onlinematch.c', 'crossfade.c', 'nightshift.c', 'headset.c', 'lockscreen.c', 'lock_glance.c', 'chapters.c', 'lyrics.c', 'xiph.c', 'airplay.c']
+UI_SOURCES = ['peq.c', 'peq_ui.c', 'persistence.c', 'coverflow.c', 'coverflow_home.c', 'coverflow_art.c', 'coverflow_albums.c', 'coverflow_render.c', 'coverflow_thumb.c', 'coverflow_letters.c', 'coverflow_loader.c', 'coverflow_land.c', 'playlist_art.c', 'library_scope.c', 'scrobble.c', 'secrets.c', 'games.c', 'visualizer.c', 'playback.c', 'upnext.c', 'q2spot.c', 'addon.c', 'addon_library.c', 'addon_eq.c', 'addon_player.c', 'addon_wifi.c', 'addon_playing.c', 'app_user.c', 'tidal.c', 'netupdate.c', 'app_store.c', 'onlinematch.c', 'crossfade.c', 'nightshift.c', 'headset.c', 'lockscreen.c', 'lock_glance.c', 'chapters.c', 'lyrics.c', 'xiph.c', 'airplay.c', 'stack_guard.c']
 
 # Stock functions the payload uses as values, not only calls: they keep stock's own address.
 STOCK_BY_ADDRESS = {'btrecvA2dpFunc', 'db_song_row_callback', 'taglib_file_new', 'stock_search',
@@ -350,7 +350,7 @@ def compile_common(out, binary, player=False, flac_fast_paths=False):  # pragma:
     # Packing unrelated scalar divides can evaluate 0/0 in unused MSA lanes.
     # Keep loop vectorisation and the convolver's explicit four-lane operations.
     audio_flags = {'stereo.c': ['-O3'], 'surround.c': ['-O3', '-march=mips32r5', '-mmsa', '-ffp-contract=fast', '-fno-slp-vectorize']}
-    compile_all(('clang', *flags, *audio_flags.get(name, []), '-I', out, '-c', ROOT/'patch'/name, '-o', obj) for name, obj in zip(names, objects))
+    compile_all(('clang', *flags, *audio_flags.get(name, []), *([] if player else guard(name)), '-I', out, '-c', ROOT/'patch'/name, '-o', obj) for name, obj in zip(names, objects))
     obj = out/'peq_imports.o'
     run('clang', *flags, '-c', out/'peq_imports.S', '-o', obj)
     return [*objects, obj]

@@ -26,6 +26,10 @@ Checked MIPS prologues redirect into a payload at `0xb00000`, using the final un
 
 Moving demo's state segment up by 64 KiB gives the payload's code and constants 1,216 KiB of address space in total. `SCRATCH_MAX` still limits the state to 256 KiB.
 
+<a id="stack-guard"></a>
+
+**Stack guard.** The payload's files that read what a server, an app or a song sends (`GUARDED`, `tools/build.py`) are compiled with `-fstack-protector`: a function that keeps a char array on the stack checks a guard value before it returns, so a write past the array ends demo (`__stack_chk_fail`, a `break`, whose registers go to the crash log as a fault's do) and never returns through what was written. The rest of the payload has none, as all of it would take 18 KB of the payload's room and these take 7.5. The value is set in place of `main` (`guarded_main`, `patch/stack_guard.c`), before demo has another thread, as `ld.so` sets the libraries' own: from the kernel's random bytes for the process (`AT_RANDOM`), the first of them a NUL.
+
 `HOOKS`, `GRADIENT_LEAF` and `WM_PAINT_LEAF` in `tools/build.py` are the hooked entry points.
 
 | Stock callback                        | Address    | Purpose                                                                                                                                 |
