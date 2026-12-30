@@ -11,7 +11,7 @@
 
 /* Modified for Spatial, Studio, adaptive Dynamics, quiet gaps, stereo placement,
  * long decay detection, the grouped delay search, smoother synthesis and
- * wider passband on the 44.1 kHz room conversion.
+ * a wider 44.1 kHz passband. Includes Spatial depth and gap history.
  * Included by surround.c for its packed stereo FFT.
  * Separate the front and surrounding speakers before either room response.
  * Four overlapping window products sum to unity. One pair of hops
@@ -49,8 +49,8 @@ typedef struct {
     float low, high, fall;
 } decay_sample;
 typedef struct {
-    float baseline, room, hold;
-    unsigned frames;
+    float baseline, room, hold, articulation, ambience, depth;
+    unsigned frames, gap;
     float centre[WINDOW / HOP], average, decay, trim;
     unsigned next;
     decay_sample recent, history[8];

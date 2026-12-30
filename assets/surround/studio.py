@@ -11,7 +11,8 @@
 """Fit DSE Studio and Spatial from the Surrey measurements. See spatial-notice.txt.
 
 OPENBLAS_NUM_THREADS=1 python3 -B assets/surround/studio.py path/to/angle_0.0.mat
-Modified to limit ear level differences on held centre notes in both rooms.
+Modified to limit ear level differences on held centre notes in both rooms
+and redistribute early reflection energy in Spatial.
 Only the finished WAVs go on the player.
 """
 from pathlib import Path
@@ -185,6 +186,21 @@ def balance_centre(dry, wet):
     return wet + (after-before)[:ROOM, None] * [.5, -.5, .5, -.5]
 
 
+def first_arrivals(wet):
+    # For a centred source, favour the measured differences between ears
+    # in the first arrivals. Subtract the energy-weighted mean of the
+    # envelope so the total difference power stays fixed. Both speakers
+    # get the same correction, with opposite signs at the two ears.
+    left, right = components(wet)[0].T
+    side = .5*(left-right)
+    span = window(T[:ROOM], 3, 4, 25, 30)
+    early = 1-fade(T[:ROOM], 4, 10)
+    power = span*side**2
+    tilt = early - (power @ early)/power.sum()
+    change = side*(np.sqrt(1 + .30*span*tilt) - 1)
+    return wet + change[:, None]*[.5, -.5, .5, -.5]
+
+
 def fit(pair, room, spatial):
     target = voicing()
     wet = reflections(room, target, spatial)
@@ -196,7 +212,8 @@ def fit(pair, room, spatial):
         centre = np.pad(components(dry)[0], ((0, N-FRONT), (0, 0)))
         steady_centre(centre, mid)
         wet = speakers(mid, side)[:ROOM]
-    return dry, balance_centre(dry, wet)
+    wet = balance_centre(dry, wet)
+    return dry, first_arrivals(wet) if spatial else wet
 
 
 if __name__ == '__main__':

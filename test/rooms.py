@@ -237,6 +237,12 @@ def room_response(process, rate, room):
         # the measured waveform after the input gains have been applied.
         name = ROOMS[room]
         wet = np.fromfile(ASSETS/f'{name}-room-48000.wav', '<f4', offset=56).reshape(-1, 4)
+        if room == 3:
+            # Of the centred source's 3–30 ms ear-difference energy,
+            # about 43% arrives in the first 10 ms. Frame 20 is time zero.
+            side = wet @ [1, -1, 1, -1]
+            share = np.sum(side[164:500]**2)/np.sum(side[164:1460]**2)
+            assert .42 < share < .44, share
         for start in range(2048, len(wet), 2048):
             a = wet[start:start+2048]
             i = near-20+start
@@ -317,6 +323,7 @@ def reflections(process, rate, room):
 
     gap = np.zeros((6*n, 2))
     silent = paused(gap)
+    assert np.max(abs(silent-ref)) < 1e-6
     rng = np.random.default_rng(9384)
     gap[:-n//2] = np.rint(rng.triangular(-1, 0, 1, gap[:-n//2].shape))/32768
     assert np.max(abs(paused(gap)-silent)) < 1e-6
@@ -328,6 +335,33 @@ def reflections(process, rate, room):
     quiet = np.vstack([np.column_stack((mid+side, mid-side))]*8+[np.column_stack((hit, hit))])
     check = process(quiet, rate, room, 0)[8*n+1280+128:]
     assert np.max(abs(check[:len(ref)]-ref)) < 1e-6
+
+
+def spatial_depth(process, rate):
+    # Play the same short stereo phrase after dry hits, long tails and
+    # silence. Leave 250 ms for the previous room to drain. Measure just
+    # the reflected difference once the direct sound has passed.
+    n = rate//4
+    t = np.arange(n)/rate
+    rng = np.random.default_rng(5213)
+    hits = rng.normal(0, .09, (12, n))
+    phrase = rng.normal(0, .08, (2*n, 2))
+    phrase[n//5:] = 0
+
+    def tail(envelope, pause):
+        lead = (hits*envelope).ravel()
+        x = np.vstack((np.column_stack((lead, lead)), np.zeros((pause, 2)), phrase))
+        # Skip the pipeline delay and allow the 512-tap front to drain.
+        start = -len(phrase) + 1280 + 128 + n//5 + 600
+        y = process(x, rate, 3, check_fp=True)[start:]
+        return np.linalg.norm(y[:, 0]-y[:, 1])
+
+    ref = tail(0, n)
+    dry = 20*np.log10(tail(t < .02, n)/ref)
+    wet = 20*np.log10(tail(np.exp(-10*t), n)/ref)
+    # Match the phrase offset within the analysis hop for each comparison.
+    fresh = 20*np.log10(tail(np.exp(-10*t), 3*rate)/tail(0, 3*rate))
+    assert .02 < dry < .1 and -2.1 < wet < -1.7 and abs(fresh) < .002, (rate, dry, wet, fresh)
 
 
 def contrast(process, rate, room, impulse):
@@ -581,6 +615,16 @@ def treble_tail(process, rate):
         tail = gain(top, .24, .43)
         assert np.min(attack) > (.10 if room == 3 else .20), (room, rate, attack)
         assert np.max(abs(gain(low, .24, .43))) < .001
+        if room == 3:
+            # At low level keep the same initial attack and let the tail
+            # through. Also check a quiet band beneath a louder held note.
+            for sample in (.02*z, z+.136*np.sin(2*np.pi*1100*t[:, None])):
+                pair = np.stack([process(sample, rate, room, flags | (d << 9), check_fp=True)
+                                 for d in (0, 3)])
+                soft = signal.sosfiltfilt(filt, pair, axis=1)
+                end = gain(soft, .48, .62)
+                assert np.all((-.15 < end) & (end < -.04)), (rate, end)
+                assert np.min(gain(soft, 0, .01)) > .10
         if room in ROOMS:
             assert np.all((-.14 < early) & (early < -.05)), (room, rate, early)
             assert np.all((-.38 < middle) & (middle < -.25)), (room, rate, middle)
@@ -1030,6 +1074,7 @@ def check(process, old=None):
             auto_width(process, rate)
             treble_attacks(process, rate)
             treble_tail(process, rate)
+            spatial_depth(process, rate)
             quiet_gap(process, rate)
             linked_peak(process, rate)
         for room in (0, 3, 4, 5):

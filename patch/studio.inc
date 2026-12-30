@@ -11,7 +11,7 @@
 
 /* Modified for shared analysis, quiet gaps, treble attacks, reflections,
  * stereo placement, Smart Width pan protection, close pitches and packed gain
- * and angle loads. */
+ * and angle loads, Spatial depth and quiet treble decays. */
 
 /* The bass drum needn't make the voice louder to count as an attack.
  * A decaying peak rejects repeated cycles. A note sliding between bands
@@ -112,6 +112,35 @@ static float close_pair(spatial *x, spatial_bin *b, unsigned lo, unsigned hi, fl
            smooth_level((focus - .5f) * 4);
 }
 
+/* Use repeated broad attacks as evidence of a dry recording only while
+ * exposed tails are scarce. Follow both over about 450 ms, relaxing to
+ * neutral in gaps. Change the reflected residual by at most half a dB,
+ * leaving the projected source, direct sound and echoes in flight alone. */
+static float spatial_depth(spatial_stream *v, float power) {
+    scene_state *s = &v->scene;
+    int active = power > quiet_power * WINDOW * WINDOW;
+    /* Keep the normal decay across short rests. After half a second of
+     * silence or dither, retire the previous room before the next track.
+     * Count analysis hops, independent of the player's read sizes. */
+    if (active)
+        s->gap = 0;
+    else if (s->gap < 96)
+        ++s->gap;
+    else {
+        s->hold = track_power(s->hold, 0, .03f);
+        s->trim = track_power(s->trim, 0, .03f);
+    }
+    s->articulation = track_power(s->articulation, active ? v->impact : 0, .012f);
+    s->ambience = track_power(s->ambience, active ? s->hold + s->trim : 0, .012f);
+    float dry = smooth_level((s->articulation - .012f) * 20);
+    float wet = smooth_level((s->ambience - .035f) * 6);
+    /* A hard edit can register as a single large impact. Smooth the
+     * combined request for another 40 ms before it reaches the send. */
+    float target = dry * (1 - wet) - wet;
+    s->depth = analysis_sample(s->depth + .12f * (target - s->depth));
+    return .38f * (1 + .055f * s->depth);
+}
+
 static void studio_split(spatial *x, pair *front, pair *room, const float *in, int id) {
     /* About two auditory bands per interval. The first four FFT lines
      * share a detector. Interpolate between centres before synthesis. */
@@ -173,6 +202,11 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         recover = .15f * smooth_level(2 * extra);
     }
     float treble = id != ROOM_DIRECT && x->dynamics == DYNAMICS_AUTO ? 1.f / x->top : 0;
+    float residual = id == ROOM_SPATIAL ? spatial_depth(v, total) : .38f;
+    float projected = 1 - residual;
+    /* Per-band power at -60 dBFS plus 0.2% of the 200 ms mix power.
+     * The crest meter sums both channels, the FFT uses their mean. */
+    float detail_floor = (1e-6f + .001f * v->crest.mean) * (WINDOW * WINDOW);
     float sum = 0, roots = 0, diffuse = 0, attacks = 0;
     four last = { 0 }, prior = { 0 };
     unsigned at = 0;
@@ -257,7 +291,17 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
             float fall = .92f * b->mid - b->energy;
             if (early > fall) fall = early;
             fall /= .47f * b->mid + .0007f * total + 1e-12f;
-            if (fall > 1e-5f) trim -= .055f * high * (1 - rise) * smooth_level(fall) * (1 - steady);
+            if (fall > 1e-5f) {
+                float cut = .055f * high * (1 - rise) * smooth_level(fall) * (1 - steady);
+                /* Back off the cut as quiet detail fades under the mix.
+                 * Use the slow band power so individual windows cannot
+                 * open and close the gain. Keep the attack path intact. */
+                if (id == ROOM_SPATIAL && b->mid < detail_floor) {
+                    float level = b->mid / detail_floor;
+                    cut *= .25f + .75f * smooth_level(level > 1e-5f ? level : 0);
+                }
+                trim -= cut;
+            }
         }
         four source = { wet * trim, image.side, image.pan, image.phase };
         if (j && j + 2 < COUNT) {
@@ -361,10 +405,10 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
 
         /* For side S and projected source P, fraction is the real part
          * of their cross power divided by the power of S. Match the
-         * estimated power of .38 S + .62 P before smoothing the gain. */
+         * power of P + residual * (S - P) before smoothing the gain. */
         float fraction = common < .9999999f ? unit((rank - common) / (1 - common)) : 1;
-        float target = send * __builtin_sqrtf(.38f * .38f +
-            (.38f * 1.24f + .62f * .62f * 2 * rank / (1 + rank)) * fraction);
+        float target = send * __builtin_sqrtf(residual * residual +
+            (2 * residual * projected + projected * projected * 2 * rank / (1 + rank)) * fraction);
         b->side_send = b->side_send > 0 && power > 1e-14f
                      ? track_power(b->side_send, target, .045f) : target;
         float blend = smooth_level(((lo + hi) - 14.f) / 12.f) *
@@ -461,8 +505,8 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
          * the response to a held centre. */
         vector ambient = sub(side, ps);
         if (id != ROOM_DIRECT) {
-            four residual = { .38f, .38f, .38f, .38f };
-            vector ws = spatial_scale(add(ps, spatial_scale(ambient, residual)), send);
+            four gain = (four){ 0 } + residual;
+            vector ws = spatial_scale(add(ps, spatial_scale(ambient, gain)), send);
             four stable = { x->reflected_side[k], x->reflected_side[HOP + k],
                             x->reflected_side[2 * HOP - k], x->reflected_side[HOP - k] };
             ws = add(ws, spatial_scale(side, stable));
