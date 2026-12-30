@@ -3,6 +3,8 @@
 - **2.1.6**:
   - **Bluetooth AAC** uses the same timing as 2.1.3 when you resume music. Some earbuds stayed connected but silent after you paused, took them out and put them back in.
   - In **EQ → Advanced → Presets → Save editor preset**, save **Studio**, **Spatial** or **Presets Off** with each EQ. **Keep current** leaves the DSE preset alone. The editor and shortcut now call Realistic Surround **DSE**.
+  - Under **Lock Screen → At a Glance**, **Slider** is now **Style**. Choose **Glass** for a translucent slider, larger clock and song text, and a soft shade behind the clock over a picture. **Flat** stays the default. **Off** is now **No Slider**. Your saved choice carries over.
+  - When you switch **At a Glance** to the picture or large clock, the cover and title no longer flash over it when the song changes.
 - **2.1.5**:
   - **Diamond Sound Engine (DSE)**
     - In [**Playback → DSE**](https://diamondbond.github.io/q2-pod/guide/#dse), **Presets** replaces **Room**. Choose **Presets → Off** to use **Smart Width**, **Dynamics** and **Spectral Contrast** without a room. If you had **Room** set to **Off**, it stays off.

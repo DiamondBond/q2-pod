@@ -594,6 +594,14 @@ int glass_switch(void *bitmap, unsigned char *data, const unsigned char *o, int 
 void glass_progress(widget_t *w, canvas_t *canvas, int part);
 unsigned glass_tick(widget_t *top, unsigned now);
 
+/* At a Glance's Style. LOCKSLIDER 2 has always hidden the slider. */
+enum { GLANCE_FLAT, GLANCE_CLASSIC, GLANCE_NO_SLIDER, GLANCE_GLASS };
+
+/* lock_glass.c */
+int lock_glass(void **kept, canvas_t *canvas, int w, int h, int again, int soft, int pale);
+void lock_glass_knob(canvas_t *canvas, int x, int y, int w, int h);
+void lock_shade(canvas_t *canvas, int *cached, int pale, int h);
+
 /* flat.c */
 /* final, [0] dark, [1] light; flat_ink, and flat_quiet (theme.h), are flat_ink0 and flat_quiet0 as
  * card_theme_load leaves them (a card theme's text and muted) */

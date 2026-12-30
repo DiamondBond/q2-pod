@@ -1,11 +1,12 @@
 """lock_glance.c (docs/internals.md#lock-screen): the Lock Screen's At a Glance layout on stock's lock window, in
-the theme's own look: what it shows and when, Background's ground behind the song, slide to unlock, its Slider row and Wheel Unlocks,
+the theme's own look: what it shows and when, Background's ground behind the song, slide to unlock, its Style row and Wheel Unlocks,
 the knob under a finger and the unlock through stock's handler, and the clock's hold that flips the view."""
 import ctypes as C
 
 import pytest
 
 from conftest import O, Config, Deques, block, rgba
+from test_card_theme import DST, card, theme_file  # noqa: F401 (card: fixture)
 from test_lockscreen import WALLS, AURORA, Bitmaps, Window, draws, handlers, readable
 from test_upnext import Low
 from test_language import COPY, lang, lines  # noqa: F401  (lang: the fixture)
@@ -583,7 +584,7 @@ def test_show_time_off_keeps_the_band_only_as_tall_as_the_battery_line(fw, mcl, 
     assert len(seen) == 1 and boxes == ([((0, 0, 375, band), rgba(paper, 88), 0)] if band else [])
 
 
-# Slide to unlock: flat in every theme; Slider: Classic's grey one and its shine on the words alone; Slider: Off's none.
+# Slide to unlock: flat in every theme; Classic has a grey slider with a shine over the words.
 
 WORDS_X = 72 + (303 - 72 - 4 - 150) // 2  # right of the knob's rest, the words 150 px wide (canvas_measure_text)
 
@@ -603,10 +604,10 @@ def test_the_slider_is_flat_in_the_theme_s_ink_and_on_colour(fw, mcl, now, theme
 
 
 @pytest.mark.parametrize('theme', THEMES)
-@pytest.mark.parametrize('saved', [None, '0', '1', '2'])
+@pytest.mark.parametrize('saved', [None, '0', '1', '2', '3'])
 def test_classic_slider_is_off_until_set_and_alike_in_every_theme(fw, mcl, now, theme, saved):
     g = Glance(fw, mcl, theme=theme, queue=1, **({} if saved is None else {'LOCKSLIDER': saved}))
-    assert len(g.timers.of(fw, 'shine')) == (saved == '1')
+    assert len(g.timers.of(fw, 'shine')) == (saved in ('1', '3'))  # Glass shines too
 
 
 @pytest.mark.parametrize('theme', THEMES)
@@ -648,8 +649,220 @@ def test_the_shine_repaints_only_near_the_words(fw, mcl, now):
     assert painted() == before
 
 
-def test_the_shine_stops_dark_and_starts_lit(fw, mcl, now):
-    g = Glance(fw, mcl, queue=1, lit=0, LOCKSLIDER='1')
+@pytest.mark.parametrize('style, room', [('1', 72), ('3', 78)])
+def test_the_shine_repaints_the_words_under_its_bands_alone(fw, mcl, now, style, room):
+    """A step repaints from the bands' old left edge to their new right one, clipped to the words, not the slider."""
+    parts: list[tuple[int, ...]] = []  # () for the whole slider
+    Pills(fw)
+    g = Glance(fw, mcl, queue=1, LOCKSLIDER=style)
+    Screen(fw).paint(fw, g['slider'])
+    fw.mock('widget_invalidate_force', lambda w, r, *_: parts.append(tuple((C.c_int * 4).from_address(r)) if r else ()))
+    for _ in range(60):  # one run
+        shine(fw)
+    assert parts and () not in parts
+    start = room + (303 - room - 4 - 150) // 2
+    assert all(start <= x and x + w <= start + 150 and 0 < w <= 96 + 7 for x, _, w, _ in parts)
+    assert min(x for x, *_ in parts) == start and max(x + w for x, _, w, _ in parts) == start + 150
+
+
+# Glass (lock_glass.c).
+
+class Screen(Lcd):
+    """A canvas on the screen's own pixels, `paint` clipped to the whole of it or to `clip`."""
+    def __init__(self, fw, rgb=0x808080, clip=(0, 0, 375, 320)):
+        super().__init__(fw)
+        self.px = (C.c_uint * (375 * 320))(*[0xff000000 | rgb] * (375 * 320))
+        for name, value in (('LCD_W', 375), ('LCD_H', 320), ('LCD_FORMAT', O['LCD_BGRA8888']), ('LCD_LINE_LENGTH', 1500)):
+            C.c_int.from_address(self.lcd + O[name]).value = value
+        C.c_void_p.from_address(self.lcd + O['LCD_OFFLINE_FB']).value = C.addressof(self.px)
+        fw.mock('canvas_get_clip_rect', lambda c, r, *_: C.memmove(r, (C.c_int * 4)(*clip), 16) and 0)
+
+
+class Pills(Bitmaps):
+    """Bitmaps, the glass's own in the screen's format."""
+    def create(self, w, h, line, fmt, *_):
+        assert fmt == (O['LCD_BGRA8888'] if (w, h) == (303, 48) else 1)
+        return super().create(w, h, line, 1)
+
+
+def channels(px):
+    return [px >> s & 255 for s in (16, 8, 0)]
+
+
+def test_the_glass_is_made_once_for_a_ground_and_freed_with_the_window(fw, mcl, now):
+    pills = Pills(fw)
+    g = Glance(fw, mcl, LOCKSLIDER='3')
+    lcd, seen = Screen(fw, 0x444444), draws(fw)
+    lcd.paint(fw, g['slider'])
+    lcd.paint(fw, g['slider'])
+    pill, = pills.made
+    assert [s[0] for s in seen] == [pill, pill] and pills.opaque(pill) and len(pills.unlocked) == 1
+    rows = pills.pixels(pill)
+    assert channels(rows[24][150]) == [(0x44 * 222 + 255 * 33) // 255] * 3  # a little white in it
+    assert channels(rows[0][0]) == [0x44] * 3  # outside its round end: what is behind it
+    grey = channels(rows[24][150])[0]
+    assert [channels(rows[y][150])[0] for y in (0, 47)] == [(grey * (255 - a) + 255 * a) // 255 for a in (74, 34)]
+    (_, forget), = [h for h in handlers(fw, EVT_DESTROY) if h[0] == g['img_screensaver']][-1:]
+    forget()
+    assert pills.destroyed == [pill]
+
+
+def test_a_part_of_the_slider_makes_no_glass(fw, mcl, now):
+    pills = Pills(fw)
+    g = Glance(fw, mcl, LOCKSLIDER='3')
+    lcd = Screen(fw, clip=(100, 0, 90, 48))
+    lcd.paint(fw, g['slider'])
+    assert pills.made == {} and lcd.boxes[0] == ((0, 0, 303, 48), rgba(0, 150), 24)
+    whole = []
+    fw.mock('widget_invalidate_force', lambda w, r, *_: whole.append(r))
+    shine(fw)
+    assert whole == [0]  # so the next step paints all of it
+    Screen(fw).paint(fw, g['slider'])
+    assert len(pills.made) == 1
+
+
+@pytest.mark.parametrize('light', [0, 1])
+def test_the_half_turning_makes_the_glass_and_its_shade_again(fw, mcl, now, st, light):
+    """With a picture up and nothing playing, no look at the song sees the turn: the picture's own paint does."""
+    pills = Pills(fw)
+    g = Glance(fw, mcl, picture=WALLS[AURORA], LIGHT=str(1 - light), LOCKSLIDER='3')
+    lcd = Screen(fw)
+    for w in ('img_screensaver', 'slider', 'img_screensaver', 'slider'):
+        lcd.paint(fw, g[w])
+    pill, = [b for b, m in pills.made.items() if m[:2] == (303, 48)]
+    assert pills.unlocked.count(pill) == 1
+    st('light').value = light
+    for w in ('img_screensaver', 'slider', 'img_screensaver', 'slider'):
+        lcd.paint(fw, g[w])
+    assert pills.unlocked.count(pill) == 2 and (channels(pills.pixels(pill)[24][180])[1] >= 130) == bool(light)
+
+
+@pytest.mark.parametrize('unavailable', ['allocation', 'rotated'])
+def test_unavailable_glass_leaves_readable_words_and_only_repaints_the_shine(fw, mcl, now, unavailable):
+    Pills(fw)
+    g = Glance(fw, mcl, LOCKSLIDER='3', picture=WALLS[AURORA])
+    lcd = Screen(fw, 0xffffff)
+    if unavailable == 'allocation':
+        fw.mock('bitmap_create_ex', lambda *_: 0)
+    else:
+        C.c_int.from_address(lcd.lcd + O['LCD_W']).value = 320
+    lcd.paint(fw, g['slider'])
+    assert lcd.boxes[0][1] & 0xffffff == 0 and 255 - (lcd.boxes[0][1] >> 24) <= 118
+    whole = []
+    fw.mock('widget_invalidate_force', lambda w, r, *_: whole.append(r))
+    for _ in range(40):
+        shine(fw)
+    assert whole and 0 not in whole
+
+
+def test_a_bright_stripe_between_samples_is_darkened_under_the_words(fw, mcl, now):
+    pills = Pills(fw, pad=5)
+    g = Glance(fw, mcl, LOCKSLIDER='3', picture=WALLS[AURORA])
+    lcd = Screen(fw, 0)
+    for key, offset in [('CANVAS_X', 36), ('CANVAS_Y', 234)]:
+        C.c_int.from_address(lcd.canvas + O[key]).value = offset
+    for y in range(234, 234 + 48):
+        for x in range(36 + 181, 36 + 188):
+            lcd.px[y * 375 + x] = 0xffffffff
+    lcd.paint(fw, g['slider'])
+    pill, = [b for b, m in pills.made.items() if m[:2] == (303, 48)]
+    assert 110 <= channels(pills.pixels(pill)[24][184])[0] <= 118
+
+
+@pytest.mark.parametrize('bg, picture, light', [(b'808080', 0, 1), (b'17181c', 0xffffff, 0)])
+def test_glass_follows_the_ink_on_a_card_page(fw, mcl, now, card, bg, picture, light):
+    card.files[DST] = theme_file(b'color raw', b'color bg #' + bg)
+    pills = Pills(fw)
+    g = Glance(fw, mcl, LOCKSLIDER='3', picture=WALLS[AURORA])
+    assert fw.fn('ipod_light', C.c_int)() == light
+    lcd = Screen(fw, picture)
+    shade = []
+    fw.mock('canvas_set_fill_color', lambda c, v, *_: shade.append(v & 0xffffffff))
+    lcd.paint(fw, g['img_screensaver'])
+    assert shade[0] >> 24 > 180 and shade[0] & 0xffffff == (0xf5f5f5 if light else 0)
+    lcd.paint(fw, g['slider'])
+    pill, = [b for b, m in pills.made.items() if m[:2] == (303, 48)]
+    grey = channels(pills.pixels(pill)[24][180])[0]
+    assert grey >= 130 if light else grey <= 118
+
+
+@pytest.mark.parametrize('light, reads', [('0', lambda v: v <= 118), ('1', lambda v: v >= 130)])
+@pytest.mark.parametrize('picture', [0x000000, 0x808080, 0xffffff])
+def test_the_words_read_on_the_glass_over_any_picture(fw, mcl, now, light, reads, picture):
+    pills = Pills(fw)
+    g = Glance(fw, mcl, picture=WALLS[AURORA], LIGHT=light, LOCKSLIDER='3')
+    Screen(fw, picture).paint(fw, g['slider'])
+    pill, = [b for b, m in pills.made.items() if m[:2] == (303, 48)]
+    assert all(reads(v) for v in channels(pills.pixels(pill)[24][180]))
+
+
+@pytest.mark.parametrize('light', ['0', '1'])
+@pytest.mark.parametrize('picture', [0x000000, 0xffffff])
+def test_glass_shades_a_picture_softly_behind_the_clock(fw, mcl, now, light, picture):
+    """No band: rows easing from the top to nothing, stronger where the picture would hide the clock's ink."""
+    Pills(fw)
+    g = Glance(fw, mcl, picture=WALLS[AURORA], LIGHT=light, LOCKSLIDER='3')
+    rows = []
+    fw.mock('canvas_fill_rect', lambda c, x, y, w, h, *_: rows.append((x, y, w, h)))
+    alphas = []
+    fw.mock('canvas_set_fill_color', lambda c, v, *_: alphas.append(v >> 24 & 255))
+    lcd = Screen(fw, picture)
+    lcd.paint(fw, g['img_screensaver'])
+    assert lcd.boxes == [] and rows and all(x == 0 and w == 375 and h == 1 for x, _, w, h in rows)
+    shade = alphas[:len(rows)]
+    assert shade == sorted(shade, reverse=True) and shade[-1] <= 2 and rows[-1][1] < 160
+    hides = (picture == 0) == (light == '1')
+    assert (shade[0] > 110) == hides and shade[0] >= 95
+
+
+def test_glass_s_lines_are_larger_and_the_rest_keep_theirs(fw, mcl, now):
+    boxes = Glance(fw, mcl, queue=1, LOCKSLIDER='3').boxes()
+    assert boxes['scrlabel_artist'] == (174, 40, 165, 25) and boxes['album'] == (174, 64, 165, 25)
+    assert boxes['date'][1::2] == (46, 24) and boxes['img_playcover'] == WANT['img_playcover']
+    assert boxes['place'][0] + boxes['place'][2] < boxes['count'][0]
+
+
+@pytest.mark.parametrize('slider, x', [('0', 36 + 3 * 44 * 56 // 100 + 44 * 28 // 100 + 6), ('3', 36 + 90 + 2 + 6)])
+def test_glass_sets_am_by_the_time_s_own_width(fw, mcl, now, slider, x):
+    fw.var('g_time24h_flag', C.c_ubyte).value = 0
+    fw.mock('widget_get_canvas', lambda *_: 0x1000)
+    fw.mock('canvas_measure_text', lambda c, s, n, *_: 22.5 * n)
+    g = Glance(fw, mcl, queue=1, LOCKSLIDER=slider)
+    assert g.text('time') == '7:05' and g.boxes()['ampm'][0] == x
+
+
+@pytest.mark.parametrize('queue', [0, 1])
+def test_a_wide_glass_clock_leaves_room_for_pm_and_the_date(fw, mcl, now, queue):
+    now['tm'] = (58, 12, 1, 0, 3)
+    fw.var('g_time24h_flag', C.c_ubyte).value = 0
+    fw.mock('widget_get_canvas', lambda *_: 0x1000)
+    sizes = []
+    fw.mock('canvas_set_font', lambda c, face, px, *_: sizes.append(px))
+    fw.mock('canvas_measure_text', lambda c, s, n, *_: 0.56 * sizes[-1] * n)
+    g = Glance(fw, mcl, queue=queue, LOCKSLIDER='3')
+    assert g.text('time') == '12:58' and g.text('ampm') == 'PM'
+    boxes = g.boxes()
+    x, _, w, _ = boxes['ampm']
+    assert boxes['time'][0] >= 0 and x + w <= (boxes['date'][0] if queue else 375)
+    assert sizes[1] < sizes[0] and sizes[1] * 0.56 * 5 <= boxes['time'][2]
+
+
+def test_a_long_glass_unlock_translation_fits_beside_the_knob(fw, mcl, now, lang):
+    words = 'Glisser pour déverrouiller'
+    lang.files['/mnt/data/q2-lang-fr.tsv'] = lines(('slide to unlock', 'slide to unlock', words), name='Français')
+    g = Glance(fw, mcl, queue=1, LOCKSLIDER='3', LANG='fr')
+    lcd = Lcd(fw)
+    sizes = []
+    fw.mock('canvas_set_font', lambda c, face, px, *_: sizes.append(px))
+    fw.mock('canvas_measure_text', lambda c, s, n, *_: 0.5 * sizes[-1] * n)
+    lcd.paint(fw, g['slider'])
+    text, x, _, _ = lcd.texts[0]
+    assert text == words and 78 <= x and x + len(text) * sizes[-1] * 0.5 <= 299
+
+
+@pytest.mark.parametrize('style', ['1', '3'])
+def test_the_shine_stops_dark_and_starts_lit(fw, mcl, now, style):
+    g = Glance(fw, mcl, queue=1, lit=0, LOCKSLIDER=style)
     assert len(g.timers.of(fw, 'shine')) == 1 and len(g.timers.of(fw, 'tick')) == 1
     assert shine(fw) == RET_OK and tick(fw) == RET_OK  # the dark timers stop
     poll(fw)
@@ -725,6 +938,18 @@ def test_let_go_past_five_eighths_unlocks_through_stock_s_own_handler(fw, mcl, n
     assert [args[:2] for _, args in fw.calls('saver_unlock')] == [(0x7700, 0)]
     assert touch(fw, DOWN, KNOB_X + TRAVEL + 10, 250) == 1  # unlocking: taken, nothing moves
     assert len(g.timers.of(fw, 'unlock')) == 1
+
+
+def test_the_larger_glass_knob_unlocks_over_its_shorter_travel(fw, mcl, now):
+    g = Glance(fw, mcl, queue=1, LOCKSLIDER='3')
+    fronted(fw)
+    x, done = KNOB_X + 36, (303 - 72 - 8) * 5 // 8
+    for step in (done - 1, done):
+        assert touch(fw, DOWN, x, 258) == 1
+        assert touch(fw, MOVE, x + step, 258) == 1
+        assert touch(fw, UP, x + step, 258) == 1
+        assert len(g.timers.of(fw, 'unlock')) == int(step == done)
+    assert run(fw, g, 'unlock') == RET_OK and len(fw.calls('saver_unlock')) == 1
 
 
 def test_every_touch_taken_holds_the_screen_on(fw, mcl, now):
@@ -850,6 +1075,24 @@ def test_with_a_picture_the_flip_shows_it_and_the_slider_alone(fw, mcl, now):
     seen, boxes = ground(fw, g)
     assert len(seen) == 1 and len(boxes) == 1 and g.boxes()['time'][:2] == (36, 16)
     assert [a[0] for n, a in g.win.calls('widget_set_visible') if n == 'view_playinfo'][-1] == 0
+
+
+@pytest.mark.parametrize('picture', [b'screensaver_default', WALLS[AURORA]])
+@pytest.mark.parametrize('style', ['0', '1', '2', '3'])
+def test_a_new_song_cannot_show_its_card_over_the_clock_or_picture(fw, mcl, now, picture, style):
+    ms = Clock(fw, 5000)
+    Pills(fw)
+    g = Glance(fw, mcl, queue=1, LOCKSLIDER=style, picture=picture)
+    fronted(fw)
+    card = g['view_playinfo']
+    lcd = Lcd(fw)
+    lcd.paint(fw, g['img_screensaver'])
+    assert g.shown.get(card, 1) == 1
+    flip(fw, g, ms, 400)
+    assert g.shown[card] == 0
+    g.shown[card] = 1  # stock shows it again when it loads a song, between ticks
+    lcd.paint(fw, g['img_screensaver'])
+    assert g.shown[card] == 0
 
 
 @pytest.mark.parametrize('queue, x, y', [(0, 100, 40), (1, 300, 40), (1, 100, 120), (1, KNOB_X + 10, 250)])
@@ -1023,7 +1266,7 @@ def test_wheel_unlocks_is_off_until_set(fw, mcl, now, key, saved, taken):
     assert fw.fn('lockscreen_input', C.c_int, C.c_void_p, C.c_void_p)(0x4400, C.addressof(e)) == taken
 
 
-# Slider: Off (LOCKSLIDER 2): no slider while Return or the wheel unlocks, and the song's card grows into its room.
+# No Slider (LOCKSLIDER 2): no slider while Return or the wheel unlocks, and the song's card grows into its room.
 
 BARE = {'view_playinfo': (0, 104, 375, 186), 'img_playcover': (36, 8, 160, 160), 'scrlabel_title': (210, 12, 129, 26),
         'scrlabel_artist': (210, 38, 129, 22), 'album': (210, 60, 129, 22), 'place': (210, 140, 90, 22),
@@ -1046,10 +1289,13 @@ def test_slider_off_takes_no_finger_on_the_knob(fw, mcl, now):
     assert g.timers.of(fw, 'unlock') == [] and fw.calls('saver_unlock') == []
 
 
-def test_slider_off_still_unlocks_at_the_third_tick(fw, mcl, now):
-    g = Glance(fw, mcl, queue=1, LOCKSLIDER='2', LOCKWHEEL='1')
+@pytest.mark.parametrize('style', ['2', '3'])
+def test_no_slider_and_glass_still_unlock_at_the_third_tick(fw, mcl, now, style):
+    g = Glance(fw, mcl, queue=1, LOCKSLIDER=style, LOCKWHEEL='1')
     fronted(fw)
-    wheel(fw), wheel(fw), wheel(fw)
+    wheel(fw), wheel(fw)
+    assert g.timers.of(fw, 'unlock') == []
+    wheel(fw)
     assert run(fw, g, 'unlock') == RET_OK and [args[:2] for _, args in fw.calls('saver_unlock')] == [(0x7700, 0)]
 
 

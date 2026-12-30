@@ -309,7 +309,7 @@ static int title_ends __attribute__((section(".scratch")));
 static int tidal_title __attribute__((section(".scratch")));
 /* Tags & Sorting's Disc Headings (DISCHEADINGS), on unless the key is 0: discs.c disc_head. */
 static int disc_heads __attribute__((section(".scratch")));
-/* The Lock Screen's Layout, Background, Slider, Return Unlocks and Wheel Unlocks
+/* The Lock Screen's Layout, Background, Style, Return Unlocks and Wheel Unlocks
  * (LOCKLAYOUT, LOCKGROUND, LOCKSLIDER, LOCKRETURN, LOCKWHEEL): lockscreen.c and lock_glance.c read
  * them as each lock window opens, Return Unlocks at each Return and Wheel Unlocks at each tick. */
 static int lock_rows[5] __attribute__((section(".scratch")));
@@ -428,6 +428,9 @@ static const struct {
 _Static_assert(sizeof pods / sizeof *pods == POD_COUNT, "a pods row per row");
 /* STANDBYLIMIT 3 stays 24 h. Cycle through 12 h (4) between 8 h and 24 h. */
 static const unsigned char standby_next[] = { 1, 2, 4, 0, 3 };
+/* Flat, Classic, Glass, No Slider. Keep the old settings and backups in their original order. */
+static const unsigned char style_next[] = { GLANCE_CLASSIC, GLANCE_GLASS, GLANCE_FLAT,
+                                            GLANCE_NO_SLIDER };
 const unsigned standby_hours[] = { 0, STANDBY_LIMIT_1, STANDBY_LIMIT_2, STANDBY_LIMIT_3,
                                    STANDBY_LIMIT_4 };
 _Static_assert(sizeof standby_hours / sizeof *standby_hours == sizeof standby_next,
@@ -455,6 +458,7 @@ enum { WIDTH_BY_ROOM = WIDTH_STEPS };
 
 int pod_choices(unsigned i) {
     if (i == POD_STANDBY) return sizeof standby_next;
+    if (i == POD_LOCKSLIDER) return sizeof style_next;
     if (i == POD_CROSSFEED) return 4;
     if (i == POD_WIDTH) return WIDTH_BY_ROOM + 1;
     if (i == POD_WIDTH_MODE) return SMART_MODES;
@@ -464,7 +468,7 @@ int pod_choices(unsigned i) {
     if (i == POD_ROOM) return SAVED_DIRECT + 1;
     if (i == POD_NIGHT_LISTENING) return NL_LEVELS;
     if (i == POD_KB_LAYOUT) return keyboard_count();
-    return i == POD_ARTIST_CF || i == POD_LOCKGROUND || i == POD_LOCKSLIDER ? 3 : 2;
+    return i == POD_ARTIST_CF || i == POD_LOCKGROUND ? 3 : 2;
 }
 static int active_room(void) {
     return surround_active(st.crossfeed, surround) ? listening_room : ROOM_LIMIT;
@@ -789,7 +793,7 @@ static const char *pod_name(int i, int v) {
         { N_("Layout: Default"), N_("Layout: At a Glance") },
         { N_("Background: Cover Colour"), N_("Background: Plain"),
           N_("Background: Blurred Cover") },
-        { N_("Slider: Flat"), N_("Slider: Classic"), N_("Slider: Off") },
+        { N_("Style: Flat"), N_("Style: Classic"), N_("Style: No Slider"), N_("Style: Glass") },
         { N_("Return Unlocks") },
         { N_("Wheel Unlocks") },
         { N_("Show Sample Rate") },
@@ -1078,7 +1082,9 @@ int pod_click(void *ctx, event_t *event) {
         g_time24h_flag = v;
     } else {
         int *value = pods[i].value;
-        int next = i == POD_STANDBY ? standby_next[*value] : (*value + 1) % pod_choices(i);
+        int next = i == POD_STANDBY      ? standby_next[*value]
+                   : i == POD_LOCKSLIDER ? style_next[*value]
+                                         : (*value + 1) % pod_choices(i);
         if (pods[i].key && write_int_config(next, "Q2POD", pods[i].key)) goto refused;
         if (i >= POD_BLUR && i <= POD_FULL_COVER) {
             int mask = blur[0] | blur[1] << 1 | blur[2] << 2 | blur[3] << 3;

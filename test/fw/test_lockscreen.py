@@ -976,15 +976,15 @@ def test_the_clock_row_is_the_lock_clock_s_setting(fw, large):
     assert (value, C.string_at(section), C.string_at(key)) == (1 - large, b'Q2POD', b'LOCKCLOCK')
 
 
-@pytest.mark.parametrize('saved, text', [(0, 'Slider: Classic'), (1, 'Slider: Off'), (2, 'Slider: Flat')])
-def test_the_slider_row_steps_flat_classic_and_off(fw, saved, text):
-    """At a Glance's Slider row steps Q2POD LOCKSLIDER: 0 Flat, 1 Classic, 2 Off, and round."""
+@pytest.mark.parametrize('saved, text', [(0, 'Style: Classic'), (1, 'Style: Glass'), (3, 'Style: No Slider'), (2, 'Style: Flat')])
+def test_the_style_row_steps_flat_classic_glass_and_no_slider(fw, saved, text):
+    """At a Glance's Style row steps Q2POD LOCKSLIDER: 0 Flat, 1 Classic, 3 Glass, 2 No Slider, and round."""
     Picker(fw, [b'screensaver_default'], LOCKLAYOUT='1', LOCKSLIDER=str(saved))
     n = len(fw.calls())
     for _, click in handlers(fw, EVT_CLICK):
         click()
     (value, section, key, *_), = [args for args in calls_since(fw, n, 'write_int_config') if C.string_at(args[2]) == b'LOCKSLIDER']
-    assert (value, C.string_at(section), C.string_at(key)) == ((saved + 1) % 3, b'Q2POD', b'LOCKSLIDER')
+    assert (value, C.string_at(section), C.string_at(key)) == ({0: 1, 1: 3, 3: 2, 2: 0}[saved], b'Q2POD', b'LOCKSLIDER')
     assert text in row_texts(fw, n)
 
 
@@ -997,15 +997,15 @@ def calls_since(fw, since, name):
     return [args for n, args in fw.calls()[since:] if n == name]
 
 
-ROWS = ('Clock', 'Layout', 'Background', 'Slider', 'Return', 'Wheel')
+ROWS = ('Clock', 'Layout', 'Background', 'Style', 'Return', 'Wheel')
 DEFAULT_ROWS = ['Layout: Default', 'Clock: Standard', 'Return Unlocks']
-GLANCE_ROWS = ['Layout: At a Glance', 'Background: Cover Colour', 'Slider: Flat', 'Return Unlocks', 'Wheel Unlocks']
+GLANCE_ROWS = ['Layout: At a Glance', 'Background: Cover Colour', 'Style: Flat', 'Return Unlocks', 'Wheel Unlocks']
 
 
 @pytest.mark.parametrize('layout, texts', [(None, DEFAULT_ROWS), ('0', DEFAULT_ROWS), ('1', GLANCE_ROWS)])
 def test_layout_follows_time_show_and_its_rows_follow_it(fw, layout, texts):
     """Layout (Q2POD LOCKLAYOUT, Default unless 1) comes after Time show, then Clock under Default, or Background
-    and Slider under At a Glance, then Return Unlocks under either and Wheel Unlocks under At a Glance, each
+    and Style under At a Glance, then Return Unlocks under either and Wheel Unlocks under At a Glance, each
     78 high and restacked under the last."""
     picker = Picker(fw, [b'screensaver_default'], **({'LOCKLAYOUT': layout} if layout else {}))
     assert [t for t in row_texts(fw) if t.startswith(ROWS)] == texts
