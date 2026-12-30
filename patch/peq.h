@@ -489,7 +489,7 @@ typedef struct {
     unsigned contrast;
     int hold, dip;           /* room change: frames to release, depth in frames */
     unsigned pending_frames; /* settle the current room before switching again */
-    int started, unavailable;
+    int started, unavailable, load_failed;
     stereo_ramp fallback;     /* room attenuation when the renderer is unavailable */
     stereo_ramp width, cross; /* cut from this channel and signed mix from the other */
     stereo_history history;
@@ -505,7 +505,7 @@ static inline int room_key(int rate, int id) {
     return rate * ROOM_LIMIT + (id < ROOM_SPATIAL ? ROOM_STUDIO : id);
 }
 void room_setup(stereo_dsp *d, int continuing);
-struct surround *room_request(int key, int wait);
+struct surround *room_request(stereo_dsp *d, int wait);
 struct surround *room_prepare(int key);
 int room_controls(stereo_dsp *d, int on, float width, int automatic, int dynamics);
 unsigned room_delay(const stereo_dsp *d, unsigned *tail);

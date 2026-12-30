@@ -472,7 +472,54 @@ static void bad_headers(int id, int part) {
     assert(!close(fd));
 }
 
+/* The selected room is missing before playback. A retry can recover while
+ * audio is running, or fail again and leave the attenuated path in place. */
+static void missing_room(int id, int recover) {
+    const char *file = files[id][recover].path, *saved = PEQ_ROOT "/etc/backup";
+    assert(!rename(file, saved));
+    track(recover ? 44100 : 48000, mode(id));
+    hold = AT_OPEN;
+    assert(play(1, .5f) == 1 && fabsf(pcm[0] + .199054f) < .00001f);
+    wait_for_loader();
+    assert(!d->room && d->request && feed[FEED_UNAVAILABLE]);
+    if (recover) assert(!rename(saved, file));
+    hold = 0;
+    for (int i = 0; i < 1000; ++i) {
+        assert(play(128, .5f) == 128);
+        assert(fabsf(pcm[0] + .199054f) < .00001f);
+        if (d->room || __atomic_load_n(&wanted, __ATOMIC_ACQUIRE) == -(d->request | FAILED)) break;
+        usleep(1000);
+    }
+    if (recover) {
+        assert(d->room && !feed[FEED_UNAVAILABLE]);
+        /* The new room's delay is still filling. No full-scale dry burst. */
+        assert(play(1024, .5f) == 1024);
+        for (int i = 0; i < 2048; ++i)
+            assert(fabsf(pcm[i] - .19905359f * ((i * 37 % 257) - 128) / 128) < .00001f);
+        settled(id);
+        assert(!ramp_on(&d->fallback));
+    } else {
+        assert(__atomic_load_n(&wanted, __ATOMIC_ACQUIRE) == -(d->request | FAILED));
+        assert(play(1024, .5f) == 1024 && fabsf(pcm[0] + .199054f) < .00001f);
+        *feed = 0;
+        assert(play(1024, .5f) == 1024 && !feed[FEED_UNAVAILABLE]);
+        assert(play(1, .5f) == 1 && pcm[0] == -.5f);
+        /* A live request from Off also falls back once retries run out. */
+        *feed = mode(id);
+        for (int i = 0; i < 1000 && !feed[FEED_UNAVAILABLE]; ++i) {
+            assert(play(128, .5f) == 128);
+            usleep(1000);
+        }
+        assert(feed[FEED_UNAVAILABLE] && play(1024, .5f) == 1024);
+        assert(play(1, .5f) == 1 && fabsf(pcm[0] + .199054f) < .00001f);
+        assert(!rename(saved, file));
+    }
+    stop();
+}
+
 static void failures(void) {
+    missing_room(ROOM_SPATIAL, 0);
+    missing_room(ROOM_STUDIO, 1);
     /* Lose the first allocation in both directions. No further click or new track. */
     for (int id = ROOM_SPATIAL; id < ROOM_LIMIT; ++id) {
         track(48000, mode(id == ROOM_SPATIAL ? ROOM_STUDIO : ROOM_SPATIAL));
@@ -507,6 +554,7 @@ static void failures(void) {
         }
         for (int k = 0; k < 1000 && (k < 128 || opens < before + 4); ++k) {
             assert(play(1024, .1f) == 1024 && d->room == old && !d->incoming);
+            assert(!ramp_on(&d->fallback) && !feed[FEED_UNAVAILABLE]);
             usleep(500);
         }
         assert(opens == before + 4);

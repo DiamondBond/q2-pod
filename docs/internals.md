@@ -2001,7 +2001,7 @@ When changing rooms, the outgoing room fades to silence in 10 ms. The player kee
 
 On stereo PCM at an unsupported room rate, the DSP Panel shows **Bypassed** for the selected room. Smart Width and Dynamics continue on the stereo path. Spatial and Studio retain a fixed 8 dB cut to approximate their usual playback level. The legacy Room Off path keeps its 6 dB cut. A new track starts at that level and live changes fade over 20 ms.
 
-The row shows the saved preference. If preparation fails the worker retries once after up to 50 ms. A persistent failure leaves the old room or Crossfeed playing, or passes the signal without Surround if neither was on. Another selection or track can try again. The availability flag covers renderer support only. It does not report file loading failures.
+If the selected room fails to load at track start, the same cut applies from the first frame. The worker retries a failed read once after up to 50 ms. A failed live switch keeps the working room. Without one, playback fades to the bypass level if the retry fails. The row keeps the saved preference and the panel shows **Bypassed** during fallback. Another selection or track can try again. On recovery, only the dry signal keeps the cut while the new room fills its delay lines and fades in.
 
 ## Night Listening
 

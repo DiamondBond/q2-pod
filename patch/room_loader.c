@@ -9,7 +9,8 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/q2-pod" */
 
-/* Only hciplayer's audible filter requests a change.
+/* Modified to report failed reads after the retry.
+ * Only hciplayer's audible filter requests a change.
  * The loader owns no filter pointer, so even a skip during a read is safe. */
 #include "peq.h"
 
@@ -23,9 +24,11 @@ static void hci_futex(int *word, int op, int value, const void *timeout) {
 extern int hci_futex(volatile int *addr, int op, int value, const void *timeout);
 #endif
 
-enum { WAIT = 128, WAKE = 129, CHANGE = 1, DISPOSE = 2 };
+enum { WAIT = 128, WAKE = 129, CHANGE = 1, DISPOSE = 2, FAILED = 1 << 30 };
 static int running, work;
-static int wanted; /* zero withdrawn, positive pending, negative claimed by the loader */
+/* Zero withdrawn, positive pending, negative claimed. A terminal failure
+ * keeps the key so cancellation and a new track can still retry it. */
+static int wanted;
 static struct surround *ready, *retired[2];
 
 static void post(int flags) {
@@ -68,7 +71,9 @@ static void *loader(void *arg) {
             dispose();
             if (__atomic_load_n(&wanted, __ATOMIC_ACQUIRE) == -key) s = room_prepare(key);
         }
-        if (__atomic_load_n(&wanted, __ATOMIC_ACQUIRE) == -key)
+        if (!s)
+            __sync_bool_compare_and_swap(&wanted, -key, -(key | FAILED));
+        else if (__atomic_load_n(&wanted, __ATOMIC_ACQUIRE) == -key)
             __atomic_store_n(&ready, s, __ATOMIC_RELEASE);
         else
             free(s);
@@ -76,10 +81,14 @@ static void *loader(void *arg) {
     return 0;
 }
 
-struct surround *room_request(int key, int wait) {
+struct surround *room_request(stereo_dsp *d, int wait) {
+    int key = d->request;
     int current = __atomic_load_n(&wanted, __ATOMIC_ACQUIRE);
     if (current != key && current != -key) {
-        if (__atomic_load_n(&running, __ATOMIC_ACQUIRE) != 2) return 0;
+        if (current == -(key | FAILED) || __atomic_load_n(&running, __ATOMIC_ACQUIRE) != 2) {
+            d->load_failed = !d->room;
+            return 0;
+        }
         __atomic_store_n(&wanted, key, __ATOMIC_RELEASE);
         post(CHANGE);
     }
@@ -91,7 +100,8 @@ struct surround *room_request(int key, int wait) {
 void room_cancel(stereo_dsp *d) {
     int key = d->request;
     if (key && (__sync_bool_compare_and_swap(&wanted, key, 0) ||
-                __sync_bool_compare_and_swap(&wanted, -key, 0)))
+                __sync_bool_compare_and_swap(&wanted, -key, 0) ||
+                __sync_bool_compare_and_swap(&wanted, -(key | FAILED), 0)))
         post(CHANGE);
     d->request = 0;
 }
@@ -134,6 +144,9 @@ void room_setup(stereo_dsp *d, int continuing) {
     int got = read(fd, &word, sizeof word);
     close(fd);
     if (got == sizeof word && (word & ((1 << WIDTH_SHIFT) - 1)) == FEED_SURROUND &&
-        room_id(word) < ROOM_LIMIT)
+        room_id(word) < ROOM_LIMIT) {
         d->room = room_prepare(room_key(d->feed.rate, room_id(word)));
+        /* Keep the first frame at room level while the worker retries. */
+        d->load_failed = !d->room;
+    }
 }

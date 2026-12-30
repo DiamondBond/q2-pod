@@ -11,7 +11,8 @@ int peq_open(af_instance *af);
  * peq_rooms.inc exercises the real asynchronous handover and lifetime. */
 static int claimed;
 void room_setup(stereo_dsp *d, int continuing) {}
-struct surround *room_request(int key, int wait) {
+struct surround *room_request(stereo_dsp *d, int wait) {
+    int key = d->request;
     if (wait || claimed == key) return NULL;
     claimed = key;
     return room_prepare(key);

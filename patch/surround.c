@@ -10,7 +10,7 @@
  * https://github.com/DiamondBond/q2-pod" */
 
 /* Modified for Spatial and Studio room responses, adaptive Dynamics, live delay changes,
- * 44.1 kHz conversion and natural endings.
+ * 44.1 kHz conversion, recovery from missing rooms and natural endings.
  * Split the long response into blocks so we can use the whole recording
  * without waiting for future samples. No allocation or file access in steady playback. */
 #include "peq.h"
@@ -1107,7 +1107,7 @@ static void select_room(stereo_dsp *d, int on, int fade) {
         d->pending_frames = 0;
     }
     int wait = d->room && (d->pending_frames < (unsigned)fade || d->room->wet < fade);
-    struct surround *s = room_request(key, wait);
+    struct surround *s = room_request(d, wait);
     if (!s) return;
     if (s->key != key) {
         room_retire(s);
@@ -1236,6 +1236,12 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
             } else {
                 if (!__builtin_isfinite(a[0])) a[0] = 0;
                 if (!__builtin_isfinite(a[1])) a[1] = 0;
+                /* A recovered room takes full input while its delay fills.
+                 * Keep just the audible dry path at the fallback level. */
+                if (d->fallback.mix) {
+                    a[0] *= 1 - d->fallback.mix;
+                    a[1] *= 1 - d->fallback.mix;
+                }
                 a[0] += analysis_sample(wet[0] - a[0]) * mix;
                 a[1] += analysis_sample(wet[1] - a[1]) * mix;
                 preview *= mix;
@@ -1258,6 +1264,7 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
         consume(s, n);
     }
     if (d->request && d->pending_frames < (unsigned)fade) d->pending_frames += used;
+    if (d->room && d->room->wet == fade && ramp_on(&d->fallback)) d->fallback = (stereo_ramp){ 0 };
     d->feed.mix = active;
     return used;
 }

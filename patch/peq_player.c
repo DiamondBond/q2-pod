@@ -283,23 +283,20 @@ static int xf_ids;
 /* Look on the first eligible block, then once a second of audio until the
  * setting appears. A later block may be the first to need a fade or pair. */
 static int watch_setting(player_setting *w, const char *path, int rate, unsigned frames,
-                         const int *unavailable) {
+                         int report_room) {
     if (!w->f && w->wait) {
         w->wait = frames < w->wait ? w->wait - frames : 0;
     } else if (!w->f) {
         w->wait = rate;
-        int fd = open(path, unavailable ? 2 : 0); /* O_RDWR for the room status */
-        if (fd < 0 && unavailable) {
-            unavailable = 0;
+        int fd = open(path, report_room ? 2 : 0); /* O_RDWR for the room status */
+        if (fd < 0 && report_room) {
+            report_room = 0;
             fd = open(path, 0);
         }
         if (fd >= 0) {
-            /* Report on the first block that actually plays. Bluetooth's
-             * output rate can differ from the rate at this filter. */
-            if (unavailable) {
+            if (report_room) {
                 w->bytes = FEED_WORDS * sizeof *w->f;
                 w->f = map_whole(fd, w->bytes, 3);
-                if (w->f) w->f[FEED_UNAVAILABLE] = *unavailable;
             }
             if (!w->f) { /* also accept an older, single-word selector */
                 w->bytes = sizeof *w->f;
@@ -935,10 +932,11 @@ static void pause_stereo(stereo_dsp *d, int rate, int keep_room) {
     if (ready && !d->started && !d->request && !d->incoming) return;
     if (ready) d->room = 0;
     stereo_discard(d);
-    int unavailable = d->unavailable;
+    int unavailable = d->unavailable, load_failed = d->load_failed;
     stereo_reset(d, rate);
     d->room = ready;
     d->unavailable = unavailable;
+    d->load_failed = load_failed;
 }
 
 static af_data *play(af_instance *af, af_data *data) {
@@ -950,8 +948,7 @@ static af_data *play(af_instance *af, af_data *data) {
         int fresh = s->fresh;
         if (sought || !last_id) reset_levels();
         if (fresh) adopt(s);
-        int level =
-            watch_setting(&s->feed, CROSSFEED_FILE, data->rate, frames, &s->stereo.unavailable);
+        int level = watch_setting(&s->feed, CROSSFEED_FILE, data->rate, frames, 1);
         int filtering = !s->dsp.current.bypass || s->dsp.ramp || s->dsp.waiting || level ||
                         stereo_on(&s->stereo);
         if (filtering) {
@@ -1034,6 +1031,11 @@ static af_data *play(af_instance *af, af_data *data) {
         float room = cast ? 1 : volume_after(af);
         s->stereo.cut = 1 - room;
         if (stereo && !skip) stereo_run(&s->stereo, data->audio, frames, mixed ? 0 : level);
+        /* A retry can restore the room without a change of track or format. */
+        if (s->feed.f && s->feed.bytes == FEED_WORDS * sizeof *s->feed.f) {
+            int bypass = s->stereo.unavailable || s->stereo.load_failed;
+            if (s->feed.f[FEED_UNAVAILABLE] != bypass) s->feed.f[FEED_UNAVAILABLE] = bypass;
+        }
         /* Night Listening (night_listening.c), last of what shapes a track's own sound, so a held
          * tail isn't lifted twice. One lift for every instance: a gapless join carries on.
          * ponytail: as Crossfeed, a station and a source app (q2video) get none, nor do DSD and
