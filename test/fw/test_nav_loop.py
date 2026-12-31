@@ -2245,6 +2245,11 @@ def test_centre_return_explains_when_the_other_headphone_effect_pauses_or_resume
     assert press() == 'Crossfeed: Medium'
 
 
+def test_centre_return_names_dse_alone_while_crossfeed_is_off(fw, stock_bytes):
+    _, _, press = sound_gesture(fw, stock_bytes, 19)
+    assert [press(), press()] == ['DSE: On', 'DSE: Off']
+
+
 def test_centre_return_explains_how_to_hear_smart_at_the_default_width(fw, stock_bytes):
     _, _, press = sound_gesture(fw, stock_bytes, 20)
     assert press() == 'Smart Width: On\nSet Stereo Width above 100%'
