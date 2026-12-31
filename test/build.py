@@ -1558,6 +1558,9 @@ def validate_assets(directory):
     words = (*STREAM_WORDS, *EQ_RATE_GATES, *MIXER_WORDS, VOLUME_FLOAT, PCM16_SCALE, MQA_OFF, *USB_BUFFER, *PRELOAD_FAIL_STORES, *STOP_NOPS, *SEEK_WORDS, *FLAC_META_EOF, *MEDIA_INFO_NULL)
     gates = [fileoff(old, a) for a in (*(a for a, _, _ in (*words, *STREAM_HOOKS, *DAC_RELEASE, *PROBE_STOP, *STOP_SITES, *STOP_STORES, STOP_FILL, *PRELOAD_CLOSE, FORCED_EOF, EXIT_HOLD, PRELOAD_PUBLISH, PRELOAD_FAILED, COLD_CLEAR, FLAC_GATE, SEEK_PACKET, SEEK_NOSYNC)), *ID3_CALLS, MP3_ALLOC, MP3_FILTER, MP3_READ,
                                        IDLE_WAIT[0], PAUSE_WAIT[0], CMD_DONE[0], MIXER_VOLUME[0], PCM16[0])]
+    from peq import OLD_READERS
+    gates += [fileoff(old, a) for a, _, _ in OLD_READERS]
+    assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in OLD_READERS] == [v for _, _, v in OLD_READERS]
     # The FLAC fast paths (tools/peq.py flac_words, on by default) patch hciplayer's sync calls and LPC/output pointers.
     from peq import flac_words
     ps = symbols(directory/'peq'/'peq.elf')

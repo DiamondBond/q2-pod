@@ -22,6 +22,7 @@ LAVF_CHECK, LAVF_PREFERRED, FREE_PRELOAD = 0x4af9b4, 0x4b038c, 0x42aa0c  # lavf'
 SECONDS, RATE = 5, 44100
 N = SECONDS * RATE
 LONG_SECONDS = 10
+OLD_READERS = 0x49f86c, 0x4a0ddc  # demux_mov.c's and demux_realaud.c's open
 LONG_N = LONG_SECONDS * RATE
 SEEKS = (('s44', 44100, 215 * 4096 + 3000, 4096), ('s1152', 44100, 765 * 1152 + 700, 1152), ('s96', 96000, 8 * 96000 + 2000, 4096),
          ('s192', 192000, 5 * 192000 + 3000, 8192))
@@ -41,6 +42,9 @@ def setup():
     for name in 'junk.flac', 'junk.dff', 'junk.iso':
         (aud/name).write_bytes(random.Random(1).randbytes(200000))
     (aud/'empty.flac').write_bytes(b'')
+    # what libavformat refuses and MPlayer's own readers took: an MP4 whose compressed header is empty, and a RealAudio file of version 5
+    (aud/'mov.m4a').write_bytes(b'\0\0\0\x18moov\0\0\0\x10cmov' + bytes(8) + b'\0\0\0\x18mdat' + bytes(16))
+    (aud/'ra.mp3').write_bytes(b'.ra\xfd\0\5' + bytes(16))
     h = bytearray((aud/'a.flac').read_bytes()[:42])  # STREAMINFO, the last metadata block, no rate or length, no frames
     h[4] |= 0x80
     h[18:26] = bytes(8)
@@ -310,6 +314,24 @@ def eq_enable_no_stream():
     p.song('a.flac')
     p.run(1)
     check(p.frames() > 0, f'EQ enable, no stream: a song then plays, {p.frames()} frames')
+
+
+def damaged(name, never=()):
+    """A damaged or impossible song ends by itself, runs none of never, and the next one plays whole."""
+    p = Player()
+    reached, said = [], bytearray()
+    for at in never: p.e.watch_fn(at, lambda e: reached.append(1))
+    p.song(name)
+    def ended():
+        said.extend(b''.join(p.e.replies))
+        p.e.replies.clear()
+        p.e.send_cmd('{player-status\\request}')
+        return b'error' in said or b'exit' in said
+    check(p.until(ended, 5) and not reached, f'{name}: ends by itself: {bytes(said[-60:])} {reached[:1]}')
+    p.song('b.flac')
+    p.settled(SECONDS + 4)
+    check(bytes(p.pcm[-N * 4:]) == source('b'), f'{name}: the next song whole')
+    return p
 
 
 def next_whole(name, frame_bytes=0):
@@ -787,6 +809,8 @@ if __name__ == '__main__':
     bad_next('big.aac', 0x480d34)
     bad_next('nostreams.wma', 0x483254)
     iso_no_tracks()
+    damaged('mov.m4a', OLD_READERS)
+    damaged('ra.mp3', OLD_READERS)
     exit_apart()
     metadata_cut()
     music_info_no_stream()
