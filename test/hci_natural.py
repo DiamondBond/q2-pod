@@ -99,6 +99,26 @@ def setup():
     id3, id1 = b'ID3\x04\0\0\0\0\x10\0' + bytes(2048), b'TAG' + bytes(125)
     (aud/'joined.mp3').write_bytes(id3 + x + id1 + id3 + x + id1)   # two tagged MP3s, joined with cat
     (aud/'junkjoined.mp3').write_bytes(x + x + junk)
+    # Ogg: a stream whose header fails, then has another codec's; and a CELT stream with a second header
+    def page(serial, flags, granule, body):
+        return b'OggS\0' + bytes([flags]) + struct.pack('<qIII', granule, serial, 0, 0) + bytes([1, len(body)]) + body
+    celt = lambda extra: b'CELT    '.ljust(36, b'\0') + struct.pack('<II', RATE, 2) + bytes(12) + struct.pack('<I', extra)
+    daala = b'\x80daala\0\0\0' + struct.pack('<IIIIIII', 64, 64, 1, 1, 25, 1, 1) + bytes([31, 0, 0, 1]) + bytes(8)
+    (aud/'speex.ogg').write_bytes(page(1, 2, 0, b'Speex   ') + page(2, 2, 0, celt(0xffffffff)) + page(3, 2, 0, celt(0)) + page(2, 0, 960, bytes(10)) +
+                                  page(3, 0, 960, bytes(9)) + page(1, 0, 0, daala))
+    def bits(*fields):  # (value, width), the low bit first
+        n = at = 0
+        for value, width in fields: n, at = n | value << at, at + width
+        return n.to_bytes((at + 7) // 8, 'little')
+    # a Vorbis stream: one codebook, a floor of two points, a residue of so many classes, one mapping and mode
+    def vorbis(classes):
+        setup = bits((0, 8), (0x564342, 24), (1, 16), (2, 24), (0, 12), (0, 4), (0, 22), (0, 6), (1, 16), (0, 7), (7, 4), (0, 6), (1, 16), (0, 24), (128, 24), (31, 24),
+                     (classes - 1, 6), (0, 8 + 4 * classes), (0, 6), (0, 20), (0, 24), (0, 6), (0, 33), (0, 8), (1, 1))
+        return (page(1, 2, 0, b'\1vorbis' + struct.pack('<IBIiiiBB', 0, 1, RATE, 0, 64000, 0, 0x88, 1)) + page(1, 0, 0, b'\3vorbis' + bytes(8) + b'\1') +
+                page(1, 0, 0, b'\5vorbis' + setup) + b''.join(page(1, 0, 128 * i, b'\2' + b'\xff' * 20) for i in range(200)))
+    (aud/'class.ogg').write_bytes(vorbis(1))
+    (aud/'classes.ogg').write_bytes(vorbis(2))
+    (aud/'celt.ogg').write_bytes(page(1, 2, 0, celt(0xffffffff)) + page(2, 2, 0, celt(0)) + page(1, 0, 960, bytes(10)) + page(2, 0, 960, celt(0)))
     def ape(n):                                                     # an APEv2 tag holding a cover
         item = struct.pack('<II', n, 2) + b'Cover Art (Front)\0cover.jpg\0' + random.Random(2).randbytes(n - 10)
         foot = lambda flags: b'APETAGEX' + struct.pack('<IIII', 2000, len(item) + 32, 1, flags) + bytes(8)
@@ -310,6 +330,24 @@ def eq_enable_no_stream():
     p.song('a.flac')
     p.run(1)
     check(p.frames() > 0, f'EQ enable, no stream: a song then plays, {p.frames()} frames')
+
+
+def damaged(name, never=()):
+    """A damaged or impossible song ends by itself, runs none of never, and the next one plays whole."""
+    p = Player()
+    reached, said = [], bytearray()
+    for at in never: p.e.watch_fn(at, lambda e: reached.append(1))
+    p.song(name)
+    def ended():
+        said.extend(b''.join(p.e.replies))
+        p.e.replies.clear()
+        p.e.send_cmd('{player-status\\request}')
+        return b'error' in said or b'exit' in said
+    check(p.until(ended, 5) and not reached, f'{name}: ends by itself: {bytes(said[-60:])} {reached[:1]}')
+    p.song('b.flac')
+    p.settled(SECONDS + 4)
+    check(bytes(p.pcm[-N * 4:]) == source('b'), f'{name}: the next song whole')
+    return p
 
 
 def next_whole(name, frame_bytes=0):
@@ -813,6 +851,8 @@ if __name__ == '__main__':
     understated_mp3('cut.mp3')
     understated_mp3('x.mp3')
     past_the_count()
+    for name in 'speex.ogg', 'celt.ogg', 'class.ogg', 'classes.ogg':
+        damaged(name)
     dsd()
     for case in SEEKS:
         seek_flac(*case)

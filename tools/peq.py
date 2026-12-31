@@ -96,6 +96,16 @@ STOP_STORES = ((0x47cb6c, 0xac4322b4, 'stop_dsf'), (0x47d32c, 0xac4322b4, 'stop_
 STOP_SITES = ((0x479030, 0x3c0200b1, 'stop_iso'), (0x480d34, 0x3c0200b1, 'stop_aac'), (0x483254, 0x3c0200b1, 'stop_asf'))
 STOP_NOPS = ((0x479040, 0x3c0200b1, 0), (0x480d40, 0x3c0200b1, 0), (0x483260, 0x3c0200b1, 0))
 STOP_FILL = (0x46c674, 0xac4322b4, 'stop_fill')  # sw $v1, 0x22b4($v0)
+# libavformat 3.0's Ogg reader kept a stream's private data after its header failed or came twice, for another codec to take as its own, and
+# the Vorbis decoder ended the player on a setup it had let pass: FFmpeg's later fixes (docs/internals.md#ogg-headers).
+OGG_HEADERS = ((0x5311e8, 0x8ec20000, 0xae000054),  # lw $v0, 0x0($s6) -> sw $zero, 0x54($s0): ogg_read_header, a stream whose header failed: no codec,
+               (0x5311ec, 0x00551021, 0x0c1bd51a),  # addu $v0, $v0, $s5 -> jal 0x6f5468: av_freep
+               (0x5311f0, 0x1000ffdb, 0x26040188),  # b 0x531160 -> addiu $a0, $s0, 0x188: and no private data either
+               (0x5311f4, 0xac400054, 0x1000ffda),  # sw $zero, 0x54($v0) -> b 0x531160
+               (0x533148, 0x0c1bd518, 0),  # jal 0x6f5460 -> nop: celt_header: a second header keeps the first's block, which a saved stream may still name
+               (0x622a2c, 0x2402054e, 0x3c15bebb),  # addiu $v0, $zero, 0x54e -> lui $s5, 0xbebb: Vorbis, a residue of one class: AVERROR_INVALIDDATA, not abort
+               (0x622a30, 0x3c07009c, 0x1000f76c),  # lui $a3, 0x9c -> b 0x6207e4
+               (0x622a34, 0xafa20014, 0x36b5b1b7))  # sw $v0, 0x14($sp) -> ori $s5, $s5, 0xb1b7
 # The header's length ends a track only when it's an MP3's Xing or Info frame count: stock's EOF once the position passed
 # it by 1 s, on a file (docs/internals.md#forced-eof). Every other length was an estimate, and cut real audio.
 FORCED_EOF = (0x42331c, 0xac850014, 'forced_eof')  # sw $a1, 0x14($a0)
@@ -412,6 +422,8 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
     patch_word(data, MP3_CLOSE, 0x48c394, ps['mp3_close'], 'MP3 gapless cleanup')
     patch_word(data, MP3_READ, jal(DEMUX_READ), jal(ps['mp3_read']), 'MP3 last frame')
     patch_word(data, MP3_FILL, DEMUX_FILL, ps['mp3_fill'], 'MP3 tail tags')
+    for a, s, v in OGG_HEADERS:
+        patch_word(data, a, s, v, 'Ogg headers')
     for address in ID3_CALLS:
         patch_word(data, address, jal(STOCK_ID3), jal(ps['id3_gain']), 'MP3 ReplayGain')
     for address, stock, patched in flac_words(flac_fast_paths, ps):
