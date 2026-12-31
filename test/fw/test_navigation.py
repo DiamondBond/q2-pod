@@ -3213,6 +3213,14 @@ def test_a_late_edge_press_leaves_centres_hold(fw, st):
     assert not fw.calls('timer_remove') and st('centre_hold', C.c_uint).value == 77
 
 
+def test_centres_repeats_keep_the_time_of_its_press(fw, st):
+    gate = Gate(fw, 'chord_gate')
+    st('centre_hold', C.c_uint).value = 77
+    gate(DOWN, KEY_CENTER), gate(DOWN, KEY_CENTER, 250), gate(DOWN, KEY_CENTER, 250)
+    gate(DOWN, KEY_PLAY, 100)  # 600 ms after Centre went down: no rim press
+    assert not fw.calls('timer_remove') and st('centre_hold', C.c_uint).value == 77 and st('centre_rim').value == 0
+
+
 def test_an_edge_press_ends_centres_click(fw, st):
     claim(O['BOOT_KEY_GUARD'])
     gate = Gate(fw, 'chord_gate')
@@ -3240,11 +3248,31 @@ def test_a_ghost_after_return_held_is_dropped_whole(fw):
     assert gate(DOWN, KEY_RETURN, 20) == 0
 
 
+def test_a_ghosts_repeats_stay_dropped_past_the_ghost_window(fw):
+    gate = Gate(fw, 'chord_gate')
+    gate(DOWN, KEY_RETURN), gate(UP, KEY_RETURN, 700), gate(DOWN, KEY_RETURN, 134)  # the ghost
+    assert gate(DOWN, KEY_RETURN, 200) == 1 and gate(DOWN, KEY_RETURN, 258) == 1 and gate(UP, KEY_RETURN, 20) == 1
+    assert gate(DOWN, KEY_RETURN, 20) == 0
+
+
+def test_a_ghost_whose_release_was_lost_drops_no_later_press(fw):
+    gate = Gate(fw, 'chord_gate')
+    gate(DOWN, KEY_RETURN), gate(UP, KEY_RETURN, 700)
+    assert gate(DOWN, KEY_RETURN, 134) == 1
+    assert gate(DOWN, KEY_RETURN, 301) == 0 and gate(UP, KEY_RETURN, 50) == 0
+
+
 @pytest.mark.parametrize('held, again', [(700, 136), (100, 10)], ids=['past_the_ghost_window', 'short_return'])
 def test_a_return_press_after_the_ghost_window_or_a_short_return_leaves_no_ghost(fw, held, again):
     gate = Gate(fw, 'chord_gate')
     gate(DOWN, KEY_RETURN), gate(UP, KEY_RETURN, held)
     assert gate(DOWN, KEY_RETURN, again) == 0  # the release is stamped now | 1
+
+
+def test_a_return_release_with_no_press_seen_is_no_hold(fw):
+    gate = Gate(fw, 'chord_gate')
+    assert gate(UP, KEY_RETURN) == 0  # its press went elsewhere
+    assert gate(DOWN, KEY_RETURN, 10) == 0
 
 
 @pytest.mark.parametrize('kind', [0x100, 0x10c])
@@ -3262,8 +3290,10 @@ def guard():
     C.memmove(address, saved, 1)
 
 
-def test_a_lit_centre_press_passes(fw, st, guard):
+@pytest.mark.parametrize('wake_double', [0, 1])
+def test_a_lit_centre_press_passes(fw, st, guard, wake_double):
     fw.var('g_backlight_status', C.c_ubyte).value = 1
+    st('wake_double').value = wake_double
     gate = Gate(fw, 'wake_gate')
     assert (gate(DOWN, KEY_CENTER), gate(UP, KEY_CENTER, 100)) == (0, 0)
 
@@ -3304,6 +3334,20 @@ def test_a_standby_resume_guard_is_consumed_by_a_press(fw, st, guard):
     gate = Gate(fw, 'wake_gate')
     gate(DOWN, KEY_CENTER)
     assert C.string_at(guard, 1) == b'\0'
+
+
+@pytest.mark.parametrize('rule', ['g_power_longkey', 'g_ingore_bootkey_flag', 'BOOT_KEY_GUARD'])
+def test_a_rim_centres_release_goes_on_to_stock_under_its_power_key_rules(fw, st, guard, rule):
+    fw.mock('stock_keyup_trampoline', lambda *_: 11)  # stock's filter drops it
+    gate = Gate(fw, 'chord_gate')
+    gate(DOWN, KEY_CENTER), gate(DOWN, KEY_PLAY, 30)
+    if rule == 'BOOT_KEY_GUARD':
+        C.memset(guard, 1, 1)
+    else:
+        fw.var(rule, C.c_ubyte).value = 1
+    assert gate(UP, KEY_CENTER, 50) == 0
+    fw.fn('ringnav', C.c_int, C.c_void_p, C.c_void_p)(None, event(UP, KEY_CENTER))
+    assert len(fw.calls('stock_keyup_trampoline')) == 1 and st('centre_rim').value == 0
 
 
 def input_event(kind, key, at):
