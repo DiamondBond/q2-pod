@@ -255,6 +255,7 @@ enum {
 };
 /* 1..10 add points at half scale, 11..20 subtract them. */
 static inline int bias_points(int id) { return id > BIAS_MAX ? BIAS_MAX - id : id; }
+static inline int bias_id(int points) { return points < 0 ? BIAS_MAX - points : points; }
 static inline unsigned room_id(unsigned word) {
     unsigned id = (word >> ROOM_SHIFT) & ROOM_MASK;
     unsigned contrast = (word >> CONTRAST_SHIFT) & CONTRAST_MASK, bias = word >> BIAS_SHIFT;
@@ -839,6 +840,18 @@ enum {
  * IDs 11..20 fill the gaps. Only the slider and the picker use consecutive 5% steps. */
 enum { WIDTH_NORMAL = 5, WIDTH_STEPS = 21, SURROUND_ON = 1, SURROUND_PAUSED = 2 };
 enum { SMART_OFF, SMART_ON, SMART_AUTO, SMART_MODES };
+/* A saved preset shares width_mode between Smart Width and the optional Auto bias.
+ * Old files have zero in the upper five bits (Keep current), even in Auto. */
+enum { PRESET_BIAS_SHIFT = 3 };
+static inline int preset_smart(const peq_preset *p) {
+    return p->width_mode & ((1 << PRESET_BIAS_SHIFT) - 1);
+}
+static inline int preset_bias(const peq_preset *p) { return p->width_mode >> PRESET_BIAS_SHIFT; }
+static inline int preset_auto(const peq_preset *p) {
+    int smart = preset_smart(p);
+    return smart ? smart == SMART_AUTO + 1
+                 : p->room == ROOM_STUDIO + 1 || p->room == ROOM_SPATIAL + 1;
+}
 enum { ROOM_MIX_COUNT = WIDTH_STEPS * 2 * DYNAMICS_LEVELS };
 extern const char *const room_mix_keys[ROOM_LIMIT];
 extern const char *const width_bias_keys[ROOM_LIMIT + 1];

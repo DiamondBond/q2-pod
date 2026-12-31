@@ -621,15 +621,20 @@ static int save_mix(int room, int value) {
     return 1;
 }
 
+static int save_bias(int room, int id) {
+    if (write_int_config(id, "Q2POD", width_bias_keys[room])) return 0;
+    biases[room] = id;
+    return 1;
+}
+
 int width_save(void) {
-    if (width_mode == SMART_AUTO)
-        return !write_int_config(width_bias(), "Q2POD", width_bias_keys[active_room()]);
+    if (width_mode == SMART_AUTO) return save_bias(active_room(), width_bias());
     return save_channel(POD_WIDTH, stereo_width);
 }
 
 /* Preset fields use zero for Keep current. Resolve them against the destination room. */
 typedef struct {
-    int width, smart, dyn;
+    int width, smart, dyn, bias;
 } mix_edit;
 
 static int headphones(int level, int mode, int room, mix_edit edit) {
@@ -696,6 +701,12 @@ static int headphones(int level, int mode, int room, mix_edit edit) {
         ok &= save_channel(POD_WIDTH_MODE, edit.smart - 1);
         if (set_contrast)
             ok &= save_channel(POD_CONTRAST, room == ROOM_STUDIO ? SPECTRAL_OFF : SPECTRAL_FULL);
+        /* A named room keeps its own bias even while DSE is off or paused. */
+        int target = preset ? room : to;
+        if (ok && edit.bias && biases[target] != edit.bias - 1) {
+            ok = save_bias(target, edit.bias - 1);
+            if (ok && target == to) pod_text(POD_WIDTH);
+        }
         if (edit.width && saved_width == width) resume_auto = 0;
     }
     /* A partial save can still change the active room. */
@@ -732,7 +743,7 @@ const char *eq_preset_output(const peq_preset *p) {
     int effects = p->room || p->width || p->width_mode || p->dynamics;
     int channels = 0;
     if (level >= 0 || p->surround || effects) {
-        mix_edit edit = { p->width, p->width_mode, p->dynamics };
+        mix_edit edit = { p->width, preset_smart(p), p->dynamics, preset_bias(p) };
         if (!headphones(level, p->surround - 1, p->room - 1, edit)) {
             if (effects || p->surround || pod_value(POD_SURROUND))
                 channels = 1;

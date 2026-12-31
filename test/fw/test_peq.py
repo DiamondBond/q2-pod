@@ -172,12 +172,28 @@ def test_peq_valid_null_is_invalid(fw):
     assert not api(fw).peq_valid(None)
 
 
+def test_preset_width_byte_only_accepts_bias_when_the_preset_selects_auto(fw):
+    g = api(fw)
+    p = preset(g, (PK, 1000, 1, 1))
+    for p.room in (0, 4, 5, 6):
+        valid = {0, 1, 2, 3}
+        for choice in range(1, 22):
+            valid.add(3 | (choice << 3))
+            if p.room in (4, 5):  # Spatial and Studio default to Auto
+                valid.add(choice << 3)
+        for p.width_mode in range(256):
+            assert bool(g.peq_valid(r(p))) == (p.width_mode in valid), (p.room, p.width_mode)
+
+
 def oracle_valid(p):
     def within(x, lo, hi):
         return math.isfinite(x) and lo <= x <= hi
     if not 0 <= p.count <= BANDS or p.bypass not in (0, 1) or not within(p.preamp, -60, 24) or not within(p.balance, -12, 12):
         return False
-    if p.automatic > 2 or p.room not in (0, 4, 5, 6) or p.width_mode > 3 or p.dynamics > 4 or p.output_gain > 2 or p.crossfeed > 4:
+    bias, mode = divmod(p.width_mode, 8)
+    if mode > 3 or bias > 21 or (bias and mode != 3 and not (mode == 0 and p.room in (4, 5))):
+        return False
+    if p.automatic > 2 or p.room not in (0, 4, 5, 6) or p.dynamics > 4 or p.output_gain > 2 or p.crossfeed > 4:
         return False
     if p.width > 21 or p.surround > 3 or (p.surround == 3 and p.crossfeed < 2):
         return False

@@ -2,6 +2,7 @@
 
 - **2.1.7**:
   - With **Smart Width** on **Auto**, use **Playback → DSE → Auto Width Bias** to narrow or widen the sound as you listen. Studio and Spatial remember separate settings. Choose **0** for the original sound.
+  - Save **Auto Width Bias** with an EQ under **Advanced → Presets → Save editor preset**. Choose **Keep current** to leave the bias alone when you recall the EQ.
   - Browsing the library and stepping through large queues take less work per song.
   - Scanning song lengths uses less memory for albums with several CUE tracks in one file.
   - **Memory Playback** reads long saved queues in larger chunks at startup.

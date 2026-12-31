@@ -392,11 +392,8 @@ static int value(void) {
 }
 _Static_assert(BIAS_STEPS == WIDTH_STEPS, "both width sliders share the same range");
 static void preview_width(int step) {
-    if (pod_value(POD_WIDTH_MODE) == SMART_AUTO) {
-        int points = step - BIAS_MAX;
-        width_preview(points < 0 ? BIAS_MAX - points : points);
-    } else
-        width_preview(width_id(step));
+    width_preview(pod_value(POD_WIDTH_MODE) == SMART_AUTO ? bias_id(step - BIAS_MAX)
+                                                          : width_id(step));
 }
 /* a tick or +/-, by xf.ctx */
 static const int steps[] = { 1, 10, 5, 1, NS_TICK, NS_TICK, NS_TICK, NS_TICK, 1 };

@@ -1786,20 +1786,105 @@ def test_saved_eq_presets_recall_their_own_dse_preset_on_apply_and_from_simple(f
     assert [v for _, key, v in p.config if key == 'DSEXROOM'] == [3, 7, 4, 3]
 
 
-@pytest.mark.parametrize('failed', [b'DSEXROOM', b'WIDTHMODE', b'DSECONTRAST'])
+def test_auto_bias_follows_the_saved_room_on_apply_update_and_simple_recall(fw):
+    from test_crossfeed import SPATIAL, STUDIO
+    p, shared = dsp_page(fw, EQ_PEQ, DSESTBIAS=2, DSEFBIAS=4)
+    before = p.card.files[ACTIVE]
+    p.advanced().click('Presets', 'Save editor preset', 'DSE', 'DSE Off', 'Presets', 'Presets Off')
+    assert p.captions()[5:7] == ['Smart Width Keep current', 'Auto Width Bias Keep current']
+    p.click('Auto Width Bias')
+    assert p.title() == 'Auto Width Bias'
+    assert p.captions() == ['Keep current'] + [f'{k:+d}' if k else '0' for k in range(-10, 11)]
+    p.click('-10')
+    assert p.props[(p.ui.view, '_ringnav_index')] == 6
+    p.click('Save as Manual 01', 'Presets Studio', 'Auto Width Bias -10', '+10', 'Save as Manual 02')
+    assert p.card.files[ACTIVE] == before and not p.config
+    p.ret()
+    p.ret()
+    p.click('Apply changes')
+    assert shared['/tmp/q2crossfeed'] == SPATIAL | (10 << 16)
+    assert p.card.state().peq.width_mode == 0
+    reopen(p).click('Presets', 'Save editor preset', 'Auto Width Bias +10')
+    assert p.props[(p.ui.view, '_ringnav_index')] == 21
+    p.click('0', 'Update Manual 02', 'Replace existing preset? Confirm')
+    assert shared['/tmp/q2crossfeed'] == SPATIAL | (10 << 16)
+    p.ret()
+    p.ret()
+    p.tab(50)
+    for slot, word in [(1, STUDIO | (20 << 16)), (2, SPATIAL), (1, STUDIO | (20 << 16))]:
+        simple_presets(p)
+        p.click(f'Manual {slot:02}.peq')
+        assert shared['/tmp/q2crossfeed'] == word
+    assert [(k, v) for _, k, v in p.config if k.endswith('BIAS')] == [
+        ('DSEFBIAS', 10), ('DSESTBIAS', 20), ('DSEFBIAS', 0)]
+
+
+def test_explicit_auto_keeps_manual_width_and_never_saves_a_hidden_bias(fw):
+    from test_crossfeed import AUTO_WIDTH
+    p, shared = dsp_page(fw, EQ_PEQ, WIDTHBIAS=7)
+    p.advanced().click('Presets', 'Save editor preset', 'Stereo Width', '120%', 'Smart Width', 'Smart Width Off')
+    assert p.captions()[6] == 'Dynamics Keep current'
+    p.click('Smart Width On', 'Auto Width Bias', '-3', 'Save as Manual 01', 'Smart Width Auto')
+    assert p.captions()[6] == 'Dynamics Keep current'
+    p.click('Smart Width', 'Smart Width Off', 'Smart Width On', 'Save as Manual 02')
+    assert p.captions()[6] == 'Auto Width Bias Keep current'
+    p.click('Presets', 'Presets Off', 'Auto Width Bias', '+5', 'Smart Width Auto')
+    assert p.captions()[5:7] == ['Smart Width Keep current', 'Auto Width Bias +5']
+    p.click('Presets Studio', 'Presets Spatial')
+    assert p.captions()[6] == 'Dynamics Keep current'
+    p.click('Save as Manual 03')
+    for slot, mode in [(1, 3 | (14 << 3)), (2, 3), (3, 0)]:
+        file = p.card.files[f'{SAVED}/Manual {slot:02}.peq']
+        assert len(file) == 1000 and file[:8] == b'Q2PEQ02\0'
+        saved = Preset.from_buffer_copy(file, 8)
+        assert (saved.width, saved.width_mode) == (8, mode)
+    p.ret()
+    p.ret()
+    p.tab(50)
+    for slot, bias in [(2, 7), (1, 13), (2, 13)]:
+        simple_presets(p)
+        p.click(f'Manual {slot:02}.peq')
+        assert shared['/tmp/q2crossfeed'] == AUTO_WIDTH | (bias << 16)
+    assert [(k, v) for _, k, v in p.config if k.endswith('BIAS')] == [('WIDTHBIAS', 13)]
+
+
+@pytest.mark.parametrize('feed', [0, 1])
+def test_room_bias_waits_for_dse_while_off_or_paused(fw, feed):
+    from test_crossfeed import AUTO_WIDTH, STUDIO
+    p, shared = dsp_page(fw, EQ_PEQ, WIDTHBIAS=5)
+    p.advanced().click('Presets', 'Save editor preset', 'Presets', 'Presets Off', 'Auto Width Bias', '+3')
+    if feed:
+        p.click('DSE', 'DSE Off', 'Crossfeed', 'Crossfeed Off')
+    p.click('Save as Manual 01')
+    p.ret()
+    p.ret()
+    p.click('Apply changes')
+    assert shared['/tmp/q2crossfeed'] == AUTO_WIDTH | feed | (5 << 16)
+    assert [(k, v) for _, k, v in p.config if k.endswith('BIAS')] == [('DSESTBIAS', 3)]
+    p.click('Presets', 'Save editor preset', 'Auto Width Bias', 'Keep current', 'DSE')
+    if not feed:
+        p.click('DSE Off')
+    p.click('Save as Manual 02')
+    p.ret()
+    p.ret()
+    p.click('Apply changes')
+    assert shared['/tmp/q2crossfeed'] == STUDIO | (3 << 16)
+
+
+@pytest.mark.parametrize('failed', [b'DSEXROOM', b'WIDTHMODE', b'DSECONTRAST', b'DSESTBIAS'])
 def test_retry_finishes_the_dse_preset_even_if_the_room_was_already_saved(fw, failed):
     from test_crossfeed import STUDIO
     p, shared = dsp_page(fw, EQ_PEQ, SURROUND=1, DSEXROOM=3, STEREOWIDTH=6, WIDTHMODE=1)
-    p.advanced().click('Presets', 'Save editor preset', 'Presets', 'Presets Off', 'Save as Manual 01')
+    p.advanced().click('Presets', 'Save editor preset', 'Presets', 'Presets Off', 'Auto Width Bias', '+6', 'Save as Manual 01')
     p.ret()
     p.ret()
     fw.mock('write_int_config', lambda v, s, k, *_: -int(C.string_at(k) == failed))
     p.click('Apply changes')
-    assert p.title() == 'EQ applied. Check output settings' and shared['/tmp/q2crossfeed'] != STUDIO
+    assert p.title() == 'EQ applied. Check output settings' and shared['/tmp/q2crossfeed'] >> 16 == 0
     p.card.fail_writes = True  # no second EQ write
     fw.mock('write_int_config', lambda *_: 0)
     p.click('Retry preset settings')
-    assert p.title() == 'Applied' and shared['/tmp/q2crossfeed'] == STUDIO
+    assert p.title() == 'Applied' and shared['/tmp/q2crossfeed'] == STUDIO | (6 << 16)
 
 
 def test_a_translated_gain_and_crossfeed_do_not_read_as_the_sliders_bass_and_treble(fw, lang):  # noqa: F811
