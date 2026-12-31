@@ -637,6 +637,7 @@ void confirm_labels_flat(widget_t *w, canvas_t *canvas, int form);
 
 /* np_marks.c */
 void np_marks_page(widget_t *win);
+void np_marks_slide(widget_t *win);
 void np_marks(widget_t *w, canvas_t *canvas);
 
 /* np_centred.c */
@@ -827,6 +828,7 @@ const scheme_t *card_theme_row(const scheme_t *s);
 int card_theme_playing(int saved);
 int card_playing_layout(void);
 int card_theme_keep_icons(void);
+int card_theme_slide_icons(void);
 int card_theme_bar_locked(void);
 int card_theme_state_op(int base);
 int card_theme_blur_dim(void); /* top row's tint in percent, -1 for the default */
@@ -927,6 +929,7 @@ font_t *face_file(const char *path, const char *name, unsigned max);
 int theme_pictures_words(const char *const *w, const unsigned *n, unsigned k);
 void theme_pictures_clear(void);
 int theme_pictures_slides(int x, int y);
+int theme_pictures_shift(void);
 void theme_pictures_on(int on);
 void theme_pictures_pair(int other);
 void theme_pictures_bar(widget_t *bar, canvas_t *canvas);

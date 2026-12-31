@@ -249,6 +249,8 @@ static void rate_fill_sync(void) {
 void rate_fill_paint(widget_t *w, canvas_t *canvas) {
     int n = ra.rate_shown - 1;
     if (!w || w != ra.rate_fill || n < 1 || !P(canvas, CANVAS_LCD)) return;
+    if (card_theme_slide_icons() && st.np_slide && widget_get_prop_int(st.np_slide, "value", 0))
+        return;
     const char *image = "play_fav";
     char name[40];
     int top = FAV_HEART_TOP;

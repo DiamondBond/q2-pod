@@ -236,7 +236,9 @@ void card_rules_clear(void) {
  * st.card_rules, which the hooks read first, and Home's into card_home, which coverflow_home.c
  * reads; both, 0 for none. */
 int card_rules_used(void) {
-    st.card_rules = cr.vol_px || cr.vol_beside || card_theme_keep_icons() ? 1 << CARD_PLAYING : 0;
+    st.card_rules = cr.vol_px || cr.vol_beside || card_theme_keep_icons() || card_theme_slide_icons()
+                        ? 1 << CARD_PLAYING
+                        : 0;
     for (unsigned i = 0; i < ROWS; ++i)
         if (cr.flags[i] | cr.font[i] | cr.align[i]) st.card_rules |= 1 << rows[i].page;
     card_home = (st.card_rules >> CARD_HOME & 1) | (cr.arts ? CARD_HOME_ART : 0); /* CARD_HOME_* */
@@ -384,6 +386,23 @@ static int pin(widget_t *win, widget_t *w) {
     widget_add_child(parent, w);
     return 0;
 }
+/* Move a Centred track label onto page 0 of the slide when it fits inside the art page. */
+static int slide_with_art(widget_t *win, widget_t *w, int *x, int *y, int h) {
+    widget_t *cover = widget_lookup(win, "img_cover", 1);
+    widget_t *view = cover ? P(cover, W_PARENT) : (void *)0;
+    widget_t *parent = P(w, W_PARENT);
+    if (!view || !st.np_slide || P(view, W_PARENT) != st.np_slide || parent != win) return 0;
+    int ox = 0, oy = 0;
+    for (widget_t *p = view; p && p != win; p = P(p, W_PARENT)) ox += I(p, W_X), oy += I(p, W_Y);
+    if (*y < oy || *y - oy + h > I(view, W_H)) return 0;
+    if (widget_remove_child(parent, w)) return 0;
+    if (widget_add_child(view, w)) {
+        widget_add_child(parent, w);
+        return 0;
+    }
+    *x -= ox, *y -= oy;
+    return 1;
+}
 
 /* The page dots' rules; a theme made for Left gives Centred (shared) only the move. */
 static void apply_dots(widget_t *win, widget_t *dots, int shared) {
@@ -479,6 +498,8 @@ void card_rules_apply(widget_t *win, int page) {
                 if (i == ART) ww = h;
             }
             y = fit(y, 0, bottom - h);
+            if (centred && card_theme_slide_icons() && i >= 1 && i <= ALBUM)
+                slide_with_art(win, w, &x, &y, h);
             int pad = i == PLAY_BAR ? seek_pad(w, y, h, bottom) : 0;
             widget_move_resize(w, fit(x, 0, b[0] - ww), y - pad, ww, h + 2 * pad);
         }
