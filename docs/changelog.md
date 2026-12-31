@@ -21,6 +21,7 @@
   - `q2-crash.log` no longer holds web addresses. An online song's address can include a login to the server it plays from.
   - A sound packet that says it holds too many samples no longer stops the **AirPlay** receiver.
   - Damaged song information from a device on your network no longer stops the **AirPlay** receiver.
+  - A damaged reply from an online service no longer crashes the Q2.
   - A damaged DSDIFF, FLAC, Ogg, Opus, WavPack or M4A file no longer stops **Update Library** or restarts the Q2 each time it is scanned.
   - **Tidal Cache** saves the size to the card before you remove it. If the new size is active but the save is unconfirmed, press again to retry.
   - A sender with a sound format the **AirPlay** receiver can't play is refused. The receiver used to stop.

@@ -2091,6 +2091,11 @@ def validate_assets(directory):
     off = fileoff(stock, TIDAL_URL_COPY)
     assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809
     assert struct.unpack_from('<I', demo, off)[0] == jal(payload_symbols['ringnav_tidal_url'])
+    # ... and its look for the manifest's urls (cJSON_GetObjectItem, jalr $25) is too, for a manifest that is no JSON.
+    from build import TIDAL_URLS
+    off = fileoff(stock, TIDAL_URLS)
+    assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809
+    assert struct.unpack_from('<I', demo, off)[0] == jal(payload_symbols['ringnav_tidal_urls'])
     # The cover thread's copy of a task's name (strcpy, jalr $25) is coverflow_art.c's, which bounds it.
     from build import COVER_NAME_CALL
     off = fileoff(stock, COVER_NAME_CALL)

@@ -707,9 +707,18 @@ def test_a_reply_nested_past_any_real_one_never_reaches_stock_s_parser(fw, body,
     """Stock's cJSON calls itself once a level, on a match thread's stack: 32 levels are read, a deeper reply is a
     song without lyrics there."""
     Net(fw, {LRCLIB: body})
-    fw.mock('cJSON_Parse', lambda *_: 0)
+    fw.mock('cJSON_ParseWithOpts', lambda *_: 0)
     Written(fw)
-    assert search(fw) == LRC_NONE and len(fw.calls('cJSON_Parse')) == read
+    assert search(fw) == LRC_NONE and len(fw.calls('cJSON_ParseWithOpts')) == read
+
+
+@pytest.mark.parametrize('body, read', [
+    (rb'"caf\u00e9 \uD83D\ude00 \u0000 \ud83d x"', 1), (rb'{"a\"b\\":"\/\b\f\n\r\t\\u"}', 1), ('"周杰倫"'.encode(), 1), (rb'[] \u', 1),
+    (rb'"\u', 0), (rb'"\u0', 0), (rb'"\u00e', 0), (rb'"\u00g0"', 0), (rb'"\ud83d\u12"', 0), (rb'{"\u":1}', 0), (rb'"\u"', 0), (b'"\\', 0), (rb'"a\\\u00', 0)])
+def test_a_reply_with_a_cut_escape_never_reaches_stock_s_parser(fw, body, read):
+    """Stock's cJSON steps over an escape's four digits unseen, and over the end of a text cut inside one."""
+    fw.mock('cJSON_ParseWithOpts', lambda *_: 7)
+    assert (fw.fn('ringnav_json_parse', C.c_void_p, C.c_char_p)(body) or 0) == 7 * read
 
 
 WIDE = b'[' + b'1,' * 5000 + b'1]'
@@ -912,7 +921,7 @@ def test_a_cover_reply_nested_past_any_real_one_is_no_covers_and_the_other_still
     redirects(net, fw)
     covers = Covers(fw, album=b'A')
     covers.fn()
-    assert covers.added == found and len(fw.calls('cJSON_Parse')) == len(found)
+    assert covers.added == found and len(fw.calls('cJSON_ParseWithOpts')) == len(found)
 
 
 def test_a_full_cover_list_stops_both_searches(fw):
