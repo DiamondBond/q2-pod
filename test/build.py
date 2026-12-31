@@ -1116,6 +1116,68 @@ def dac_loader(stock, installed):
 dac_line = b'insmod codec_cs43131.ko a=1 b=2\n'  # stock's own script, in the ZIP, is asked below
 dac_loader(dac_line, dac_line.replace(*DAC_HOOK))
 
+def airplay_setup(stock, program):
+    """ANNOUNCE's format and SETUP, run: a session the receiver can't play is answered 400, any other set up as by stock."""
+    from mips import HEAP, STACK, helpers, word
+    conn, request, answer, text = (HEAP+0x1000*i for i in range(4))
+    def machine(image, more):
+        def cstr(p):
+            return bytes(u.mem_read(p, 256)).split(b'\0')[0]
+        def strstr(p, part, *_):
+            at = cstr(p).find(cstr(part))
+            return p+at if at >= 0 else 0
+        def strtol(p, end, base, _):
+            import re
+            assert p and (end, base) == (0, 10)
+            return int((re.match(rb' *-?\d+', cstr(p)) or [b'0'])[0])
+        def strsep(place, *_):
+            p = int.from_bytes(u.mem_read(place, 4), 'little')
+            if p:
+                n = len(cstr(p).split(b' ')[0])
+                word(u, place, p+n+1 if u.mem_read(p+n, 1) == b' ' else 0)
+                u.mem_write(p+n, b'\0')
+            return p
+        u, reg, run = airplay_machine(image, {
+            -0x7d20: lambda a, b, *_: cstr(a).lower() != cstr(b).lower(), -0x7be8: strstr, -0x7cf0: strtol, -0x7ba0: strsep,
+            -0x7cac: lambda p, c, *_: p+cstr(p).index(bytes([c])), -0x7d84: lambda *_: 0, -0x7d6c: lambda *_: 7, -0x7d80: lambda *_: 0,
+            -0x7cc0: lambda *_: 0, 0x404ae4: lambda *_: 0, 0x407b90: lambda *_: 0, **more})  # 0x404ae4 takes the player
+        return u, reg, run
+    def setup(image, bits, rate, transport):
+        """The answer's code and the ports the session is given."""
+        calls = []
+        u, _, _ = machine(image, {0x40857c: lambda *a: calls.append(a[1:]) or 6000, 0x40a008: lambda *a: calls.append(a[0]) or 0, 0x4049bc: lambda *_: 0})
+        w, r, _, _, _, call = helpers(u)
+        w(conn+0x28, 352, 0, bits), w(conn+0x50, rate)
+        w(answer+0x9c, 400)  # the request loop sets this before dispatch at 0x4058ec
+        w(request, 2, text, text+16), w(request+0x44, text+32, text+48)
+        for at, value in (0, b'CSeq'), (16, b'Transport'), (32, b'3'), (48, transport):
+            u.mem_write(text+at, value + b'\0')
+        call(0x404b94, conn, request, answer)
+        return r(answer+0x9c), calls
+    usual = b'RTP/AVP/UDP;unicast;interleaved=0-1;mode=record;control_port=6001;timing_port=6002'
+    for transport in usual, b'RTP/AVP/UDP;timing_port=6002;control_port=6001', b'RTP/AVP/UDP;unicast', b'control_port=6001':
+        assert setup(program, 16, 44100, transport) == setup(stock, 16, 44100, transport)
+    good = setup(program, 16, 44100, usual)
+    assert good[0] == 200 and good[1][0][:2] == (6001, 6002) and good[1][1:] == [conn+4]
+    for bits, rate in (0, 0), (24, 44100), (16, 48000), (16, 0), (0, 44100):
+        assert setup(program, bits, rate, usual) == (400, [])
+    def numbers(image, line):
+        u, reg, run = machine(image, {})
+        u.mem_write(text, line + b'\0'), word(u, conn, text)
+        reg('S1', conn), reg('S0', answer), reg('S2', answer+48)
+        whole = run(0x4048ac, 0x4048f0, 0x40493c) == 0x4048f0
+        return whole and [int.from_bytes(u.mem_read(answer+4*i, 4), 'little') for i in range(12)]
+    line = b'96 352 0 16 40 10 14 2 255 0 0 44100'
+    assert numbers(program, line) == numbers(stock, line) == [int(n) for n in line.split()]
+    assert numbers(program, line + b' 7') == numbers(stock, line + b' 7')
+    for short in b'', b'96', b'96 352 0 16', line[:-6]:
+        assert not numbers(program, short), short
+    ended = []
+    u, _, _ = machine(program, {0x407a20: lambda *_: ended.append(1) or 0})
+    w, r, _, _, _, call = helpers(u)
+    w(0x42a89c, 1)  # a stream is open, and stays so
+    assert call(0x40857c, conn, 6001, 6002) == 0 and r(0x42a89c) == 1 and not ended
+
 def bt_call_registers():
     """Registers a bluetoothd call stub can overwrite after returning a word in v0."""
     from unicorn import mips_const
@@ -1655,6 +1717,7 @@ def validate_assets(directory):
     assert changed[SHAIRPORT] == dict(original_sha256=sha(old), sha256=sha(new))
     airplay_frames(old, new)
     assert new == zero_pdr(patch_airplay_items(old), SHAIRPORT) and len(new) == len(old)
+    airplay_setup(old, new)
     airplay_items(new)
     old, new = read('stock.squashfs', PTHRES), read('rootfs.squashfs', PTHRES)
     assert changed[PTHRES] == dict(original_sha256=sha(old), sha256=sha(new))

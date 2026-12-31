@@ -1354,6 +1354,28 @@ AIRPLAY_FRAMES = ((0x40af90, 0x00e06025, 0x90ab0000),  # lbu $t3, 0($a1)
 # type, the unnamed word NET_TYPE (patch/offsets.inc), is 2: lw $v1,0x5d14($v0) off GOT page 0xa50000;
 # li $v0,2.
 NET_TYPE_READS = ((0x5c58ac, 0x8c435d14), (0x5c58b0, 0x24020002), (0x5c5bb8, 0x8c435d14), (0x5c5bbc, 0x24020002))
+# The AirPlay receiver ended itself over a session it can't play: SETUP with no ANNOUNCE before it, a second SETUP, or a format with numbers
+# missing or other than 16 bits at 44.1 kHz. It answers 400 now (docs/internals.md#airplay).
+AIRPLAY_SETUP = ((0x4048c4, 0x2406000a, 0x1040001d),  # addiu $a2, $zero, 0xa -> beqz $v0, 0x40493c: ANNOUNCE's format: a number that isn't there leaves the answer 400
+                 (0x4048cc, 0x00002825, 0x2406000a),  # move $a1, $zero -> addiu $a2, $zero, 0xa
+                 (0x4048d0, 0x8f998310, 0x00002825),  # lw $t9, -0x7cf0($gp) -> move $a1, $zero
+                 (0x4048d4, 0x0320f809, 0x8f998310),  # jalr $t9 -> lw $t9, -0x7cf0($gp)
+                 (0x4048d8, 0x00402025, 0x0320f809),  # move $a0, $v0 -> jalr $t9
+                 (0x4048dc, 0x8fbc0010, 0x00402025),  # lw $gp, 0x10($sp) -> move $a0, $v0
+                 (0x4048e0, 0xae020000, 0x8fbc0010),  # sw $v0, 0x0($s0) -> lw $gp, 0x10($sp)
+                 (0x4048e8, 0x1650fff3, 0x1650fff2),  # bne $s2, $s0, 0x4048b8 -> bne $s2, $s0, 0x4048b4
+                 (0x4048ec, 0x8f998460, 0xae02fffc),  # lw $t9, -0x7ba0($gp) -> sw $v0, -4($s0)
+                 (0x404c98, 0x00402025, 0x8e630030),  # move $a0, $v0 -> lw $v1, 0x30($s3): SETUP: the sample size
+                 (0x404c9c, 0x8f998354, 0x8e650050),  # lw $t9, -0x7cac($gp) -> lw $a1, 0x50($s3): and the rate
+                 (0x404ca4, 0x0320f809, 0x38630010),  # jalr $t9 -> xori $v1, $v1, 0x10
+                 (0x404ca8, 0x2405003d, 0x38a5ac44),  # addiu $a1, $zero, 0x3d -> xori $a1, $a1, 0xac44
+                 (0x404cac, 0x2406000a, 0x00a32825),  # addiu $a2, $zero, 0xa -> or $a1, $a1, $v1
+                 (0x404cb0, 0x8fbc0018, 0x14a00019),  # lw $gp, 0x18($sp) -> bnez $a1, 0x404d18: not 16 bits at 44100 Hz: 400
+                 (0x404cb4, 0x00002825, 0x2406000a),  # move $a1, $zero -> addiu $a2, $zero, 0xa: $a1 is 0 here
+                 (0x404cc0, 0x24440001, 0x2444000c),  # addiu $a0, $v0, 0x1 -> addiu $a0, $v0, 0xc: past timing_port=, without strchr
+                 (0x408774, 0x8f848020, 0x24030001),  # lw $a0, -0x7fe0($gp) -> addiu $v1, $zero, 1: rtp_setup with a stream open: no port, so SETUP answers 400
+                 (0x408778, 0x8f998058, 0x1000fff5),  # lw $t9, -0x7fa8($gp) -> b 0x408750
+                 (0x40877c, 0xafa600e0, 0x00008025))  # sw $a2, 0xe0($sp) -> move $s0, $zero
 # English labels renamed, as an iPod words them: Now Playing More's queue, which stock calls "Playlists"
 # (player_playlist, used nowhere else); the Library's plural categories; settings rows in title case
 # and plain words; the Lock screen help; and Baidu without its (BETA).
@@ -3285,6 +3307,7 @@ def patch_airplay_items(raw):
     start, end = 0x5010, 0x5090  # loaded at 0x400000
     raw = airplay_words(raw, AIRPLAY_FRAMES, 'AirPlay sound packet')
     code = assemble('airplay_items', 0x400000+start, f'-DBASE={0x400000+start:#x}')[0]
+    raw = airplay_words(raw, AIRPLAY_SETUP, 'AirPlay session')
     check(len(code) <= end-start, 'AirPlay item patch exceeds its slot')
     return raw[:start] + code.ljust(end-start, b'\0') + raw[end:]
 
