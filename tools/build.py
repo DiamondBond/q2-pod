@@ -1282,14 +1282,50 @@ AIRPLAY_ART_WORDS = ((0x5bd2e8, 0x24e7f8fc), (0x5bd2f0, 0x24c68638), (0x530278, 
 # (folder_delete.c), which single-quotes the path. The delay slot, addiu $a2,$a2,0x7cd8 (the format at 0x787cd8), is pinned.
 FOLDER_RM_CALL, FOLDER_RM_FMT = 0x503af0, (0x503af4, 0x24c67cd8)
 # The AirPlay receiver's own name server walks as many questions as a packet says it has, wherever that led (docs/internals.md#airplay).
-AIRPLAY_QUERIES = ((0x40e300, 0x82960000, 0x92960000),  # lb $s6, 0x0($s4) -> lbu $s6, 0($s4): a part's length is 0 to 255
-                   (0x40e338, 0x80420000, 0x90420000),  # lb $v0, 0x0($v0) -> lbu $v0, 0($v0)
-                   (0x40e4f0, 0x16b1ff83, 0x12b1ff04),  # bne $s5, $s1, 0x40e300 -> beq $s5, $s1, 0x40e104: the last question
-                   (0x40e4f8, 0x8f9980ac, 0x8e02000c),  # lw $t9, -0x7f54($gp) -> lw $v0, 0xc($s0)
-                   (0x40e4fc, 0x00003025, 0x02821023),  # move $a2, $zero -> subu $v0, $s4, $v0
-                   (0x40e500, 0x8fa500c0, 0x2c420600),  # lw $a1, 0xc0($sp) -> sltiu $v0, $v0, 0x600: and none starts past the 0x600 bytes a packet can have
-                   (0x40e504, 0x0411e5a2, 0x1440ff7e),  # bal 0x407b90 -> bnez $v0, 0x40e300
-                   (0x40e7d8, 0x2404062c, 0x24040a2c))  # addiu $a0, $zero, 0x62c -> addiu $a0, $zero, 0xa2c: malloc(0x62c), the packet last in it: room for a question that starts at its end
+AIRPLAY_QUERIES = (
+    # The return from recv must include the 12-byte header. $s5 leaves room for type and class.
+    (0x40e2a0, 0x1040ff99, 0x2c43000c),  # sltiu $v1, $v0, 12
+    (0x40e2a4, 0x02e01025, 0x1460ff97),  # bnez $v1, 0x40e104
+    (0x40e2ac, 0x95220000, 0x0122a821),  # addu $s5, $t1, $v0
+    (0x40e2b0, 0x1440ff95, 0x95220000),  # lhu $v0, 0($t1)
+    (0x40e2b4, 0x02e01025, 0x1440ff93),  # bnez $v0, 0x40e104
+    (0x40e2e4, 0x0000a825, 0x26b5fffc),  # addiu $s5, $s5, -4
+    # Walk the labels before matching a name. The stock five-label limit stays at 0x40e328.
+    (0x40e2f8, 0x26c268dc, 0x1000000b),  # b 0x40e328
+    (0x40e2fc, 0xafa200bc, 0x02804025),  # move $t0, $s4
+    (0x40e324, 0x0000b025, 0x1000006f),  # b 0x40e4e4
+    (0x40e32c, 0x02961021, 0x0115102b),  # sltu $v0, $t0, $s5
+    (0x40e330, 0x240500c0, 0x1040ff74),  # beqz $v0, 0x40e104
+    (0x40e338, 0x80420000, 0x91020000),  # lbu $v0, 0($t0)
+    (0x40e33c, 0x10400069, 0x1040000c),  # beqz $v0, 0x40e370
+    (0x40e340, 0x24460001, 0x25080001),  # addiu $t0, $t0, 1
+    (0x40e344, 0x304200c0, 0x2c430040),  # sltiu $v1, $v0, 64
+    (0x40e348, 0x10450072, 0x10600005),  # beqz $v1, 0x40e360
+    (0x40e34c, 0x8f9980ac, 0x2c4300c0),  # sltiu $v1, $v0, 192
+    (0x40e354, 0x02c6b021, 0x01024021),  # addu $t0, $t0, $v0
+    (0x40e358, 0x8f858020, 0x1000ff6a),  # b 0x40e104
+    (0x40e35c, 0x24040001, 0x00000000),  # nop
+    # A compression pointer needs its second byte. Reserved label forms end the search.
+    (0x40e360, 0x8f9980ac, 0x1460ff68),  # bnez $v1, 0x40e104
+    (0x40e364, 0x0411e60a, 0x0115102b),  # sltu $v0, $t0, $s5
+    (0x40e368, 0x24a568f8, 0x1040ff66),  # beqz $v0, 0x40e104
+    (0x40e36c, 0x00003025, 0x25080001),  # addiu $t0, $t0, 1
+    # Save the next position over the old debug string. Match only a literal first label.
+    (0x40e370, 0x8fbc0018, 0x92960000),  # lbu $s6, 0($s4)
+    (0x40e374, 0x24040001, 0x26c2ffff),  # addiu $v0, $s6, -1
+    (0x40e378, 0x8f9980ac, 0x2c42003f),  # sltiu $v0, $v0, 63
+    (0x40e37c, 0x0411e604, 0x10400059),  # beqz $v0, 0x40e4e4
+    (0x40e380, 0x8fa500c0, 0xafa800bc),  # sw $t0, 188($sp)
+    (0x40e384, 0x1000ff5f, 0x1000ffdf),  # b 0x40e304
+    (0x40e388, 0x8fbc0018, 0x00000000),  # nop
+    # On a miss, skip the four bytes after the name and count down the remaining questions.
+    (0x40e39c, 0x1440ffe1, 0x14400051),  # bnez $v0, 0x40e4e4
+    (0x40e4e4, 0x26c70001, 0x8fb400bc),  # lw $s4, 188($sp)
+    (0x40e4e8, 0x24e70004, 0x26940004),  # addiu $s4, $s4, 4
+    (0x40e4ec, 0x26b50001, 0x2631ffff),  # addiu $s1, $s1, -1
+    (0x40e4f0, 0x16b1ff83, 0x1620ff8d),  # bnez $s1, 0x40e328
+    (0x40e4f4, 0x0287a021, 0x02804025),  # move $t0, $s4
+)
 # The encoder thread's ts_read call (jalr $t9) becomes jal ringnav_ts_read, which makes the wheel's
 # ticks from the samples (playback.c wheel_sample).
 WHEEL_TS_READ = (0x63c9fc, 0x0320f809)
