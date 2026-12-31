@@ -425,7 +425,13 @@ def test_genres_waits_aside_under_a_genre_s_albums_and_songs(lib):
     q, _ = lib
     genres = genre_queries(q)
     ticks, drawn = stock(q, 'stock_class_timer_trampoline'), stock(q, 'stock_class_row_trampoline')
-    front = stock(q, 'stock_class_front_trampoline')
+    front = []
+
+    def foreground(win, event, *_):
+        front.append((win, event, class_type(q).value, q.showlist, q.rows()))
+        return 5
+
+    q.fw.mock('stock_class_front_trampoline', foreground)
     assert load_class(q, 0xf006) == 2 and q.rows() == genres
     shown, live = q.showlist, len(q.deques.lists)
     assert load_class(q, 0xff03) == 2
@@ -440,7 +446,7 @@ def test_genres_waits_aside_under_a_genre_s_albums_and_songs(lib):
     assert class_front(q, PAGE) == 5  # the Genres list's Return
     assert class_type(q).value == 0xf006 and q.showlist == shown and q.rows() == genres
     assert len(q.deques.lists) == live and len(q.fw.calls('getAllGenre')) == 1
-    assert [a[:2] for a in front] == [(PAGE, EVENT)]
+    assert front == [(PAGE, EVENT, 0xf006, shown, genres)]
     assert timer(q, 'ringnav_class_timer') == 5 and bind(q, 'ringnav_class_row', 0) == 5
 
 
