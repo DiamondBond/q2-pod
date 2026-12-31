@@ -1,6 +1,7 @@
 /* The settings pages: their rows, Key Lock, Q2 Pod's own settings, Streaming's Configuration,
  * Display, themes, System and About. */
 #include "navigation.h"
+#include "card_sync.h"
 extern void xfade_row(widget_t *label), wheel_row(widget_t *label), resume_row(widget_t *label),
     mono_row(widget_t *label), swap_row(widget_t *label), night_row(widget_t *label),
     night_menu_row(widget_t *label), auto_row(widget_t *label, int i),
@@ -2423,7 +2424,8 @@ static int sc_click(void *ctx, event_t *event) {
     char s[8];
     int n = tk_snprintf(s, sizeof s, "%uM", 512u << (stream_cache() + 1) % 5);
     mkdir(TIDAL_DIR, 0755);
-    if (!blob_io(SC_FILE, SC_FILE ".tmp", s, (unsigned)n, 1)) toast(tr("Could not save setting"));
+    if (!blob_io(SC_FILE, SC_FILE ".tmp", s, (unsigned)n, 1) || !sync_file(SC_FILE))
+        toast(tr("Could not save setting"));
     sc_text();
     return 0;
 }
