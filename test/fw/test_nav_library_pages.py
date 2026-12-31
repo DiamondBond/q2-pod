@@ -4736,6 +4736,12 @@ def test_removing_a_playlist_song_deletes_its_row(fw, song):
     assert db.rows == {202: (3, b'/m/b.flac', 0, 0)} and db.log[-2] == 'commit'
 
 
+def test_a_song_whose_row_has_no_times_is_removed(fw, song):
+    """NULL start and end, as a row written without them holds, are the 0 the record reads."""
+    db = Playlists(fw, {201: (3, b'/m/a.flac', None, None), 202: (3, b'/m/b.flac', 0, 0)})
+    assert mutate(fw, 3, entry(song, 201, b'/m/a.flac')) == 1 and list(db.rows) == [202]
+
+
 @pytest.mark.parametrize('rows', [
     {201: (3, b'/m/other.flac', 0, 0), 202: (3, b'/m/b.flac', 0, 0)},  # another song there since
     {201: (3, b'/m/a.flac', 5, 0), 202: (3, b'/m/b.flac', 0, 0)},  # another CUE track of the file
@@ -4756,7 +4762,7 @@ def test_no_id_left_above_the_top_one_leaves_the_playlist(fw, song):
     assert db.rows == rows and 'rollback' in db.log
 
 
-@pytest.mark.parametrize('fail, rolled', [(('begin',), False), (('update',), True), (('commit',), True)])
+@pytest.mark.parametrize('fail, rolled', [(('PRAGMA',), False), (('begin',), False), (('update',), True), (('commit',), True)])
 def test_a_database_that_refuses_leaves_the_playlist(fw, song, fail, rolled):
     rows = {201: (3, b'/m/a.flac', 0, 0), 202: (3, b'/m/b.flac', 0, 0)}
     db = Playlists(fw, rows, fail=fail)
