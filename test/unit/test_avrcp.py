@@ -44,7 +44,7 @@ class Receiver:
 
         def answer(address, *args):
             return getattr(self, stubs[address])(*args)
-        mips['stub_calls'](self.u, stubs, answer, 6)
+        mips['stub_calls'](self.u, stubs, answer, 7)
         self.word(SESSION + 4, LINK), self.word(SESSION + 12, PLAYER), self.word(PLAYER, PLAYER + 0x40)
         self.word(SESSION + 0x2c, POSITION)  # what it may ask for, and at 0x2e what it has
         self.word(LINK + 0x24, CHANNEL), self.mtu(672)
@@ -59,7 +59,7 @@ class Receiver:
         self.u.mem_write(reply + 7, struct.pack('>IIB', 200000, self.at, self.status))
         return 12
 
-    def send(self, link, label, code, opcode, body, length):
+    def send(self, link, label, code, opcode, body, length, *_):
         assert (link, code, opcode, length) == (LINK, 13, 9, 12)  # CHANGED, including the four position bytes
         if not self.refuse: self.sent.append((label, bytes(self.u.mem_read(body, length))))
         return -1 if self.refuse else 0
@@ -309,21 +309,22 @@ def test_an_attribute_that_does_not_fit_the_channel_is_left_out_whole(receiver):
 
 # What another player says of its song
 
-def answer(receiver, head, fields, count=None):
-    """The packet as stock's handler gets it, after the hook; head is all before the count. None: it isn't called."""
+def answer(receiver, head, fields, count=None, tail=b''):
+    """The packet as stock's handler gets it, including any partial header after the last field."""
     body = head + bytes([len(fields) if count is None else count]) + b''.join(struct.pack('>IHH', i, 106, n) + tag for i, n, tag in fields)
+    body += tail
     receiver.u.mem_write(PDU, body + b'\x55' * 64)
     receiver.to_stock.clear()
     if len(head) == 7:  # the control channel's header; its size and session are on the stack
         mips['word'](receiver.u, STACK + 16, PDU), mips['word'](receiver.u, STACK + 20, len(body)), mips['word'](receiver.u, STACK + 24, SESSION)
         got = receiver.call(ELEMENTS, LINK, 12, 9, LABEL)
-        wanted = [(LINK, 12, 9, LABEL, PDU, len(body))]
+        wanted = [(LINK, 12, 9, LABEL, PDU, len(body), SESSION)]
     else:
         got = receiver.call(ITEMS, LINK, PDU, len(body), SESSION)
         wanted = [(LINK, PDU, len(body), SESSION)]
-    assert (got, receiver.to_stock) in ((99, wanted), (0, []))
+    assert (got, receiver.to_stock) == (99, wanted)
     assert receiver.packet(len(body) + 64)[len(body):] == b'\x55' * 64
-    return receiver.packet(len(body)) if receiver.to_stock else None
+    return receiver.packet(len(body))
 
 
 CONTROL, BROWSING = bytes.fromhex('00195820000100'), bytes.fromhex('73010004')
@@ -342,16 +343,18 @@ def test_a_song_is_read_no_further_than_its_message(receiver, head):
     assert answer(receiver, head, WHOLE, 255)[at] == 3  # more said than there are
     cut = answer(receiver, head, [WHOLE[0], (ARTIST, 0xffff, b'art')], 9)  # the last one longer than what came
     assert cut[at] == 2 and cut[-11:] == struct.pack('>IHH', ARTIST, 106, 3) + b'art'
-    receiver.u.mem_write(PDU, bytes(64))
-    for left in range(1, 8):  # and one cut inside its own header
-        assert answer(receiver, head, [WHOLE[0]], 2) and answer(receiver, head, [(TITLE, left, bytes(left))], 2)[at] == 1
+    for left in range(8):  # and one cut inside its own header
+        tail = struct.pack('>IHH', ARTIST, 106, 3)[:left]
+        assert answer(receiver, head, [WHOLE[0]], 2, tail)[at] == 1
 
 
 def test_an_answer_with_no_count_is_none(receiver):
     receiver.u.mem_write(PDU, CONTROL + b'\1')
     mips['word'](receiver.u, STACK + 16, PDU), mips['word'](receiver.u, STACK + 20, 7), mips['word'](receiver.u, STACK + 24, SESSION)
     assert receiver.call(ELEMENTS, LINK, 12, 9, LABEL) == 0 and not receiver.to_stock
-    mips['word'](receiver.u, STACK + 16, 0), mips['word'](receiver.u, STACK + 20, 0)
+    mips['word'](receiver.u, STACK + 16, 0), mips['word'](receiver.u, STACK + 20, 8)
+    assert receiver.call(ELEMENTS, LINK, 12, 9, LABEL) == 0 and not receiver.to_stock
+    mips['word'](receiver.u, STACK + 20, 0)
     assert receiver.call(ELEMENTS, LINK, 10, 9, LABEL) == 99  # refused, or no answer in time: stock's
     for packet, size in ((PDU, 4), (0, 0)):
         receiver.to_stock.clear()

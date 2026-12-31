@@ -153,7 +153,7 @@ __attribute__((section(".elements"))) int elements(void *link, word code, word u
     word entry;
     __asm__ volatile("move %0, $25" : "=r"(entry));
     if (code != 10) { /* rejected, or no answer: stock reads nothing */
-        if (size < 8) return 0;
+        if (!packet || size < 8) return 0;
         packet[7] = whole(packet + 8, size - 8, packet[7]);
     }
     return ((int (*)(void *, word, word, word, byte *, word, void *))(entry - 0x140d00 + 0x3ba14))(

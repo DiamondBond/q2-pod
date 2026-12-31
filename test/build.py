@@ -712,49 +712,6 @@ def pressure_filter(module):
             assert read(dev) is None  # the remote's extra BTN_TOUCH release
             assert u.mem_read(dev+36, 4) == b'XXXX'
 
-def check_link_loss(stock, daemon):
-    """connection_lost and auto_config, run with everything they call recorded: the order, and no call once the session is gone."""
-    from unicorn import UC_HOOK_CODE, mips_const
-    from unicorn.mips_const import UC_MIPS_REG_PC, UC_MIPS_REG_RA, UC_MIPS_REG_T9, UC_MIPS_REG_V0
-    from mips import player, helpers
-    used = [getattr(mips_const, 'UC_MIPS_REG_' + n) for n in 'V1 A0 A1 A2 A3 T0 T1 T2 T3 T4 T5 T6 T7 T8 T9 GP'.split()]  # what a call may leave anything in
-    import itertools
-    session, setup, sep, stream, error = (0x3000000 + i * 1024 for i in range(5))
-    def machine(image, start, end, answer=session):
-        u = player(image)
-        w, r, arg, _, _, call = helpers(u)
-        w(0x137630, 0x2800000), w(0x1379d0, 0x2800004)  # g_slist_foreach, g_free
-        calls = []
-        def stub(u, pc, size, _):
-            if start <= pc < end or pc == 0x2000000: return
-            own = u.reg_read(UC_MIPS_REG_T9) == pc  # position-independent code finds its data by it
-            calls.append((pc if own else -pc, arg(0), arg(1), arg(2)))
-            u.reg_write(UC_MIPS_REG_V0, answer)
-            u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
-            for reg in used: u.reg_write(reg, 0x5a5a5a5a)
-        u.hook_add(UC_HOOK_CODE, stub)
-        return w, r, call, calls
-    def lost(image):
-        w, r, call, calls = machine(image, 0x206a8, 0x207bc)
-        w(session + 0x20, stream)
-        call(0x206a8, session, 104)
-        assert r(session + 0x20) == 0
-        return calls
-    was, now = lost(stock), lost(daemon)
-    streams, told = (0x2800000, stream, 0x22d10, session), (0x2036c, session, 104)
-    at = was.index(streams)
-    assert was[at + 1][:3] == told and now[at][:3] == told and now[at + 1] == streams
-    assert now[:at] == was[:at] and now[at + 2:] == was[at + 2:]
-    def answered(image, *fields):
-        link, err, done, kind, has_stream, answer = fields
-        w, r, call, calls = machine(image, 0x1ac5c, 0x1adb8, answer)
-        w(setup, 0, link, 0, sep, 0, stream, err, done)
-        w(sep + 8, kind), w(sep + 0x14, has_stream)
-        return call(0x1ac5c, setup), r(setup + 0x18), calls[:]
-    for rest in itertools.product((0, error), (0, 0x2800008), (0, 1), (0, stream), (0, session)):
-        assert answered(daemon, session, *rest) == answered(stock, session, *rest), rest
-        assert answered(daemon, 0, *rest) == (0, rest[0], []), rest
-
 def aic_clocks(module):
     """Run the packaged aic_startup and aic_shutdown with the kernel clock calls recorded."""
     import struct
@@ -1003,13 +960,81 @@ def dac_filter(module):
         assert u.mem_read(bss+0x62, 1)[0] == min(power, 1)
     assert run(1, 255) == 0 and writes == chips(0x90000, 0x42)
 
+def dac_loader(stock, installed):
+    """Run S11's codec script with insmod reporting the module and its arguments."""
+    import pathlib, subprocess, tempfile
+    from build import DAC_CODEC, DAC_HOOK, DAC_NO_BOOST
+    assert installed == stock.replace(*DAC_HOOK)
+    script = installed.replace(b'/mnt/data/config.ini', b'config.ini').replace(b'insmod ', b'echo insmod ')
+    with tempfile.TemporaryDirectory() as tmp:
+        config = pathlib.Path(tmp)/'config.ini'
+        def load(): return subprocess.check_output(['sh', '-c', script], cwd=tmp)
+        assert load() == stock  # first boot or reset
+        for settings in ('[PLAYSET]\nGAIN=0\n', '[Q2POD]\nDACBOOST=1\n', '[Q2POD]\nDACBOOST=bad\n',
+                         '[Q2POD]\n[SYSSET]\nDACBOOST=0\n'):
+            config.write_text(settings)
+            assert load() == stock
+        config.write_text('[Q2POD]\nDACBOOST=0\n[SYSSET]\n')
+        assert load() == stock.replace(pathlib.Path(DAC_CODEC).name.encode(), pathlib.Path(DAC_NO_BOOST).name.encode())
+
+dac_line = b'insmod codec_cs43131.ko a=1 b=2\n'  # stock's own script, in the ZIP, is asked below
+dac_loader(dac_line, dac_line.replace(*DAC_HOOK))
+
+def bt_call_registers():
+    """Registers a bluetoothd call stub can overwrite after returning a word in v0."""
+    from unicorn import mips_const
+    return [getattr(mips_const, 'UC_MIPS_REG_' + n) for n in 'V1 A0 A1 A2 A3 T0 T1 T2 T3 T4 T5 T6 T7 T8 T9 GP'.split()]
+
+def check_link_loss(stock, daemon):
+    """connection_lost and auto_config, run with everything they call recorded: the order, and no call once the session is gone."""
+    from unicorn import UC_HOOK_CODE
+    from unicorn.mips_const import UC_MIPS_REG_PC, UC_MIPS_REG_RA, UC_MIPS_REG_T9, UC_MIPS_REG_V0
+    from mips import player, helpers
+    used = bt_call_registers()
+    import itertools
+    session, setup, sep, stream, error = (0x3000000 + i * 1024 for i in range(5))
+    def machine(image, start, end, answer=session):
+        u = player(image)
+        w, r, arg, _, _, call = helpers(u)
+        w(0x137630, 0x2800000), w(0x1379d0, 0x2800004)  # g_slist_foreach, g_free
+        calls = []
+        def stub(u, pc, size, _):
+            if start <= pc < end or pc == 0x2000000: return
+            own = u.reg_read(UC_MIPS_REG_T9) == pc  # position-independent code finds its data by it
+            calls.append((pc if own else -pc, arg(0), arg(1), arg(2)))
+            u.reg_write(UC_MIPS_REG_V0, answer)
+            u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
+            for reg in used: u.reg_write(reg, 0x5a5a5a5a)
+        u.hook_add(UC_HOOK_CODE, stub)
+        return w, r, call, calls
+    def lost(image):
+        w, r, call, calls = machine(image, 0x206a8, 0x207bc)
+        w(session + 0x20, stream)
+        call(0x206a8, session, 104)
+        assert r(session + 0x20) == 0
+        return calls
+    was, now = lost(stock), lost(daemon)
+    streams, told = (0x2800000, stream, 0x22d10, session), (0x2036c, session, 104)
+    at = was.index(streams)
+    assert was[at + 1][:3] == told and now[at][:3] == told and now[at + 1] == streams
+    assert now[:at] == was[:at] and now[at + 2:] == was[at + 2:]
+    def answered(image, *fields):
+        link, err, done, kind, has_stream, answer = fields
+        w, r, call, calls = machine(image, 0x1ac5c, 0x1adb8, answer)
+        w(setup, 0, link, 0, sep, 0, stream, err, done)
+        w(sep + 8, kind), w(sep + 0x14, has_stream)
+        return call(0x1ac5c, setup), r(setup + 0x18), calls[:]
+    for rest in itertools.product((0, error), (0, 0x2800008), (0, 1), (0, stream), (0, session)):
+        assert answered(daemon, session, *rest) == answered(stock, session, *rest), rest
+        assert answered(daemon, 0, *rest) == (0, rest[0], []), rest
+
 def check_reply_sizes(stock, daemon):
-    """sdp_extract_attr and read_by_type_cb, run: a good answer gives what stock's do, and one of an impossible size is bounded or refused."""
+    """sdp_extract_attr and read_by_type_cb accept the same good answers as stock and refuse impossible sizes."""
     import struct
-    from unicorn import UC_HOOK_CODE, mips_const
+    from unicorn import UC_HOOK_CODE
     from unicorn.mips_const import UC_MIPS_REG_PC, UC_MIPS_REG_RA, UC_MIPS_REG_V0
     from mips import player, helpers
-    used = [getattr(mips_const, 'UC_MIPS_REG_' + n) for n in 'V1 A0 A1 A2 A3 T0 T1 T2 T3 T4 T5 T6 T7 T8 T9 GP'.split()]  # what a call may leave anything in
+    used = bt_call_registers()
     answer, scratch, operation, slots = 0x3000000, 0x3001000, 0x3001400, (0x1378bc, 0x1377cc, 0x137974)  # calloc, free, syslog
     def machine(image, stub):
         u = player(image)
@@ -1051,11 +1076,13 @@ def check_reply_sizes(stock, daemon):
         u.mem_write(answer, b'\x37' + struct.pack('>I', size))
         return call(0xb3114, answer, 5, scratch, scratch + 4), struct.unpack('<i', struct.pack('<I', r(scratch + 4)))[0]
     for size in (0, 1, 255, 256, 0x7fff, 0x8000, 0xffff): assert list_size(daemon, size) == list_size(stock, size) == (5, size)
-    for size in (0x10000, 0x7fffffff, 0x80000000, 0xfffffff9, 0xffffffff): assert list_size(daemon, size) == (5, size & 0xffff)
+    for size in (0x10000, 0x10003, 0x7fffffff, 0x80000000, 0xfffffff9, 0xffffffff): assert list_size(daemon, size) == (0, 0)
     def gatt(image, size, length):
         """What read_by_type_cb hands on of an answer of length bytes, entries of size: (function, its arguments)."""
         calls = []
         def stub(pc, arg):
+            if 0xe9504 <= pc <= 0xe9518 and image[pc:pc + 4] == struct.pack('<I', 0x00d3001b):
+                assert size >= 2  # divu executes even in the delay slot of a taken branch
             if pc not in (0xe7e60, 0xe8e38): return None
             calls.append((pc, *(arg(i) for i in range(4 if pc == 0xe7e60 else 3))))
             return 0
@@ -1068,32 +1095,12 @@ def check_reply_sizes(stock, daemon):
     assert gatt(daemon, 7, 15) == [(0xe7e60, 9, answer + 1, 14, 7)] + refused
     for size in (0, 1): assert gatt(daemon, size, 2) == gatt(daemon, size, 9) == refused, size
 
-def dac_loader(stock, installed):
-    """Run S11's codec script with insmod reporting the module and its arguments."""
-    import pathlib, subprocess, tempfile
-    from build import DAC_CODEC, DAC_HOOK, DAC_NO_BOOST
-    assert installed == stock.replace(*DAC_HOOK)
-    script = installed.replace(b'/mnt/data/config.ini', b'config.ini').replace(b'insmod ', b'echo insmod ')
-    with tempfile.TemporaryDirectory() as tmp:
-        config = pathlib.Path(tmp)/'config.ini'
-        def load(): return subprocess.check_output(['sh', '-c', script], cwd=tmp)
-        assert load() == stock  # first boot or reset
-        for settings in ('[PLAYSET]\nGAIN=0\n', '[Q2POD]\nDACBOOST=1\n', '[Q2POD]\nDACBOOST=bad\n',
-                         '[Q2POD]\n[SYSSET]\nDACBOOST=0\n'):
-            config.write_text(settings)
-            assert load() == stock
-        config.write_text('[Q2POD]\nDACBOOST=0\n[SYSSET]\n')
-        assert load() == stock.replace(pathlib.Path(DAC_CODEC).name.encode(), pathlib.Path(DAC_NO_BOOST).name.encode())
-
-dac_line = b'insmod codec_cs43131.ko a=1 b=2\n'  # stock's own script, in the ZIP, is asked below
-dac_loader(dac_line, dac_line.replace(*DAC_HOOK))
-
 def check_codec_record(stock, daemon):
     """store_remote_sep, run: a headphone's codec record of any length stays inside its text's 256 bytes."""
-    from unicorn import UC_HOOK_CODE, mips_const
+    from unicorn import UC_HOOK_CODE
     from unicorn.mips_const import UC_MIPS_REG_PC, UC_MIPS_REG_RA, UC_MIPS_REG_SP, UC_MIPS_REG_V0
     from mips import player, helpers
-    used = [getattr(mips_const, 'UC_MIPS_REG_' + n) for n in 'V1 A0 A1 A2 A3 T0 T1 T2 T3 T4 T5 T6 T7 T8 T9 GP'.split()]  # what a call may leave anything in
+    used = bt_call_registers()
     def record(image):
         u = player(image)
         w, r, arg, _, cstr, call = helpers(u)
@@ -1245,10 +1252,10 @@ def check_avrcp(daemon):
 def check_replies(stock, daemon):
     """The handlers of another player's messages, run: a whole message is handled as stock does it, any other no further than its own bytes."""
     import struct
-    from unicorn import UC_HOOK_CODE, mips_const
+    from unicorn import UC_HOOK_CODE
     from unicorn.mips_const import UC_MIPS_REG_PC, UC_MIPS_REG_RA, UC_MIPS_REG_SP, UC_MIPS_REG_T9, UC_MIPS_REG_V0
     from mips import player, helpers
-    used = [getattr(mips_const, 'UC_MIPS_REG_' + n) for n in 'V1 A0 A1 A2 A3 T0 T1 T2 T3 T4 T5 T6 T7 T8 T9 GP'.split()]  # what a call may leave anything in
+    used = bt_call_registers()
     import itertools
     from mips import STACK
     session, target, edge = 0x3000000, 0x3000400, 0x7001000  # a message ends where the memory does, so a read past it stops the run
@@ -1627,9 +1634,7 @@ def validate_assets(directory):
               for image in ('stock.squashfs', 'rootfs.squashfs')]
     assert raised == [['squashfs-root/bin/busybox'], []], raised
     assert demo[fileoff(demo, CARD_MOUNT_FMT):][:20] == CARD_MOUNT_LINE[1]
-    check_codec_record(read('stock.squashfs', BLUETOOTHD), read('rootfs.squashfs', BLUETOOTHD))
     assert read('rootfs.squashfs', BLUEALSA2) == read('stock.squashfs', BLUEALSA2).replace(*BT_KEEPALIVE)  # keep-alive 5 s, Receive Audio
-    check_link_loss(read('stock.squashfs', BLUETOOTHD), read('rootfs.squashfs', BLUETOOTHD))
     daemon = read('stock.squashfs', BLUETOOTHD)  # a connection the other side opens: 30 s to 1 s
     from build import patch_avrcp
     import tempfile, pathlib
@@ -1639,10 +1644,12 @@ def validate_assets(directory):
         assert installed == expected and BT_GRACE[1] in installed
     check_avrcp(installed)
     check_replies(daemon, installed)
+    check_codec_record(daemon, installed)
+    check_link_loss(daemon, installed)
+    check_reply_sizes(daemon, installed)
     old, new = read('stock.squashfs', BLUEALSA_APLAY), read('rootfs.squashfs', BLUEALSA_APLAY)
     assert new == patch_bt_receive(old)
     assert changed[BLUEALSA_APLAY] == dict(original_sha256=sha(old), sha256=sha(new))
-    check_reply_sizes(read('stock.squashfs', BLUETOOTHD), read('rootfs.squashfs', BLUETOOTHD))
     for card, address in ((0, 0x7879f0), (1, 0x7879cc)):  # bt_usb_output(0) for the jacks, (1) for USB
         assert demo.startswith(f'bluealsa-aplay -D plug:hw:{card} %s &\0'.encode(), fileoff(demo, address))
     # Limit changes to the A2DP sink default, DROP, skip silence, pause handling and the payload.

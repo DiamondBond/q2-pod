@@ -545,14 +545,18 @@ BLUEALSA = 'usr/bin/bluealsa'
 BLUEALSA2 = 'usr/bin/bluealsa2'
 # Sizes in another device's answers to what it offers, SDP's lists and GATT's entries: one under 0 led
 # back over the list, and one of 0 was divided by (docs/internals.md#bluetooth-service-answers).
-REPLY_SIZES = ((0xb31b8, 0x00231c02, 0x00031c02),  # rotr $v1, $v1, 0x10 -> srl $v1, $v1, 16: sdp_extract_seqtype, a 32-bit size: a reply is under 64 KB
-               (0xe94b4, 0x00000000, 0x24c6ffff),  # nop -> addiu $a2, $a2, -1: read_by_type_cb: an entry is at least its 2-byte handle
-               (0xe94fc, 0x24c6ffff, 0x8f998f64),  # addiu $a2, $a2, -0x1 -> lw $t9, -0x709c($gp)
+REPLY_SIZES = ((0xb31b4, 0x7c0318a0, 0x3065ffff),  # andi $a1, $v1, 0xffff: the first two bytes of the big-endian list size
+               (0xb31b8, 0x00231c02, 0x14a0fff4),  # bnez $a1, 0xb318c: sdp_extract_seqtype returns 0 if the list exceeds 65535
+               (0xb31bc, 0xace30000, 0x00031c02),  # srl $v1, $v1, 16
+               (0xb31c0, 0x03e00008, 0x1000000b),  # b 0xb31f0: store as for a two-byte size
+               (0xb31c4, 0x27bd0020, 0x7c0318a0),  # wsbh $v1, $v1
+               (0xe94b4, 0x00000000, 0x8f998f64),  # lw $t9, -0x709c($gp): read_by_type_cb, moved from 0xe9514
                (0xe9504, 0x026001f4, 0x2e620002),  # teq $s3, $zero, 0x7 -> sltiu $v0, $s3, 2
-               (0xe9508, 0x00d3001b, 0x1440ffeb),  # divu $zero, $a2, $s3 -> bnez $v0, 0xe94b8
-               (0xe950c, 0x00001010, 0x00d3001b),  # mfhi $v0 -> divu $zero, $a2, $s3
-               (0xe9510, 0x1440ffe9, 0x00001010),  # bnez $v0, 0xe94b8 -> mfhi $v0
-               (0xe9514, 0x8f998f64, 0x1440ffe8))  # lw $t9, -0x709c($gp) -> bnez $v0, 0xe94b8
+               (0xe9508, 0x00d3001b, 0x1440ffeb),  # bnez $v0, 0xe94b8: reject entries shorter than their handle before dividing
+               (0xe950c, 0x00001010, 0x24a50001),  # addiu $a1, $a1, 1 in the branch delay slot
+               (0xe9510, 0x1440ffe9, 0x00d3001b),  # divu $zero, $a2, $s3
+               (0xe9514, 0x8f998f64, 0x00001010),  # mfhi $v0
+               (0xe9518, 0x24a50001, 0x1440ffe7))  # bnez $v0, 0xe94b8
 # Bluetooth → Receive Audio off (Q2POD BTRECEIVE=0) leaves out A2DP Sink, so a device that both plays and sends
 # (an Amazon Echo) can only take the Q2's audio; read at each start, which openBluetooth runs at every Bluetooth on.
 BT_KEEPALIVE = (b'bluealsa -c LDAC', b"grep -qx BTRECEIVE=0 /mnt/data/config.ini 2>/dev/null || sink='-p a2dp-sink'\n"
@@ -2938,7 +2942,7 @@ def check_rootfs_size(size, stock_size):
                                    f'{ROOTFS_FREE_MIN - free:,} short of ROOTFS_FREE_MIN ({ROOTFS_FREE_MIN:,})')
 
 def patch_avrcp(out, daemon):
-    """V1.39 Now Playing attributes and playback position subscriptions."""
+    """V1.39 Bluetooth service replies, stream setup, Now Playing attributes and position subscriptions."""
     from ipod import patch_word
     start, end = 0x3bf74, 0x3c260
     check(sha(daemon) == '75282531b4c8f7ad5bfaa41a50b5ed0ab0b4c0974136df13b456300f2a2da6ee',
@@ -2953,8 +2957,9 @@ def patch_avrcp(out, daemon):
     check(0 < len(code) <= end - start, 'GetItemAttributes outgrew its handler')
     data = bytearray(daemon)
     data[start:start + len(code)] = code
-    for at, old, new in CODEC_RECORD:
-        patch_word(data, at, old, new, 'the stored codec record')
+    for edits, name in ((CODEC_RECORD, 'stored codec record'), (LINK_LOSS, 'link loss during setup'), (REPLY_SIZES, 'service reply size')):
+        for at, old, new in edits:
+            patch_word(data, at, old, new, name)
     def jump(pc, dest, op=0x10000000):
         return op | (((dest - pc - 4) // 4) & 0xffff)
     # Debug logging uses a3, the incoming length. Save it in the free word
@@ -2982,8 +2987,6 @@ def patch_avrcp(out, daemon):
         0x03e00008, 0x9622002e,              # displaced lhu v0,0x2e(s1)
     ]
     struct.pack_into('<12I', data, 0x3c260, *dispatch)
-    for at, old, new in LINK_LOSS:
-        patch_word(data, at, old, new, 'a link lost in its setup')
     # V1.39 relocates the handler table entry. Both frees use the same
     # destructor at gp (0x13e420) + 0x1be0, the start of the new LOAD.
     for offset, old, new in [
@@ -3012,8 +3015,6 @@ def patch_avrcp(out, daemon):
             (0x3d488, 0x34422106, 0x34422126)]:
         check(struct.unpack_from('<I', data, offset)[0] == old, 'position hook mismatch')
         struct.pack_into('<I', data, offset, new)
-    for at, old, new in REPLY_SIZES:
-        patch_word(data, at, old, new, 'a size in an answer')
     append_payload(data, payload, 0x140000, 'AVRCP position')
     return bytes(data)
 
