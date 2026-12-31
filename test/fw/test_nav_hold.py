@@ -13,7 +13,7 @@ import host
 import test_nav_loop as NL  # Now Playing's update (NP_UPDATE) and the window manager's paint (Wm)
 from conftest import O, Config, Deques, Files, Game, Rows, claim, favdir_card, fnv1a, high_halves, in_fork, libc, ui_name
 from test_nav_display_library import Ple  # playlists.c's editor state
-from test_navigation import directory
+from test_navigation import BUSY, create, directory
 from test_coverflow import PLAYLISTS, Cf  # coverflow.c's state, and its scope for the playlists' covers
 from test_e2e_library import QA  # queue_menu.c's actions by name
 from test_playlist_art import real_sqlite
@@ -1404,13 +1404,9 @@ def test_playlists_open_as_covers_with_no_key_saved(classic, ui, fw):
     assert ui.fn('playlists__pl_cf_open') in ui.pending()
 
 
-@pytest.mark.parametrize('add', [0, 1])
-def test_row_art_refreshes_only_its_playlist_and_skips_the_picker(classic, ui, fw, add):
-    from test_playlist_art import Card, own_picture
-    p = classic(add=add)
-    card = Card(fw)
-    fw.mock('fw___xstat', lambda *_: -1)
-    fw.mock('fw_pthread_create', lambda *_: 1)  # deliver the ready notice below
+def art_rows(p, ui, fw):
+    """Stock's rebuild as Row Art finds it: each row's button named by its index, its image the art's placeholder.
+    Returns the list the art images join, a rebuild at a time."""
     arts = []
 
     def rebuild(win, *_):
@@ -1424,6 +1420,17 @@ def test_row_art_refreshes_only_its_playlist_and_skips_the_picker(classic, ui, f
         return result
 
     fw.mock('stock_playlist_trampoline', rebuild)
+    return arts
+
+
+@pytest.mark.parametrize('add', [0, 1])
+def test_row_art_refreshes_only_its_playlist_and_skips_the_picker(classic, ui, fw, add):
+    from test_playlist_art import Card, own_picture
+    p = classic(add=add)
+    card = Card(fw)
+    fw.mock('fw___xstat', lambda *_: -1)
+    fw.mock('fw_pthread_create', lambda *_: 1)  # deliver the ready notice below
+    arts = art_rows(p, ui, fw)
     p.ring(p.win)
     assert all(ui.nodes[a].name == '_pl_art' and ui.nodes[a].visible == 1 - add for a in arts)
     ready = fw.var('playlist_art_ready', C.c_void_p).value
@@ -1452,6 +1459,30 @@ def test_row_art_refreshes_only_its_playlist_and_skips_the_picker(classic, ui, f
     card.files.clear()
     notify(3)
     assert ui.nodes[arts[2]].image == f'file://{stem}_s.jpg'
+
+
+def test_row_art_off_shows_no_art_and_asks_for_none(classic, ui, st, fw):
+    p = classic()
+    st('geom').value = SETS.index(host.tools_theme.geometry(THEMES[st('theme').value], {'ROWART': 'Off'}))
+    fw.mock('fw_pthread_create', lambda *_: 1)
+    arts = art_rows(p, ui, fw)
+    p.ring(p.win)
+    assert len(arts) == 3 and all(ui.nodes[a].name == '_pl_art' and not ui.nodes[a].visible for a in arts)
+    assert not fw.calls('fw_pthread_create') and not fw.var('playlist_art_ready', C.c_void_p).value
+
+
+def test_cover_flow_over_row_art_reads_the_songs_once(classic, ui, fw):
+    """The rows' art has asked for the songs' read, so the covers don't ask a second time."""
+    from test_playlist_art import Card
+    p = classic()
+    Card(fw)
+    fw.mock('fw___xstat', lambda *_: -1)
+    fw.mock('fw_pthread_create', lambda *_: 1)  # no worker starts, so another ask would try again
+    arts = art_rows(p, ui, fw)
+    Config(fw, PLAYLISTCF=1)
+    p.ring(p.win)
+    assert set(arts) <= {a[0] for _, a in fw.calls('image_base_set_image')}  # the rows asked
+    assert len(fw.calls('fw_pthread_create')) == 1 and ui.fn('playlists__pl_cf_open') in ui.pending()
 
 
 @pytest.mark.parametrize('look', [CLASSIC, MINIMAL])
@@ -1747,6 +1778,19 @@ def test_leaving_select_mode_keeps_a_playlists_highlight_and_moves_an_actions(cl
     assert p.shown()[at['_ringnav_index']][0] == then
 
 
+def test_leaving_select_mode_with_every_playlist_deleted_lights_new_playlist(classic, ui, fw):
+    p = classic()
+    p.ring(p.win)
+    select_mode(p, ui, fw)
+    p.deques[fw.var('fw_ctx_p_deque_playlist', C.c_uint).value].clear()
+    p.names, p.counts = [], []
+    at = ui.nodes[p.view].props
+    at['_ringnav_index'] = 0  # Select All lit
+    fw.var('g_navbar_status', C.c_ubyte).value = 0
+    p.ring(p.win)
+    assert p.shown() == [('New Playlist…',), ('Import Playlists',)] and at['_ringnav_index'] == 0
+
+
 @in_fork
 def test_a_mark_outside_select_mode_changes_nothing(classic, ui, fw):
     p = classic()
@@ -1812,6 +1856,20 @@ def test_return_outside_select_mode_is_stocks(classic, ui, fw):
 
 
 @in_fork
+@pytest.mark.parametrize('key, done', [(KEY_RETURN, False), (KEY_NEXT, True)])
+def test_a_select_mode_key_that_cant_be_done_is_stocks(classic, ui, fw, key, done):
+    """Return with no Done button of stock's to click, and another key with one there: stock's own key-up."""
+    p = classic()
+    p.ring(p.win)
+    select_mode(p, ui, fw)
+    if not done:
+        for button in ui.kids(ui.lookup(p.win, 'view_navbar', 1)):
+            ui.unbind(button, EVT_CLICK, PL_STOCK[PL_DONE], p.win)
+    log = stock_handler(PLAYLIST_KEYUP, 9)
+    assert ui.key(p.win, key) == 9 and log[0] == p.win and ui.fn('pl_due') not in ui.pending()
+
+
+@in_fork
 @pytest.mark.parametrize('add, status, x, passed', [
     (0, 0, PL_MARK_X, PL_MARK_X),       # the dots' column: More, as stock's
     (0, 0, PL_MARK_X - 1, 0),           # left of it: the playlist opens
@@ -1830,14 +1888,16 @@ def test_a_playlist_rows_tap_is_more_only_on_its_dots(classic, ui, fw, add, stat
 
 
 @in_fork
-def test_the_lit_rows_tap_opens_even_on_the_dots(classic, ui, st, fw):
+@pytest.mark.parametrize('lit, passed', [('its item', 0), ('its button', 0), ('another row', PL_MARK_X + 5)])
+def test_only_the_lit_rows_tap_opens_even_on_the_dots(classic, ui, st, fw, lit, passed):
     p = classic()
     p.ring(p.win)
     log = stock_handler(PLAYLIST_PICK, 0)
     button = p.playlist(0)
-    st('sel_accent', C.c_void_p).value = ui.nodes[button].parent
+    st('sel_accent', C.c_void_p).value = {'its item': ui.nodes[button].parent, 'its button': button,
+                                          'another row': ui.nodes[p.playlist(1)].parent}[lit]
     ui.click(button, PL_MARK_X + 5)
-    assert log[2] == 0
+    assert log[0] == button and log[2] == passed
 
 
 class Menu(C.Structure):
@@ -2336,6 +2396,29 @@ def test_an_unsavable_queue_leaves_neither_a_header_nor_a_partial_playlist(hold,
     assert not fw.var('g_delete_flag', C.c_ubyte).value
     with sqlite3.connect(path) as db:
         assert db.execute('select * from playlist').fetchall() == before
+
+
+@pytest.mark.parametrize('opened', [0, 14])
+def test_a_library_locked_or_unopened_changes_no_playlist(hold, recs, fw, ui, opened):
+    """Another writer holds the library (begin immediate fails) or it won't open (14): no playlist is made, deleted or
+    saved from the queue, nothing runs after the failure, and Delete and Save Queue say so."""
+    def open_(path, db, *_):
+        C.c_void_p.from_address(db).value = 0xdb
+        return opened
+
+    fw.mock('sqlite3_open', open_)
+    made, sql = create(fw, b'Mine', fail=(b'begin immediate',))
+    assert made == -1
+    more = ui.window('playlistsmore_page')
+    ui.nodes[more].props['_playlist'] = 3
+    ui.answers['dialog/confirminfo_dialog'] = 10  # Delete
+    fw.fn('ringnav_playlist_delete', C.c_int, C.c_void_p, C.c_void_p)(more, None)
+    assert ui.toasts == ['Could not delete playlist'] and 'back' not in ui.went
+    fw.fn('playlist_save_queue', None, C.c_void_p)(hold.deques.new([recs(path='/mnt/mmc/a.flac')]))
+    assert ui.toasts == ['Could not delete playlist', 'Could not save playlist']
+    assert not fw.var('g_delete_flag', C.c_ubyte).value
+    assert sql.log == ([] if opened else [BUSY, b'begin immediate'] * 3)  # no insert, delete, commit or rollback
+    assert [a[0] for _, a in fw.calls('sqlite3_close')] == [0xdb] * 3
 
 
 @pytest.mark.parametrize('last, saved', [(2147483645, True), (2147483646, False), (2147483648, False)])
