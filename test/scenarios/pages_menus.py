@@ -152,7 +152,7 @@ assert m.selected(w)==20 and len(m.rounded)>cards and m.rounded[-1]['rect'][0]==
 # Albums' list form binds no row past the showlist's end (ALBUM_ROW_BOUND): stock's on_load_data (0x4a57c8) bound the row
 # at the list's size too, which read past an album's songs while they held the showlist (the reported crash).
 def album_row_bound():
-    k=QueueMachine(page='album_page',rows=10); k.word(syms['album_modetype'],0); r=k.node('table_row')
+    k=QueueMachine(page='album_page',cls=O['CLASS_ALBUMS'],rows=10); k.word(syms['album_modetype'],0); r=k.node('table_row')
     def bind(i): k.calls=[]; k.call(address=0x4a57c8,args=(0,i,r,0),gap=0); return [c[0] for c in k.calls]
     assert bind(9)==['deque_size','widget_lookup'] and bind(10)==bind(11)==['deque_size']
 album_row_bound(); passed()

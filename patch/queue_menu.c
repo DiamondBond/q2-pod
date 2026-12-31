@@ -1009,9 +1009,9 @@ int qm_hold(void) {
         if (qm.qm_kind) qm.qm_kind = QM_COVERFLOW;
     } else if (kind == CTX_FOLDER) {
         if (I(r, REC_TYPE) == 4) qm.qm_kind = QM_FOLDER;
-    } else if (cls == CLASS_ALBUMS || (cls >= CLASS_ARTIST_ALBUMS && cls <= 0xff03))
-        qm.qm_kind = QM_ALBUM; /* all albums, and an artist's, composer's or genre's */
-    else if (cls >= 0xf004 && cls <= 0xf006)
+    } else if (album_list_class(cls))
+        qm.qm_kind = QM_ALBUM;
+    else if (group_list_class(cls))
         qm.qm_kind = QM_GROUP; /* artist, composer and genre lists */
     if (!qm.qm_kind || !(qm.qm_timer = timer_add(qm_open, (void *)0, 0))) return 0;
     qm.qm_cls = cls;

@@ -529,6 +529,11 @@ unsigned rec_hash(void *r);
 unsigned queue_hash(void *q);
 extern const unsigned char qm_by[3];
 int class_query(unsigned cls, void *r);
+/* The album and group tables, also used to choose a row's hold menu. */
+static inline int album_list_class(unsigned cls) {
+    return cls == CLASS_ALBUMS || (cls >= CLASS_ARTIST_ALBUMS && cls <= 0xff03);
+}
+static inline int group_list_class(unsigned cls) { return cls >= 0xf004 && cls <= 0xf006; }
 /* tag_split.c: Split Artists and Split Genres (Tags & Sorting; the switches and the test are in
  * peq.h). The Artists or Genres list, split in place; a query's SQL with its like terms widened
  * (0: unchanged). */

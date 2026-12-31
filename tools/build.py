@@ -64,7 +64,12 @@ HOOKS = {
     'localmusic_page_init': (0x538e54, 'ringnav_localmusic', 'localmusic'),
     # Library lists: an Unknown row with no songs is dropped
     'load_localclass_list': (0x51702c, 'ringnav_localclass', 'localclass'),
-    # Keep Genres in place while its albums have the showlist and when the page comes back.
+    # The page sliding out must not refresh its rows from the next page's showlist.
+    'localmusic_album_on_timer': (0x4a4570, 'ringnav_album_timer', 'album_timer'),
+    'localmusic_album_on_load_data': (0x4a57c8, 'ringnav_album_bind', 'album_bind'),
+    'localmusic_artistinfo_on_timer': (0x4b073c, 'ringnav_artist_timer', 'artist_timer'),
+    'localmusic_artistinfo_grid': (0x4ae53c, 'ringnav_artist_grid', 'artist_grid'),
+    'localmusic_localclass_on_timer': (0x4b3030, 'ringnav_class_timer', 'class_timer'),
     'localmusic_localclass_row_bind': (0x4b3828, 'ringnav_class_row', 'class_row'),
     'localmusic_localclass_page_on_foreground': (0x4b30b4, 'ringnav_class_front', 'class_front'),
     'toolsQueryDbTableAndSort': (0x5deef4, 'ringnav_sorted_query', 'sorted_query'),
@@ -2246,6 +2251,7 @@ FUNCTIONS = {
  'label_resize_to_content': ('int', 'widget_t *, unsigned, unsigned, unsigned, unsigned'),  # Classic's toast (dialogs.c toast_paint)
  'stock_search': ('int', 'void *, event_t *'),
  'search_track_highlight_playing': ('int', 'widget_t *'),
+ 'artist_refresh_covers': ('int', 'widget_t *'),
  'get_albumcover_listsize': ('int', 'void'),  # the cover list's rows
  'local_songercover_task': ('int', 'int, int'),  # covers asked for the cover list's rows from a row on, a count
  'local_albumsmallcover_task': ('int', 'int, int'),
@@ -2625,6 +2631,12 @@ FUNCTIONS = {
 }
 # Local stock routines in the SHA-256-pinned V1.39 executable.
 PRIVATE_FUNCTIONS = {
+    'localmusic_album_on_timer': HOOKS['localmusic_album_on_timer'][0],
+    'localmusic_album_on_load_data': HOOKS['localmusic_album_on_load_data'][0],
+    'localmusic_artistinfo_on_timer': HOOKS['localmusic_artistinfo_on_timer'][0],
+    'localmusic_artistinfo_grid': HOOKS['localmusic_artistinfo_grid'][0],
+    'artist_refresh_covers': 0x4b05ac,
+    'localmusic_localclass_on_timer': HOOKS['localmusic_localclass_on_timer'][0],
     'localmusic_localclass_row_bind': HOOKS['localmusic_localclass_row_bind'][0],
     'localmusic_localclass_page_on_foreground': HOOKS['localmusic_localclass_page_on_foreground'][0],
     'text_edit_width': 0x664870,

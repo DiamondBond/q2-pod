@@ -103,7 +103,7 @@ static int covers_hold(void *list, const char *(*key)(char *, void *, unsigned))
     unsigned n = deque_size(list);
     char buf[256];
     pthread_mutex_lock((void *)aclist_mutex);
-    int same = n && deque_size(covers) == n;
+    int same = covers && n && deque_size(covers) == n;
     for (unsigned i = 0; same && i < n; ++i) {
         const char *k = key(buf, list, i) ?: P(deque_at(list, i), REC_ALBUM);
         const char *name = P(deque_at(covers, i), 4);
@@ -112,19 +112,18 @@ static int covers_hold(void *list, const char *(*key)(char *, void *, unsigned))
     pthread_mutex_unlock((void *)aclist_mutex);
     return same;
 }
-/* The Albums page's albumcoverinfo_init calls: at its init, and each time it comes back on top
- * (0x4a5cf8), when an album's songs, Now Playing or a menu leave its cover list as it was. The
- * same list, with library_gen as it was then (Refresh Cover Flow, which empties .sldp, and a scan
- * step it), keeps its ready flags, so the rows show the covers made at once rather than the
- * placeholder until the worker marks each again; the cover tasks that follow skip rows marked.
+/* Albums (0x4a5cf8) and an artist's grid both call albumcoverinfo_init on Return. Keep the
+ * ready flags for the same keys in the same order so the covers show at once. A scan or
+ * Refresh Cover Flow (which empties .sldp) steps library_gen and forces a rebuild.
  * ponytail: a cover file removed otherwise (over USB, with no scan) stays marked, its row on the
  * placeholder until another page's list replaces the cover tasks; a stat per row would see it. */
 static unsigned covers_gen __attribute__((section(".scratch")));
-int ringnav_albumcovers(void *list) {
-    if (covers_gen == library_gen && covers_hold(list, split_key)) return 0;
+static int album_covers(void *list, const char *(*key)(char *, void *, unsigned)) {
+    if (covers_gen == library_gen && covers_hold(list, key)) return 0;
     covers_gen = library_gen;
-    return rename_covers(list, split_key);
+    return rename_covers(list, key);
 }
+int ringnav_albumcovers(void *list) { return album_covers(list, split_key); }
 
 /* A job can finish after navigation rebuilt the list: its row number now belongs to another
  * album. Compare the key copied by the worker before setting either cover-ready flag. */
@@ -327,7 +326,15 @@ int ringnav_artist_art_name(char *buf, unsigned size, unsigned row, const char *
 }
 /* The artist page's albumcoverinfo_init calls. */
 int ringnav_artist_covers(void *list) {
-    return st.art_keys ? rename_covers(list, artist_key) : albumcoverinfo_init(list);
+    return st.art_keys ? album_covers(list, artist_key) : albumcoverinfo_init(list);
+}
+/* Stock creates each tile with a placeholder. Apply the ready covers before the first paint,
+ * as the artist page's timer would on the next cover notification. */
+extern int stock_artist_grid_trampoline(widget_t *win);
+int ringnav_artist_grid(widget_t *win) {
+    int result = stock_artist_grid_trampoline(win);
+    if (!result) artist_refresh_covers(win);
+    return result;
 }
 /* The album page's big cover, snprintf of classinfo +0xd (0x4a927c): its Albums row's cover task
  * name, as the thread hashed it, when that is this album's key. */

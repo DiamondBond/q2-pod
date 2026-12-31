@@ -123,6 +123,105 @@ for genre in ('Rock',None):
     assert m.call(address=syms['load_album_detaillist'],args=(0xff03,m.row(1),0,0),gap=0)==1
     assert m.query==('getMusicByAlbumAndGenre','Blue',genre,0)
     passed()
+# Stock stops the old page's timer only after the slide. A tick in between must leave
+# both the widgets and the new page's cover and playback notifications alone.
+def library_tick(m,page,name,active):
+    info=m.alloc(0x24); m.word(info+O['TIMER_CTX'],page)
+    flags=('albumcover_finishflag','g_autochange_flag','g_forcerefresh_flag')
+    for flag in flags: m.byte(syms[flag],1)
+    assert m.call(address=syms[f'localmusic_{name}_on_timer'],args=(info,0,0,0),gap=0)==8
+    refresh='widget_foreach' if name=='artistinfo' else 'table_client_reload'
+    assert any(c[0]==refresh for c in m.calls)==active
+    assert all(m.u.mem_read(syms[k],1)[0]==int(not active) for k in flags)
+
+def album_widgets(m):
+    m.mock('albumcoverinfo_init','widget_foreach','check_focus_first_by_key','widget_get_prop','value_uint32',
+           'navbar_show_playgif','table_client_reload','widget_use_style','mclGetPlayStatus','widget_set_text_utf8',
+           'tk_snprintf','set_wheelmode_focus_keys','add_albumcover_task','strcpy@GLIBC_2.0','check_albumcover_flag',
+           'toolsMd5String','image_base_set_image')
+    for query in ('getAlbumByGenre','getAlbumByComposer','getAlbumByArtist'):
+        m.handlers[syms[query]]='q:'+query
+    m.word(syms['pdeq_albumcoverlist'],m.deque([]))
+    m.nodes[m.surface]['name']='table_client'
+
+# Run both stock page inits. Even a song at a valid index must never replace the
+# album name, artist or art in the row that Return slides back in.
+def album_slide(grid,source,albums,songs):
+    m=ArtistMachine(page='album_page',cls=source,rows=1)
+    album_widgets(m)
+    m.word(syms['album_modetype'],grid)
+    page=m.top; m.nodes[m.wm]={'children':[page]}
+    ctx=m.alloc(8); m.word(ctx,source); m.word(ctx+4,0 if source==0xf003 else m.row(0))
+    m.word(m.row(0)+O['REC_GENRE'],m.string('Rock'))
+    m.word(m.row(0)+0x20,m.string('Composer'))
+    album=m.song('Blue',4); m.word(album+O['REC_ALBUM'],m.string('Blue'))
+    m.found=m.categories_found=[album]
+    assert m.call(address=syms['localmusic_album_page_init'],args=(page,ctx,0,0),gap=0)==0
+    assert m.get(syms['g_class_type'])==albums
+    suffix='1' if grid else ''
+    title,artist=(m.node('hscroll_label',f'scrlabel{i}_name{suffix}') for i in (1,2))
+    icon=m.node('image','img_icon'+suffix)
+    button=m.node('button','btn_tablerow1' if grid else 'btn_table_row',[title,artist,icon])
+    row=m.node('table_row',children=[button])
+    def bind():
+        assert m.call(address=syms['localmusic_album_on_load_data'],args=(m.surface,0,row,0),gap=0)==0
+        return m.nodes[title]['text'],m.nodes[artist]['text']
+    library_tick(m,page,'album',True)
+    assert bind()==('Blue','Artist')
+    assert any(c[0]=='toolsMd5String' for c in m.calls)
+    m.top=m.node('window','albuminfo_page')
+    track=m.song('Track'); m.word(track+O['REC_ARTIST'],m.string('Singer')); m.found=[track]
+    m.word(track+O['REC_ALBUM'],m.string('Blue'))
+    assert m.call(address=syms['localmusic_albuminfo_page_init'],args=(m.top,albums,0,0),gap=0)==0
+    assert m.get(syms['g_class_type'])==songs and m.names(m.get(syms['p_deque_showlist']))==['Track']
+    library_tick(m,page,'album',False)
+    assert bind()==('Blue','Artist')
+    assert not any(c[0] in ('deque_at','toolsMd5String') for c in m.calls)
+    m.top=page; m.found=m.categories_found=[m.song('Green',4)]
+    front,ctx=m.handler(page,O['EVT_WINDOW_FOREGROUND'])
+    assert m.call(address=front,args=(ctx,m.event,0,0),gap=0)==0
+    library_tick(m,page,'album',True)
+    # All albums keeps its deque. The filtered lists run their query again.
+    assert bind()==('Blue' if albums==0xf003 else 'Green','Artist')
+    passed()
+for grid in (0,1):
+    album_slide(grid,0xf003,0xf003,0xff10)
+    album_slide(grid,0xf004,0xff01,0xff11)
+    album_slide(grid,0xf005,0xff02,0xff14)
+    album_slide(grid,0xf006,0xff03,0xff12)
+
+# Artists -> Unknown Artist's own grid -> songs. Its tab sets classinfo to Albums
+# while g_class_type stays at Songs until the first Return.
+def artist_slide():
+    m=QueueMachine(page='localclass_page',cls=0xf004,rows=1)
+    album_widgets(m)
+    m.mock('widget_focused_widget_in_window','widget_get_window','getFormatString','calloc@GLIBC_2.0')
+    m.handlers[payload_syms['stock_artist_grid_trampoline']]='stock_artist_grid'
+    m.handlers.pop(syms['artist_refresh_covers'])
+    artists=m.top
+    library_tick(m,artists,'localclass',True)
+    ctx=m.alloc(8); m.word(ctx,0xf004); m.word(ctx+4,m.row(0))
+    m.word(m.row(0)+O['REC_ARTIST'],0); m.word(m.row(0)+O['REC_ID'],-1)
+    m.found=[m.song('Blue',4)]
+    page=m.top=m.node('window','artistinfo_page',[m.node('scroll_view','scroll_view_album')])
+    assert m.call(address=syms['localmusic_artistinfo_page_init'],args=(page,ctx,0,0),gap=0)==0
+    assert m.get(syms['g_class_type'])==0xff07 and m.get(syms['g_local_classinfo_save'])==0xff01
+    library_tick(m,artists,'localclass',False)
+    m.call(address=syms['localmusic_localclass_row_bind'],args=(m.surface,0,m.node('table_row'),0),gap=0)
+    assert not any(c[0]=='widget_lookup' for c in m.calls)
+    library_tick(m,page,'artistinfo',True)
+    m.top=m.node('window','albuminfo_page'); m.found=[m.song('Track')]
+    assert m.call(address=syms['localmusic_albuminfo_page_init'],args=(m.top,0xff01,0,0),gap=0)==0
+    assert m.get(syms['g_class_type'])==0xff11 and m.names(m.get(syms['p_deque_showlist']))==['Track']
+    library_tick(m,page,'artistinfo',False)
+    m.top=page; m.found=[m.song('Blue',4)]
+    front,ctx=m.handler(page,O['EVT_WINDOW_FOREGROUND'])
+    assert m.call(address=front,args=(ctx,m.event,0,0),gap=0)==0
+    assert m.get(syms['g_class_type'])==0xff01 and m.names(m.get(syms['p_deque_showlist']))==['Blue']
+    assert any(c[0]=='widget_foreach' and c[2]==0x4adb68 for c in m.calls)  # covers before the first tick
+    library_tick(m,page,'artistinfo',True)
+    passed()
+artist_slide()
 # Stock's Genres page stays on its own rows during the slide and returns to the same table.
 def genres_return():
     m=ClassMachine(page='localclass_page',cls=0xf006,rows=6)
@@ -140,6 +239,7 @@ def genres_return():
     assert m.call(address=syms['load_album_list'],args=(0xf006,m.row(4),0,0),gap=0)==1
     assert m.query[:2]==('getAlbumByGenre','Pop')
     m.word(syms['g_class_type'],0xff03)
+    library_tick(m,m.top,'localclass',False)
     albums=m.get(syms['p_deque_showlist'])
     for i in (0,1):  # late refresh, at the only album and one past it
         m.call(address=syms['localmusic_localclass_row_bind'],args=(m.surface,i,m.node('table_row'),0),gap=0)

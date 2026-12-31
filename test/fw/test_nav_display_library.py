@@ -5429,6 +5429,23 @@ def test_an_artists_grid_and_art_keys_do_not_scan_the_albums_per_row(fw, st, sta
     assert reads < 30 * len(rows)
 
 
+def test_an_artists_grid_keeps_ready_covers_on_return(fw, stand_in, records):
+    ArtistPage(fw, Ui(fw))
+    rows, songs = queen(records)
+    lib = artist(fw, stand_in, records, rows[1::2], songs, view=b'0')
+    assert fw.fn('ringnav_artist_list', C.c_int, C.c_int)(1) == 2
+    names = [field(r, 'album') for r in lib.d[lib.show]]
+    lib.tasks(*names)
+    fw.mock('albumcoverinfo_init', lambda *_: 9)
+    covers = fw.fn('ringnav_artist_covers', C.c_int, C.c_void_p)
+    assert covers(lib.show) == 0
+    assert [lib.task(i) for i in range(2)] == [(name, (b'\1', b'\1')) for name in names]
+    fw.var('library_gen', C.c_uint).value += 2
+    assert covers(lib.show) == 9
+    lib.tasks(*reversed(names))
+    assert covers(lib.show) == 9
+
+
 def test_an_artists_songs_tab_keeps_no_keys(fw, st, stand_in, records):
     ui = Ui(fw)
     ArtistPage(fw, ui)

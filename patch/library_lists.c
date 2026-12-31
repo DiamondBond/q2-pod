@@ -1067,11 +1067,40 @@ void albums_made(int cls, int whole, unsigned gen) {
     }
 }
 
-/* Stock stops the class page's 500 ms refresh timer only when the opening slide ends.
- * Until then a refresh would bind its rows from the genre's albums, even one past their end. */
+/* The next page takes the showlist at init. Stock stops the old page's 500 ms timer only
+ * when the slide ends. Leave the cover and playback flags for the new page and keep the
+ * old rows intact for Return, even if the table asks for a row between timer ticks. */
+extern int stock_album_timer_trampoline(const void *info);
+int ringnav_album_timer(const void *info) {
+    if (!album_list_class(I(g_class_type, 0))) return 8; /* RET_REPEAT */
+    return stock_album_timer_trampoline(info);
+}
+extern int stock_album_bind_trampoline(void *ctx, unsigned index, widget_t *row);
+int ringnav_album_bind(void *ctx, unsigned index, widget_t *row) {
+    if (!album_list_class(I(g_class_type, 0))) return 0;
+    return stock_album_bind_trampoline(ctx, index, row);
+}
+
+/* An artist's separate grid refreshes its covers with widget_foreach. Switching tabs changes
+ * classinfo but leaves g_class_type at Songs on first open and Albums after a return. */
+extern int stock_artist_timer_trampoline(const void *info);
+int ringnav_artist_timer(const void *info) {
+    int cls = I(g_class_type, 0);
+    if (cls != 0xff07 && cls != CLASS_ARTIST_ALBUMS) return 8;
+    return stock_artist_timer_trampoline(info);
+}
+
+static int class_list_active(void) {
+    return group_list_class(I(g_class_type, 0)) && !(al.cls == 0xf006 && al.aside);
+}
+extern int stock_class_timer_trampoline(const void *info);
+int ringnav_class_timer(const void *info) {
+    if (!class_list_active()) return 8;
+    return stock_class_timer_trampoline(info);
+}
 extern int stock_class_row_trampoline(void *ctx, unsigned index, widget_t *row);
 int ringnav_class_row(void *ctx, unsigned index, widget_t *row) {
-    if (I(g_class_type, 0) == 0xff03 || (al.cls == 0xf006 && al.aside)) return 0;
+    if (!class_list_active()) return 0;
     if (index >= deque_size(P(p_deque_showlist, 0))) return 0;
     return stock_class_row_trampoline(ctx, index, row);
 }
