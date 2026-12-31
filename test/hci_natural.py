@@ -46,6 +46,10 @@ def setup():
     h[18:26] = bytes(8)
     (aud/'headers.flac').write_bytes(h)
     g = bytes((aud/'a.flac').read_bytes()[:42])          # the same with a good rate and length, and the last-block bit
+    # b's first second joined to a song of another rate and width
+    for name, args in ('first', ['-t', '1']), ('high', ['-ar', '96000', '-sample_fmt', 's32']):
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', aud/'b.wav', *args, '-c:a', 'flac', aud/f'{name}.flac'], check=True)
+    (aud/'joined.flac').write_bytes((aud/'first.flac').read_bytes() + (aud/'high.flac').read_bytes())
     (aud/'headers2.flac').write_bytes(g[:4] + bytes([g[4] | 0x80]) + g[5:])
     # a.flac with STREAMINFO's total samples halved: a header that understates the length
     b = bytearray((aud/'a.flac').read_bytes())
@@ -310,6 +314,24 @@ def eq_enable_no_stream():
     p.song('a.flac')
     p.run(1)
     check(p.frames() > 0, f'EQ enable, no stream: a song then plays, {p.frames()} frames')
+
+
+def damaged(name, never=()):
+    """A damaged or impossible song ends by itself, runs none of never, and the next one plays whole."""
+    p = Player()
+    reached, said = [], bytearray()
+    for at in never: p.e.watch_fn(at, lambda e: reached.append(1))
+    p.song(name)
+    def ended():
+        said.extend(b''.join(p.e.replies))
+        p.e.replies.clear()
+        p.e.send_cmd('{player-status\\request}')
+        return b'error' in said or b'exit' in said
+    check(p.until(ended, 5) and not reached, f'{name}: ends by itself: {bytes(said[-60:])} {reached[:1]}')
+    p.song('b.flac')
+    p.settled(SECONDS + 4)
+    check(bytes(p.pcm[-N * 4:]) == source('b'), f'{name}: the next song whole')
+    return p
 
 
 def next_whole(name, frame_bytes=0):
@@ -790,6 +812,7 @@ if __name__ == '__main__':
     exit_apart()
     metadata_cut()
     music_info_no_stream()
+    check(bytes(damaged('joined.flac').pcm[:RATE * 4]) == source('b')[:RATE * 4], 'joined.flac: its first song whole')
     eq_enable_no_stream()
     next_whole('x.wma', 8)  # float stereo
     next_whole('bigmeta.flac')

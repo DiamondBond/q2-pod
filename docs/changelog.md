@@ -8,6 +8,7 @@
   - If a folder cannot be read, the Q2 keeps the saved queue and favourites on the card for another try.
   - Songs with very long file names can use the folder's cover without interrupting playback.
   - Saving a large queue takes fewer passes through the list. Both saving and restoring can finish with less free memory.
+  - Two songs joined in one **FLAC** file no longer stop the player where they meet. The first plays, then the queue goes on.
   - With **Wheel Typing**, turning to the next key keeps the text cursor in place. The cursor appears to the left of the last letter you type in Arabic or Persian.
   - On cards mounted for apps, **Wi-Fi Transfer** now runs with the same permissions as a card app.
   - After five seconds on pause, the Q2 suspends Bluetooth audio and keeps your headphones connected. Play starts a fresh stream. Short pauses and track changes keep the stream open. AAC uses the same timing as 2.1.3.

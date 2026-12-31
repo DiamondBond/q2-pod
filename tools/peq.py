@@ -43,6 +43,22 @@ EQ_DESC, EQ_OPEN_SLOT, EQ_OPEN = 0x895278, 0x89528c, 0x450614
 # lavcresample's descriptor open slot (af_info at 0x8a5b30; stock open 0x4ad610), which becomes rs_open: the
 # resampler Bluetooth's 48 kHz output appends keeps its state across a gapless change (docs/internals.md).
 RS_OPEN_SLOT, RS_OPEN = 0x8a5b44, 0x4ad610
+# FFmpeg 3.0's flac_parse holds up to ten frame headers and took only one with a score above 0. In a song joined to one of another rate
+# and width none has, so it took no bytes and gave no frame, for ever (docs/internals.md#joined-flacs).
+FLAC_JOINED = ((0x5b7140, 0x8c440008, 0x00003025),  # lw $a0, 0x8($v0) -> move $a2, $zero: the best header's score so far: 0, or when nothing was read in this call,
+               (0x5b7144, 0x18800009, 0x16320003),  # blez $a0, 0x5b716c -> bne $s1, $s2, 0x5b7154
+               (0x5b7148, 0x00000000, 0x3c078000),  # nop -> lui $a3, 0x8000: the lowest there is, so the best of ten is taken whatever its score
+               (0x5b714c, 0x10a00005, 0x00f3300b),  # beqz $a1, 0x5b7164 -> movn $a2, $a3, $s3: unless this is the flush at the end, which gives no bytes
+               (0x5b7150, 0x00000000, 0),  # nop -> nop
+               (0x5b7154, 0x8ca60008, 0x8c440008),  # lw $a2, 0x8($a1) -> lw $a0, 0x8($v0)
+               (0x5b7158, 0x00c4202a, 0x00c4382a),  # slt $a0, $a2, $a0 -> slt $a3, $a2, $a0
+               (0x5b715c, 0x10800003, 0x0047280b),  # beqz $a0, 0x5b716c -> movn $a1, $v0, $a3
+               (0x5b7160, 0x00000000, 0x0087300b),  # nop -> movn $a2, $a0, $a3
+               (0x5b7164, 0x00402825, 0x8c420038),  # move $a1, $v0 -> lw $v0, 0x38($v0)
+               (0x5b7168, 0xaee2000c, 0x1440fffa),  # sw $v0, 0xc($s7) -> bnez $v0, 0x5b7154
+               (0x5b716c, 0x8c420038, 0xaee5000c),  # lw $v0, 0x38($v0) -> sw $a1, 0xc($s7)
+               (0x5b7170, 0x1440fff3, 0),  # bnez $v0, 0x5b7140 -> nop
+               (0x5b7174, 0x00000000, 0))  # nop -> nop
 # mixer_setvolume's software path: mixer_volume gets the filter stream, the two saved levels
 # and the eight linear gains. Resume at stock's dB conversion and volume control, or its done
 # path when neither channel needs attenuation (docs/internals.md#headset-controls-and-volume).
@@ -409,6 +425,8 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
     patch_word(data, AO_UNINIT_SLOT, AO_UNINIT, ps['ao_uninit'], 'Output uninit slot')
     patch_word(data, MP3_ALLOC, jal(0xadc620), jal(ps['mp3_private_alloc']), 'MP3 gapless private state')
     patch_word(data, MP3_FILTER, jal(0x44d840), jal(ps['mp3_filter_entry']), 'MP3 gapless PCM')
+    for a, s, v in FLAC_JOINED:
+        patch_word(data, a, s, v, 'FLAC frame choice')
     patch_word(data, MP3_CLOSE, 0x48c394, ps['mp3_close'], 'MP3 gapless cleanup')
     patch_word(data, MP3_READ, jal(DEMUX_READ), jal(ps['mp3_read']), 'MP3 last frame')
     patch_word(data, MP3_FILL, DEMUX_FILL, ps['mp3_fill'], 'MP3 tail tags')
