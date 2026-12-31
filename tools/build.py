@@ -1297,7 +1297,14 @@ AIRPLAY_REQUESTS = ((0x405990, 0x28c20011, 0x2cc20011),  # slti $v0, $a2, 0x11 -
                     (0x4053e0, 0x80640001, 0),  # lb $a0, 0x1($v1) -> nop
                     (0x4053e4, 0x2402000a, 0x80640001),  # addiu $v0, $zero, 0xa -> lb $a0, 1($v1)
                     (0x4053e8, 0x10820046, 0x10850046),  # beq $a0, $v0, 0x405504 -> beq $a0, $a1, 0x405504
-                    (0x406638, 0x80850001, 0x12a7ffbf),  # lb $a1, 0x1($a0) -> beq $s5, $a3, 0x406538: the header's lines: after a CR that came last, read on
+                    # The header scanner advances $s5 before testing the end. Both the LF and CR branches
+                    # keep the previous byte's address in $a0. Neither delay slot reads the next byte.
+                    (0x406614, 0x00000000, 0x26a4ffff),  # addiu $a0, $s5, -1
+                    (0x406628, 0x02a02025, 0x2406000a),  # li $a2, 10
+                    (0x40662c, 0x2406000a, 0x1445fff8),  # bne $v0, $a1, 0x406610
+                    (0x406630, 0x1445fff7, 0x26b50001),  # addiu $s5, $s5, 1
+                    (0x406634, 0x26b50001, 0x12a7ffc0),  # beq $s5, $a3, 0x406538
+                    (0x406638, 0x80850001, 0x26a4ffff),  # addiu $a0, $s5, -1
                     (0x40663c, 0x2402000a, 0x80850001),  # addiu $v0, $zero, 0xa -> lb $a1, 1($a0)
                     (0x406640, 0x10a20035, 0x10a60035),  # beq $a1, $v0, 0x406718 -> beq $a1, $a2, 0x406718
                     (0x4066e8, 0x02202025, 0x001715c2),  # move $a0, $s1 -> srl $v0, $s7, 23: Content-Length: 8 MB and more

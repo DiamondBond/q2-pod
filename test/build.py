@@ -940,11 +940,21 @@ def airplay_requests(stock, program):
         """How much of a request's first line and its end is read, or None to wait for more."""
         u, reg, run = airplay_machine(image, {})
         u.mem_write(text, sent + b'\nafter\n')
+        past = []
+        u.hook_add(UC_HOOK_MEM_READ, lambda *a: past.append(a[2]), None, text+len(sent), text+len(sent)+16)
         reg('S1', text), reg('S2', len(sent)), reg('S3', 1)
-        return None if run(0x406600, 0x406538, 0x40653c, 0x406648, 0x406724) < 0x406600 else reg('S5') - text
+        stop = run(0x406600, 0x406538, 0x40653c, 0x406648, 0x406724)
+        assert not past, (sent, past)
+        if stop >= 0x406600:
+            assert reg('A0') == reg('S5')-1
+            return reg('S5') - text
     for sent in b'OPTIONS * RTSP/1.0\r\n', b'CSeq: 1\nmore', b'a\rb', b'\r\n', b'OPTIONS':
         assert line(program, sent) == line(stock, sent), sent
-    assert line(program, b'OPTIONS * RTSP/1.0\r\n') == 20 and line(program, b'OPTIONS * RTSP/1.0\r') is line(program, b'OPTIONS') is None
+    header = b'OPTIONS * RTSP/1.0\r\n'
+    assert line(program, header) == len(header)
+    for n in range(len(header)):
+        assert line(program, header[:n]) is None
+    assert line(program, b'\r') is None
     def length(image, n, room=True):
         """Where a request with a body of n bytes goes, the memory asked for, and the buffer it then has."""
         asked = []
