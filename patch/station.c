@@ -63,6 +63,7 @@ static int start(const char *url) {
     int pid = fork();
     if (!pid) {
         child_oom_first();
+        app_secrets(); /* q2video's ffmpeg is APP_UID's (video.c) */
         const char *dev = out ? out : "plughw:0,0", *v = out ? vol : (char *)0;
         execl(Q2VIDEO, Q2VIDEO, "-r", dev, url, v, (char *)0);
         child_exit(127);

@@ -13,7 +13,7 @@ from test_language import statfs_free
 from test_system import LOGO_SRC, jpeg
 
 UID = host.tools_build.APP_UID
-SYS_SETUID, SYS_SETGID, SYS_SETGROUPS = 4023, 4046, 4081
+SYS_CHMOD, SYS_SETUID, SYS_SETGID, SYS_SETGROUPS = 4015, 4023, 4046, 4081
 CLOSES = [['close', fd] for fd in range(3, 1024)]  # demo's: the watchdog, the database, sockets
 DROP = [['syscall', SYS_SETGROUPS, 0], ['syscall', SYS_SETGID, UID], ['syscall', SYS_SETUID, UID]]  # the user last: after it, neither other could
 FFMPEG = ['exec', '/usr/bin/ffmpeg']
@@ -22,9 +22,9 @@ PICK = host.tools_build.BOOT_PICK
 O_EXCL_WRITE = 0x501  # MIPS O_WRONLY | O_CREAT | O_EXCL
 
 
-def child(fw, run, owner=UID, fail=None):
+def child(fw, run, owner=UID, fail=None, modes=()):
     """What the child run() forks does up to its exec or its exit, in order, in a real fork, as neither returns there.
-    The card is owner's. Every file opens, as OPENED, but the OOM killer's; the syscall numbered fail, or the open of
+    The card is owner's, and modes has the other files there. Every file opens, as OPENED, but the OOM killer's; the syscall numbered fail, or the open of
     the path fail, fails. 'dup2' and 'exec' fail that call."""
     read, write = os.pipe()
     pid = os.fork()
@@ -38,7 +38,11 @@ def child(fw, run, owner=UID, fail=None):
                 fw.child_exit(0)
 
             def stat(_, path, info, *__):
-                if C.string_at(path) != b'/mnt/mmc':
+                path = C.string_at(path).decode()
+                if path in modes:
+                    C.c_uint.from_address(info + 20).value = modes[path]  # st_mode
+                    return 0
+                if path != '/mnt/mmc':
                     return -1
                 C.c_uint.from_address(info + 28).value = owner  # st_uid
                 return 0
@@ -57,7 +61,7 @@ def child(fw, run, owner=UID, fail=None):
             fw.mock('fw_close', lambda fd, *_: made.append(['close', fd]) or 0)
             fw.mock('fw_dup2', lambda old, new, *_: made.append(['dup2', old, new]) or (-1 if fail == 'dup2' else new))
             fw.mock('fw_fcntl', lambda fd, cmd, flags, *_: made.append(['fcntl', fd, cmd, flags]))
-            fw.mock('cf_syscall', lambda nr, a, *_: made.append(['syscall', nr, a]) or -(nr == fail))
+            fw.mock('cf_syscall', lambda nr, a, b, *_: made.append(['chmod', C.string_at(a).decode(), b] if nr == SYS_CHMOD else ['syscall', nr, a]) or -(nr == fail))
 
             def execute(path, *_):
                 name = C.string_at(path).decode()
@@ -137,13 +141,20 @@ def test_on_a_card_not_mounted_for_the_apps_ffmpeg_can_still_write_it(fw):
     assert child(fw, lambda: cover(fw), owner=0) == CLOSES + [FFMPEG]
 
 
+def test_a_login_others_can_read_is_root_s_alone_before_ffmpeg_reads_a_file(fw):
+    """Stock writes a new Tidal or Baidu login 644. One already 600 costs the flash no write."""
+    modes = {'/mnt/data/tidal.conf': 0o100644, '/mnt/data/baidu_token.conf': 0o100600}
+    assert child(fw, lambda: cover(fw), modes=modes) == CLOSES + [['chmod', '/mnt/data/tidal.conf', 0o600]] + DROP + [FFMPEG]
+    assert child(fw, lambda: cover(fw), owner=0, modes=modes) == CLOSES + [FFMPEG]  # root's still: they are no more open to it
+
+
 def test_ffmpeg_goes_before_demo_when_memory_runs_out(fw):
     """Its score is set while it is still root's to set."""
     order: list = []
     fw.mock('fw_open', lambda path, *_: order.append(C.string_at(path)) or 9)
     fw.mock('fw_write', lambda fd, text, n, *_: order.append((fd, C.string_at(text, n))) or n)
     fw.mock('fw_close', lambda fd, *_: 0)
-    fw.mock('fw___xstat', lambda v, path, info, *_: C.c_uint.from_address(info + 28).__setattr__('value', UID) or 0)
+    fw.mock('fw___xstat', lambda v, path, info, *_: C.c_uint.from_address(info + 28).__setattr__('value', UID) or -(C.string_at(path) != b'/mnt/mmc'))
     fw.mock('cf_syscall', lambda nr, *_: order.append(nr) or 0)
     fw.fn('media_user', None)()
     assert order == [b'/proc/self/oom_score_adj', (9, b'1000'), SYS_SETGROUPS, SYS_SETGID, SYS_SETUID]
