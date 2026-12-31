@@ -1895,6 +1895,16 @@ def test_patch_id3_frames_changes_only_the_two_empty_frame_checks_the_pic_size_t
     assert isinstance(out, bytes) and out == expected == lengths[0]
 
 
+def test_patch_libmad_changes_only_the_branch_to_its_assertion(monkeypatch):
+    raw = program((1, 0, 0, 0, 0x16000, 0x16000, 5, 0x1000), size=0x16000)
+    expected = raw.copy()
+    struct.pack_into('<I', raw, 0xb004, 0x10400012), struct.pack_into('<I', expected, 0xb004, 0x1040ffeb)
+    with pytest.raises(ValueError, match='^Unexpected MP3 decoder library$'):
+        build.patch_libmad(bytes(raw))
+    monkeypatch.setattr(build, 'LIBMAD_SHA', build.sha(raw))
+    assert build.patch_libmad(bytes(raw)) == bytes(expected)
+
+
 def test_patch_lengths_changes_only_its_30_words():
     raw = program((1, 0x1000, 0x92000, 0x92000, 0x71000, 0x71000, 5, 0x1000), size=0x72000)
     expected = raw.copy()

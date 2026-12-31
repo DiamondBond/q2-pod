@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Run the built MIPS gapless hooks, including preloads, seeks, fd restoration and cleanup, with libc, file
-I/O and the downstream audio filters modelled; then stock's real stream, demuxer, libmad.so and filter chain on
+I/O and the downstream audio filters modelled; then stock's real stream, demuxer and filter chain and the built libmad.so on
 files lame makes here, shaped as encoders and taggers in the wild shape them (real_chain).
 Usage: python3 test/mp3_gapless_player.py BUILD
 """
@@ -16,7 +16,7 @@ import sys
 import tempfile
 import wave
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'tools'))
-from build import fileoff, jal, symbols
+from build import LIBMAD, LIBMAD_ROOM, fileoff, jal, symbols
 from mips import call as mips_call, helpers, load_elf, machine, stubs
 from peq import MP3_ALLOC, MP3_FILTER, MP3_CLOSE, MP3_READ, DEMUX_READ, MP3_FILL
 from unicorn import Uc, UC_ARCH_MIPS, UC_MODE_MIPS32, UC_MODE_LITTLE_ENDIAN, UC_HOOK_CODE
@@ -238,14 +238,14 @@ print('MIPS MP3 gapless: installed hooks, preloads, seek/reset, initial seek, fd
 
 def real_chain():
     """The built player's own open_stream, demux_open, init_best_audio_codec (it picks libmad), init_audio_filters
-    and decode_audio, with the firmware's libmad.so. libc is modelled, as above."""
+    and decode_audio, with the built firmware's libmad.so. libc is modelled, as above."""
     OPEN_STREAM, DEMUX_OPEN, CODEC_CFG, BEST_CODEC, INIT_FILTERS, DECODE_AUDIO, UNINIT, DEMUX_SEEK = (
         0x4a5a80, 0x486164, 0x72ed40, 0x47fc40, 0x47fff4, 0x48023c, 0x47f6f0, 0x48745c)
     MSG, URL, MAD, HEAP, STUBS, DONE, STACK = 0x4465ec, 0xb11fd8, 0x30000000, 0x20000000, 0x10000000, 0xf000000, 0xe000000
     tmp = tempfile.TemporaryDirectory()
     work = Path(tmp.name)
     libmad = work/'libmad.so'
-    libmad.write_bytes(subprocess.check_output(['unsquashfs', '-cat', Path(sys.argv[1])/'stock.squashfs', 'usr/lib/libmad.so.0.2.1']))
+    libmad.write_bytes(subprocess.check_output(['unsquashfs', '-cat', Path(sys.argv[1])/'rootfs.squashfs', LIBMAD]))
     u = Uc(UC_ARCH_MIPS, UC_MODE_MIPS32 | UC_MODE_LITTLE_ENDIAN)
     u.ctl_set_cpu_model(UC_CPU_MIPS32_24KF)
     u.ctl_set_tcg_buffer_size(96 << 20)
@@ -567,6 +567,26 @@ def real_chain():
     first, again = decode(bytes(head) + b''.join(low_frames[1:]), rewind=True)
     assert len(first) == split*4 and again == first, (len(first), len(again))
 
+    # Audio data over the room libmad has for it (LIBMAD_ROOM): frames of 32 kHz, the large ones free-format, whose data begins in the
+    # frame before. Each is left out by itself, with libmad's error for data that is missing, and the next plays; stock stopped here.
+    def frames(data):
+        stream, frame, at = new(0x60), new(0x3000), fresh(data)
+        run(MAD+exports['mad_stream_init'], stream), run(MAD+exports['mad_frame_init'], frame)
+        run(MAD+exports['mad_stream_buffer'], stream, at, len(data))
+        errors = []
+        while run(MAD+exports['mad_frame_decode'], frame, stream) == 0 or word(stream+0x3c) != 1:  # MAD_ERROR_BUFLEN: the last frame, with no bytes after it
+            errors.append(word(stream+0x3c))
+            assert word(stream+0x34) <= 511, 'more kept for the next frame than it can ask for'
+            u.mem_write(stream+0x3c, bytes(4))
+        return errors
+    small = b'\xff\xfb\x18\0' + bytes(140)
+    def large(begin, size): return b'\xff\xfb\x08\0' + struct.pack('>H', begin << 7) + bytes(size - 6)
+    for data, errors in ((small*5, [0]*4), (small + large(100, 2880)*2 + small*3, [0, 0x235, 0x235, 0, 0]),
+                         (small + large(106, 2497)*2 + small*3, [0]*5),  # 2461 bytes of data, and the 106 the last one goes back: 2567
+                         (small + large(107, 2497)*2 + small*3, [0, 0, 0x235, 0, 0])):
+        assert frames(data) == errors, (len(data), errors)
+    assert word(MAD+LIBMAD_ROOM[0]) == LIBMAD_ROOM[2]
+
 
 real_chain()
-print('Real chain: lame files through stock demuxer, libmad and filters: encoder names (Lame3.100 with its cover and tails), ID3v2, Info header, tag frames without an extension, iTunSMPB, tail tags, rewind: OK')
+print('Real chain: lame files through stock demuxer, libmad and filters: encoder names (Lame3.100 with its cover and tails), ID3v2, Info header, tag frames without an extension, iTunSMPB, tail tags, rewind, frames too large for libmad: OK')

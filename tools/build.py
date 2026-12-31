@@ -3245,6 +3245,20 @@ def patch_m4b_cover(raw):
     patch_word(image, site, 0x1040004a, branch(0x10000000, site, base), 'TagLib M4A cover branch')
     return bytes(image)
 
+# libmad's MP3 decoder ended the player (an assertion) where a frame's audio data, with what the frames before it left, is over
+# the 2567 bytes it keeps for it, as a free-format frame's can be. Such a frame is now left out, as stock leaves out one whose
+# earlier data is missing.
+LIBMAD = 'usr/lib/libmad.so.0.2.1'
+LIBMAD_SHA = 'fc84a44d513496ce267678907818e21bbc5936caea6650d9dddaf3a7d630dbeb'
+LIBMAD_ROOM = (0xb004, 0x10400012, 0x1040ffeb)  # mad_layer_III: beqz $v0, 0xb050 (__assert_fail) -> 0xafb4 (bad main_data_begin)
+
+def patch_libmad(raw):
+    from ipod import patch_word
+    check(sha(raw) == LIBMAD_SHA, 'Unexpected MP3 decoder library')
+    image = bytearray(raw)
+    patch_word(image, *LIBMAD_ROOM, 'MP3 frame data over its room')
+    return bytes(image)
+
 TAGLIB = 'usr/lib/libtag.so.2.0.1'
 TAGLIB_SHA = 'bed4f26432393acfe8d11bb089e5c03f9532c872b26863a0e7547395a7fecb84'
 
@@ -5090,7 +5104,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     removed.append(stock_row)
     added.append([*stock_row[:3], b'755', *stock_row[4:]])
     p = p[:line.start(2)]+b'755'+p[line.end(2):]
-    for path, fix, name in ((TAG_C, lambda d: zero_pdr(patch_m4b_cover(d), TAG_C), 'libtag_c.so.2.0.1'), (TAGLIB, patch_id3_frames, 'libtag.so.2.0.1'), (FONT, lambda d: cjk_default, 'default.ttf'),
+    for path, fix, name in ((TAG_C, lambda d: zero_pdr(patch_m4b_cover(d), TAG_C), 'libtag_c.so.2.0.1'), (TAGLIB, patch_id3_frames, 'libtag.so.2.0.1'), (LIBMAD, patch_libmad, 'libmad.so.0.2.1'), (FONT, lambda d: cjk_default, 'default.ttf'),
                             (BLUEALSA_APLAY, patch_bt_receive, 'bluealsa-aplay'),
                             *((p, lambda d, p=p: patch_synclink(d, p), p.rsplit('/', 1)[-1]) for p in SYNCLINK_LIBRARIES),
                             (AIC, patch_aic_clocks, 'soc_aic.ko'),
