@@ -326,8 +326,8 @@ REMOTE = 'usr/bin/q2remote'
 # each demo and ends it, its player withdrawn, before an app takes over.
 MPRIS = 'usr/bin/q2mpris'
 MPRIS_LIBS = ['lib/libc-2.28.so', 'lib/libpthread-2.28.so', 'usr/lib/libdbus-1.so.3.19.15']
-# Wi-Fi transfer's server (docs/internals.md#safe-file-manager). thttpd runs a CGI for each request, as root and for
-# as long as the client takes, with no limit unless it is given one: past 16 at once it answers 503. Its log went to
+# Wi-Fi transfer's server (docs/internals.md#safe-file-manager). thttpd runs a CGI for each request, for as
+# long as the client takes, with no limit unless it is given one: past 16 at once it answers 503. Its log went to
 # /tmp, which is RAM, a line for every request until the page closes: /dev/null is thttpd's own word for no log.
 THTTPD_CONF = 'etc/thttpd.conf'
 THTTPD_HOOK = (b'\nlogfile=/var/log/thttpd.log\n', b'\nlogfile=/dev/null\ncgilimit=16\n')
@@ -1186,9 +1186,10 @@ STREAM_POLL_CALLS = ((0x480738, 'ringnav_baidu_poll'), (0x487324, 'ringnav_tidal
 # and while a computer has the card: each jalr goes to system.c's ringnav_card_umount, the command still in $a0 from
 # the delay slot.
 CARD_UMOUNTS = (0x505e5c, 0x546b48)
-# switch_wifitransport's system("killall -9 thttpd"), as the Wi-Fi transfer page closes: its jalr goes to system.c's
-# ringnav_transfer_close, the command still in $a0 from the delay slot.
-TRANSFER_CLOSE = 0x51d638
+# switch_wifitransport's toolsSystemd("thttpd -C /etc/thttpd.conf"), as the Wi-Fi transfer page opens, and its
+# system("killall -9 thttpd") as it closes: each jalr goes to system.c's ringnav_transfer_open or _close, the command
+# still in $a0 from the delay slot.
+TRANSFER_OPEN, TRANSFER_CLOSE = 0x51d60c, 0x51d638
 # The Tidal stream thread's strcpy of the manifest's urls[0] (jalr $25, $a0 = its 1,024-byte buffer, the buffer's first
 # byte cleared in the delay slot) goes to tidal.c's ringnav_tidal_url, which leaves a URL too long for the player empty.
 TIDAL_URL_COPY = 0x487c48
@@ -2220,6 +2221,7 @@ def patch_timezones(demo):
         struct.pack_into('<I', demo, off, new)
 
 FUNCTIONS = {
+ 'toolsSystemd': ('void', 'const char *'),
  '_create_vector': ('void *', 'const char *'),
  'vector_init': ('void', 'void *'),
  '_vector_push_back': ('void', 'void *, ...'),
@@ -2858,6 +2860,7 @@ def compile_payload(out):  # pragma: no mutate block
         '--undefined=ringnav_baidu_poll', '--undefined=ringnav_tidal_poll', '--undefined=ringnav_tidal_url', '--undefined=addon_m3u_dir', '--undefined=ringnav_m3u_name', *[f'--undefined={e}' for e in sorted({e for e, *_ in ICONV_CMD_CALLS})], '--undefined=ringnav_playlist_add', f'--undefined={COVERINFO_CALL[2]}',
         '--undefined=coverflow_player_cover', '--undefined=coverflow_grid_cover', '--undefined=coverflow_album_cover', '--undefined=coverflow_folder_cover', '--undefined=headset_bt_init',
         '--undefined=headset_status_register', '--undefined=headset_bt_autolink', '--undefined=headset_bt_service', '--undefined=headset_bt_receive', '--undefined=headset_pair_prompt', '--undefined=headset_pair_code', '--undefined=btmeta_refresh', '--undefined=ringnav_scan_subfolder', *[f'--undefined={guard[2]}' for guard in PNG_GUARDS],
+        '--undefined=ringnav_transfer_open',
         *[f'--undefined={name}' for *_, name in WIFI_NAME_CALLS],
         *nav,out/'trampoline.o',*extra,'-o',out/'patch.elf')
     run('llvm-objcopy','-O','binary','-R','.data',out/'patch.elf',out/'patch.bin')
@@ -4220,6 +4223,8 @@ def patch_demo(raw_demo, ps, syms, lw):  # pragma: no mutate block
                'DLNA disconnect waits for the receiver on a worker')
     for address in CARD_UMOUNTS:
         patch_word(patched, address, 0x0320f809, jal(ps['ringnav_card_umount']), "the card's unmount waits for it")
+    check(word(raw_demo, TRANSFER_OPEN-4) == lw['toolsSystemd'], "transfer page: expected the server's start")
+    patch_word(patched, TRANSFER_OPEN, 0x0320f809, jal(ps['ringnav_transfer_open']), "the transfer page's server isn't root")
     patch_word(patched, TRANSFER_CLOSE, 0x0320f809, jal(ps['ringnav_transfer_close']), "the transfer page's close ends its uploads")
     check(word(raw_demo, COVERINFO_CALL[0] + 4) == COVERINFO_CALL[1],
           "online id3: expected the REC_COVER load in the cover call's delay slot")
