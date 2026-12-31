@@ -519,6 +519,13 @@ def test_a_cover_that_can_t_be_read_is_the_plain_ground_and_not_read_again(fw, m
     assert cover.loads == 1 and ground(fw, g)[1] == [((0, 0, 375, 320), rgba(0), 0)]
 
 
+def test_a_cover_widget_with_no_image_name_reads_no_cover(fw, mcl, now):
+    cover = Cover(fw)
+    cover.name = C.create_string_buffer(b'')  # stock named no image for it
+    _, g = cover_window(fw, mcl, cover)
+    assert (cover.loads, cover.unloads) == (0, 0) and ground(fw, g) == ([], [((0, 0, 375, 320), rgba(0), 0)])
+
+
 def test_the_ground_follows_the_playing_song_and_stock_s_new_cover(fw, mcl, now):
     cover = Cover(fw)
     _, g = cover_window(fw, mcl, cover, queue=2)
@@ -571,6 +578,14 @@ def test_a_picture_has_a_flat_band_behind_the_clock(fw, mcl, now, light):
     paper = fw.fn('flat_page', C.c_uint)()
     seen, boxes = ground(fw, g)
     assert len(seen) == 1 and boxes == [((0, 0, 375, 88), rgba(paper, 200 if light == '1' else 88), 0)]
+
+
+@pytest.mark.parametrize('light', ['0', '1'])
+def test_the_user_s_own_picture_is_left_as_stock_drew_it(fw, mcl, now, light):
+    """Nothing drawn over it but the band behind the clock."""
+    g = Glance(fw, mcl, picture=b'/mnt/mmc/lockscreenimage/a.jpg', LIGHT=light)
+    paper = fw.fn('flat_page', C.c_uint)()
+    assert ground(fw, g) == ([], [((0, 0, 375, 88), rgba(paper, 200 if light == '1' else 88), 0)])
 
 
 @pytest.mark.parametrize('theme', THEMES)
@@ -858,6 +873,18 @@ def test_glass_s_lines_are_larger_and_the_rest_keep_theirs(fw, mcl, now):
     assert boxes['place'][0] + boxes['place'][2] < boxes['count'][0]
 
 
+@pytest.mark.parametrize('theme, name', [('0', None), ('1', b'classic-light')])
+def test_glass_draws_slide_to_unlock_in_the_theme_s_own_face(fw, mcl, now, theme, name):
+    """Classic's light face under Classic, the system font under Minimal."""
+    Pills(fw)
+    g = Glance(fw, mcl, queue=1, theme=theme, LOCKSLIDER='3')
+    lcd, faces, drawn = Screen(fw), [], []
+    fw.mock('canvas_set_font', lambda c, face, *_: faces.append(C.string_at(face) if face else None))
+    fw.mock('canvas_draw_text', lambda *_: drawn.append(faces[-1]))
+    lcd.paint(fw, g['slider'])
+    assert drawn and set(drawn) == {name}
+
+
 @pytest.mark.parametrize('slider, x', [('0', 36 + 3 * 44 * 56 // 100 + 44 * 28 // 100 + 6), ('3', 36 + 90 + 2 + 6)])
 def test_glass_sets_am_by_the_time_s_own_width(fw, mcl, now, slider, x):
     fw.var('g_time24h_flag', C.c_ubyte).value = 0
@@ -881,6 +908,32 @@ def test_a_wide_glass_clock_leaves_room_for_pm_and_the_date(fw, mcl, now, queue)
     x, _, w, _ = boxes['ampm']
     assert boxes['time'][0] >= 0 and x + w <= (boxes['date'][0] if queue else 375)
     assert sizes[1] < sizes[0] and sizes[1] * 0.56 * 5 <= boxes['time'][2]
+
+
+@pytest.mark.parametrize('info, texts', [(1, ['7:05', 'AM', 'Thursday', 'Jan 1']), (0, ['', '', '', ''])])
+def test_a_glass_clock_is_sized_only_with_show_time_on(fw, mcl, now, info, texts):
+    """Show Time off: the clock's labels stay empty, and no canvas is asked for to size a time."""
+    fw.var('g_time24h_flag', C.c_ubyte).value = 0
+    asked = []
+    fw.mock('widget_get_canvas', lambda w, *_: asked.append(w) or 0x1000)
+    fw.mock('canvas_measure_text', lambda c, s, n, *_: 22.5 * n)
+    g = Glance(fw, mcl, queue=1, info=info, LOCKSLIDER='3')
+    assert [g.text(label) for label in ('time', 'ampm', 'day', 'date')] == texts
+    assert (g['time'] in asked) == bool(info)
+
+
+@pytest.mark.parametrize('each, left', [(22.5, 339 - 170), (45, 36 + 182 + 8)])
+def test_a_24_hour_glass_time_moves_the_date_only_when_it_runs_into_it(fw, mcl, now, each, left):
+    """No AM or PM, so no room kept for one: a narrow time leaves the day and date where they are; a wide one keeps
+    its full size, and they start 8 px after it."""
+    fw.var('g_time24h_flag', C.c_ubyte).value = 1
+    fw.mock('widget_get_canvas', lambda *_: 0x1000)
+    fw.mock('canvas_measure_text', lambda c, s, n, *_: each * n)
+    g = Glance(fw, mcl, queue=1, LOCKSLIDER='3')
+    assert (g.text('time'), g.text('ampm')) == ('7:05', '')
+    boxes = g.boxes()
+    assert boxes['time'][2] == int(each * 4) + 2 + 8  # not shrunk
+    assert (boxes['day'], boxes['date']) == ((left, 23, 339 - left, 24), (left, 46, 339 - left, 24))
 
 
 @pytest.mark.parametrize('style', ['0', '1', '3'])
@@ -931,6 +984,13 @@ def test_the_shine_stops_dark_and_starts_lit(fw, mcl, now, style):
     fw.var('g_backlight_status', C.c_ubyte).value = 1
     poll(fw)
     assert len(g.timers.of(fw, 'shine')) == 2 and len(g.timers.of(fw, 'tick')) == 2
+
+
+@pytest.mark.parametrize('style', ['1', '3'])
+def test_a_running_shine_is_not_started_again(fw, mcl, now, style):
+    g = Glance(fw, mcl, queue=1, LOCKSLIDER=style)
+    poll(fw), poll(fw)  # the screen still lit
+    assert len(g.timers.of(fw, 'shine')) == 1 and len(g.timers.of(fw, 'tick')) == 1
 
 
 # A finger: the knob, the unlock, the clock's hold and the flip.
@@ -1031,7 +1091,8 @@ def test_a_move_that_changes_nothing_repaints_nothing(fw, mcl, now):
 
 
 @pytest.mark.parametrize('x, y, grabbed', [(KNOB_X - 26, 250, True), (KNOB_X - 27, 250, False), (60, KNOB_Y - 26, True),
-                                           (60, KNOB_Y - 27, False)])
+                                           (60, KNOB_Y - 27, False),
+                                           (60, KNOB_Y + 40 + 25, True), (60, KNOB_Y + 40 + 26, False)])  # 40 px high
 def test_a_finger_may_land_26_px_round_the_knob(fw, mcl, now, x, y, grabbed):
     g = Glance(fw, mcl, queue=1)
     fronted(fw)
