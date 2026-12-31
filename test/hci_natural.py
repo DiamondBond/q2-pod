@@ -19,6 +19,7 @@ work, root, aud = build/'hci_natural', build/'hci_natural'/'root', build/'hci_na
 STOP, NEXT = 0xb122b0, 0xb12228  # the stop flag; the preload's state
 TOUCH_NOTSUPPORT, COLD_PATH = 0x423548, 0x421a9c
 LAVF_CHECK, LAVF_PREFERRED, FREE_PRELOAD = 0x4af9b4, 0x4b038c, 0x42aa0c  # lavf's check; from the preferred one, stock's first try; the thread's free of its context
+DICT_SET, FLAC_COMMENT = 0x6eba94, 0x491dd8  # av_dict_set; back from it, in the FLAC reader's comment loop
 SECONDS, RATE = 5, 44100
 N = SECONDS * RATE
 LONG_SECONDS = 10
@@ -75,6 +76,13 @@ def setup():
         subprocess.run(['flac', '-s', '-f', '-o', aud/f'{name}.flac', aud/f'{name}.wav'], check=True)
     a = (aud/'b.flac').read_bytes()                  # a next FLAC with big metadata: 1 MB of padding before its frames
     (aud/'bigmeta.flac').write_bytes(a[:4] + bytes([a[4] & 0x7f]) + a[5:42] + bytes([0x81]) + (1 << 20).to_bytes(3, 'big') + bytes(1 << 20) + a[42:])
+    def comments(*sizes, maker=4, count=None):       # a.flac with one comment block: its lengths as given, 40 bytes of text
+        body = struct.pack('<I', maker) + b'test' + struct.pack('<I', len(sizes) if count is None else count) + b''.join(
+            struct.pack('<I', n) + b'TITLE='.ljust(40, b'y')[:n] for n in sizes)
+        return a[:4] + bytes([a[4] & 0x7f]) + a[5:42] + bytes([0x84]) + len(body).to_bytes(3, 'big') + body + a[42:]
+    for name, block in (('good', comments(9, 0, 12)), ('long', comments(9, 0x7ffffff0)), ('past', comments(9, 41)), ('maker', comments(9, maker=99999)),
+                        ('many', comments(9, count=1 << 31))):
+        (aud/f'comment_{name}.flac').write_bytes(block)
     (aud/'cutinfo.flac').write_bytes((aud/'a.flac').read_bytes()[:30])    # cut inside STREAMINFO
     c = (aud/'a.flac').read_bytes()
     (aud/'cutblock.flac').write_bytes(c[:4] + bytes([c[4] & 0x7f]) + c[5:42])  # cut where the next metadata block's header should be
@@ -359,6 +367,17 @@ def next_whole(name, frame_bytes=0):
         check(got[:z] == bytes(z), f'{name}: silence before the first sample')
         got = got[z:]
     check(len(got) == len(cold) and got == cold, f'{name}: next {len(got)} bytes, directly {len(cold)}')
+
+
+def flac_comments(name, titles):
+    """A FLAC whose comment block gives lengths past its end plays whole, with the comments that are inside it."""
+    p = Player()
+    added = []
+    p.e.watch_fn(DICT_SET, lambda e: added.append(e.u.reg_read(UC_MIPS_REG_RA) == FLAC_COMMENT))
+    p.song(f'comment_{name}.flac')
+    p.settled(SECONDS + 4)
+    check(p.frames() == N and bytes(p.pcm) == source('b'), f'comment_{name}: whole, {p.frames()} of {N} frames')
+    check(sum(added) == titles, f'comment_{name}: {sum(added)} of its comments read, {titles} inside')
 
 
 def stop_in_failed_open():
@@ -821,6 +840,8 @@ if __name__ == '__main__':
     eq_enable_no_stream()
     next_whole('x.wma', 8)  # float stereo
     next_whole('bigmeta.flac')
+    for name, titles in ('good', 2), ('long', 1), ('past', 1), ('maker', 0), ('many', 1):
+        flac_comments(name, titles)
     xfade_bad_next()
     stop_in_failed_open()
     stop_while_open()

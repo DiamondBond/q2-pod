@@ -2039,6 +2039,23 @@ void id3_gain(void *s, int size) {
     if (back >= 0) lseek64(fd, back, 0);
 }
 
+/* demux_audio_open's FLAC comment block (tools/peq.py FLAC_COMMENTS): how many of the comments it
+ * gives lie whole between p and end. Stock copies that many to the stack, each by its own length.
+ */
+static unsigned flac_u32(const unsigned char *p) {
+    return p[0] | p[1] << 8 | p[2] << 16 | (unsigned)p[3] << 24;
+}
+unsigned flac_comments(const unsigned char *p, const unsigned char *end) {
+    unsigned n, count, k;
+    if (end - p < 8 || (n = flac_u32(p)) > (unsigned)(end - p) - 8)
+        return 0; /* the maker, the count */
+    count = flac_u32(p + 4 + n);
+    p += 8 + n;
+    for (k = 0; k < count; k++, p += 4 + n)
+        if (end - p < 4 || (n = flac_u32(p)) > (unsigned)(end - p) - 4) break;
+    return k;
+}
+
 /* demux_audio_seek (0x48dd5c, the audio demuxer's seek slot). For an MP3 (priv->frmt 1, priv at
  * demuxer+0xc70) without hr_mp3_seek, stock lands at movi_start + seconds * average bytes per
  * second and sets priv->next_pts (a double at +8) from that place. With a Xing table this seeks to

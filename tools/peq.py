@@ -144,6 +144,19 @@ SEEK_WORDS = ((0x48e1a0, 0x00822023, 0),           # subu $a0, $a0, $v0, now in 
 # short file, reads the same blocks forever. It now ends the walk (docs/internals.md#a-flac-cut-inside-its-metadata).
 FLAC_META_EOF = ((0x491750, 0x06000163, 0x06000028),  # bltz $s0, 0x491ce0 -> 0x4917f4, past the last block's branch
                  (0x493554, 0x1000f9e2, 0x1000f8a7))  # b 0x491ce0 -> b 0x4917f4: the last length byte's read at the end
+# The same walk's comments: the maker's length, the number of comments and each one's length were taken as they stood, and each
+# comment copied to the stack by its own. flac_comments counts those inside the block (docs/internals.md#a-flacs-comments).
+FLAC_COMMENTS = ((0x491d84, 0x88620003, 0x8fc40070),  # lwl $v0, 3($v1) -> lw $a0, 0x70($fp), the block; $s4 is its end
+                 (0x491d88, 0x98620000, 'flac_comments'),  # lwr $v0, 0($v1) -> jal
+                 (0x491d8c, 0x3c030010, 0x02802825),  # lui $v1, 0x10 -> move $a1, $s4
+                 (0x491d90, 0x0043182b, 0x1040feab),  # sltu $v1, $v0, $v1 -> beqz $v0, 0x491840: none
+                 (0x491d94, 0x1060feaa, 0x8fc30070),  # beqz $v1, 0x491840 -> lw $v1, 0x70($fp)
+                 (0x491d98, 0x8fc30070, 0xafc20070),  # lw $v1, 0x70($fp) -> sw $v0, 0x70($fp)
+                 (0x491d9c, 0x24420004, 0x88620003),  # addiu $v0, $v0, 4 -> lwl $v0, 3($v1)
+                 (0x491da0, 0x0062a021, 0x98620000),  # addu $s4, $v1, $v0 -> lwr $v0, 0($v1)
+                 (0x491da4, 0x26820004, 0x00431021),  # addiu $v0, $s4, 4 -> addu $v0, $v0, $v1
+                 (0x491da8, 0x8a830003, 0x10000003),  # lwl $v1, 3($s4) -> b 0x491db8, stock's step to the first comment
+                 (0x491dac, 0x9a830000, 0x24420008))  # lwr $v1, 0($s4) -> addiu $v0, $v0, 8
 # get-music-info runs on the command thread and reads mpctx->sh_audio, NULL while a song is starting: stock's NULL branch went
 # on to read through it and killed the player (docs/internals.md#music-info-between-songs). Now it answers as with no stream.
 # ponytail: NULL only, a stream freed after the checks is still read.
@@ -398,6 +411,7 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
         '--undefined=hci_idle_wait', '--undefined=guarded_main', f'--defsym=stock_main_trampoline={MAIN:#x}',
         '--undefined=dsd_convert', '--undefined=dff_skip', '--undefined=iff_size',
         '--undefined=hci_pause_wait', '--undefined=hci_command', '--undefined=rs_open', '--undefined=ao_init', '--undefined=ao_uninit',
+        '--undefined=flac_comments',
         *(f'--undefined={name}' for _, _, name in (*jal_hooks, *j_hooks)),
         *(f'--undefined={symbol}' for symbol in FLAC_EXPORTS if flac_fast_paths),
         *objects, '-o', out/'peq.elf')
@@ -434,6 +448,8 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
     patch_word(data, MP3_FILL, DEMUX_FILL, ps['mp3_fill'], 'MP3 tail tags')
     for address in ID3_CALLS:
         patch_word(data, address, jal(STOCK_ID3), jal(ps['id3_gain']), 'MP3 ReplayGain')
+    for a, s, v in FLAC_COMMENTS:
+        patch_word(data, a, s, jal(ps[v]) if isinstance(v, str) else v, 'FLAC comments')
     for address, stock, patched in flac_words(flac_fast_paths, ps):
         patch_word(data, address, stock, patched, 'FLAC fast path')
     append_payload(data, payload, PLAYER_BASE, 'player', (ps['__data'], (out/'peq.data').read_bytes(), ps['__end']-ps['__data']))
