@@ -3926,6 +3926,31 @@ def test_a_song_off_the_library_comes_from_its_folder(saved):
     assert rows[8] in saved.deques[saved.handle] and asked == [b'/m/C']  # /m/C/08.flac's folder
 
 
+def test_a_folder_that_did_not_open_preserves_the_whole_queue(fw, saved):
+    """A song off the library whose folder's listing fails (stock's -1) is on the card all the same: the queue waits for
+    the next start whole, as after a read error, and isn't saved over without the folder's songs."""
+    rows = full_queue(saved)
+    saved.checkpoint(44)
+    pos, files = saved.mcl.pos, saved.disk.files.copy()
+    saved.deques[saved.library][:] = rows[:8]
+    folder = saved.deques.new(rows)
+    fw.mock('toolsLoadDirectory', lambda path, *_: -1)
+    assert restore(saved) == -1 and not fw.calls('stock_memory_trampoline')
+    assert not saved.deques[saved.handle] and not saved.deques[saved.out]
+    saved.save()
+    assert saved.disk.files == files
+    fw.mock('toolsLoadDirectory', lambda path, *_: saved.fill(folder))
+    assert restore(saved) == pos and saved.deques[saved.handle] == rows and saved.s.resume_elapsed == 44
+
+
+def test_a_folder_that_opens_empty_has_lost_its_songs(fw, saved):
+    rows = full_queue(saved)
+    saved.checkpoint(44)
+    saved.deques[saved.library][:] = rows[:8]
+    fw.mock('toolsLoadDirectory', lambda path, *_: 0)
+    assert restore(saved) >= 0 and saved.deques[saved.handle] == rows[:8]
+
+
 def test_interleaved_unindexed_tracks_visit_each_folder_once(saved):
     a, b = b'/m/049e9bd2', b'/m/87d4148e'
     assert fnv1a(a) == fnv1a(b)  # both the folders and their image paths collide
