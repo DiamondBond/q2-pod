@@ -1,36 +1,37 @@
 # Changelog
 
-- **2.1.6**:
+- **2.1.7**:
   - **Bluetooth** stays on when the connection drops just as the other device starts to play.
   - Pressing **Return** from an album's songs keeps the album names and covers in place as the list or grid slides back. The album you opened stays selected, including on an artist's page.
   - With **Blur** on, Split Home no longer flickers when the status bar and the page use different colours.
   - A **DSF** song cut short by a stopped copy no longer crashes the player at its end.
-  - Opening large song lists and updating the library use less CPU time, especially for songs without CUE sheets.
   - An **SACD** image with more than 32 tracks plays its first 32, and one that ends before its contents is reported as unreadable. Both crashed the player.
-  - Scanning song durations uses less memory. If memory runs low, opening Long Songs again retries missing lengths.
   - **Export Playlists** waits for writes to finish before showing the result.
   - If a folder cannot be read, the Q2 keeps the saved queue and favourites on the card for another try.
   - Songs with very long file names can use the folder's cover without interrupting playback.
-  - Saving a large queue takes fewer passes through the list. Both saving and restoring can finish with less free memory.
   - Two songs joined in one **FLAC** file no longer stop the player where they meet. The first plays, then the queue goes on.
-  - With **Wheel Typing**, turning to the next key keeps the text cursor in place. The cursor appears to the left of the last letter you type in Arabic or Persian.
   - On cards mounted for apps, **Wi-Fi Transfer** now runs with the same permissions as a card app.
-  - After five seconds on pause, the Q2 suspends Bluetooth audio and keeps your headphones connected. Play starts a fresh stream. Short pauses and track changes keep the stream open. AAC uses the same timing as 2.1.3.
   - `q2-crash.log` no longer holds web addresses. An online song's address can include a login to the server it plays from.
-  - A scrobble log cut short by a power loss, or saved on a computer without its last line break, no longer costs you the next listen.
   - Damaged song information from a device on your network no longer stops the **AirPlay** receiver.
-  - Leaving **Wi-Fi Transfer** on the Q2 stops uploads still in progress.
   - A damaged DSDIFF, FLAC, Ogg, Opus, WavPack or M4A file no longer stops **Update Library** or restarts the Q2 each time it is scanned.
-  - In **EQ → Advanced → Presets → Save editor preset**, save **Studio**, **Spatial** or **Presets Off** with each EQ. **Keep current** leaves the DSE preset alone. The editor and shortcut now call Realistic Surround **DSE**.
   - **Tidal Cache** saves the size to the card before you remove it. If the new size is active but the save is unconfirmed, press again to retry.
-  - Under **Lock Screen → At a Glance**, **Slider** is now **Style**. Choose **Glass** for a translucent slider, larger clock and song text, and a soft shade behind the clock over a picture. **Flat** stays the default. **Off** is now **No Slider**. Your saved choice carries over.
   - Stepping **Tidal Cache** past a smaller size no longer deletes downloads when a song is saved at that moment.
-  - When you switch **At a Glance** to the picture or large clock, the cover and title no longer flash over it when the song changes.
   - An online cover over 16 MB is not loaded. One sent over **DLNA** could fill the Q2's memory.
-  - **At a Glance** now shows the Arabic unlock prompt with joined letters in the correct reading order.
   - Opening a **Tidal** list while the one before it still loads no longer mixes their songs.
   - In glass themes, **Quick Settings** leaves the page visible around its corners. **Return** and **More** on Centred Now Playing sit farther inside the bezel.
   - Now Playing artwork keeps moving while you adjust the volume. Centred themes can use `playing icons slide` to move the heart, play mode and track labels with the artwork.
+- **2.1.6**:
+  - Opening large song lists and updating the library use less CPU time, especially for songs without CUE sheets.
+  - Scanning song durations uses less memory. If memory runs low, opening Long Songs again retries missing lengths.
+  - Saving a large queue takes fewer passes through the list. Both saving and restoring can finish with less free memory.
+  - With **Wheel Typing**, turning to the next key keeps the text cursor in place. The cursor appears to the left of the last letter you type in Arabic or Persian.
+  - After five seconds on pause, the Q2 suspends Bluetooth audio and keeps your headphones connected. Play starts a fresh stream. Short pauses and track changes keep the stream open. AAC uses the same timing as 2.1.3.
+  - A scrobble log cut short by a power loss, or saved on a computer without its last line break, no longer costs you the next listen.
+  - Leaving **Wi-Fi Transfer** on the Q2 stops uploads still in progress.
+  - In **EQ → Advanced → Presets → Save editor preset**, save **Studio**, **Spatial** or **Presets Off** with each EQ. **Keep current** leaves the DSE preset alone. The editor and shortcut now call Realistic Surround **DSE**.
+  - Under **Lock Screen → At a Glance**, **Slider** is now **Style**. Choose **Glass** for a translucent slider, larger clock and song text, and a soft shade behind the clock over a picture. **Flat** stays the default. **Off** is now **No Slider**. Your saved choice carries over.
+  - When you switch **At a Glance** to the picture or large clock, the cover and title no longer flash over it when the song changes.
+  - **At a Glance** now shows the Arabic unlock prompt with joined letters in the correct reading order.
 - **2.1.5**:
   - **Diamond Sound Engine (DSE)**
     - In [**Playback → DSE**](https://diamondbond.github.io/q2-pod/guide/#dse), **Presets** replaces **Room**. Choose **Presets → Off** to use **Smart Width**, **Dynamics** and **Spectral Contrast** without a room. If you had **Room** set to **Off**, it stays off.
