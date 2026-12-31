@@ -404,6 +404,76 @@ def check_receiver(stock, patched):
     print("Bluetooth Receive Audio: mute on idle, resume on silence, retries and USB passed.")
 
 
+def rtp(raw, start, register, length, sources, kind=96):
+    """What a receiver's read of its packet's RTP header, a jal at start, gives for one of length bytes: where the sound starts, from the
+    packet's own start, or None. kind: the payload type; stock takes 96 on."""
+    u = machine(raw, 0x1000000)
+    packet = 0x1001000
+    u.mem_write(packet, bytes([0x80 | sources, kind]) + bytes(length))
+    for r, value in ((UC_MIPS_REG_SP, 0x100f000), (UC_MIPS_REG_A0, packet), (UC_MIPS_REG_A1, packet), (UC_MIPS_REG_S1, packet), (register, length)):
+        u.reg_write(r, value)
+    stub_calls(u, [0x403890], lambda *_: 0)  # the log
+    u.emu_start(start, start + 8, count=1000)
+    assert u.reg_read(UC_MIPS_REG_PC) == start + 8 and u.reg_read(register) == length and u.reg_read(UC_MIPS_REG_SP) == 0x100f000
+    return u.reg_read(UC_MIPS_REG_V0) - packet if u.reg_read(UC_MIPS_REG_V0) else None
+
+
+def aac_room(raw, parts, mtu=672):
+    """The AAC receiver over the parts of frames (length, whether its marker ends the frame), as (each frame given to the decoder, the
+    buffer's size then), and whether it logged anything."""
+    u = machine(raw, 0x1000000)
+    sp, transport, packet, heap = 0x1008000, 0x1000000, 0x1001000, 0x2000000
+    u.mem_map(heap, 0x40000)
+    frames, logged, left = [], [], list(parts)
+    def stub(at, a, b, c, d):
+        if at == 0x414468:  # the read of a packet
+            if not left:
+                u.emu_stop()
+                return 0
+            n, last = left.pop(0)
+            u.mem_write(packet, bytes([0x80, 96 | last << 7]) + bytes(10) + bytes([len(left) & 255]) * (n - 12))
+            return n
+        if at == 0x42ff60:  # realloc
+            new = heap if a != heap else heap + 0x20000
+            u.mem_write(new, bytes(u.mem_read(a, 0x10000)))
+            return new
+        if at == 0x430430: u.mem_write(a, bytes(u.mem_read(b, c)))  # memcpy
+        if at == 0x4307a0: frames.append((bytes(u.mem_read(read(u, b), read(u, c))), read(u, sp + 0x310)))  # aacDecoder_Fill, refused: the frame goes
+        if at == 0x403890: logged.append(a)
+        return {0x40c780: 1, 0x4307a0: 1}.get(at, a)
+    stub_calls(u, [0x414468, 0x42ff60, 0x430430, 0x4307a0, 0x403890, 0x40c780, 0x414b14, 0x415d98], stub)
+    for offset, value in ((0x308, heap), (0x30c, heap), (0x310, mtu), (0x314, 1), (0x318, packet), (0x31c, packet), (0x320, mtu), (0x324, 1), (0x33c, transport)):
+        word(u, sp + offset, value)
+    word(u, transport + 0x44, mtu)
+    for register, value in ((UC_MIPS_REG_SP, sp), (UC_MIPS_REG_A2, packet), (UC_MIPS_REG_S3, -3 & 0xffffffff), (UC_MIPS_REG_S4, 0), (UC_MIPS_REG_S5, 0x430000)):
+        u.reg_write(register, value)
+    u.emu_start(0x41694c, 0, count=2_000_000)
+    assert not left
+    return frames, len([a for a in logged if a == 3]) - len(frames)
+
+
+def check_packets(stock, patched):
+    """A receiver takes the sound of no packet shorter than its header, and the AAC one's buffer has an end."""
+    receivers = (0x405edc, UC_MIPS_REG_S2, 1), (0x41697c, UC_MIPS_REG_S0, 0), (0x41871c, UC_MIPS_REG_S5, 0), (0x419948, UC_MIPS_REG_S1, 1)
+    for start, register, media in receivers:
+        for sources in (0, 1, 15):
+            header = 12 + 4 * sources
+            for length in (1, 11, 12, header - 1, header, header + 1, 600):
+                assert rtp(stock, start, register, length, sources) == header, hex(start)
+                assert rtp(patched, start, register, length, sources) == (header if length >= header + media else None), (hex(start), length, sources)
+        assert rtp(stock, start, register, 600, 0, 95) is rtp(patched, start, register, 600, 0, 95) is None  # no sound's
+    whole = [(600, 1)] * 3 + [(672, 0), (672, 0), (300, 1)] + [(600, 1)]  # one frame in three parts
+    unmarked = [(600, 0)] * 8  # a sender that never sets the marker: each is a frame from the third on
+    endless = [(600, 1)] + [(600, 0)] * 100 + [(600, 1)] * 2
+    for parts in whole, unmarked:
+        assert aac_room(patched, parts) == aac_room(stock, parts)
+    frames, errors = aac_room(patched, whole)
+    assert [len(f) for f, _ in frames] == [588, 588, 588, 660 + 660 + 288, 588] and not errors
+    (frames, errors), (grown, _) = aac_room(patched, endless), aac_room(stock, endless)
+    assert [len(f) for f, _ in frames[::2]] == [588, 588] and max(size for _, size in frames) <= 16384 < max(size for _, size in grown) and not errors
+    print('Bluetooth Receive Audio: no sound from a packet shorter than its header, in four codecs, and AAC frames held to 16 KB.')
+
+
 def check(directory):
     directory = pathlib.Path(directory)
     def extract(name, path=BLUEALSA):
@@ -441,6 +511,7 @@ def check(directory):
         assert not check_drop(stock, 4096, caller)
         assert check_drop(patched, 4096, caller), f'DROP retained partial PCM for {caller[0]:x}'
     check_silence(stock, patched)
+    check_packets(stock, patched)
     check_pause(stock, patched)
     packets = aac_packets(patched)
     assert packets == aac_packets(stock), 'AAC resume must keep both stock RTP offsets'

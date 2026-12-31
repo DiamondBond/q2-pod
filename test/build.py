@@ -2012,12 +2012,12 @@ def validate_assets(directory):
     for card, address in ((0, 0x7879f0), (1, 0x7879cc)):  # bt_usb_output(0) for the jacks, (1) for USB
         assert demo.startswith(f'bluealsa-aplay -D plug:hw:{card} %s &\0'.encode(), fileoff(demo, address))
     # Limit changes to the A2DP sink default, DROP, skip silence, pause handling and the payload.
-    from build import BT_DROP, BT_DROP_HANDLER, BT_DROP_PAYLOAD, BT_SILENCE_SITES, BT_SINK_DEFAULT, BT_SUSPEND_SITES, patch_bluealsa
+    from build import BT_DROP, BT_DROP_HANDLER, BT_DROP_PAYLOAD, BT_PACKET_SITES, BT_SILENCE_SITES, BT_SINK_DEFAULT, BT_SUSPEND_SITES, patch_bluealsa
     old, new = read('stock.squashfs', BLUEALSA), read('rootfs.squashfs', BLUEALSA)
     # PT_NOTE's header on: the payload's two LOADs, the headers between moved up one
     header = next(o for o, p in segments(old) if p[0] == 4)
     allowed = set(range(header, segments(old)[-1][0]+32))
-    sites = BT_SILENCE_SITES + BT_SUSPEND_SITES
+    sites = BT_SILENCE_SITES + BT_SUSPEND_SITES + BT_PACKET_SITES
     for address, size in ((BT_DROP, 8), (BT_DROP_HANDLER, 8), (BT_SINK_DEFAULT[0], 4), *((a, 4) for a, *_ in sites)):
         off = fileoff(old, address)
         allowed.update(range(off, off+size))
