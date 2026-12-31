@@ -1621,6 +1621,17 @@ def test_a_page_known_by_name_titles_the_bar(fw, world, st, name, title):
     assert ms == 0 and world.fire(1) == RET_OK and world.invalid == [(label, None)]  # after the paint
 
 
+def test_a_page_known_by_name_keeps_its_title_on_its_next_paint(fw, world, st):
+    """A title by name has no label to follow: the next paint leaves it be."""
+    label = bar_title(fw, world, st)
+    world[label].text = 'Albums'  # the page before
+    win = world.window('equalizer_page')
+    sync(fw, win)
+    sync(fw, win)
+    assert world[label].text == 'EQ'
+    assert len(fw.calls('widget_set_text_utf8')) == len(world.timers) == 1
+
+
 def test_cover_flow_s_landing_keeps_the_bar_s_title_until_it_lands(fw, world, st):
     """Now Playing comes up under Cover Flow's landing (coverflow_turning): the bar names it once the art lands,
     the next paint after the turn."""
@@ -1722,6 +1733,15 @@ def test_a_stock_page_s_navbar_title_titles_the_bar_and_is_followed(fw, world, s
     assert world[label].text == 'Album Artists' and len(world.timers) == 2
 
 
+def test_a_navbar_s_first_label_is_the_page_s_title(fw, world, st):
+    """A later label in the navbar, such as a count, is not the title."""
+    label = bar_title(fw, world, st)
+    win, own = navbar_page(world)
+    world.add(world[own].parent, 'label_count', 'label', text='12 albums')
+    sync(fw, win)
+    assert world[label].text == 'Albums'
+
+
 @pytest.mark.parametrize('text, title', [('Channel Balance', 'Balance'), ('(null)', ''), ('', '')])
 def test_a_title_too_long_or_stock_s_null_name(fw, world, st, text, title):
     label = bar_title(fw, world, st)
@@ -1761,6 +1781,15 @@ def test_a_hidden_caption_still_names_the_page(fw, world, st):
     world[first].visible = world[second].visible = 0
     sync(fw, win)
     assert world[label].text == 'Games'
+
+
+def test_a_page_with_no_navbar_or_caption_blanks_the_title_of_the_page_before(fw, world, st):
+    label = bar_title(fw, world, st)
+    world[label].text = 'Albums'  # the page before
+    win = world.window('games_page')
+    world.add(win, 'note', 'hscroll_label', box=(0, 60, 375, 30), text='Not a caption')
+    sync(fw, win)
+    assert world[label].text == ''
 
 
 def test_a_dialog_keeps_the_window_s_title(fw, world, st):
