@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""TagLib's ID3v2 and APEv2 readers, run by test/hci_emu.py's Emu: a small MIPS program reads each case's title, artist, album and
+"""TagLib's readers of ID3v2, APEv2, DSDIFF, WavPack, FLAC and MP4 files, run by test/hci_emu.py's Emu: a small MIPS program reads each case's title, artist, album and
 cover through the build's libtag_c and libtag, with the real ld.so and libc of the same image. The image is the build's
 rootfs.squashfs, whose libraries carry tools/build.py's patch_id3_frames; --stock reads stock.squashfs instead, which must
-fail. Each case's text and cover bytes must read as written; the frame orders are the issue's (#685), and an APEv2 tag over 30 MB is none. Usage:
+fail. Each case's text and cover bytes must read as written; the frame orders are the issue's (#685), and an APEv2 tag over 30 MB is none.
+A length that leads back to bytes already read ends the read (patch_lengths); stock never ends it, or copies the rest again and again. Usage:
 test/taglib_id3.py BUILD_DIR [--stock]"""
 import pathlib, struct, subprocess, sys, tempfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]/'tools'))
@@ -31,7 +32,8 @@ static void text(const char *s) {
     hex((const unsigned char *)s, n);
 }
 int main(int argc, char **argv) {
-    void *f = taglib_file_new(argv[1]), *t = taglib_file_tag(f);
+    void *f = taglib_file_new(argv[1]), *t = f ? taglib_file_tag(f) : 0;
+    if (!t) return 3;
     void *p = taglib_complex_property_get(f, "PICTURE");
     struct pic d = { 0 };
     if (p) taglib_picture_from_complex_property(p, &d);
@@ -109,6 +111,59 @@ def ape_cases():
     yield 'APEv2 tag a byte over', ape(APE_MAX + 1), ''
 
 
+def chunk(name, body, size=None):
+    """A DSDIFF chunk: a 64-bit size, body's unless given."""
+    return name + struct.pack('>q', len(body) if size is None else size) + body
+
+
+def dff(*chunks): return chunk(b'FRM8', b'DSD ' + b''.join(chunks))
+
+
+def wavpack(size, samples=0):
+    """A WavPack block of size bytes after its first 8: samples of 16-bit stereo at 44.1 kHz, the first and last of its frame."""
+    return b'wvpk' + struct.pack('<IHBBIIIII', size & 0xffffffff, 0x410, 0, 0, samples, 0, samples, 9 << 23 | 0x1801, 0) + bytes(max(size - 24, 0))
+
+
+def flac(*fields, first=34):
+    """A FLAC of a STREAMINFO and a comment block of 4 KB: (length, text) fields and a count of 1,000. first: the size
+    its STREAMINFO is said to be."""
+    body = (struct.pack('<II', 0, 1000) + b''.join(struct.pack('<I', n) + text for n, text in fields)).ljust(4096, b'\0')
+    info = struct.pack('>HH', 4096, 4096) + bytes(6) + bytes([0x0a, 0xc4, 0x42, 0xf0]) + struct.pack('>I', 44100) + bytes(16)
+    return b'fLaC' + struct.pack('>I', first) + info + struct.pack('>I', 0x84 << 24 | len(body)) + body
+
+
+def m4a(title):
+    """An M4A whose title item holds title, with a freeform item of a 3-letter name (its name atom is 15 bytes) and an artist."""
+    box = lambda name, body: struct.pack('>I', len(body) + 8) + name + body
+    data = lambda text: box(b'data', struct.pack('>II', 1, 0) + text)
+    free = box(b'----', box(b'mean', bytes(4) + b'com.apple.iTunes') + box(b'name', bytes(4) + b'BPM') + data(b'120'))
+    ilst = box(b'ilst', box(b'\xa9nam', title(data)) + free + box(b'\xa9ART', data(b'Art')))
+    meta = box(b'meta', bytes(4) + box(b'hdlr', bytes(8) + b'mdirappl' + bytes(9)) + ilst)
+    return box(b'ftyp', b'M4A \0\0\0\0M4A mp42isom') + box(b'moov', box(b'mvhd', bytes(100)) + box(b'udta', meta)) + box(b'mdat', bytes(16))
+
+
+SHORT_ATOM = struct.pack('>I', 12) + b'data' + struct.pack('>I', 1)  # a data atom without its last 4 bytes
+
+
+def length_cases():
+    """(name, file, bytes, title and artist), with None where the file is refused: a true length of each kind, then one that leads back."""
+    prop = chunk(b'PROP', b'SND ' + chunk(b'FS  ', struct.pack('>I', 2822400)))
+    diin = chunk(b'DIIN', chunk(b'DITI', struct.pack('>I', 4) + b'Song') + chunk(b'DIAR', struct.pack('>I', 3) + b'Art') + b'\0')
+    back, data = chunk(b'ABCD', b'', -12), chunk(b'DSD ', bytes(64))
+    yield 'DSDIFF', 'a.dff', dff(prop, diin, data), ('Song', 'Art')
+    for name, body in (('root', dff(diin, back)), ('PROP', dff(diin, chunk(b'PROP', b'SND ' + back + bytes(40)), data)),
+                       ('DIIN', dff(prop, chunk(b'DIIN', back + bytes(40)), data)), ('DST', dff(prop, diin, chunk(b'DST ', back + bytes(40))))):
+        yield f'DSDIFF, a negative size in {name}', 'a.dff', body, None
+    yield 'WavPack', 'a.flac', wavpack(24) + wavpack(64, 44100) + ape(), ('Ape song', '')
+    yield 'WavPack, a size that wraps to 0', 'a.flac', wavpack(-8) + ape(), ('Ape song', '')
+    song, art = (10, b'TITLE=Song'), (10, b'ARTIST=Art')
+    yield 'FLAC', 'a.flac', flac(song, art), ('Song', 'Art')
+    yield 'FLAC, a first block of 16 MB', 'a.flac', flac(song, art, first=0xffffff), None
+    yield 'FLAC, a length that wraps', 'a.flac', flac(song, art, (0xfffffffc, b'TITLE=Again')), ('Song', 'Art')
+    yield 'MP4', 'a.m4a', m4a(lambda data: data(b'Song') + data(b'')), ('Song, ', 'Art')
+    yield 'MP4, a data atom of 12 bytes', 'a.m4a', m4a(lambda data: data(b'Song') + SHORT_ATOM * 2), ('Song, , ', 'Art')
+
+
 def unpack(image, root):
     """The image's lib and usr/lib: the dynamic loader, libc and the TagLib libraries as the device has them."""
     subprocess.run(['unsquashfs', '-no-progress', '-d', str(root), '-f', str(image), 'lib', 'usr/lib'], check=True,
@@ -127,16 +182,23 @@ def driver(build, root, work):
     return work/'driver'
 
 
-def read(exe, root, work, data, tail=b''):
+def read(exe, root, work, data, tail=b'', name=None):
     """The title, artist, album and cover bytes the driver reads from one file, data before its frame and tail after it,
-    or None when its output is short."""
+    or data alone as name; None when its output is short, 'no end' when it is still reading after 20 s, or how
+    it crashed."""
     mmc = work/'mmc'
     mmc.mkdir(exist_ok=True)
-    (mmc/'a.mp3').write_bytes(data + AUDIO + tail)
-    log = work/'out.log'
-    e = Emu(exe, root, work, log=log, fsmap={'/mnt/mmc': str(mmc)}, argv=('driver', '/mnt/mmc/a.mp3'), env=('LC_ALL=C',))
-    e.until(lambda: e.exited is not None, 20)
-    e.out.close()
+    (mmc/(name or 'a.mp3')).write_bytes(data if name else data + AUDIO + tail)
+    log, mem = work/'out.log', work/'meminfo'
+    mem.write_text('MemTotal:         118000 kB\nMemFree:           20480 kB\n')  # Shanling's FLAC reader asks for it
+    e = Emu(exe, root, work, log=log, fsmap={'/mnt/mmc': str(mmc), '/proc/meminfo': str(mem)}, argv=('driver', f'/mnt/mmc/{name or "a.mp3"}'), env=('LC_ALL=C',))
+    try:
+        e.until(lambda: e.exited is not None, 20)
+    except RuntimeError as crash:
+        return str(crash)
+    finally:
+        e.out.close()
+    if e.exited is None: return 'no end'
     lines = log.read_bytes().decode('utf-8', 'replace').split('\n')
     if len(lines) < 5: return None
     try:
@@ -169,6 +231,12 @@ def main():
             if got != (title, 'Art', '', b''):
                 failures += 1
                 print(f'FAIL {name}: read {got and got[:3]}, want {(title, "Art", "")}')
+        for name, file, data, want in length_cases():
+            cs.append(name)
+            got = read(exe, root, work, data, name=file)
+            if got != (want and (*want, '', b'')):
+                failures += 1
+                print(f'FAIL {name}: read {got}, want {want}')
     print('stock' if STOCK else 'patched', 'failures', failures, 'of', len(cs))
     return 1 if failures else 0
 
