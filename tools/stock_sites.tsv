@@ -307,6 +307,7 @@ demo	0x5087d0	0x4	config_init	4th of 5 calls to access, after "SCREENSAVERPATH";
 demo	0x5088d4	0x4	config_init	`sltiu $3, $2, 0x5` (1st of 2 such), before 44th of 52 calls to memset, after "SAVEPOWERMODE"; tools/build.py SHUTDOWN_KEEP
 demo	0x508998	0x4	config_init	`sltiu $3, $2, 0x1b`, before the only call to select_timezone, after "TIMEZONE"; tools/build.py patch_timezones
 demo	0x5091d0	0x4	get_screensaver_image	the only call to access, after "screensaver_default"; tools/build.py patch_demo
+demo	0x509db0	0x4	curl_http_request	8th of 11 calls to curl_easy_setopt; tools/build.py COVER_GET_CALL
 demo	0x509f38	0x21c	db_song_row_callback	`beqz $5, +17 words` (1st of 8 such), before 1st of 8 calls to strlen; tools/build.py ROW_STRINGS
 demo	0x50a154	0xcc	db_song_row_callback	`lw $gp, 0x10($sp)` (26th of 35 such), before 2nd of 9 calls to atoi; tools/build.py ROW_STRINGS
 demo	0x50a220	0x8	db_song_row_callback	the only call to toolsFreeStSongInfo; tools/build.py ROW_STRINGS

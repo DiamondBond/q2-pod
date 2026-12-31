@@ -647,6 +647,21 @@ def test_the_url_names_the_song(fw):
     assert net.opts[10018].startswith(b'Q2Pod/')  # USERAGENT, as LRCLIB and MusicBrainz ask
 
 
+def test_stock_s_downloads_are_http_and_stop_at_16_mb(fw):
+    """curl_http_request's own timeout, and what it leaves out: a cover's address is another device's to choose, and
+    its file is in RAM. The three tries write one file, so what is there already counts."""
+    opts, size, wrote = {}, [0], []
+    fw.mock('fw_curl_easy_setopt', lambda c, opt, value, *_: opts.__setitem__(opt, value) or 0)
+    fw.mock('fw_ftell', lambda *_: size[0])
+    fw.mock('fw_fwrite', lambda data, one, n, f, *_: wrote.append((C.string_at(data, one * n), f)) or n)
+    fw.fn('ringnav_http_options', None, C.c_void_p, C.c_int, C.c_long)(7, 13, 5)
+    got = C.CFUNCTYPE(C.c_uint, C.c_char_p, C.c_uint, C.c_uint, C.c_void_p)(opts.pop(20011))
+    assert opts == {13: 5, 181: 3, 182: 3}  # TIMEOUT; PROTOCOLS and REDIR_PROTOCOLS: http and https
+    for size[0], taken in ((0, 4), ((16 << 20) - 4, 4), ((16 << 20) - 3, 0), (16 << 20, 0), (-1, 0)):
+        assert got(b'abcd', 1, 4, 9) == taken
+    assert wrote == [(b'abcd', 9)] * 2
+
+
 def test_no_title_asks_nothing(fw):
     net = Net(fw)
     assert search(fw, b'') == LRC_NONE and not net.urls

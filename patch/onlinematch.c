@@ -305,6 +305,22 @@ static unsigned got(const char *data, unsigned size, unsigned n, void *ctx) {
     return add;
 }
 
+/* COVER_GET_CALL: stock's curl_http_request sets its 5 s timeout here. It fetches a cover by its
+ * address (DLNA's, a card app's, an online match's) and other small replies into a file in /tmp, so
+ * into RAM, and stock takes any kind of address and any size. Now http and https alone, a
+ * redirect's too, and STOCK_GET_MAX for the file, which its three tries share. */
+#define STOCK_GET_MAX (16 << 20)
+static unsigned file_got(const void *data, unsigned size, unsigned n, void *f) {
+    long at = ftell(f), add = size * n;
+    return at >= 0 && add <= STOCK_GET_MAX - at ? fwrite(data, 1, (unsigned)add, f) : 0;
+}
+void ringnav_http_options(void *c, int option, long seconds) {
+    curl_easy_setopt(c, option, seconds);
+    curl_easy_setopt(c, 181, 3L);         /* PROTOCOLS: http and https */
+    curl_easy_setopt(c, 182, 3L);         /* REDIR_PROTOCOLS */
+    curl_easy_setopt(c, 20011, file_got); /* WRITEFUNCTION; WRITEDATA is stock's FILE */
+}
+
 /* A libcurl handle for url, verified with the bundled CA file (stock's curl_http_request turns
  * checks off), timed to keep stock's worker thread from hanging. */
 static void *easy(const char *url) {
