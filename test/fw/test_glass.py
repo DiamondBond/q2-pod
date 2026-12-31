@@ -1166,18 +1166,19 @@ def test_home_draws_its_ground_once_with_the_menus_side(fw, card, mcl):
 def test_centred_return_follows_its_glyph_and_disabled_more_is_muted(fw, card, st, world, visible):
     np = Np(fw, card, st, world, GLASS + (b'playing lock centred',), files={}, first=False)
     view = world.add(np.win, 'view_buttons')
-    back = world.add(view, 'img_return', 'image', (0, 0, 60, 60))
+    back = world.add(view, 'img_return', 'image', (0, 9, 83, 60))
     world[back].visible = visible
-    more = world.add(view, 'img_more', 'image', (315, 0, 60, 50), enable=0)
+    more = world.add(view, 'img_more', 'image', (292, 4, 83, 60), enable=0)
     fw.fn('np_centred_open', None, C.c_void_p)(np.win)
     fw.fn('np_marks_page', None, C.c_void_p)(np.win)
     for state in ('normal', 'pressed'):
-        assert world[back].props[f'style:{state}:x_offset'] == 6
+        assert world[back].props[f'style:{state}:x_offset'] == 16
+        assert world[back].props[f'style:{state}:y_offset'] == 0
     canvas = Canvas(fw)
     paint_bg(fw, view, canvas)
-    assert bounds(canvas) == (9 if visible else 324, 10, 366, 40)
-    assert cell_ink(canvas, 345, 25) == rgba(0x2c2c2e, 0x58)
-    assert canvas.fill == 0xff123456 and world.at(more) == (315, 0, 60, 50)
+    assert bounds(canvas) == (30 if visible else 302, 24, 344, 54)
+    assert cell_ink(canvas, 323, 39) == rgba(0x2c2c2e, 0x58)
+    assert canvas.fill == 0xff123456 and world.at(more) == (292, 4, 83, 60)
 
 
 @pytest.mark.parametrize('change', ['x', 'y', 'page', 'dark', 'lock', 'slide', 'reduce'])

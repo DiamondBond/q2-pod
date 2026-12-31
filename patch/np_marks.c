@@ -37,6 +37,10 @@ void np_mark_add(widget_t *const *image, unsigned n) {
         widget_on(image[k], EVT_DESTROY, np_mark_gone, image[k]);
     }
 }
+/* Centred glass pills sit near the Q2's top bezel; shift both pills and glyphs inward/down so
+ * their rounded caps clear the 92 px corner radius while staying clear of the album cover. */
+#define GLASS_CENT_DX 10
+#define GLASS_CENT_DY 5
 /* Local Now Playing's More, play mode and heart */
 void np_marks_page(widget_t *win) {
     static const char *const names[] = { "img_more", "img_playmode", "img_fav" };
@@ -47,15 +51,18 @@ void np_marks_page(widget_t *win) {
     if (card_theme_glass() && np_centred()) {
         widget_t *back = widget_lookup(win, "img_return", 1);
         if (back) {
-            widget_set_prop_int(back, "style:normal:x_offset", 6);
-            widget_set_prop_int(back, "style:pressed:x_offset", 6);
+            widget_set_prop_int(back, "style:normal:x_offset", 6 + GLASS_CENT_DX);
+            widget_set_prop_int(back, "style:pressed:x_offset", 6 + GLASS_CENT_DX);
+            widget_set_prop_int(back, "style:normal:y_offset", -5 + GLASS_CENT_DY);
+            widget_set_prop_int(back, "style:pressed:y_offset", -5 + GLASS_CENT_DY);
         }
     }
 }
 /* Keep the artwork and the widgets' full hit areas. Centred's stock Return
  * glyph has an optical offset within its 60 px button (tools/ipod.py). */
-static rect_t glass_mark(widget_t *m, canvas_t *canvas, int h, int dy, int state) {
-    rect_t box = { I(m, W_X) + (I(m, W_W) - 42) / 2, I(m, W_Y) + (I(m, W_H) - h) / 2 + dy, 42, h };
+static rect_t glass_mark(widget_t *m, canvas_t *canvas, int h, int dx, int dy, int state) {
+    rect_t box = { I(m, W_X) + (I(m, W_W) - 42) / 2 + dx, I(m, W_Y) + (I(m, W_H) - h) / 2 + dy, 42,
+                   h };
     unsigned face = state > 0 ? flat_on() : flat_rest[ipod_light()];
     glass_np_button(canvas, &box, face, state,
                     glass_pressure(m, canvas, &box, state >= 0 && glass_down(m)));
@@ -120,14 +127,19 @@ void np_marks(widget_t *w, canvas_t *canvas) {
             int more = !tk_strcmp(key, "img_more"), centred = np_centred();
             /* Centre the two flat glyphs on the same baseline. The stock
              * heart (and its rating overlay) sits 3 px below play mode. */
-            int dy = centred && !tk_strcmp(key, "img_playmode") ? 3 : 0;
+            int dx = more && centred ? -GLASS_CENT_DX : 0;
+            int dy = centred && !tk_strcmp(key, "img_playmode") ? 3
+                     : more && centred                         ? GLASS_CENT_DY
+                                                               : 0;
+            dst[0] += dx;
             dst[1] += dy;
             unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
-            box = glass_mark(m, canvas, more ? (centred ? 30 : 26) : 42, dy, state);
+            box = glass_mark(m, canvas, more ? (centred ? 30 : 26) : 42, dx, dy, state);
             if (more && centred) {
                 widget_t *back = widget_lookup(w, "img_return", 0);
                 if (back && widget_get_visible(back))
-                    glass_mark(back, canvas, 30, -5, glass_state(back, 0));
+                    glass_mark(back, canvas, 30, GLASS_CENT_DX, -5 + GLASS_CENT_DY,
+                               glass_state(back, 0));
             }
             stock_canvas_set_fill_color(canvas, fill);
         }
