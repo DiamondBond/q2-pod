@@ -2271,7 +2271,8 @@ def test_centre_return_width_and_dynamics_keep_the_percentage_and_each_other(fw,
 
 
 @pytest.mark.parametrize('case', ['single', 'successive', 'late', 'off', 'wake', 'dark', 'locked', 'game',
-                                  'prompt', 'keyboard', 'touch', 'animating', 'changed', 'other edge', 'ghost'])
+                                  'prompt', 'keyboard', 'touch', 'animating', 'changed', 'other edge', 'ghost',
+                                  'still dark', 'power held', 'boot key', 'boot guard', 'eaten key'])
 def test_centre_return_leaves_unrelated_presses_and_protected_screens_alone(fw, stock_bytes, st, case):
     keys = Input(fw, stock_bytes)
     Config(fw, CENTRERETURN=11 if case == 'off' else 14)
@@ -2293,6 +2294,16 @@ def test_centre_return_leaves_unrelated_presses_and_protected_screens_alone(fw, 
         keys.ui.animating = 1
     if case == 'touch':
         fw.mock('window_manager_get_pointer_pressed', lambda *_: 1)
+    if case == 'still dark':  # lit, before the UI loop has seen it
+        st('dark').value = 1
+    if case == 'power held':
+        fw.var('g_power_longkey', C.c_ubyte).value = 1
+    if case == 'boot key':
+        fw.var('g_ingore_bootkey_flag', C.c_ubyte).value = 1
+    if case == 'boot guard':
+        C.memset(O['BOOT_KEY_GUARD'], 1, 1)
+    if case == 'eaten key':  # a card game ended with Centre held: the key is still the game's
+        fw.var('addon__gm', Game).eat = 2  # GAME_CENTER
     keys(DOWN, KEY_CENTER)
     if case == 'other edge':
         keys(DOWN, KEY_PLAY, 20)
@@ -2306,8 +2317,42 @@ def test_centre_return_leaves_unrelated_presses_and_protected_screens_alone(fw, 
     if case != 'successive':
         keys(UP, KEY_CENTER, 50)
     assert not fw.calls('on_wm_tsmove_fun')
-    if case == 'off':
+    if case in ('off', 'still dark', 'power held', 'boot key', 'boot guard'):
         assert keys.stock == [(DOWN, KEY_CENTER), (DOWN, KEY_RETURN), (UP, KEY_RETURN), (UP, KEY_CENTER)]
+    if case == 'eaten key':
+        assert keys.stock == [(DOWN, KEY_RETURN), (UP, KEY_RETURN)]
+
+
+@pytest.mark.parametrize('woke_ago, presses, seen', [
+    (0, [(DOWN, KEY_RETURN, 0), (UP, KEY_RETURN, 700), (DOWN, KEY_RETURN, 100), (DOWN, KEY_CENTER, 50), (UP, KEY_RETURN, 20), (UP, KEY_CENTER, 20)],
+     [(DOWN, KEY_RETURN), (UP, KEY_RETURN)]),
+    (0, [(DOWN, KEY_RETURN, 0), (DOWN, KEY_CENTER, 600), (UP, KEY_RETURN, 10), (UP, KEY_CENTER, 10)],
+     [(DOWN, KEY_RETURN), (DOWN, KEY_CENTER), (UP, KEY_RETURN), (UP, KEY_CENTER)]),
+    (300, [(DOWN, KEY_CENTER, 0), (DOWN, KEY_RETURN, 250), (UP, KEY_RETURN, 30), (UP, KEY_CENTER, 50)],
+     [(DOWN, KEY_RETURN), (UP, KEY_RETURN)]),
+    (0, [(DOWN, KEY_CENTER, 0), (DOWN, KEY_PLAY, 20), (UP, KEY_PLAY, 30), (DOWN, KEY_RETURN, 50), (UP, KEY_RETURN, 30), (UP, KEY_CENTER, 50)],
+     [(DOWN, KEY_CENTER), (DOWN, KEY_PLAY), (UP, KEY_PLAY), (DOWN, KEY_RETURN), (UP, KEY_RETURN), (UP, KEY_CENTER)]),
+], ids=['Centre on a ghost Return', 'Centre late', 'Centre woke the screen', 'Centre was a rim press'])
+def test_centre_return_needs_two_real_presses_close_together(fw, stock_bytes, st, woke_ago, presses, seen):
+    keys = Input(fw, stock_bytes)
+    Config(fw, CENTRERETURN=14)
+    if woke_ago:
+        st('woke_at', C.c_uint).value = keys.clock.now - woke_ago
+    for kind, key, after in presses:
+        keys(kind, key, after)
+    assert keys.stock == seen and not fw.calls('on_wm_tsmove_fun')
+
+
+def test_centre_return_works_again_135_ms_after_a_held_return_is_let_go(fw, stock_bytes):
+    keys = Input(fw, stock_bytes)
+    Config(fw, CENTRERETURN=15)
+    opened = []
+    for fn in ('navigator_to', 'navigator_to_with_context'):
+        fw.mock(fn, lambda path, *_: opened.append(C.string_at(path)))
+    keys(DOWN, KEY_RETURN), keys(UP, KEY_RETURN, 700)
+    keys(DOWN, KEY_CENTER, 90), keys(DOWN, KEY_RETURN, 46)  # 135 ms after the release's stamp, which is its time | 1
+    keys(UP, KEY_RETURN, 10), keys(UP, KEY_CENTER, 50)
+    assert opened == [b'systemset/sysset_page'] and not fw.calls('on_wm_tsmove_fun')
 
 
 @pytest.mark.parametrize('age, passes', [(0, True), (O['WHEEL_FRESH_MS'] - 1, True), (O['WHEEL_FRESH_MS'], False), (-5, True)])
