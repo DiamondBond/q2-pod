@@ -1571,6 +1571,9 @@ def validate_assets(directory):
     assert '__stack_chk_fail' in run('readelf', '-sW', directory/'peq/peq_player.c.o')
     # Lossy gapless: the window's room and the kept edit list.
     from peq import LAVF_PRIV, MOV_EDITS
+    from peq import WMA_SIZES
+    gates += [fileoff(old, a) for a, _, _ in WMA_SIZES]
+    assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in WMA_SIZES] == [v for _, _, v in WMA_SIZES]
     gates += [fileoff(old, a) for a, _, _ in (LAVF_PRIV, MOV_EDITS)]
     assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in (LAVF_PRIV, MOV_EDITS)] == [LAVF_PRIV[2], MOV_EDITS[2]]
     differ = [i for i in range(0x3e40, 0x485250) if old[i] != new[i]]

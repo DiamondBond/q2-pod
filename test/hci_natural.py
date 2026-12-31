@@ -88,6 +88,24 @@ def setup():
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', aud/'a.wav' if name.startswith(('x', 'h')) else wav8, *args, aud/name], check=True)
     for name in 'x.mp3', 'h.mp3', 'x.m4a', 'x.ogg', 'x.wv', 'x.flac', 'x.wav', 'x.wma':
         (aud/f'junk{name}').write_bytes((aud/name).read_bytes() + junk)
+    uid = bytes.fromhex
+    def asf(tag, body, more=b'', channels=2, rate=RATE, align=None, kind='409e69f84d5bcf11a8fd00805f5c442b', size=None, last=b''):
+        # four packets of one payload, body. size: what the header says instead of how long the stream's data is
+        obj = lambda g, b: uid(g) + struct.pack('<Q', len(b) + 24) + b
+        form = struct.pack('<HHIIHHH', tag, channels, rate, 16000, len(body) if align is None else align, 16, len(more)) + more
+        data = [b'\x82\0\0\0\x5d' + struct.pack('<IH', 40 * i, 40) + bytes([0x81, i]) + bytes(4) + b'\x08' + struct.pack('<II', len(body), 40 * i) + body for i in range(4)]
+        head = obj('a1dcab8c47a9cf118ee400c00c205365', bytes(16) + struct.pack('<QQQQQQIIII', 0, 0, 4, 40000000, 40000000, 0, 2, len(data[0]), len(data[0]), 128000))
+        head += obj('9107dcb7b7a9cf118ee600c00c205365', uid(kind) + bytes(24) + struct.pack('<IIHI', size or len(form), 0, 1, 0) + form) + last
+        return (uid('3026b2758e66cf11a6d900aa0062ce6c') + struct.pack('<QIH', 30 + len(head), 2, 0x201) + head +
+                uid('3626b2758e66cf11a6d900aa0062ce6c') + struct.pack('<Q', 50 + len(b''.join(data))) + bytes(16) + struct.pack('<QH', 4, 0x101) + b''.join(data))
+    wma2, own = (0x161, bytes(1485), bytes(10)), struct.pack('<HI', 16, 3) + bytes(8) + struct.pack('<HH', 0x40, 0)  # WMA 2 of silence; Pro's and Lossless's own data
+    video = uid('9107dcb7b7a9cf118ee600c00c205365') + struct.pack('<Q', 78 + 51) + uid('c0ef19bc4d5bcf11a8fd00805f5c442b') + bytes(24) + struct.pack('<IIHI', 51, 0, 2, 0)
+    video += struct.pack('<IIBHIiiHH4s', 320, 240, 2, 40, 40, 320, 240, 1, 24, b'WMV1') + bytes(20)
+    first = lambda n, at, size: (n << size * 8 - at).to_bytes(size, 'big')  # a packet beginning with the at bits of n
+    for name, song in dict(plain=asf(*wma2), video=asf(*wma2, last=video), small=asf(*wma2, last=video.replace(struct.pack('<I', 51), struct.pack('<I', 4), 1)), type=asf(*wma2, size=0xffffffff), loop=asf(*wma2, kind='00' * 16, size=0xffffffb2),
+                           voice=asf(10, bytes(200), bytes(22) + sum(i % 8 << 3 * i for i in range(17)).to_bytes(24, 'little'), 1, 8000, 0),
+                           lossless=asf(0x163, first(3 << 38 | 300000, 44, 65535), own), pro=asf(0x162, first(6 << 25 | 262143, 50, 40000), own)).items():
+        (aud/f'{name}.wma').write_bytes(song)
     def frames_field(data, change):
         at = data.find(b'Xing', 0, 300)
         at = at if at >= 0 else data.find(b'Info', 0, 300)
@@ -310,6 +328,24 @@ def eq_enable_no_stream():
     p.song('a.flac')
     p.run(1)
     check(p.frames() > 0, f'EQ enable, no stream: a song then plays, {p.frames()} frames')
+
+
+def damaged(name, never=()):
+    """A damaged or impossible song ends by itself, runs none of never, and the next one plays whole."""
+    p = Player()
+    reached, said = [], bytearray()
+    for at in never: p.e.watch_fn(at, lambda e: reached.append(1))
+    p.song(name)
+    def ended():
+        said.extend(b''.join(p.e.replies))
+        p.e.replies.clear()
+        p.e.send_cmd('{player-status\\request}')
+        return b'error' in said or b'exit' in said
+    check(p.until(ended, 5) and not reached, f'{name}: ends by itself: {bytes(said[-60:])} {reached[:1]}')
+    p.song('b.flac')
+    p.settled(SECONDS + 4)
+    check(bytes(p.pcm[-N * 4:]) == source('b'), f'{name}: the next song whole')
+    return p
 
 
 def next_whole(name, frame_bytes=0):
@@ -792,6 +828,9 @@ if __name__ == '__main__':
     music_info_no_stream()
     eq_enable_no_stream()
     next_whole('x.wma', 8)  # float stereo
+    for name in 'type', 'loop', 'small', 'voice', 'lossless', 'pro':
+        damaged(f'{name}.wma')
+    check(damaged('plain.wma').frames() == damaged('video.wma').frames() > N, 'a WMA with a video stream sounds as without it')
     next_whole('bigmeta.flac')
     xfade_bad_next()
     stop_in_failed_open()

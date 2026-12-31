@@ -92,6 +92,25 @@ PROBE_STOP = ((0x479100, 0xac6422b4, 'probe_stop_iso'),)  # sw $a0, 0x22b4($v1)
 # V1.39's DSF and DFF checks store mid-function, two stores each: `sw $v1, 0x22b4($v0)`, the second lui in its delay slot.
 STOP_STORES = ((0x47cb6c, 0xac4322b4, 'stop_dsf'), (0x47d32c, 0xac4322b4, 'stop_dsf'),
                (0x47b47c, 0xac4322b4, 'stop_dff'), (0x47b7c8, 0xac4322b4, 'stop_dff'))
+# MPlayer's ASF reader and FFmpeg 3.0's WMA decoders: sizes a file gives, checked before they are used (docs/internals.md#wma-sizes).
+WMA_SIZES = ((0x481ffc, 0x24040008, 0x8ae3002b),  # addiu $a0, $zero, 0x8 -> lwl $v1, 0x2b($s7): a stream's own data, in place of a trace line: its size
+             (0x482000, 0x0c11197b, 0x9ae30028),  # jal 0x4465ec -> lwr $v1, 0x28($s7)
+             (0x482004, 0x02623821, 0x02931023),  # addu $a3, $s3, $v0 -> subu $v0, $s4, $s3: what is left of the header
+             (0x482008, 0x8ae3002b, 0x0043102b),  # lwl $v1, 0x2b($s7) -> sltu $v0, $v0, $v1
+             (0x48200c, 0x9ae30028, 0x1440002d),  # lwr $v1, 0x28($s7) -> bnez $v0, 0x4820c4: more: a bad header
+             (0x48202c, 0x104401ac, 0),  # beq $v0, $a0, 0x4826e0 -> nop: a video stream is skipped, as one of any other kind
+             (0x639260, 0x0050182a, 0x0202100a),  # slt $v1, $v0, $s0 -> movz $v0, $s0, $v0: WMA Voice: a block of 0 bytes is the whole packet
+             (0x639264, 0x1060003a, 0x0050182a),  # beqz $v1, 0x639350 -> slt $v1, $v0, $s0
+             (0x639268, 0x00a0b025, 0x10600039),  # move $s6, $a1 -> beqz $v1, 0x639350
+             (0x63926c, 0x02028023, 0x00a0b025),  # subu $s0, $s0, $v0 -> move $s6, $a1
+             (0x639270, 0x0050182a, 0x1000fffc),  # slt $v1, $v0, $s0 -> b 0x639264
+             (0x639274, 0x1460fffd, 0x02028023),  # bnez $v1, 0x63926c -> subu $s0, $s0, $v0
+             (0x62ee58, 0x00003025, 0x92228088),  # move $a2, $zero -> lbu $v0, -0x7f78($s1): WMA Lossless: a frame save_bits refused isn't decoded
+             (0x62ee5c, 0x8e050004, 0x1440ff61),  # lw $a1, 0x4($s0) -> bnez $v0, 0x62ebe4
+             (0x62ee60, 0x96228052, 0x8e080004),  # lhu $v0, -0x7fae($s1) -> lw $t0, 4($s0)
+             (0x62ee64, 0x8e040000, 0x1000ffba),  # lw $a0, 0x0($s0) -> b 0x62ed50
+             (0x62ee68, 0x0c185861, 0),  # jal 0x616184 -> nop
+             (0x62f164, 0x00c01025, 0x24c20007))  # move $v0, $a2 -> addiu $v0, $a2, 7: WMA Pro: a frame's size with the bits before it, which its copy asserts
 # The rest that can run on the thread: a base from a hook in place of the first lui, the second lui gone. The fill's own.
 STOP_SITES = ((0x479030, 0x3c0200b1, 'stop_iso'), (0x480d34, 0x3c0200b1, 'stop_aac'), (0x483254, 0x3c0200b1, 'stop_asf'))
 STOP_NOPS = ((0x479040, 0x3c0200b1, 0), (0x480d40, 0x3c0200b1, 0), (0x483260, 0x3c0200b1, 0))
@@ -391,6 +410,8 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
     off = fileoff(raw, EQ_OPEN_SLOT)
     data[off:off+4] = struct.pack('<I', ps['peq_open'])
     patch_word(data, VBR_SCAN, 0x144008a8, 0, 'VBR scan')  # bnez $v0, 0x492990 -> nop
+    for a, s, v in WMA_SIZES:
+        patch_word(data, a, s, v, 'WMA sizes')
     patch_word(data, *PAUSE_WAIT, jal(ps['hci_pause_wait']), 'pause loop waits for a command')
     patch_word(data, *CMD_DONE, jal(ps['hci_command']), 'a command wakes the idle and pause loops')
     patch_word(data, *IDLE_WAIT, jal(ps['hci_idle_wait']), 'idle loop waits on the play flag')
