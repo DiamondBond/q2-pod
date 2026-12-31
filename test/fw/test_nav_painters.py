@@ -2954,6 +2954,16 @@ def test_scan_song_durations_only_cancels_a_pass_after_the_setting_is_saved(fw, 
         assert settings.written == [('SCANDURATIONS', 0)] and state.cancel and not state.due
 
 
+def test_scan_song_durations_turned_on_leaves_long_songs_pass_running(fw):
+    from test_durations import Ds
+    ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'display_page', 'scroll_view_display', SCANDURATIONS=b'0')
+    pod_rows(fw, win, 'scroll_view_display', POD['POD_SCAN_DURATIONS'], 1)
+    state = fw.var('durations__ds', Ds)
+    state.running = 1  # Long Songs measures with the switch off too, its page still open under the settings
+    click(ui, view.children[0])
+    assert settings.written == [('SCANDURATIONS', 1)] and state.running and not state.cancel
+
+
 @pytest.mark.parametrize('was', [0, 1])
 def test_key_tone_shows_click_with_headphones_while_on(fw, st, scratch, was):
     ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'controls_page', 'scroll_view_controls')
