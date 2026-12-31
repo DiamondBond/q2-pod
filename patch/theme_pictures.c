@@ -238,17 +238,12 @@ int theme_pictures_slides(int x, int y) {
     return x >= tp.slide[0] && y >= tp.slide[1] && x < tp.slide[0] + tp.slide[2] &&
            y < tp.slide[1] + tp.slide[3];
 }
-int theme_pictures_shift(void) {
-    if (!st.np_win || !st.np_slide) return 0;
-    return tp_np_shift(st.np_win, widget_get_prop_int(st.np_slide, "value", 0),
-                       widget_get_prop_int(st.np_slide, "xoffset", 0));
-}
 /* Runs outside paint while st.np_slide is dragging/animating so parts of the sliding rect above or
  * below st.np_slide's box (e.g. cloud top) repaint cleanly on every frame; stops once xoffset==0.
  */
 static int tp_slide_tick(const void *info) {
     if (g_backlight_status && st.np_win && st.np_slide &&
-        (tp.slide[2] || card_theme_slide_icons()) &&
+        (tp.slide[2] || (card_theme_slide_icons() && card_theme_keep_icons())) &&
         window_manager_get_top_window(window_manager()) == st.np_win) {
         int page = widget_get_prop_int(st.np_slide, "value", 0);
         int xoff = widget_get_prop_int(st.np_slide, "xoffset", 0);
@@ -258,6 +253,25 @@ static int tp_slide_tick(const void *info) {
     }
     tp.slide_timer = 0;
     return 7; /* RET_REMOVE */
+}
+/* A slide invalidates its own strip. Buttons below it need the same repaint as a picture
+ * extending past it, even on a theme with no playing.png. */
+static void slide_damage(widget_t *w, canvas_t *canvas, int shift, int y, int h) {
+    if (shift == tp.last_shift) return;
+    rect_t clip = { 0, I(w, W_Y), I(w, W_W), I(w, W_H) };
+    canvas_get_clip_rect(canvas, &clip);
+    y += I(w, W_Y);
+    if (clip.x <= 0 && clip.x + clip.w >= I(w, W_W) && clip.y <= y && clip.y + clip.h >= y + h)
+        tp.last_shift = shift;
+    else if (!tp.slide_timer)
+        tp.slide_timer = timer_add(tp_slide_tick, (void *)0, 16);
+}
+int theme_pictures_shift(canvas_t *canvas) {
+    if (!st.np_win || !st.np_slide) return 0;
+    int shift = tp_np_shift(st.np_win, widget_get_prop_int(st.np_slide, "value", 0),
+                            widget_get_prop_int(st.np_slide, "xoffset", 0));
+    slide_damage(st.np_win, canvas, shift, 0, I(st.np_win, W_H));
+    return shift;
 }
 /* The player reuses the same file name for different tracks. Drop the masked copy with
  * the original, on a palette change and when the page goes away. */
@@ -470,15 +484,9 @@ static void paint_ground(widget_t *w, canvas_t *canvas) {
             tp_blit(canvas, play, rx + rw, ry, pw - (rx + rw), rh, ox + rx + rw, oy + ry);
             /* Sliding rect [rx, ry, rw, rh]: shifts horizontally with st.np_slide. */
             int xoff = st.np_slide ? widget_get_prop_int(st.np_slide, "xoffset", 0) : 0;
-            int shift = tp_np_shift(w, page, xoff), wy = I(w, W_Y);
-            rect_t clip = { 0, wy, ww, I(w, W_H) };
-            canvas_get_clip_rect(canvas, &clip);
-            int full = clip.y <= wy + oy + ry && clip.y + clip.h >= wy + oy + ry + rh;
-            if (full) {
-                tp.last_shift = shift;
-            } else if (shift != tp.last_shift && !tp.slide_timer) {
-                tp.slide_timer = timer_add(tp_slide_tick, (void *)0, 16);
-            }
+            int shift = tp_np_shift(w, page, xoff);
+            if (!card_theme_slide_icons() || !card_theme_keep_icons())
+                slide_damage(w, canvas, shift, oy + ry, rh);
             int dx = ox + rx + shift, sx = rx, cw = rw;
             if (dx < 0) sx -= dx, cw += dx, dx = 0;
             if (dx + cw > ww) cw = ww - dx;

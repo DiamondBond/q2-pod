@@ -11,10 +11,14 @@
  * page's marks all stay stock's, so no page is half flat */
 #define NP_MARKS 7
 static widget_t *np_mark[NP_MARKS];
-static unsigned np_marked; /* how many: with none a paint looks no further */
+static unsigned np_marked;   /* how many: with none a paint looks no further */
+static unsigned np_disabled; /* only restore touch where the slide took it away */
 static int np_mark_gone(void *w, event_t *event) {
     for (unsigned i = 0; i < NP_MARKS; ++i)
-        if (np_mark[i] == w) np_mark[i] = (void *)0, --np_marked;
+        if (np_mark[i] == w) {
+            np_mark[i] = (void *)0, --np_marked;
+            np_disabled &= ~(1u << i);
+        }
     return 0;
 }
 static int np_held(const widget_t *image) {
@@ -22,7 +26,10 @@ static int np_held(const widget_t *image) {
         if (np_mark[i] == image) return 1;
     return 0;
 }
-static int use_marks(void) { return flat_pages() || theme_pictures_has_marks(); }
+static int slide_icons(void) {
+    return card_theme_slide_icons() && card_theme_keep_icons() && st.np_slide;
+}
+static int use_marks(void) { return flat_pages() || theme_pictures_has_marks() || slide_icons(); }
 /* A page's images, n of them, all or none: those not held yet, if they all fit */
 void np_mark_add(widget_t *const *image, unsigned n) {
     unsigned fresh = 0;
@@ -37,39 +44,60 @@ void np_mark_add(widget_t *const *image, unsigned n) {
         widget_on(image[k], EVT_DESTROY, np_mark_gone, image[k]);
     }
 }
-/* Centred glass pills sit near the Q2's top bezel; shift both pills and glyphs inward/down so
- * their rounded caps clear the 92 px corner radius while staying clear of the album cover. */
-#define GLASS_CENT_DX 10
-#define GLASS_CENT_DY 5
-static int sliding_mark(widget_t *m) {
-    if (!card_theme_slide_icons() || !st.np_win || window_of(m) != st.np_win) return 0;
+/* Nested buttons already travel with the art. Only pinned window children need a shift. */
+int np_mark_slides(widget_t *m) {
+    if (!slide_icons() || !st.np_win || !m || P(m, W_PARENT) != st.np_win || !np_held(m)) return 0;
     const char *name = widget_get_prop_str(m, "name", "");
     return !tk_strcmp(name, "img_playmode") || !tk_strcmp(name, "img_fav");
 }
-/* Keep playmode and favourite untouchable while scrolled past page 0. */
+static void restore_touch(unsigned i) {
+    if (!(np_disabled & (1u << i))) return;
+    np_disabled &= ~(1u << i);
+    if (widget_get_visible(np_mark[i])) widget_set_sensitive(np_mark[i], 1);
+}
+/* The other pages must not take a tap at either button's old position. */
 void np_marks_slide(widget_t *win) {
-    if (!card_theme_slide_icons() || !win || win != st.np_win || !st.np_slide) return;
-    int on = !widget_get_prop_int(st.np_slide, "value", 0);
-    for (unsigned i = 0; i < NP_MARKS; ++i)
-        if (np_mark[i] && sliding_mark(np_mark[i])) widget_set_sensitive(np_mark[i], on);
+    int slide = slide_icons();
+    if ((!slide && !np_disabled) || !win || win != st.np_win) return;
+    int away = slide && widget_get_prop_int(st.np_slide, "value", 0);
+    for (unsigned i = 0; i < NP_MARKS; ++i) {
+        widget_t *m = np_mark[i];
+        if (!m || (slide && !np_mark_slides(m))) continue;
+        if (!away)
+            restore_touch(i);
+        else if (!(np_disabled & (1u << i)) && widget_get_visible(m)) {
+            widget_set_sensitive(m, 0);
+            np_disabled |= 1u << i;
+        }
+    }
+}
+/* Move both top buttons' faces and glyphs inside the 92 px bezel. Stock draws Return
+ * with a 5 px lift, and takes its original offsets back if the theme changes. */
+#define GLASS_CENT_DX 10
+#define GLASS_CENT_DY 5
+static void inset_return(widget_t *win) {
+    int glass = card_theme_glass();
+    if (!np_centred() || (!glass && !widget_get_prop_int(win, "_np_inset", 0))) return;
+    widget_t *back = widget_lookup(win, "img_return", 1);
+    if (!back) return;
+    int x = glass ? 6 + GLASS_CENT_DX : 0, y = -5 + (glass ? GLASS_CENT_DY : 0);
+    widget_set_prop_int(back, "style:normal:x_offset", x);
+    widget_set_prop_int(back, "style:pressed:x_offset", x);
+    widget_set_prop_int(back, "style:normal:y_offset", y);
+    widget_set_prop_int(back, "style:pressed:y_offset", y);
+    widget_set_prop_int(win, "_np_inset", glass);
 }
 /* Local Now Playing's More, play mode and heart */
 void np_marks_page(widget_t *win) {
     static const char *const names[] = { "img_more", "img_playmode", "img_fav" };
     widget_t *image[3];
-    if (!win || !use_marks()) return;
-    for (unsigned i = 0; i < 3; ++i) image[i] = widget_lookup(win, names[i], 1);
-    np_mark_add(image, 3);
-    np_marks_slide(win);
-    if (card_theme_glass() && np_centred()) {
-        widget_t *back = widget_lookup(win, "img_return", 1);
-        if (back) {
-            widget_set_prop_int(back, "style:normal:x_offset", 6 + GLASS_CENT_DX);
-            widget_set_prop_int(back, "style:pressed:x_offset", 6 + GLASS_CENT_DX);
-            widget_set_prop_int(back, "style:normal:y_offset", -5 + GLASS_CENT_DY);
-            widget_set_prop_int(back, "style:pressed:y_offset", -5 + GLASS_CENT_DY);
-        }
+    if (!win) return;
+    inset_return(win);
+    if (use_marks()) {
+        for (unsigned i = 0; i < 3; ++i) image[i] = widget_lookup(win, names[i], 1);
+        np_mark_add(image, 3);
     }
+    np_marks_slide(win);
 }
 /* Keep the artwork and the widgets' full hit areas. Centred's stock Return
  * glyph has an optical offset within its 60 px button (tools/ipod.py). */
@@ -90,12 +118,19 @@ void np_marks(widget_t *w, canvas_t *canvas) {
     };
     if (!np_marked || !w || !P(canvas, CANVAS_LCD)) return;
     int flat = flat_pages();
-    if (!flat && !theme_pictures_has_marks()) {
+    int sliding = slide_icons();
+    if (!flat && !theme_pictures_has_marks() && !sliding) {
         for (unsigned i = 0; i < NP_MARKS; ++i)
-            if (np_mark[i]) widget_set_opacity(np_mark[i], 255), np_mark[i] = (void *)0;
+            if (np_mark[i]) {
+                restore_touch(i);
+                widget_set_opacity(np_mark[i], 255);
+                np_mark[i] = (void *)0;
+            }
         np_marked = 0;
         return;
     }
+    if (np_disabled && !sliding) np_marks_slide(st.np_win);
+    int shift = sliding && w == st.np_win ? theme_pictures_shift(canvas) : 0;
     unsigned *sheet = theme_pictures_marks();
     for (unsigned i = 0; i < NP_MARKS; ++i) {
         widget_t *m = np_mark[i];
@@ -134,10 +169,12 @@ void np_marks(widget_t *w, canvas_t *canvas) {
         if (art == bitmap && widget_load_image(m, image, bitmap)) continue;
         int bh = (int)art[1], bw = art == bitmap ? (int)art[0] : bh, src[4] = { sx, 0, bw, bh },
             dst[4] = { I(m, W_X) + (I(m, W_W) - bw) / 2, I(m, W_Y) + (I(m, W_H) - bh) / 2, bw, bh };
-        if (sliding_mark(m)) {
-            int dx = dst[0] + theme_pictures_shift();
-            if (dx + bw <= 0 || dx >= I(w, W_W)) continue;
-            dst[0] = dx;
+        int moves = sliding && np_mark_slides(m);
+        int dx = moves ? shift : 0;
+        if (dx) {
+            int width = glass && bw < 42 ? 42 : bw;
+            int x = I(m, W_X) + (I(m, W_W) - width) / 2 + dx;
+            if (x + width <= 0 || x >= I(w, W_W)) continue;
         }
         rect_t box = { 0 };
         if (glass) {
@@ -145,11 +182,10 @@ void np_marks(widget_t *w, canvas_t *canvas) {
             int more = !tk_strcmp(key, "img_more"), centred = np_centred();
             /* Centre the two flat glyphs on the same baseline. The stock
              * heart (and its rating overlay) sits 3 px below play mode. */
-            int dx = more && centred ? -GLASS_CENT_DX : 0;
+            if (more && centred) dx -= GLASS_CENT_DX;
             int dy = centred && !tk_strcmp(key, "img_playmode") ? 3
-                     : more && centred                         ? GLASS_CENT_DY
-                                                               : 0;
-            dst[0] += dx;
+                     : more && centred                          ? GLASS_CENT_DY
+                                                                : 0;
             dst[1] += dy;
             unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
             box = glass_mark(m, canvas, more ? (centred ? 30 : 26) : 42, dx, dy, state);
@@ -161,7 +197,9 @@ void np_marks(widget_t *w, canvas_t *canvas) {
             }
             stock_canvas_set_fill_color(canvas, fill);
         }
+        dst[0] += dx;
         canvas_draw_image(canvas, art, src, dst);
+        if (moves) rate_fill_mark(m, canvas, dx);
         if (state < 0) glass_mute(canvas, &box, box.h / 2);
     }
 }

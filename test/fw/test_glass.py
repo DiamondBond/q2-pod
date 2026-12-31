@@ -507,7 +507,12 @@ def test_quick_settings_keeps_area_outside_the_glass_panel_clear(fw, card, world
     _, _, canvas = quick_page(fw, world, {}, number='4')
     panel = [r[:4] for r in canvas.fills]
     assert (75, 16, 225, 1) in panel and (75, 303, 225, 1) in panel
-    assert not any(r == (0, 238, 375, 82) for r in panel)
+    # Check the outermost pixel centres of every span, including the half-pixel antialiased rim.
+    for x, y, w, h in panel:
+        assert 9 <= x < x + w <= 366 and 16 <= y < y + h <= 304
+        dx = max(0, 75 - x - 0.5, x + w - 0.5 - 300)
+        dy = max(0, 82 - y - 0.5, y + h - 0.5 - 238)
+        assert dx * dx + dy * dy <= 66.5 ** 2, (x, y, w, h)
     inside_bezel(panel)
 
 
@@ -1189,12 +1194,13 @@ def test_home_draws_its_ground_once_with_the_menus_side(fw, card, mcl):
 
 
 @pytest.mark.parametrize('visible', [True, False])
-def test_centred_return_follows_its_glyph_and_disabled_more_is_muted(fw, card, st, world, visible):
+@pytest.mark.parametrize('width, left, right, top', [(83, 30, 302, 0), (96, 37, 296, 30)])
+def test_centred_return_follows_its_glyph_and_disabled_more_is_muted(fw, card, st, world, visible, width, left, right, top):
     np = Np(fw, card, st, world, GLASS + (b'playing lock centred',), files={}, first=False)
     view = world.add(np.win, 'view_buttons')
-    back = world.add(view, 'img_return', 'image', (0, 9, 83, 60))
+    back = world.add(view, 'img_return', 'image', (0, 9, width, 60))
     world[back].visible = visible
-    more = world.add(view, 'img_more', 'image', (292, 4, 83, 60), enable=0)
+    more = world.add(view, 'img_more', 'image', (375 - width, 4, width, 60), enable=0)
     fw.fn('np_centred_open', None, C.c_void_p)(np.win)
     fw.fn('np_marks_page', None, C.c_void_p)(np.win)
     for state in ('normal', 'pressed'):
@@ -1202,9 +1208,43 @@ def test_centred_return_follows_its_glyph_and_disabled_more_is_muted(fw, card, s
         assert world[back].props[f'style:{state}:y_offset'] == 0
     canvas = Canvas(fw)
     paint_bg(fw, view, canvas)
-    assert bounds(canvas) == (30 if visible else 302, 24, 344, 54)
-    assert cell_ink(canvas, 323, 39) == rgba(0x2c2c2e, 0x58)
-    assert canvas.fill == 0xff123456 and world.at(more) == (292, 4, 83, 60)
+    assert bounds(canvas) == (left if visible else right, 24, right + 42, 54)
+    inside_bezel([r[:4] for r in canvas.fills], top)
+    assert canvas.arts[0][1] == (right + 11, 34, 20, 10)
+    assert cell_ink(canvas, right + 21, 39) == rgba(0x2c2c2e, 0x58)
+    assert canvas.fill == 0xff123456
+    assert world.at(back) == (0, 9, width, 60) and world.at(more) == (375 - width, 4, width, 60)
+    parse(fw, theme_file(b'playing lock centred'))
+    fw.fn('np_marks_page', None, C.c_void_p)(np.win)
+    for state in ('normal', 'pressed'):
+        assert world[back].props[f'style:{state}:x_offset'] == 0
+        assert world[back].props[f'style:{state}:y_offset'] == -5
+
+
+@pytest.mark.parametrize('name, image, dy', [('img_playmode', 'play_order', 3), ('img_fav', 'play_unfav', 0)])
+def test_pinned_glass_face_glyph_and_mute_slide_together_without_a_picture(fw, card, st, world, name, image, dy):
+    lines = GLASS + (b'playing lock centred', b'playing icons keep', b'playing icons slide')
+    np = Np(fw, card, st, world, lines, files={}, first=False)
+    mark = world.add(np.win, name, 'image', (275, 228, 80, 60), image=image, enable=0)
+    fw.fn('np_centred_open', None, C.c_void_p)(np.win)
+    fw.fn('np_marks_page', None, C.c_void_p)(np.win)
+    for value, offset in [(0, 100), (1, -275)]:
+        world[np.slide].props.update(value=value, xoffset=offset)
+        canvas = Canvas(fw)
+        canvas.clip = (0, 26, 375, 225)
+        fw.fn('np_marks', None, C.c_void_p, C.c_void_p)(np.win, canvas.p)
+        assert bounds(canvas) == (194, 237 + dy, 236, 279 + dy)
+        assert cell_ink(canvas, 215, 258 + dy) == rgba(0x2c2c2e, 0x58)
+        assert canvas.arts[0][1] == (205, 253 + dy, 20, 10)
+    assert world.at(mark) == (275, 228, 80, 60)
+    assert [t[2] for t in world.timers].count(16) == 1
+    world.invalid.clear()
+    assert world.fire(len(world.timers)) == 8 and world.invalid == [(np.win, None)]
+    world[np.slide].props['xoffset'] = 0
+    assert world.fire(len(world.timers)) == 7
+    canvas = Canvas(fw)
+    fw.fn('np_marks', None, C.c_void_p, C.c_void_p)(np.win, canvas.p)
+    assert not canvas.fills and not canvas.arts
 
 
 @pytest.mark.parametrize('change', ['x', 'y', 'page', 'dark', 'lock', 'slide', 'reduce'])

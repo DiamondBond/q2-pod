@@ -638,6 +638,7 @@ void confirm_labels_flat(widget_t *w, canvas_t *canvas, int form);
 /* np_marks.c */
 void np_marks_page(widget_t *win);
 void np_marks_slide(widget_t *win);
+int np_mark_slides(widget_t *m);
 void np_marks(widget_t *w, canvas_t *canvas);
 
 /* np_centred.c */
@@ -929,7 +930,7 @@ font_t *face_file(const char *path, const char *name, unsigned max);
 int theme_pictures_words(const char *const *w, const unsigned *n, unsigned k);
 void theme_pictures_clear(void);
 int theme_pictures_slides(int x, int y);
-int theme_pictures_shift(void);
+int theme_pictures_shift(canvas_t *canvas);
 void theme_pictures_on(int on);
 void theme_pictures_pair(int other);
 void theme_pictures_bar(widget_t *bar, canvas_t *canvas);
@@ -1176,6 +1177,7 @@ void ratings_copy_due(void);
 void ratings_copy_poll(void);
 int rt_play(void *ctx, event_t *event);
 void rate_fill_paint(widget_t *w, canvas_t *canvas);
+void rate_fill_mark(widget_t *m, canvas_t *canvas, int shift);
 
 /* classic_pages.c */
 int kb_key(widget_t *w);

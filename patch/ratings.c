@@ -242,15 +242,13 @@ static void rate_fill_sync(void) {
     widget_set_visible(ra.rate_fill, n != 0, 0);
 }
 
-/* ringnav_paint calls this for every widget after stock painted it, in the widget's own
- * coordinates. The fill (rate_bind's overlay, the heart's size and place) is the bottom n/5 of the
+/* The fill (rate_bind's overlay, the heart's size and place) is the bottom n/5 of the
  * heart's area, drawn from the image a full heart shows and centred as the heart is: play_fav, or
  * the flat look's np_heart_on as np_marks.c picks it. */
-void rate_fill_paint(widget_t *w, canvas_t *canvas) {
+static void fill_at(canvas_t *canvas, int x, int y0) {
+    widget_t *w = ra.rate_fill;
     int n = ra.rate_shown - 1;
-    if (!w || w != ra.rate_fill || n < 1 || !P(canvas, CANVAS_LCD)) return;
-    if (card_theme_slide_icons() && st.np_slide && widget_get_prop_int(st.np_slide, "value", 0))
-        return;
+    if (!w || n < 1 || !P(canvas, CANVAS_LCD)) return;
     const char *image = "play_fav";
     char name[40];
     int top = FAV_HEART_TOP;
@@ -266,8 +264,15 @@ void rate_fill_paint(widget_t *w, canvas_t *canvas) {
     static const unsigned char cut[4] = { 6, 9, 12, 16 };
     int k = cut[n - 1], y = top + FAV_HEART_ROWS - k;
     int src[4] = { 0, y, bw, k },
-        dst[4] = { (I(w, W_W) - bw) / 2, (I(w, W_H) - bh) / 2 + y, bw, k };
+        dst[4] = { x + (I(w, W_W) - bw) / 2, y0 + (I(w, W_H) - bh) / 2 + y, bw, k };
     canvas_draw_image(canvas, bitmap, src, dst);
+}
+/* A moving heart is drawn on the window. Its sibling's own clip cannot reach the shifted glyph. */
+void rate_fill_mark(widget_t *m, canvas_t *canvas, int shift) {
+    if (m == ra.rate_fav) fill_at(canvas, I(m, W_X) + shift, I(m, W_Y));
+}
+void rate_fill_paint(widget_t *w, canvas_t *canvas) {
+    if (w && w == ra.rate_fill && !np_mark_slides(ra.rate_fav)) fill_at(canvas, 0, 0);
 }
 
 static int rate_tick(const void *unused) {
