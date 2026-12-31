@@ -260,21 +260,28 @@ static int card_theme_parse(char *text, unsigned n) {
                 for (int k = 0; k < QS_COL_N; ++k)
                     if ((a = card_colour(q, panels[k]))) ct.panel_col[k] = a;
         }
-        if (line(q, "playing lock left"))
+        /* Only playing lines need the layout and icon choices. Send playing slide and
+         * the other widget rules through the usual reader. */
+        if (strncmp(q, "playing ", 8)) {
+            card_rule_line(q);
+            continue;
+        }
+        const char *option = q + 8;
+        if (line(option, "lock left"))
             ct.playing = 1 + NP_IPOD;
-        else if (line(q, "playing lock centred"))
+        else if (line(option, "lock centred"))
             ct.playing = 1 + NP_CENTRED;
-        else if (line(q, "playing icons keep"))
+        else if (line(option, "icons keep"))
             ct.keep_icons = 1;
-        else if (line(q, "playing icons slide"))
+        else if (line(option, "icons slide"))
             ct.slide_icons = 1;
-        else if (line(q, "playing bar off"))
+        else if (line(option, "bar off"))
             ct.bar_lock = NP_LEFT_FULL;
-        else if (line(q, "playing bar on"))
+        else if (line(option, "bar on"))
             ct.bar_lock = NP_CENTRED_BAR;
-        else if (line(q, "playing state off"))
+        else if (line(option, "state off"))
             ct.state_lock = 1;
-        else if (line(q, "playing state on"))
+        else if (line(option, "state on"))
             ct.state_lock = 2;
         else
             card_rule_line(q);
