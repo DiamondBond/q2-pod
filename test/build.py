@@ -1524,6 +1524,11 @@ def validate_assets(directory):
     from peq import UI_SOURCES
     bare = [n for n in GUARDED if '__stack_chk_fail' not in run('readelf', '-sW', directory/(f'{n}.o' if n in UI_SOURCES else f'{n[:-2]}.o'))]
     assert not bare and {'__stack_chk_guard', '__stack_chk_fail', 'guarded_main'} <= set(payload_symbols), bare
+    # Export Playlists' exportPlayList (jalr $25) goes through playlist_art.c, which syncs what it wrote.
+    from build import EXPORT_CALL
+    off = fileoff(stock, EXPORT_CALL)
+    assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809
+    assert struct.unpack_from('<I', demo, off)[0] == jal(payload_symbols['ringnav_export'])
     # The encoder thread's ts_read call goes through ringnav_ts_read (playback.c wheel_sample).
     off = fileoff(stock, WHEEL_TS_READ[0])
     assert struct.unpack_from('<I', stock, off)[0] == WHEEL_TS_READ[1]

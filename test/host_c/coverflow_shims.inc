@@ -602,6 +602,7 @@ int stock_home_trampoline(void *win, void *ctx) { return 0; }
 static void (*during_write)(void);
 static int stock_write(void) { if (during_write) during_write(); return 0; }
 int library_update(void *a, void *b) { return stock_write(); } /* library_scan.c: test/fw/test_library_scan.py */
+int exportPlayList(int all, void *lists, void *songs) { return -2; }
 int stock_scan_folder_trampoline(void *a, void *b) { return stock_write(); }
 int stock_delete_song_trampoline(void *a, void *b) { return stock_write(); }
 void library_scope_scan(void) {} /* the marker walk: test/library_scope.py */

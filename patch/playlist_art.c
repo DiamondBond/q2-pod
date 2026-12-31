@@ -232,6 +232,15 @@ int ringnav_m3u_name(char *out, unsigned size, const char *fmt, const char *dir,
     return tk_snprintf(out, size, fmt, dir, fat);
 }
 
+/* EXPORT_CALL: stock writes the playlists over the last export's and says they are exported with
+ * them still in RAM, and a card is often exported to so it can be pulled. One sync for them all;
+ * what waits to be written is bounded (S90play's vm.dirty_bytes). */
+int ringnav_export(int all, void *lists, void *songs) {
+    int made = exportPlayList(all, lists, songs);
+    system("sync");
+    return made;
+}
+
 /* The playlist's own picture in src (600 bytes), and a hash of its name, size and time; 0: none.
  * stat is o32's: st_mode word 5, st_size word 12, st_mtime word 16. */
 static unsigned picture(const char *name, char *src) {
