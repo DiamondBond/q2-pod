@@ -1067,6 +1067,16 @@ def test_stock_database_fields_double_quotes_in_place(fw, heap):
             heap.free(buf)
 
 
+@pytest.mark.parametrize('cap', [150, 300])
+def test_a_name_looked_up_never_leaves_its_field(fw, heap, cap):
+    copy = fw.fn(f'ringnav_name_{cap}', None, C.c_void_p, C.c_char_p)
+    for name, kept in ((b'', True), ('周杰倫 "Jay" \'s'.encode(), True), (b'a' * (cap - 1), True), (b'a' * cap, False), (b'a' * 5000, False), (None, False)):
+        field = heap.string(b'', cap)  # stock clears it, and one byte more is the next field's
+        copy(field, name)
+        assert C.string_at(field) == (name if kept else b'')
+        heap.free(field)
+
+
 def scan_quote(fw, heap, value, cap, n=0, prefix=b''):
     sql, at = heap.string(prefix, cap), C.c_uint(n)
     ok = fw.fn('scan_quote', C.c_int, C.c_void_p, C.c_uint, C.POINTER(C.c_uint), C.c_char_p)(sql, cap, C.byref(at), value)
