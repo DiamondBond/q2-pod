@@ -176,10 +176,16 @@ static void bind_motion(void) {
     theme_motion_pictures(pic[PIC_MOTION], pic[PIC_PLAYING], pic[PIC_SELECT] && pic[PIC_SELECT2]);
 }
 void theme_pictures_pair(int other) {
+    int had_marks = pictures()[PIC_MARKS] != 0;
     if (tp.other != other) theme_cover_clear();
     tp.paired = 1;
     tp.other = other;
-    if (tp.on == 2) bind_motion();
+    if (tp.on == 2) {
+        bind_motion();
+        /* Auto can switch between a glass More button and a custom glyph. */
+        if (had_marks != (pictures()[PIC_MARKS] != 0) && card_theme_glass() && np_centred())
+            np_marks_page(st.np_win);
+    }
 }
 /* Picture k, every one read at the first ask (w loading them); 0 none. */
 static void *tp_pic(widget_t *w, int k) {
@@ -231,25 +237,27 @@ static int tp_np_shift(widget_t *win, int page, int xoff) {
     if (!st.np_slide) return 0;
     int sw = I(st.np_slide, W_W);
     if (sw <= 0) sw = I(win, W_W);
-    return -(page * sw + xoff);
+    /* Past the left edge all art positions look alike. Swiping between the other
+     * pages needs no extra repaint of the window or its buttons. */
+    int shift = -(page * sw + xoff);
+    return shift < -I(win, W_W) ? -I(win, W_W) : shift;
 }
 /* A motion.png frame follows the part of playing.png under its top left. */
 int theme_pictures_slides(int x, int y) {
     return x >= tp.slide[0] && y >= tp.slide[1] && x < tp.slide[0] + tp.slide[2] &&
            y < tp.slide[1] + tp.slide[3];
 }
-/* Runs outside paint while st.np_slide is dragging/animating so parts of the sliding rect above or
- * below st.np_slide's box (e.g. cloud top) repaint cleanly on every frame; stops once xoffset==0.
- */
+/* Repaint outside the slide's box while dragging or animating, until the slide
+ * settles or the art has moved offscreen. */
 static int tp_slide_tick(const void *info) {
     if (g_backlight_status && st.np_win && st.np_slide &&
         (tp.slide[2] || (card_theme_slide_icons() && card_theme_keep_icons())) &&
         window_manager_get_top_window(window_manager()) == st.np_win) {
         int page = widget_get_prop_int(st.np_slide, "value", 0);
         int xoff = widget_get_prop_int(st.np_slide, "xoffset", 0);
-        if (tp_np_shift(st.np_win, page, xoff) != tp.last_shift)
-            widget_invalidate_force(st.np_win, (void *)0);
-        if (xoff) return 8; /* RET_REPEAT */
+        int shift = tp_np_shift(st.np_win, page, xoff);
+        if (shift != tp.last_shift) widget_invalidate_force(st.np_win, (void *)0);
+        if (xoff && shift > -I(st.np_win, W_W)) return 8; /* RET_REPEAT */
     }
     tp.slide_timer = 0;
     return 7; /* RET_REMOVE */
@@ -528,7 +536,7 @@ void theme_pictures_volume(widget_t *top, canvas_t *canvas, const rect_t *area) 
 /* visualizer.c's slid: playing.png reaches past the slide's box, so repaint the whole window. */
 void theme_pictures_page(widget_t *win) {
     np_marks_slide(win);
-    if ((pictures()[PIC_PLAYING] || card_theme_slide_icons()) && win)
+    if (win && (pictures()[PIC_PLAYING] || (card_theme_slide_icons() && card_theme_keep_icons())))
         widget_invalidate_force(win, (void *)0);
 }
 /* Keep the controls bound across Auto switches, even if only one half has a sheet. */

@@ -302,13 +302,15 @@ def test_a_spinning_cover_stays_upright_and_stands_up_if_it_had_turned(fw, card,
 
 
 @pytest.mark.parametrize('lines', [HUBS, TWINKLES])
-def test_moving_pictures_rest_on_their_first_frame_with_no_timer_left(fw, card, st, world, lines):
+def test_moving_pictures_rest_on_their_first_frame_without_a_timer(fw, card, st, world, lines):
     np = Np(fw, card, st, world, lines, REDUCEMOTION=1)
     first = np.frames()
-    assert set(first.values()) == {0}
+    assert set(first.values()) == {0} and not np.timers()
+    world.window('volume_dialog', 'dialog')
     world.invalid.clear()
-    assert np.fire() == 7  # the tick a paint starts ends at once
-    assert not world.invalid and np.frames() == first
+    for _ in range(3):
+        assert np.frames() == first and not np.timers()
+    assert not world.invalid
 
 
 @pytest.mark.parametrize('lines, ms', [(HUBS, 240), (TWINKLES, 120)])

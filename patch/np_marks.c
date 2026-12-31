@@ -80,7 +80,9 @@ static void inset_return(widget_t *win) {
     if (!np_centred() || (!glass && !widget_get_prop_int(win, "_np_inset", 0))) return;
     widget_t *back = widget_lookup(win, "img_return", 1);
     if (!back) return;
-    int x = glass ? 6 + GLASS_CENT_DX : 0, y = -5 + (glass ? GLASS_CENT_DY : 0);
+    /* A custom More stays centred on its original target, without a glass face. */
+    int inset = glass && !(theme_pictures_has_marks() && theme_pictures_marks());
+    int x = (glass ? 6 : 0) + (inset ? GLASS_CENT_DX : 0), y = -5 + (inset ? GLASS_CENT_DY : 0);
     widget_set_prop_int(back, "style:normal:x_offset", x);
     widget_set_prop_int(back, "style:pressed:x_offset", x);
     widget_set_prop_int(back, "style:normal:y_offset", y);
@@ -135,6 +137,8 @@ void np_marks(widget_t *w, canvas_t *canvas) {
     for (unsigned i = 0; i < NP_MARKS; ++i) {
         widget_t *m = np_mark[i];
         if (!m || P(m, W_PARENT) != w || !widget_get_visible(m)) continue;
+        int moves = sliding && np_mark_slides(m);
+        if (moves && shift <= -I(w, W_W)) continue;
         const char *image = widget_get_prop_str(m, "image", "");
         char name[40];
         unsigned bitmap[64]; /* bitmap_t: width @0, height @4 */
@@ -169,7 +173,6 @@ void np_marks(widget_t *w, canvas_t *canvas) {
         if (art == bitmap && widget_load_image(m, image, bitmap)) continue;
         int bh = (int)art[1], bw = art == bitmap ? (int)art[0] : bh, src[4] = { sx, 0, bw, bh },
             dst[4] = { I(m, W_X) + (I(m, W_W) - bw) / 2, I(m, W_Y) + (I(m, W_H) - bh) / 2, bw, bh };
-        int moves = sliding && np_mark_slides(m);
         int dx = moves ? shift : 0;
         if (dx) {
             int width = glass && bw < 42 ? 42 : bw;

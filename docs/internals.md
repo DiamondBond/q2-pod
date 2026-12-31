@@ -917,9 +917,9 @@ lower buttons stop taking taps on the other pages. Without `playing icons keep`,
 the buttons already ride inside the slide and move only once.
 
 On a Centred layout that accepts control positions, `playing icons slide` also moves
-the title, artist and album labels onto the art page when their `move` or `size`
-rules place them wholly inside the slide. Labels crossing its edge stay on the window.
-The format line keeps its own position.
+the title and artist onto the art page when their `move` or `size` rules place them
+wholly inside the slide. Labels crossing its edge stay on the window. The format
+line keeps its own position. The album label is available only on Left.
 
 With neither `playing lock centred` nor `playing icons keep`, Centred keeps the usual
 controls and still accepts the shared rules for moving the dots and laying out lyrics, track details and the visualizer.
@@ -1033,7 +1033,7 @@ By default the wheel retargets one 110 ms glide from the selection's current pos
 
 On Now Playing, `glass_art` blends only the rounded corners into the background. Split Home keeps its cover outline. `glass_np_button` uses the same soft edge all the way around the circles and capsules. This avoids a straight stripe across their curved ends. The fill still responds to a press.
 
-Centred draws the Return and More buttons 10 px inward and 5 px lower to clear the 92 px bezel. Their touch areas stay in place. Quick Settings leaves the page visible outside its rounded panel even when the panel has to use solid paper.
+Centred draws the glass faces of Return and More and their glyphs 10 px inward and 5 px lower to clear the 92 px bezel. With a custom `marks.png` the glyphs keep their original positions. The touch areas stay in place. Quick Settings leaves the page visible outside its rounded panel even when the panel has to use solid paper.
 
 **Card theme transitions.** Two independent options borrow parts of Classic Modern. `transitions classic` selects its motion settings for windows, lists, the wheel and Cover Flow (`motion_theme`). Selection moves directly to the next row. `coverflow popup` uses its track panel, row spacing, type and 270 ms turn (`track_panel_theme`, [Cover Flow](ipod.md#cover-flow)). Together they also enable the turn to Now Playing and back when the artwork fits. The base still sets the layout, shelf geometry, colours and other painters. A glass panel keeps the blurred shelf behind it when Cover Flow blur is on. Reduce Motion opens and closes the panel immediately. A card theme also gets the static panel when the turn buffers cannot be allocated.
 

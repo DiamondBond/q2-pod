@@ -171,13 +171,16 @@ static int np_tick(widget_t *top, unsigned dt) {
  * wake's repaint, the page back on top). */
 void theme_motion_paint(widget_t *w, canvas_t *canvas, int page, int shift) {
     if (!tm.pic) return;
-    int playing = mclGetPlayStatus() == 2;
+    int playing = mclGetPlayStatus() == 2, still = pod_value(POD_REDUCE_MOTION), watch = !still;
     for (int r = 0, c = tm.l.cell; r < TM_ROWS; ++r)
         for (int k = 0; k < 2 * tm.places[r]; k += 2) {
             /* Show the live state even before the first tick. A partial paint can reach only
              * part of a cell, so mark it for the tick (2 matches neither state), even if
              * playback switches back before then. */
-            if (tm.l.mode[r] != TM_STATE && pod_value(POD_REDUCE_MOTION)) tm.frame[r] = 0;
+            if (tm.l.mode[r] == TM_STATE)
+                watch = 1; /* Play/Pause still changes with Reduce Motion on. */
+            else if (still)
+                tm.frame[r] = 0;
             int f = tm.l.mode[r] == TM_STATE ? playing : tm.frame[r];
             if (f != tm.frame[r]) tm.frame[r] = 2;
             rect_t src = { f * c, r * c, c, c }, dst = place(w, r, k);
@@ -192,7 +195,7 @@ void theme_motion_paint(widget_t *w, canvas_t *canvas, int page, int shift) {
             }
             canvas_draw_image(canvas, tm.pic, &src, &dst);
         }
-    if ((playing || tm.busy) && on_art(lit_top())) arm();
+    if ((tm.busy || (playing && watch)) && on_art(lit_top())) arm();
 }
 /* The blink's half now: 1 select2.png's, every other MS from MS after the last input
  * (st.last_input, ringnav_input's stamp: a key, a wheel tick or a touch) to TM_IDLE_MS after it, so

@@ -14,7 +14,7 @@ from test_nav_painters import LIST_INTO_WHITE, Mark, g, mix
 from test_nav_playing import KEY_NEXT, STOP, Now, State, Ui, clock, press, scrub
 from test_reduce_motion import switch
 from test_theme_motion import Np, PAUSED, Rows
-from test_theme_pictures import picked
+from test_theme_pictures import picked, png
 
 
 GLASS = (b'controls raised', b'material glass', b'corners 13 6 1', b'accent #3988FF',
@@ -1242,6 +1242,34 @@ def test_centred_return_follows_its_glyph_and_disabled_more_is_muted(fw, card, s
         assert world[back].props[f'style:{state}:y_offset'] == -5
 
 
+@pytest.mark.parametrize('width', [83, 96])
+@pytest.mark.parametrize('first', [0, 1])
+def test_centred_return_follows_the_half_with_custom_marks(fw, card, st, world, width, first):
+    card.files[PAIR + '.marks.png'] = png(256, 32, 6)
+    np = Np(fw, card, st, world, GLASS + (b'playing lock centred',), files={}, first=False)
+    pair = fw.fn('theme_pictures_pair', None, C.c_int)
+    pair(first)
+    view = world.add(np.win, 'view_buttons')
+    back = world.add(view, 'img_return', 'image', (0, 9, width, 60))
+    more = world.add(view, 'img_more', 'image', (375 - width, 4, width, 60))
+    fw.fn('np_centred_open', None, C.c_void_p)(np.win)
+    fw.fn('np_marks_page', None, C.c_void_p)(np.win)
+    np.paint()
+    for half in (first, 1 - first, first):
+        pair(half)
+        canvas = Canvas(fw)
+        paint_bg(fw, view, canvas)
+        dx, dy = (6, -5) if half else (16, 0)
+        for state in ('normal', 'pressed'):
+            assert world[back].props[f'style:{state}:x_offset'] == dx
+            assert world[back].props[f'style:{state}:y_offset'] == dy
+        x, y, w, h = canvas.arts[0][1]
+        assert x + w // 2 == 375 - width + width // 2 - (0 if half else 10)
+        assert y + h // 2 == 39 + dy
+        assert world.at(back) == (0, 9, width, 60) and world.at(more) == (375 - width, 4, width, 60)
+    assert np.pics.loads == ['file://' + PAIR + '.marks.png']
+
+
 @pytest.mark.parametrize('name, image, dy', [('img_playmode', 'play_order', 3), ('img_fav', 'play_unfav', 0)])
 def test_pinned_glass_face_glyph_and_mute_slide_together_without_a_picture(fw, card, st, world, name, image, dy):
     lines = GLASS + (b'playing lock centred', b'playing icons keep', b'playing icons slide')
@@ -1266,6 +1294,27 @@ def test_pinned_glass_face_glyph_and_mute_slide_together_without_a_picture(fw, c
     canvas = Canvas(fw)
     fw.fn('np_marks', None, C.c_void_p, C.c_void_p)(np.win, canvas.p)
     assert not canvas.fills and not canvas.arts
+
+
+def test_no_extra_paints_between_pages_without_visible_art(fw, card, st, world):
+    lines = GLASS + (b'playing lock centred', b'playing icons keep', b'playing icons slide')
+    np = Np(fw, card, st, world, lines, files={}, page=1, first=False)
+    world.add(np.win, 'img_playmode', 'image', (288, 228, 83, 60), image='play_order')
+    fw.fn('np_centred_open', None, C.c_void_p)(np.win)
+    fw.fn('np_marks_page', None, C.c_void_p)(np.win)
+    canvas = Canvas(fw)
+    paint = fw.fn('np_marks', None, C.c_void_p, C.c_void_p)
+    paint(np.win, canvas.p)  # the whole lyrics page
+    canvas.clip = (0, 26, 375, 225)
+    for page, offset in [(1, 100), (2, -275), (2, 0), (2, 120), (3, -255)]:
+        world[np.slide].props.update(value=page, xoffset=offset)
+        paint(np.win, canvas.p)
+    assert not canvas.loaded and not [t for t in world.timers if t[2] == 16]
+    world[np.slide].props.update(value=1, xoffset=-275)
+    paint(np.win, canvas.p)
+    assert canvas.arts and [t[2] for t in world.timers] == [16]
+    world.invalid.clear()
+    assert world.fire(1) == 8 and world.invalid == [(np.win, None)]
 
 
 @pytest.mark.parametrize('change', ['x', 'y', 'page', 'dark', 'lock', 'slide', 'reduce'])
