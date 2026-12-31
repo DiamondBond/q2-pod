@@ -378,6 +378,21 @@ def test_q2video_starts_once_the_player_lets_go_of_the_pcm(fw):
     assert start(b'http://r.example/a') == 0  # no process
 
 
+def test_a_login_others_can_read_is_root_s_alone_before_a_station_starts(fw):
+    """Its ffmpeg, the card apps' user, reads what a server sends; stock writes a new Tidal login 644."""
+    order: list[tuple] = []
+    def stat(_, path, info, *__):
+        C.c_uint.from_address(info + 20).value = 0o100644  # st_mode
+        return -(C.string_at(path) != b'/mnt/data/tidal.conf')
+    fw.mock('fw___xstat', stat)
+    fw.mock('cf_syscall', lambda nr, path, mode, *_: order.append((nr, C.string_at(path), mode)) or 0)
+    fw.mock('fw_execl', lambda path, *_: order.append((C.string_at(path),)) or -1)
+    fw.mock('fw_fork', lambda *_: 0)  # the child's side
+    fw.mock('child_exit', lambda *_: None)
+    fw.fn('station__start', C.c_int, C.c_char_p)(b'http://r.example/a')
+    assert order == [(4015, b'/mnt/data/tidal.conf', 0o600), (Q2VIDEO,)]  # chmod
+
+
 def test_q2video_after_a_queue_s_end_starts_once_hciplayer_closes_the_pcm_it_kept(fw):
     """Stopped, stock's stop sends hciplayer nothing: mcl-orderstop closes the PCM the queue's natural end left open."""
     order = []

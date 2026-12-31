@@ -38,9 +38,9 @@ static void dev_group(const char *dev, unsigned gid) {
 static const char *const secrets[] = { "/mnt/data/wpa_supplicant.conf", "/mnt/data/tidal.conf",
                                        "/mnt/data/baidu_token.conf", "/mnt/data/q2remote.key" };
 
-/* Each secret others can read is made root's: at a non-root start, and while such an app runs
- * (addon.c poll_one), as stock writes a new Tidal or Baidu login 644. One that is 600 already is
- * left alone, as a chmod writes the flash, and so is one not there yet. */
+/* Each secret others can read is made root's: at a non-root start, ffmpeg's too, and while such an
+ * app runs (addon.c poll_one), as stock writes a new Tidal or Baidu login 644. One that is 600
+ * already is left alone, as a chmod writes the flash, and so is one not there yet. */
 void app_secrets(void) {
     unsigned st[36]; /* o32 struct stat: st_mode is word 5 */
     for (unsigned i = 0; i < sizeof secrets / sizeof *secrets; ++i)
@@ -83,12 +83,13 @@ void app_user(void) {
 
 /* In a forked child, before its ffmpeg reads a picture or a song: the first to go when memory runs
  * out, none of demo's files, and APP_UID in no group, so a fault in one of ffmpeg's decoders can't
- * change demo, the system or /mnt/data. It writes the card, a name of its own in /tmp, or an fd up
- * to 2 opened before this. Root still, as the apps are, on a card not mounted for APP_UID. */
+ * change demo, the system or /mnt/data, nor read a login there. It writes the card, a name of its
+ * own in /tmp, or an fd up to 2 opened before this. Root still, as the apps are, on a card not
+ * mounted for APP_UID. */
 void media_user(void) {
     child_oom_first();
     for (int fd = 3; fd < 1024; ++fd) close(fd);
-    if (app_card()) drop(0, 0);
+    if (app_card()) app_secrets(), drop(0, 0);
 }
 
 /* system(cmd) as APP_UID (a card app's run): none of demo's files, waited for as
