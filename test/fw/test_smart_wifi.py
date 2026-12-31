@@ -985,6 +985,27 @@ def test_a_lost_link_stops_the_dlna_receiver_on_a_worker_and_starts_no_other_bef
     assert poll() == 7 and len(stock) == 2 and len(workers) == 1 and stops == [1]
 
 
+@pytest.mark.parametrize('size, start, put', [(0, 0, 1), (3, 0, 1), (3, 3, 1), (3, 4, 0), (0, 100, 0), (3, -1, 0), (3, 2**31 - 1, 0)])
+def test_a_qplay_insert_past_the_queue_as_it_is_now_adds_nothing(fw, size, start, put):
+    done: list = []
+    fw.mock('dmrRenderQplayQueueSize', lambda *_: size)
+    fw.mock('dmrRenderQplayQueueInsert', lambda at, *_: done.append(at))
+    fw.mock('dmrRenderClearQPlayList', lambda *_: done.append('dropped'))
+    fw.fn('ringnav_qplay_insert', None, C.c_int)(start)
+    assert done == ([start] if put else ['dropped'])
+
+
+@pytest.mark.parametrize('size, start, end, taken', [
+    (100, 0, 100, (0, 100)), (100, 1, 200, (1, 100)), (100, 5, 6, (5, 6)), (100, -1, 3, (0, 3)), (100, 99, 100, (99, 100)),
+    (0, 0, 100, None), (3, 5, 100, None), (3, 3, 4, None), (3, 2, 1, None), (3, 2**31 - 1, -2**31, None), (0, 0, -1, None)])
+def test_a_qplay_removal_takes_the_tracks_the_queue_has_now(fw, size, start, end, taken):
+    done: list = []
+    fw.mock('dmrRenderQplayQueueSize', lambda *_: size)
+    fw.mock('dmrRenderQplayQueueRemoveRange', lambda a, b, *_: done.append((a, b)))
+    fw.fn('ringnav_qplay_remove', None, C.c_int, C.c_int)(start, end)
+    assert done == [taken] * (taken is not None)
+
+
 @pytest.mark.parametrize('page,pressed,held', [('playermore_page', 'top', 1), ('playermore_page', 'home', 0), ('playing_page', 'top', 0)])
 def test_mores_download_cover_and_lyrics_waits_for_the_link_on_more_alone(fw, q2, page, pressed, held):
     q2.idle()

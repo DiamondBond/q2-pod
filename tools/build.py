@@ -1237,6 +1237,9 @@ STREAM_POLL_CALLS = ((0x480738, 'ringnav_baidu_poll'), (0x487324, 'ringnav_tidal
 # and while a computer has the card: each jalr goes to system.c's ringnav_card_umount, the command still in $a0 from
 # the delay slot.
 CARD_UMOUNTS = (0x505e5c, 0x546b48)
+# dmr_mainscheduling's bal of dmrRenderQplayQueueInsert(start) and dmrRenderQplayQueueRemoveRange(start, end), as the UI thread takes a
+# QPlay request: netservice.c's, which check the place against the queue as it is then.
+QPLAY_INSERT, QPLAY_REMOVE = 0x5155bc, 0x515594
 # switch_wifitransport's toolsSystemd("thttpd -C /etc/thttpd.conf"), as the Wi-Fi transfer page opens, and its
 # system("killall -9 thttpd") as it closes: each jalr goes to system.c's ringnav_transfer_open or _close, the command
 # still in $a0 from the delay slot.
@@ -2685,6 +2688,9 @@ FUNCTIONS = {
  'networkGetConnectStatus': ('int', 'void'),  # 0 no link (networkStop), above 0 connected
  'mclGetPlayType': ('int', 'void'),  # the queue's type: 2, 3, 0xf1 and 0xf2 stream (on_wm_timer_networkstatus)
  'dmrStopService': ('int', 'void'),  # netservice.c: the worker after a disconnect
+ # QPlay's queue (netservice.c ringnav_qplay_insert): its size, the waiting tracks put in at a place or dropped, a range taken out
+ 'dmrRenderQplayQueueSize': ('int', 'void'), 'dmrRenderQplayQueueInsert': ('void', 'int'), 'dmrRenderClearQPlayList': ('void', 'void'),
+ 'dmrRenderQplayQueueRemoveRange': ('void', 'int, int'),
 }
 # Local stock routines in the SHA-256-pinned V1.39 executable.
 PRIVATE_FUNCTIONS = {
@@ -2919,6 +2925,7 @@ def compile_payload(out):  # pragma: no mutate block
         f'--undefined={WM_PAINT_LEAF[2]}', f'--undefined={QUEUE_LEAF[2]}', f'--undefined={FONT_GLYPH_LEAF[2]}', '--undefined=ringnav_glyph_added', '--undefined=ringnav_audio_extension', '--undefined=ringnav_record_sort', '--undefined=start_mute', '--undefined=start_sleep', '--undefined=lock_clock_format', '--undefined=ringnav_genre_copy', '--undefined=ringnav_lyric_save', '--undefined=ringnav_lyric_drop', '--undefined=ringnav_cover_copy','--undefined=ringnav_folder_rm','--undefined=ringnav_bootmode', '--undefined=lockscreen_access','--undefined=lockscreen_dark','--undefined=ringnav_ts_read',
         '--undefined=ringnav_baidu_poll', '--undefined=ringnav_tidal_poll', '--undefined=ringnav_tidal_url', '--undefined=addon_m3u_dir', '--undefined=ringnav_m3u_name', *[f'--undefined={e}' for e in sorted({e for e, *_ in ICONV_CMD_CALLS})], '--undefined=ringnav_playlist_add', f'--undefined={COVERINFO_CALL[2]}',
         '--undefined=ringnav_http_options',
+        '--undefined=ringnav_qplay_insert', '--undefined=ringnav_qplay_remove',
         '--undefined=coverflow_player_cover', '--undefined=coverflow_grid_cover', '--undefined=coverflow_album_cover', '--undefined=coverflow_folder_cover', '--undefined=headset_bt_init',
         '--undefined=headset_status_register', '--undefined=headset_bt_autolink', '--undefined=headset_bt_service', '--undefined=headset_bt_receive', '--undefined=headset_pair_prompt', '--undefined=headset_pair_code', '--undefined=btmeta_refresh', '--undefined=ringnav_scan_subfolder', *[f'--undefined={guard[2]}' for guard in PNG_GUARDS],
         '--undefined=ringnav_transfer_open',
@@ -4355,6 +4362,8 @@ def patch_demo(raw_demo, ps, syms, lw):  # pragma: no mutate block
     check(word(raw_demo, syms['dmrStartService'] + 36) == 0x24020001, 'DLNA start must return 1')
     struct.pack_into('<4I', patched, fileoff(raw_demo, start), branch(0x10400000, start, idle),
                      lw['dmrStartService'], 0x0320f809, 0x02002025)
+    for site, stock, name in ((QPLAY_INSERT, 'dmrRenderQplayQueueInsert', 'ringnav_qplay_insert'), (QPLAY_REMOVE, 'dmrRenderQplayQueueRemoveRange', 'ringnav_qplay_remove')):
+        patch_word(patched, site, branch(0x04110000, site, syms[stock]), jal(ps[name]), "QPlay: a place in the queue as it is")
     patch_word(patched, lost, branch(0x04110000, lost, syms['dmrStopService']), jal(ps['dlna_disconnect']),
                'DLNA disconnect waits for the receiver on a worker')
     for address in CARD_UMOUNTS:

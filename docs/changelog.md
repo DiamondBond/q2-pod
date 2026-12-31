@@ -18,6 +18,7 @@
   - **Tidal Cache** saves the size to the card before you remove it. If the new size is active but the save is unconfirmed, press again to retry.
   - Stepping **Tidal Cache** past a smaller size no longer deletes downloads when a song is saved at that moment.
   - An online cover over 16 MB is not loaded. One sent over **DLNA** could fill the Q2's memory.
+  - Changing a **DLNA** queue from QQ Music while the Q2 is still working on the last change no longer crashes it.
   - Opening a **Tidal** list while the one before it still loads no longer mixes their songs.
   - In glass themes, **Quick Settings** leaves the page visible around its corners. **Return** and **More** on Centred Now Playing sit farther inside the bezel.
   - Now Playing artwork keeps moving while you adjust the volume. Centred themes can use `playing icons slide` to move the heart, play mode and track labels with the artwork.
