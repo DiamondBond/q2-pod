@@ -3061,10 +3061,10 @@ int ringnav_paint_bg(widget_t *w, canvas_t *canvas) {
     }
     widget_t *top = window_manager_get_top_window(wm);
     if (st.play_all && top != st.wheel_top) st.play_all = 0;
-    /* Any painted window, not only the top one: Home slides back in from a snapshot.
-     * Keep Home's own paper (not color bar) when the status bar triggers the check. */
-    if (w == bar) st.paint_w = top;
-    coverflow_home_art(w == bar ? top : w);
+    /* Home slides back in from a snapshot, so check each painted window.
+     * During a bar repaint, use the top window's paper for the cover blur. */
+    st.paint_w = w == bar ? top : w;
+    coverflow_home_art(st.paint_w);
     st.paint_w = w;
     if (w == st.bc[2]) bc_fit(w);
     if (bar && (w == bar || w == top)) {

@@ -124,6 +124,27 @@ def test_full_cover_fills_split_home_and_switches_back_on_the_same_song(fw, card
         assert cover.rect(s.h.art)[2:] == (128, 128)
 
 
+def test_home_blur_keeps_page_paper_when_status_bar_paints(fw, card, st, mcl):
+    lines = (b'blur on', b'color bg #D5DFE8', b'color bar #C3D0DC')
+    picked(fw, card, {}, lines=lines, HOME=0)
+    s = cover.HomeSongs(fw, mcl, cover.ALBUM, INDEX['compact'])
+    bar = s.ui.make(s.ui.wm, 'system_bar', 0, 0, 375, 26)
+    fw.var('fw_ctx_system_bar', C.c_void_p).value = bar
+    fw.mock('stock_paint_bg_trampoline', lambda *_: 0)
+    canvas = cover.Canvas(fw)
+    paint = fw.fn('ringnav_paint_bg', C.c_int, C.c_void_p, C.c_void_p)
+    paper = fw.fn('flat_page', C.c_uint)
+    s.start(cover.JPEG)
+    frame = s.home.blur
+    assert frame and s.home.paper & 0xffffff == 0xd5dfe8
+    s.bitmaps.loads.clear()
+    for w, colour in [(bar, 0xc3d0dc), (s.h.win, 0xd5dfe8)] * 2:
+        paint(w, canvas.p)
+        assert st('paint_w', C.c_void_p).value == w and paper() == colour
+        assert s.home.paper & 0xffffff == 0xd5dfe8 and s.home.blur == frame
+        assert not s.bitmaps.loads
+
+
 def test_the_blur_switch_changes_home_on_the_same_song(fw, card, mcl):
     picked(fw, card, {}, lines=GLASS + (b'blur on',), HOME=0)
     s = cover.HomeSongs(fw, mcl, cover.ALBUM, INDEX['compact'])

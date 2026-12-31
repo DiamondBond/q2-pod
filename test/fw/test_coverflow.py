@@ -4249,7 +4249,7 @@ class Homes:
 
     def __init__(self, ui, carousel=False, rockbox=False):
         self.ui = ui
-        self.win = ui.make(0, 'window', 0, 30, 375, 290)
+        self.win = ui.make(ui.wm, 'window', 0, 30, 375, 290)
         self.art = ui.make(self.win, 'image', 0, 0, 375, 290, name='img_homeart')
         self.main = ui.make(self.win, 'list_view', 0, 0, 375, 290, name='list_view_home')
         self.view = ui.make(self.main, 'scroll_view', 0, 0, 375, 290)
@@ -5442,28 +5442,6 @@ def test_home_blur_rebuilds_once_when_light_mode_changes_on_the_same_song(fw, st
     st('light').value = 1
     assert s.paint() == ['coverpic.jpg'] and s.home.blur == frame
     assert not s.paint()
-
-
-def test_home_blur_keeps_page_paper_when_status_bar_paints(fw, st, mcl):
-    s = HomeSongs(fw, mcl, ALBUM, CLASSIC_MODERN, BLUR_3_=1)
-    s.card.files['/mnt/data/q2theme.txt'] = (
-        b'q2theme 1\nname BarDiff\nversion 1\nbase compact\n'
-        b'color bg #D5DFE8\ncolor bar #C3D0DC\nend\n'
-    )
-    fw.fn('card_theme_load', None)()
-    st('light').value = 1
-    bar = s.ui.make(0, 'system_bar', 0, 0, 375, 26)
-    fw.var('fw_ctx_system_bar', C.c_void_p).value = bar
-    canvas = C.create_string_buffer(0x100)
-    paint_bg = fw.fn('ringnav_paint_bg', C.c_int, C.c_void_p, C.c_void_p)
-    s.start(JPEG)
-    paper = s.home.paper
-    s.bitmaps.loads.clear()
-    paint_bg(bar, canvas)
-    assert s.home.paper == paper and not s.bitmaps.loads
-    assert C.c_void_p.from_address(C.addressof(st('paint_w'))).value == bar
-    paint_bg(s.h.win, canvas)
-    assert s.home.paper == paper and not s.bitmaps.loads
 
 
 def test_a_dark_screen_arms_no_pan(fw, mcl):
