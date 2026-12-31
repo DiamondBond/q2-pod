@@ -110,6 +110,11 @@ def page(q, window):
     q.fw.mock('widget_lookup', lambda w, name, deep, *_: window if C.string_at(name) == b'album_page' else 0)
 
 
+def localclass_page(q, window):
+    """localclass_page, which the Genres list is on, as widget_lookup finds it: window, or 0 for none open."""
+    q.fw.mock('widget_lookup', lambda w, name, deep, *_: window if C.string_at(name) == b'localclass_page' else 0)
+
+
 def close_page(q):
     """The Albums page closing (Hold Return's Home closes every page): its EVT_DESTROY handler runs."""
     fn, ctx = q.handlers[(PAGE, O['EVT_DESTROY'])]
@@ -311,6 +316,186 @@ def test_a_list_kept_before_a_scan_is_not_used_while_it_runs(lib):
         assert load(q) == first and count.take() == WHOLE
     finally:
         C.memmove(O['SCAN_DONE'], saved, 8)
+
+
+# The album, artist and group lists' timers and rows, and the Genres list kept under a genre's albums and songs.
+INFO, CTX, ROW, EVENT = 0x7e571000, 0x7e572000, 0x7e573000, 0x7e574000  # stand-ins: passed on to stock, never read
+
+
+def stock(q, name):
+    """Stock's name, answering 5: the registers of each call it gets."""
+    got: list = []
+    q.fw.mock(name, lambda *a: got.append(a) or 5)
+    return got
+
+
+def class_type(q):
+    return q.fw.var('fw_ctx_g_class_type', C.c_int)
+
+
+def load_class(q, cls):
+    """A page's load of class cls, as its init and its foreground handler run it."""
+    class_type(q).value = cls
+    return q.fw.fn('ringnav_localclass', C.c_int, C.c_int)(cls)
+
+
+def timer(q, name):
+    return q.fw.fn(name, C.c_int, C.c_void_p)(INFO)
+
+
+def bind(q, name, index):
+    return q.fw.fn(name, C.c_int, C.c_void_p, C.c_uint, C.c_void_p)(CTX, index, ROW)
+
+
+def bound(got):
+    """Each row bind's context, index and row. The index is 32 bits of its register."""
+    return [(a[0], a[1] & 0xffffffff, a[2]) for a in got]
+
+
+def class_front(q, window):
+    return q.fw.fn('ringnav_class_front', C.c_int, C.c_void_p, C.c_void_p)(window, EVENT)
+
+
+def genre_queries(q):
+    """Stock's Genres query and a genre's albums query, each staging two rows of its own, with localclass_page open.
+    Returns the Genres rows, which a test may add to."""
+    genres = [q.memory.record(kind=4, id_=i, title=a, genre=a) for i, a in ((1, 'Jazz'), (2, 'Rock'))]
+    albums = [q.memory.record(kind=4, id_=i, album=a) for i, a in ((3, 'Blue'), (4, 'Kind'))]
+
+    def staged(found):
+        def query(*_):
+            q.deques[q.directory()][:] = found
+            return len(found)
+        return query
+    q.fw.mock('getAllGenre', staged(genres))
+    q.fw.mock('getAlbumByGenre', staged(albums))
+    localclass_page(q, PAGE)
+    return genres
+
+
+@pytest.mark.parametrize('cls, runs', ((0xf003, True), (0xff01, True), (0xff02, True), (0xff03, True),
+                                       (0xf006, False), (0xff00, False), (0xff04, False), (0xff10, False)))
+def test_an_album_list_s_timer_and_rows_run_on_album_lists_alone(lib, cls, runs):
+    """A page opening over an album list takes the showlist: the old page's timer and row binds leave it alone."""
+    q, _ = lib
+    ticks, drawn = stock(q, 'stock_album_timer_trampoline'), stock(q, 'stock_album_bind_trampoline')
+    class_type(q).value = cls
+    assert timer(q, 'ringnav_album_timer') == (5 if runs else 8)  # 8: RET_REPEAT, so it keeps running
+    assert bind(q, 'ringnav_album_bind', 2) == (5 if runs else 0)
+    assert [a[0] for a in ticks] == ([INFO] if runs else [])
+    assert bound(drawn) == ([(CTX, 2, ROW)] if runs else [])
+
+
+@pytest.mark.parametrize('cls, runs', ((0xff07, True), (0xff01, True), (0xf003, False), (0xff11, False)))
+def test_an_artist_s_albums_timer_runs_under_either_class_its_tabs_leave(lib, cls, runs):
+    """The artist page's Albums tab has g_class_type at Songs on first open and at Albums after a return."""
+    q, _ = lib
+    ticks = stock(q, 'stock_artist_timer_trampoline')
+    class_type(q).value = cls
+    assert timer(q, 'ringnav_artist_timer') == (5 if runs else 8)
+    assert [a[0] for a in ticks] == ([INFO] if runs else [])
+
+
+@pytest.mark.parametrize('cls, runs', ((0xf004, True), (0xf005, True), (0xf006, True),
+                                       (0xf003, False), (0xf007, False), (0xff03, False)))
+def test_a_group_list_s_timer_and_rows_run_on_group_lists_alone(lib, cls, runs):
+    """Artists, Composers and Genres draw their rows; a page over them with another list does not have them drawn."""
+    q, _ = lib
+    ticks, drawn = stock(q, 'stock_class_timer_trampoline'), stock(q, 'stock_class_row_trampoline')
+    q.deques[q.showlist][:] = [q.memory.record(kind=4, id_=1)]
+    class_type(q).value = cls
+    assert timer(q, 'ringnav_class_timer') == (5 if runs else 8)
+    assert bind(q, 'ringnav_class_row', 0) == (5 if runs else 0)
+    assert [a[0] for a in ticks] == ([INFO] if runs else [])
+    assert bound(drawn) == ([(CTX, 0, ROW)] if runs else [])
+
+
+def test_a_row_past_the_end_of_a_group_list_is_not_drawn(lib):
+    q, _ = lib
+    drawn = stock(q, 'stock_class_row_trampoline')
+    q.deques[q.showlist][:] = [q.memory.record(kind=4, id_=i) for i in (1, 2)]
+    class_type(q).value = 0xf006
+    assert [bind(q, 'ringnav_class_row', i) for i in (2, 3, 1)] == [0, 0, 5]
+    assert bound(drawn) == [(CTX, 1, ROW)]
+
+
+def test_genres_waits_aside_under_a_genre_s_albums_and_songs(lib):
+    """Genres, a genre's albums, an album's songs and back: Genres comes back with its own rows and class type before
+    stock's foreground handler runs, and its query does not run again."""
+    q, _ = lib
+    genres = genre_queries(q)
+    ticks, drawn = stock(q, 'stock_class_timer_trampoline'), stock(q, 'stock_class_row_trampoline')
+    front = stock(q, 'stock_class_front_trampoline')
+    assert load_class(q, 0xf006) == 2 and q.rows() == genres
+    shown, live = q.showlist, len(q.deques.lists)
+    assert load_class(q, 0xff03) == 2
+    assert q.showlist != shown and len(q.deques.lists) == live + 1  # the albums have a deque of their own
+    load_class(q, 0xff12)  # an album's songs
+    assert load_class(q, 0xff03) == 2  # the albums' Return
+    assert q.showlist != shown and q.deques[shown] == genres and len(q.deques.lists) == live + 1
+    class_type(q).value = 0xf006  # Genres' class type, its rows still aside
+    assert timer(q, 'ringnav_class_timer') == 8 and bind(q, 'ringnav_class_row', 0) == 0
+    assert not ticks and not drawn
+    class_type(q).value = 0xff03
+    assert class_front(q, PAGE) == 5  # the Genres list's Return
+    assert class_type(q).value == 0xf006 and q.showlist == shown and q.rows() == genres
+    assert len(q.deques.lists) == live and len(q.fw.calls('getAllGenre')) == 1
+    assert [a[:2] for a in front] == [(PAGE, EVENT)]
+    assert timer(q, 'ringnav_class_timer') == 5 and bind(q, 'ringnav_class_row', 0) == 5
+
+
+def test_the_class_type_is_put_back_for_genres_own_window_and_good_rows_alone(lib):
+    """Composers, another window over a genre's albums, or Genres after a library write: stock's handler runs with the
+    class type as it was."""
+    q, _ = lib
+    genres = genre_queries(q)
+    front = stock(q, 'stock_class_front_trampoline')
+    class_type(q).value = 0xf005
+    assert class_front(q, PAGE) == 5 and class_type(q).value == 0xf005  # Composers, no Genres list kept
+    load_class(q, 0xf006)
+    shown = q.showlist
+    load_class(q, 0xff03)
+    albums, live = q.showlist, len(q.deques.lists)
+    assert class_front(q, PAGE + 0x100) == 5  # another window
+    assert class_type(q).value == 0xff03 and q.showlist == albums and len(q.deques.lists) == live
+    q.fw.var('library_gen', C.c_uint).value += 2
+    assert class_front(q, PAGE) == 5  # stale rows: the showlist again, for stock to load over
+    assert class_type(q).value == 0xff03 and q.showlist == shown and len(q.deques.lists) == live - 1
+    assert [a[:2] for a in front] == [(PAGE, EVENT), (PAGE + 0x100, EVENT), (PAGE, EVENT)]
+    assert load_class(q, 0xf006) == 2 and q.rows() == genres and len(q.fw.calls('getAllGenre')) == 2
+
+
+def test_genres_loaded_again_on_show_is_read_afresh(lib):
+    """An explicit reload with the kept list still good: the Genres query runs again."""
+    q, _ = lib
+    genres = genre_queries(q)
+    load_class(q, 0xf006)
+    genres.append(q.memory.record(kind=4, id_=5, title='Soul', genre='Soul'))
+    assert load_class(q, 0xf006) == 3 and q.rows() == genres and len(q.fw.calls('getAllGenre')) == 2
+
+
+def test_another_list_loaded_lets_the_genres_list_aside_go(lib):
+    q, _ = lib
+    genres = genre_queries(q)
+    load_class(q, 0xf006)
+    load_class(q, 0xff03)
+    live = len(q.deques.lists)
+    q.songs()  # Library -> Songs: no Genres list waits under it
+    assert len(q.deques.lists) == live - 1
+    assert load_class(q, 0xf006) == 2 and q.rows() == genres and len(q.fw.calls('getAllGenre')) == 2
+
+
+def test_with_no_genres_page_open_a_genre_s_albums_set_nothing_aside(lib):
+    q, _ = lib
+    genres = genre_queries(q)
+    localclass_page(q, 0)
+    front = stock(q, 'stock_class_front_trampoline')
+    load_class(q, 0xf006)
+    shown, live = q.showlist, len(q.deques.lists)
+    load_class(q, 0xff03)
+    assert q.showlist == shown and len(q.deques.lists) == live  # the albums took the Genres list's own deque
+    assert class_front(q, PAGE) == 5 and class_type(q).value == 0xff03 and len(front) == 1
+    assert load_class(q, 0xf006) == 2 and q.rows() == genres and len(q.fw.calls('getAllGenre')) == 2
 
 
 # Albums' Sort (album_sort.c): the same list, ordered in place as it is read.
