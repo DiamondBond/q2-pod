@@ -1829,6 +1829,16 @@ The MMS entry also took `http`, for a server that says its reply is a Windows Me
 
 `ponytail:` a seek whose estimate falls within 64 KB of the end doesn't probe it, so it starts where the estimate says, and on a file of very uneven bitrate that can be after the target, by however far the estimate is off. A STREAMINFO total that's wrong keeps a short last frame gated, as stock; one that's zero leaves only the maximum's test, so a stream of blocks below its maximum can land early. None of these loses anything after the landing.
 
+## MP4 tables
+
+libavformat 3.0's MP4 reader made each table as large as the file's own count said. `MP4_TABLES` in `tools/peq.py` holds five of them to what is there:
+
+- **Metadata keys** (`keys`): no more than the atom has room for, and none longer than the atom. Stock's table of a very large count was too small for its first entries.
+- **Tracks**: 1,000 at most, FFmpeg's own later default.
+- **A segment index** (`sidx`): no more entries than the atom has room for.
+- **A run of samples** (`trun`): each sample has at least a byte of the file, which all the tracks share (`trun_fits` in `patch/peq_player.c`). For a stream of unknown length, a run without fields of its own has 1 MB more than what came.
+- **A fragment index** (`mfra`) is not read. libavformat only did for one recorder's files, and takes the times from the fragments without it.
+
 ## MP3 gapless playback
 
 `patch/mp3_gapless.c` reads Xing and Info headers and the LAME-compatible extension. LAME's, Lavc's and Lavf's names read in any case, and any other printable name (`L3.99r`, `GOGO`) reads only if the tag's CRC-16 holds, whatever the tag revision. An exact `LAME`, `Lavc` or `Lavf`, as this read until then, is what left real files untrimmed: an encoder writes `Lame3.100`, and on those files the CRC is right for that spelling and wrong for `LAME3.100`. FFmpeg's list compares exactly too, so FFmpeg leaves them untrimmed and its agreement is no evidence for this class of file; [mpg123](https://github.com/madebr/mpg123/blob/master/src/libmpg123/parse.c), which has no list, trims them to frames x 1152 - delay - padding. Those three need no CRC, as stock's list never asked it. The name's first four bytes must be printable, so a tag with no extension (zeros, or a tool's binary) doesn't read as delays, and the 12 field bytes after the 9-byte name must not all be text, which would be a longer name. It follows the optional Xing flags to find the extension, bounds every field to the first MPEG frame, and accepts MPEG 1/2/2.5, mono/stereo and both protected-frame layouts. A Xing, Info or VBRI frame with no usable extension still has no audio, so its own samples go (`start` = one frame, no padding), as FFmpeg drops it, and mpg123 too for Xing and Info; the test is its side info, all zeros, which lame and FFmpeg both write, and a frame with anything there keeps playing. Missing or truncated tags keep stock playback. No silence detection is used: intentional silence stays in the recording.
