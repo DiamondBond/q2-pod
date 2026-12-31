@@ -600,7 +600,7 @@ def row_guards(path, stock, payload):
         library.extend(range(start - (68 if columns[0] else 60), release + 8, 4))
     for at in (0x50a98c, 0x50abb8):
         library.extend(range(at, at + 44, 4))  # both ways into the album row
-    rejects(build.patch_library_rows, library)
+    rejects(build.patch_library_rows, library, payload)
     # Folder view's name copy follows the loop back. Check every skipped instruction too.
     covers = []
     for size, _, field, _, _, back, _ in build.COVER_ROWS:
