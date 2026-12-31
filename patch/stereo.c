@@ -474,7 +474,9 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
         slide(&d->width, width, __builtin_fabsf(mix), fade);
         slide(&d->cross, width, mix, fade);
     }
-    if (smart != h->smart.choice || extra != h->smart.to) {
+    /* Auto targets are .02 apart. Compare within half a step so extra precision
+     * in an x87 register cannot restart the same 20 ms slide on every block. */
+    if (smart != h->smart.choice || __builtin_fabsf(extra - h->smart.to) > .01f) {
         slide(&h->smart, smart, extra, fade);
         /* Manual and Auto can have the same nominal ceiling. */
         if (!h->smart.left && h->auto_width != (smart == WIDTH_AUTO)) {

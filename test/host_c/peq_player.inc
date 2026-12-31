@@ -944,6 +944,18 @@ static void shape_check(void) {
             }
         }
     }
+    /* Each Auto bias change finishes in 20 ms even across short reads. */
+    stereo_reset(&d, 48000);
+    backing(a, 2048, .2f, .1f);
+    stereo_run(&d, a, 1, 0);
+    for (int points = -BIAS_MAX; points <= BIAS_MAX; ++points) {
+        int setting = WIDTH_SMART | (WIDTH_AUTO << WIDTH_SHIFT) | (bias_id(points) << BIAS_SHIFT);
+        backing(a, 960, .2f, .1f);
+        stereo_run(&d, a, 512, setting);
+        assert(d.history.smart.left == 448);
+        stereo_run(&d, a + 1024, 448, setting);
+        assert(!d.history.smart.left && fabsf(d.history.smart.mix - (.30f + .02f * points)) < 1e-6f);
+    }
     /* Auto has backed all the way off. Switching it off must not briefly
      * bring up the sides again during the 20 ms fade. */
     stereo_reset(&d, 48000);
