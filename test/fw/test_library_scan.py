@@ -1189,3 +1189,66 @@ class TestNoRoom(faults.NoRoom):
         faults.arm(lib.fw)
         lib.scan()
         assert lib.rows() == sorted(lib.card)
+
+
+def sacd(fw, counts, stereo=0, multichannel=-1, areas=None, genre=2, missing=(), texts=()):
+    """libsacd's handle of an open image: its areas' contents (a track count each), times, genres and texts (their places in the first area's table, 14 a track)."""
+    before = 0x37f0  # an area's size: what stands where area -1 would be looks like one
+    space = C.create_string_buffer(before + 0x7040)
+    handle = (C.c_char * 0x7040).from_buffer(space, before)
+    struct.pack_into('<3i', handle, 0x50, stereo, multichannel, len(counts) if areas is None else areas)
+    genres = b'\xff' * 0xc00 + bytes([0, 0, 0, genre]) * 255
+    lists = {'toc': [bytes(0x45) + bytes([n]) for n in counts], 'times': [bytes(2048)] * len(counts), 'genres': [genres] * len(counts)}
+    held = {}
+    for name, offset in (('toc', 4), ('times', 0xc), ('genres', 0x37dc)):
+        for i, data in enumerate(lists[name]):
+            if (name, i) in missing: continue
+            held[name, i] = C.create_string_buffer(data, len(data))
+            struct.pack_into('<Q', handle, 0x5c + i * 0x37f0 + offset, C.addressof(held[name, i]))
+    if counts: struct.pack_into('<Q', space, 0x5c + 4, C.addressof(held['toc', 0]) if ('toc', 0) in held else 0)
+    for at in texts: struct.pack_into('<Q', handle, 0x5c + 0x14 + 8 * at, fw.fn('__wrap_strdup', C.c_void_p, C.c_char_p)(b'text'))
+    closed = []
+    fw.mock('scarletbook_open', lambda disc, parent, *_: C.addressof(handle) if (disc, parent) == (7, 0) else 0)
+    fw.mock('scarletbook_close', lambda book, *_: closed.append(book))
+    got = fw.fn('ringnav_sacd_open', C.c_void_p, C.c_void_p, C.c_int)(7, 0)
+    assert (got, closed) in ((C.addressof(handle), []), (None, [C.addressof(handle)]))
+    assert all(held[k].raw == lists['genres'][k[1]] for k in held if k[0] == 'genres')  # the image's own list stays as it is
+    if not got: return None
+    counts = [held['toc', i].raw[0x45] if ('toc', i) in held else None for i in range(len(counts))]
+    listed = counts[stereo if stereo >= 0 else multichannel]
+    return counts, list(C.string_at(struct.unpack_from('<Q', handle, 0x5c + 0x37dc)[0] + 0xc00, 4 * listed)[3::4])
+
+
+@pytest.mark.hostile('tags.c:ringnav_sacd_open')
+def test_an_sacd_image_lists_only_the_tracks_the_player_has(fw):
+    for tracks, kept in ((1, 1), (12, 12), (32, 32), (33, 32), (64, 32), (67, 32), (255, 32)):
+        assert sacd(fw, [tracks]) == ([kept], [2] * kept)
+    assert sacd(fw, [5, 40], stereo=1)[0] == [5, 5]  # the times come from the first area, so no more than it has
+    assert sacd(fw, [40, 5], stereo=1)[0] == [40, 5]  # an area not listed stays as it is
+    assert sacd(fw, [9, 200], stereo=0, multichannel=1)[0] == [9, 200]
+    assert sacd(fw, [6], stereo=-1, multichannel=0)[0] == [6]
+
+
+@pytest.mark.hostile('tags.c:ringnav_sacd_open')
+def test_an_sacd_image_without_contents_or_times_is_closed_again(fw):
+    assert [sacd(fw, [0]), sacd(fw, [], stereo=-1), sacd(fw, [3], stereo=-1), sacd(fw, [3], stereo=1), sacd(fw, [3], areas=0),
+            sacd(fw, [3, 3], stereo=2, areas=3), sacd(fw, [3], stereo=-2, multichannel=-5), sacd(fw, [0, 3], stereo=1),
+            sacd(fw, [3], missing=[('toc', 0)]), sacd(fw, [3], missing=[('times', 0)]), sacd(fw, [3, 3], stereo=1, missing=[('toc', 1)])] == [None] * 11
+    assert sacd(fw, [3, 3], missing=[('toc', 1), ('times', 1), ('genres', 1)]) == ([3, None], [2] * 3)  # the second area's, which nothing reads
+    fw.mock('scarletbook_open', lambda *_: 0)
+    assert fw.fn('ringnav_sacd_open', C.c_void_p, C.c_void_p, C.c_int)(7, 0) is None
+
+
+@pytest.mark.hostile('tags.c:ringnav_sacd_open')
+def test_an_sacd_genre_past_the_names_is_none(fw):
+    for genre, kept in ((0, 0), (29, 29), (30, 30), (31, 0), (0x3f, 0), (0xff, 0), (0xe5, 5)):  # libsacd takes the low five bits
+        assert sacd(fw, [2], genre=genre) == ([2], [kept] * 2)
+    assert sacd(fw, [2], missing=[('genres', 0)]) == ([2], [0, 0])
+
+
+class TestSacdTexts(faults.NoRoom):
+    @pytest.mark.parametrize('tracks,kept', [(3, 3), (32, 32), (40, 32)])
+    def test_an_sacd_image_s_texts_are_freed_but_for_the_listed_tracks(self, fw, tracks, kept):
+        held = faults.held(fw)
+        assert sacd(fw, [tracks], texts=(0, 14 * kept - 1, 14 * kept, 14 * 40, 14 * 255 // 2 - 1)) == ([kept], [2] * kept)
+        assert faults.held(fw) == held + 2  # the close frees those

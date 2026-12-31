@@ -1922,6 +1922,8 @@ A `Q2POD MQA` key left in `config.ini` is read by nothing. The library reads a f
 
 The vendor's SACD ISO reader (`0x478934`) has room for 32 tracks. A larger count overwrote the DSD converter's state. `iso_open` in `patch/peq_player.c` selects the stereo area when present, otherwise the multichannel area. It limits the track count to 32 and to the number available in both the first and selected areas. It closes the image if the required contents are missing or there are no tracks. Tracks past the 32nd are unavailable.
 
+demo lists the tracks of an image itself, for a folder and for **Update Library**, with its own `libsacd.so` and a table of 64 track ends on its stack (`0x5d8160`). `ringnav_sacd_open` in `patch/tags.c` replaces its call to `scarletbook_open` (`SACD_LIST`) and applies the same rules: the same area, at most 32 tracks and no more than the first area has, whose times and genres stock reads for either. An image without its contents or times is closed, and is one that can't be opened. Its genres are copied to a table of 32: without a list, or at 31, one past the library's names, a track has none. The texts of the tracks left out are freed, as the library's close goes by the count.
+
 ## Crossfade
 
 **Smooth Crossfade** (`Q2POD XFADESMOOTH`, off by default) appears only when Crossfade is on. It sets bit 14 of `/tmp/q2xfade` only for a requested fade. Bits 0–13 hold up to 15,000 ms. The player keeps the curve it read when it began holding the tail. For each track it replaces the usual power `x` (gain squared) with `x²(3 − 2x)`. The two powers still sum to one, with a gentler start and finish and a quicker change in the middle.

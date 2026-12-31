@@ -426,3 +426,45 @@ int tags_refresh(void *row, unsigned id) {
                      I(row, REC_CUE_END));
     return n < sizeof sql && scan_write(sql); /* scanSpecFolder commits the last of them */
 }
+
+/* The open of an SACD image that demo lists the tracks of, for a folder and the library scan
+ * (tools/build.py SACD_LIST): libsacd's handle, or null when there is nothing to list, as for an
+ * image it can't open. Stock took the track count and every list from the image unchecked, and
+ * keeps the tracks' ends in a table of 64. An area (0x37f0 bytes each from +0x5c, their count at
+ * +0x58) has its contents at +4, its tracks' times at +0xc, 14 texts a track from +0x14 and the
+ * genres at +0x37dc. Stock lists the stereo area (its number at +0x50) or, without one, the
+ * multichannel one (+0x54), with the first area's times and genres. No more tracks than hciplayer
+ * plays are listed (peq_player.c iso_open). */
+#define SACD_AREA(h, i) ((h) + 0x5c + (i) * 0x37f0)
+#define SACD_TRACKS 32
+void *ringnav_sacd_open(void *disc, int parent) {
+    static unsigned char genre[SACD_TRACKS * 4] __attribute__((section(".scratch")));
+    char *h = scarletbook_open(disc, parent);
+    if (!h) return 0;
+    int i = I(h, 0x50) < 0 ? I(h, 0x54) : I(h, 0x50);
+    if (i >= 0 && i < 2 && i < I(h, 0x58)) {
+        char *first = SACD_AREA(h, 0), *area = SACD_AREA(h, i);
+        unsigned char *all = P(first, 4), *listed = P(area, 4), *genres = P(first, 0x37dc);
+        if (all && listed && P(first, 0xc)) {
+            unsigned tracks = all[0x45] < listed[0x45] ? all[0x45] : listed[0x45];
+            if (tracks > SACD_TRACKS) tracks = SACD_TRACKS;
+            /* The close frees the counted tracks' texts alone. */
+            for (unsigned at = 0x14 + tracks * 14 * sizeof(void *); at < 0x37dc;
+                 at += sizeof(void *)) {
+                free(P(area, at));
+                P(area, at) = 0;
+            }
+            listed[0x45] = (unsigned char)tracks;
+            /* A copy, as the image's list may end with its block. No list, or 31, one past
+             * libsacd's names, is 0. */
+            for (unsigned k = 0; k < tracks; ++k) {
+                unsigned g = genres ? genres[0xc03 + 4 * k] & 31 : 0;
+                genre[4 * k + 3] = g < 31 ? (unsigned char)g : 0;
+            }
+            P(first, 0x37dc) = genre - 0xc00; /* within the area's block, so never freed itself */
+            if (tracks) return h;
+        }
+    }
+    scarletbook_close(h);
+    return 0;
+}

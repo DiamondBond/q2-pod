@@ -1150,6 +1150,9 @@ GENRE_COPY = (0x5dcee4, 0x0320f809)
 # toolsGetMusicInfo's taglib_tag_year(tag) (lw t9 of its GOT slot, jalr, the tag into a0 in the delay slot)
 # becomes jal ringnav_tag_year(tag, file): the lw becomes move a1,s3, the TagLib file since taglib_file_new.
 TAG_YEAR = (0x5dd020, 0x8f99f634)
+# The lister of an SACD image's tracks (the unnamed function before toolsLoadDirectory) opens it with libsacd's
+# scarletbook_open(disc, 0): its jalr becomes jal ringnav_sacd_open (tags.c), which hands on only an image with lists to read.
+SACD_LIST = (0x5d8220, 0x0320f809)
 # The CUE sheet parser (the unnamed function after toolsFreeStSongInfo) ran each field through the same
 # toolsIconvConvert(field, "utf-8", "gbk"); its seven bal become jal ringnav_cue_text.
 CUE_TEXT = (0x5d72d8, 0x5d739c, 0x5d7454, 0x5d7510, 0x5d77d0, 0x5d7b8c, 0x5d7f14)
@@ -2827,6 +2830,7 @@ FUNCTIONS = {
  'np_info': ('int', 'widget_t *'),  # Now Playing's info page labels (ringnav_np_info)
  'ab_x': ('int', 'int'),  # an A-B marker's x for a point (ringnav_ab_x)
  'getFormatString': ('int', 'const char *, char *, int'),  # a string's label in the language: key, out, size
+ 'scarletbook_open': ('char *', 'void *, int'), 'scarletbook_close': ('void', 'void *'),  # libsacd: an SACD image's areas (tags.c ringnav_sacd_open)
  # Lyrics and cover search (onlinematch.c): demo's cJSON, a node's valuestring at +16
  'cJSON_Parse': ('void *', 'const char *'), 'cJSON_ParseWithOpts': ('void *', 'const char *, const char **, int'), 'cJSON_Delete': ('void', 'void *'),
  'cJSON_GetArraySize': ('int', 'void *'), 'cJSON_GetArrayItem': ('void *', 'void *, int'),
@@ -3076,6 +3080,7 @@ def compile_payload(out):  # pragma: no mutate block
     run('clang',*FLAGS,'-c',out/'trampoline.S','-o',out/'trampoline.o')
     run('ld.lld','-m','elf32ltsmip','--gc-sections','-O2','--icf=safe','-T',ROOT/'patch/link.ld','-e','ringnav',
         *[f'--undefined={name}' for _, name, _ in HOOKS.values()], f'--undefined={GRADIENT_LEAF[2]}', '--undefined=ringnav_lrc_open',
+        '--undefined=ringnav_sacd_open',
         '--undefined=ringnav_sort_numbers', '--undefined=ringnav_sort_copy', '--undefined=ringnav_sort_file', '--undefined=ringnav_listing_name',
         '--undefined=ringnav_listing_path', '--undefined=ringnav_listing_suffix', '--undefined=ringnav_playlist_row',
         '--undefined=ringnav_cover_name',
@@ -4645,6 +4650,8 @@ def patch_demo(raw_demo, ps, syms, lw):  # pragma: no mutate block
           'genre copy: expected strcpy import')
     patch_word(patched, *GENRE_COPY, jal(ps['ringnav_genre_copy']),
                'long genre tags stay inside the style field')
+    check_words(raw_demo, SACD_LIST[0] - 8, (lw['scarletbook_open'], 0x00002825), 'SACD image: expected scarletbook_open(disc, 0)')
+    patch_word(patched, *SACD_LIST, jal(ps['ringnav_sacd_open']), "an SACD image's lists are checked first")
     check(word(raw_demo, COVER_NAME_CALL - 4) == lw['strcpy'], 'cover task name: expected strcpy import')
     patch_word(patched, COVER_NAME_CALL, 0x0320f809, jal(ps['ringnav_cover_name']), "a long cover task name stays in the thread's buffer")
     patch_word(patched, *TAG_YEAR, 0x02602825, 'year tag: TagLib file to a1')  # or a1,s3,zero

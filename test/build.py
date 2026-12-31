@@ -2158,6 +2158,10 @@ def validate_assets(directory):
         assert stock[off:end] == b'http' + url + bytes(2) and demo[off:end] == b'https' + url + b'\0'
         assert stock[end:end+16] == demo[end:end+16]  # the string after it is stock's
     assert stock.count(b'http://api.tidal.com') == len(TIDAL_HTTP) and b'http://api.tidal.com' not in demo
+    # The lister of an SACD image opens it (scarletbook_open, jalr $25) through tags.c, which checks what it reads.
+    from build import SACD_LIST
+    assert struct.unpack_from('<I', stock, fileoff(stock, SACD_LIST[0]))[0] == SACD_LIST[1]
+    assert struct.unpack_from('<I', demo, fileoff(stock, SACD_LIST[0]))[0] == jal(payload_symbols['ringnav_sacd_open'])
     # Stock's status sync and cover pollers sleep through the dark usleeps (ui_loop.c).
     for address, name in DARK_POLLS:
         off = fileoff(stock, address)
