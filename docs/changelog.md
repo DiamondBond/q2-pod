@@ -16,6 +16,7 @@
   - Damaged song information from a device on your network no longer stops the **AirPlay** receiver.
   - A damaged DSDIFF, FLAC, Ogg, Opus, WavPack or M4A file no longer stops **Update Library** or restarts the Q2 each time it is scanned.
   - **Tidal Cache** saves the size to the card before you remove it. If the new size is active but the save is unconfirmed, press again to retry.
+  - A sender with a sound format the **AirPlay** receiver can't play is refused. The receiver used to stop.
   - Stepping **Tidal Cache** past a smaller size no longer deletes downloads when a song is saved at that moment.
   - An online cover over 16 MB is not loaded. One sent over **DLNA** could fill the Q2's memory.
   - Opening a **Tidal** list while the one before it still loads no longer mixes their songs.
