@@ -1443,6 +1443,7 @@ def validate_assets(directory):
     # both keyboards: kb_default_t9.bin has T9_PAGES' pages alone, kb_kana.bin (a Japanese pack's) is its tree and
     # root name with the kana pages after them
     from build import KANA_UI, KEYBOARDS, T9_KANA, T9_PAGES
+    from build import DLNA, patch_dlna
     stock_keyboard = read('stock.squashfs', ui+'kb_default_t9.bin')
     for name in KEYBOARDS:
         assert read('rootfs.squashfs', ui+name) == english_ui(name, stock_keyboard), name
@@ -1458,7 +1459,7 @@ def validate_assets(directory):
         'release/assets/default/raw/styles/'+p for p in AUDIT['styles']} | {
         xx+n for n in SETTINGS_ICONS | QUIET_ICONS | STATUS_ICONS | ART_PLACEHOLDERS} | {'release/assets/default/raw/strings/en_US.bin', FONT, TAG_C, TAGLIB, DAC_CODEC, AIC, MSC, PTHRES, BLUEALSA_APLAY, 'usr/bin/shairport', *WEB} | {
         'usr/share/web/cgi-bin/%s.cgi' % n for n in ('create', 'delete', 'list', 'download', 'upload')} | {
-        xx+n for n in STOCK_NAMED_ICONS}
+        xx+n for n in STOCK_NAMED_ICONS} | {DLNA}
     master = (ROOT/'assets/icons/default_album_home.png').read_bytes()
     for name, size in ART_PLACEHOLDERS.items():
         old, new = read('stock.squashfs', xx+name), read('rootfs.squashfs', xx+name)
@@ -1505,6 +1506,9 @@ def validate_assets(directory):
     assert old.count(boosted) == new.count(boosted) == 2
     assert read('rootfs.squashfs', DAC_NO_BOOST) == new.replace(boosted, quiet)
     dac_filter(new)
+    old, new = read('stock.squashfs', DLNA), read('rootfs.squashfs', DLNA)  # test/dlna_library.py runs it
+    assert changed[DLNA] == dict(original_sha256=sha(old), sha256=sha(new))
+    assert new == patch_dlna(old) and len(new) == len(old)
     old, new = read('stock.squashfs', AIC), read('rootfs.squashfs', AIC)
     assert changed[AIC] == dict(original_sha256=sha(old), sha256=sha(new))
     assert new == patch_aic_clocks(old) and len(new) == len(old)

@@ -3,6 +3,7 @@
 - **2.1.7**:
   - **Smart Width** keeps the backing steadier under sharp hits and moving echoes. In **Spatial**, **Dynamics Auto** adds less treble to already bright hits.
   - **Bluetooth** stays on when the connection drops just as the other device starts to play.
+  - A damaged request to **DLNA** no longer closes the player's screens.
   - Pressing **Return** from an album's songs keeps the album names and covers in place as the list or grid slides back. The album you opened stays selected, including on an artist's page.
   - With **Blur** on, Split Home no longer flickers when the status bar and the page use different colours.
   - A **DSF** song cut short by a stopped copy no longer crashes the player at its end.

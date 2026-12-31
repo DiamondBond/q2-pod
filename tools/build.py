@@ -3113,6 +3113,85 @@ def patch_lengths(image):
                          (0xefce0, 0x8fbc0010, 0x26060010)):                                    # addiu a2,s0,16
         patch_word(image, at, old, new, 'MP4 data atom: no text under 16 bytes')
 
+# The DLNA library reads requests from the network as root, inside demo: each of these ended the UI, or wrote past a buffer
+# (docs/internals.md#dlna-requests).
+DLNA = 'usr/lib/libdmr.so'
+DLNA_SHA = 'ab84f9a9ef558917d4f277ed8608cf91d650b6a7ce114e061d4d46ae8920ef3c'
+DLNA_REQUESTS = (
+    # JSON strings (cJSON): a backslash at the end of the text is refused, and an escape without its four digits is no longer stepped over, closing quote and all
+    (0xec184, 0x00000000, 0x8fc20018),  # nop -> lw $v0, 0x18($fp)
+    (0xec188, 0x8fc20018, 0x80430000),  # lw $v0, 0x18($fp) -> lb $v1, 0x0($v0)
+    (0xec18c, 0x24420001, 0x10600010),  # addiu $v0, $v0, 0x1 -> beqz $v1, 0xec1d0: the text ends after a backslash: no string
+    (0xec190, 0xafc20018, 0x24420001),  # sw $v0, 0x18($fp) -> addiu $v0, $v0, 0x1
+    (0xec198, 0x00000000, 0xafc20018),  # nop -> sw $v0, 0x18($fp)
+    (0xec348, 0x8fc20018, 0x8fc30018),  # lw $v0, 0x18($fp) -> lw $v1, 0x18($fp)
+    (0xec34c, 0x24420004, 0x24640004),  # addiu $v0, $v0, 0x4 -> addiu $a0, $v1, 0x4
+    (0xec350, 0xafc20018, 0x0082180b),  # sw $v0, 0x18($fp) -> movn $v1, $a0, $v0: on past the digits, if there are any
+    (0xec354, 0x8fc30024, 0xafc30018),  # lw $v1, 0x24($fp) -> sw $v1, 0x18($fp)
+    (0xec358, 0x3402dc00, 0x00401825),  # ori $v0, $zero, 0xdc00 -> move $v1, $v0
+    (0xec35c, 0x0062102b, 0x3402dc00),  # sltu $v0, $v1, $v0 -> ori $v0, $zero, 0xdc00
+    (0xec360, 0x14400006, 0x0062102b),  # bnez $v0, 0xec37c -> sltu $v0, $v1, $v0
+    (0xec364, 0x00000000, 0x14400005),  # nop -> bnez $v0, 0xec37c
+    (0xec408, 0x8fc20018, 0x8fc30018),  # lw $v0, 0x18($fp) -> lw $v1, 0x18($fp): a pair's second half: the same
+    (0xec40c, 0x24420006, 0x24640006),  # addiu $v0, $v0, 0x6 -> addiu $a0, $v1, 0x6
+    (0xec410, 0xafc20018, 0x0082180b),  # sw $v0, 0x18($fp) -> movn $v1, $a0, $v0
+    (0xec414, 0x8fc3002c, 0xafc30018),  # lw $v1, 0x2c($fp) -> sw $v1, 0x18($fp)
+    (0xec418, 0x3402dc00, 0x00401825),  # ori $v0, $zero, 0xdc00 -> move $v1, $v0
+    (0xec41c, 0x0062102b, 0x3402dc00),  # sltu $v0, $v1, $v0 -> ori $v0, $zero, 0xdc00
+    (0xec420, 0x14400094, 0x0062102b),  # bnez $v0, 0xec674 -> sltu $v0, $v1, $v0
+    (0xec424, 0x00000000, 0x14400093),  # nop -> bnez $v0, 0xec674
+    # npupnp's answer_to_connection: a request's body ends at 2,048,000 bytes, the size the library is set to, where std::string's own 1 GB was the limit
+    (0x1527f4, 0x3c023fff, 0x3c02001f),  # lui $v0, 0x3fff -> lui $v0, 0x1f
+    (0x152f3c, 0x3442ffff, 0x34424000),  # ori $v0, $v0, 0xffff -> ori $v0, $v0, 0x4000
+    (0x1538f0, 0x8f848034, 0x1000fc80),  # lw $a0, -0x7fcc($gp)   -> b 0x152af4: MHD_NO, which closes the connection
+    (0x1538f4, 0x8f99c4bc, 0x00008825),  # lw $t9, -0x3b44($gp)   -> move $s1, $zero
+    # npupnp's queryvalues_cb: an argument without a value is skipped
+    (0x154324, 0x10800069, 0x10e00069),  # beqz $a0, 0x1544cc -> beqz $a3, 0x1544cc
+    # expat: no document has a DTD, as SOAP's and DIDL-Lite's never do: the keyword DOCTYPE has a byte no XML can hold
+    (0x267994, 0x54434f44, 0x54434f01),  # ? -> .word 0x54434f01
+    # parseDmrMetaData: metadata without an item is refused as text that is no XML is, and an item without a <res> has no length
+    (0xfac3c, 0x27c200b0, 0x8fc200bc),  # addiu $v0, $fp, 0xb0 -> lw $v0, 0xbc($fp)
+    (0xfac40, 0x2442000c, 0x8fc300c0),  # addiu $v0, $v0, 0xc -> lw $v1, 0xc0($fp)
+    (0xfac44, 0x00002825, 0x1043fffa),  # move $a1, $zero -> beq $v0, $v1, 0xfac30
+    (0xfac4c, 0x8f8299cc, 0x10000004),  # lw $v0, -0x6634($gp)   -> b 0xfac60
+    (0xfb180, 0x8fc20018, 0x8fc30018),  # lw $v0, 0x18($fp) -> lw $v1, 0x18($fp)
+    (0xfb184, 0x24420088, 0x8c620088),  # addiu $v0, $v0, 0x88 -> lw $v0, 0x88($v1)
+    (0xfb188, 0x00002825, 0x8c63008c),  # move $a1, $zero -> lw $v1, 0x8c($v1)
+    (0xfb18c, 0x00402025, 0x10430075),  # move $a0, $v0 -> beq $v0, $v1, 0xfb364
+    (0xfb190, 0x8f82a5ec, 0),  # lw $v0, -0x5a14($gp)   -> nop
+    (0xfb198, 0x041114ef, 0),  # bal 0x100558 -> nop
+    # std::stoi: what strtol gives, where text without digits and a number out of range threw past every handler
+    (0xa2228, 0x14620006, 0x10000006),  # bne $v1, $v0, 0xa2244 -> b 0xa2244
+    (0xa229c, 0x10400006, 0x10000006),  # beqz $v0, 0xa22b8 -> b 0xa22b8
+    # QPlay's tracks: a field that is missing or is no text is left empty
+    (0xf10dc, 0xafc20028, 0x00402025),  # sw $v0, 0x28($fp) -> move $a0, $v0
+    (0xf10e4, 0x8fc40028, 0x10400014),  # lw $a0, 0x28($fp) -> beqz $v0, 0xf1138
+    (0xf110c, 0x8fc20058, 0x8c430010),  # lw $v0, 0x58($fp) -> lw $v1, 0x10($v0)
+    (0xf1110, 0x8c430010, 0x10600009),  # lw $v1, 0x10($v0) -> beqz $v1, 0xf1138
+    (0xf1168, 0x8fc2002c, 0x8c430010),  # lw $v0, 0x2c($fp) -> lw $v1, 0x10($v0)
+    (0xf116c, 0x8c430010, 0x10600009),  # lw $v1, 0x10($v0) -> beqz $v1, 0xf1194
+    (0xf11c4, 0x8fc20030, 0x8c430010),  # lw $v0, 0x30($fp) -> lw $v1, 0x10($v0)
+    (0xf11c8, 0x8c430010, 0x10600009),  # lw $v1, 0x10($v0) -> beqz $v1, 0xf11f0
+    (0xf1220, 0x8fc20034, 0x8c430010),  # lw $v0, 0x34($fp) -> lw $v1, 0x10($v0)
+    (0xf1224, 0x8c430010, 0x10600009),  # lw $v1, 0x10($v0) -> beqz $v1, 0xf124c
+    (0xf127c, 0x8fc20038, 0x8c430010),  # lw $v0, 0x38($fp) -> lw $v1, 0x10($v0)
+    (0xf1280, 0x8c430010, 0x10600009),  # lw $v1, 0x10($v0) -> beqz $v1, 0xf12a8
+    (0xf12d8, 0x8fc2003c, 0x8c430010),  # lw $v0, 0x3c($fp) -> lw $v1, 0x10($v0)
+    (0xf12dc, 0x8c430010, 0x10600009),  # lw $v1, 0x10($v0) -> beqz $v1, 0xf1304
+    (0xf1334, 0x8fc20040, 0x8c430010),  # lw $v0, 0x40($fp) -> lw $v1, 0x10($v0)
+    (0xf1338, 0x8c430010, 0x10600009),  # lw $v1, 0x10($v0) -> beqz $v1, 0xf1360
+    (0xf1390, 0x8fc20044, 0x8c430010),  # lw $v0, 0x44($fp) -> lw $v1, 0x10($v0)
+    (0xf1394, 0x8c430010, 0x10600009),  # lw $v1, 0x10($v0) -> beqz $v1, 0xf13bc
+)
+
+def patch_dlna(raw):
+    from ipod import patch_word
+    check(sha(raw) == DLNA_SHA, 'Unexpected DLNA library')
+    image = bytearray(raw)
+    for at, old, new in DLNA_REQUESTS:
+        patch_word(image, at, old, new, 'DLNA request')
+    return bytes(image)
+
 def patch_id3_frames(raw):
     """TagLib's tag readers, nine words. ID3v2, five: a zero-size frame is kept and the tag goes on past it (stock returned at
     the frame's size check, and again at its size-zero check), and the frames inside a chapter aren't read. A v2.2 PIC converted to APIC keeps its payload size
@@ -4770,6 +4849,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
                             (AIC, patch_aic_clocks, 'soc_aic.ko'),
                             (MSC, patch_msc_remove, 'soc_msc.ko'),
                             (PTHRES, patch_pthres, 'pthres.so'),
+                            (DLNA, patch_dlna, 'libdmr.so'),
                             (SHAIRPORT, lambda d: zero_pdr(patch_airplay_items(d), SHAIRPORT), 'shairport'),
                             *((p, lambda d, p=p: patch_web(p, d), p.rsplit('/', 1)[-1]) for p in WEB)):
         original = cat(path)

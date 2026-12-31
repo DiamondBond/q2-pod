@@ -2546,6 +2546,19 @@ Demo knows one security name for a network with a password, `WPA-PSK`, so a netw
 
 An AP's Transition Disable makes its network SAE only, with frame protection required. That lasts until the supplicant restarts; the file then gives back WPA-PSK with protection still required, until demo adds the network again.
 
+## DLNA requests
+
+`libdmr.so` answers DLNA and QPlay requests from the network inside demo, so a fault there ends the UI. `patch_dlna` in `tools/build.py` changes 56 instructions and one keyword of it:
+
+- A request's body ends at 2,048,000 bytes, the size the library is set to but never compared with. The connection is closed.
+- An XML text with a `DOCTYPE` is refused: SOAP, DIDL-Lite and UPnP's events have none. A list of entities could take a thread's whole stack.
+- A JSON escape without its four hex digits stays in the text without its `\u`, as `\u0000` does. Stock stepped over the text's closing quote and copied on past its buffer. A text that ends in a backslash is refused.
+- Song metadata without an `<item>` is refused, and an item without a `<res>` has no length.
+- A QPlay track's field that is missing, or that is no text, is left empty. A number that is missing or out of range is what `strtol` gives.
+- A query argument without a `=` is skipped.
+
+`test/dlna_library.py` gives each of these to the built library, with the well-formed ones beside them.
+
 ## DLNA on Wi-Fi disconnect
 
 Stock's `on_wm_idle_status` polls the DLNA receiver through `dmr_mainscheduling` (`0x514bb4`). The network monitor can still say connected after the address has gone. Then `networkGetIPAddr` returns zero and writes `0.0.0.0`. Starting the receiver with that address can leave it looking for an interface for a minute. At `0x514d48` the poll now skips the start and the write to `dmr_serverflag` if the address lookup failed. The next poll tries again if still connected.
