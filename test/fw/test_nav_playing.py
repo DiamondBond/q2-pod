@@ -609,6 +609,21 @@ def test_a_new_codec_starts_over_and_the_glyph_alone_ends_the_badge(fw, st, ui):
     assert ui.due('codec_fade') == [] and opacity[-1] == 255
 
 
+def test_the_next_sync_leaves_a_fading_badge_fading(fw, st, ui):
+    theme(fw, st, BATTERY=2)
+    bar = Bar(fw, ui)
+    opacity = []
+    fw.mock('widget_set_opacity', lambda w, v, *_: opacity.append(v))
+    ui.set_str(bar.bt, b'image', b'bar_ldac')
+    bar.sync()
+    ui.run(ui.due('codec_fade')[0])  # the fade's first step: the badge dimmed, the stepping timer set
+    fading, written = ui.due('codec_fade'), opacity[:]
+    assert len(fading) == 1 and written[-1] < 255
+    bar.sync()  # the same badge: not whole again, and its fade not restarted
+    assert ui.prop(bar.bt, b'image') == b'bar_ldac' and opacity == written
+    assert slot_width(ui, bar) == BODY_W + NUB_W and ui.due('codec_fade') == fading
+
+
 def row_h(t):
     """The height of t's icon row (tools/ipod.py status_bar): Classic's is shorter than its bar."""
     g = SETS[GEOM[t['name']]]
@@ -685,6 +700,24 @@ def test_rounded_battery_fits_the_slot_and_fills_from_the_left(fw, st, ui, ct):
         assert slot_width(ui, bar) == 26
         assert any(x == 3 and w == width and c == 0xffffffff for x, y, w, h, c in canvas.rects)
         assert all(0 <= x < x + w <= 26 for x, y, w, h, c in canvas.rects)
+
+
+# Its fill: black ink in Light Mode, the charging or low colour when it is either, none at 0%, the whole body while charging.
+@pytest.mark.parametrize('light, text, icon, width, color', [(1, '50%', b'bar_battery', 9, 0),
+                                                             (0, '50%', b'bar_charge', 18, O['BATT_CHARGE_RGB']),
+                                                             (0, '10%', b'bar_lowcharge', 2, O['BATT_LOW_RGB']),
+                                                             (0, '0%', b'bar_lowcharge', 0, 0),
+                                                             (0, '0%', b'bar_charge', 18, O['BATT_CHARGE_RGB'])],
+                         ids=['light-ink', 'charging', 'low', 'empty', 'empty-charging'])
+def test_the_rounded_battery_s_fill_says_light_mode_charging_low_and_empty(fw, st, ui, ct, light, text, icon, width, color):
+    theme(fw, st, BATTERY=0, light=light)
+    ct('raised', C.c_int).value = 1
+    canvas = Paint(fw, ui, Bar(fw, ui))(text, icon)
+    # only the fill is opaque (the ring and terminal are faint); its corner rows are narrower than the whole
+    fill = [(x, x + w, c) for x, y, w, h, c in canvas.rects if c >> 24 == 0xff]
+    assert {c for _, _, c in fill} == ({rgba(color)} if width else set())
+    if width:
+        assert (min(x for x, _, _ in fill), max(end for _, end, _ in fill)) == (3, 3 + width)
 
 
 def test_percent_alone_is_the_level_and_a_percent_sign_centred_in_the_slot(fw, st, ui):
