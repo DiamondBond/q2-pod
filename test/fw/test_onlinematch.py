@@ -1554,6 +1554,8 @@ def test_a_press_once_no_song_on_the_card_is_playing_says_so_and_starts_nothing(
     assert not net.urls and not fw.calls('getMusicByAlbum') and len(more.texts) == shown  # nothing looked up, the row as it was
     mcl.type, mcl.pos = 0xf001, 0  # the song back: the same row starts the job
     assert more.click() == 0 and job.start is not None
+    job.run()
+    assert job.tick() == 0 and not job.al.tracks
 
 
 def test_with_airplay_on_the_card_its_row_is_first_and_album_lyrics_one_lower(fw, mcl, records, more_rows):
