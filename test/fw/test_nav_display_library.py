@@ -14,7 +14,8 @@ import threading
 import pytest
 
 import host
-from conftest import NAVIGATION_SOURCE, O, Config, Deques, Files, c_enum, claim, dir_readdir, high_halves, in_fork, libc, pod_value
+from conftest import (FNV_PRIME, NAVIGATION_SOURCE, O, Config, Deques, Files, c_enum, claim, dir_readdir, dirent_at, fnv1a,
+                      high_halves, in_fork, libc, pod_value)
 from test_coverflow import SONGTABLE, cf, png  # stock's songtable, as demo's CREATE TABLE text has it
 from test_games import run
 from test_language import lang, statfs_free  # noqa: F401 (lang: a fixture)
@@ -4838,6 +4839,14 @@ def test_albums_back_on_its_own_cover_tasks_keeps_the_covers_made(fw, records):
     assert len(built) == 6
 
 
+def test_an_empty_albums_list_asks_stock_for_its_cover_tasks_every_time(fw):
+    lib = Library(fw)  # no rows and no tasks: nothing to keep, though they match in number
+    built = []
+    fw.mock('albumcoverinfo_init', lambda *_: built.append(1) or 9)
+    covers = fw.fn('ringnav_albumcovers', C.c_int, C.c_void_p)
+    assert [covers(lib.show), covers(lib.show)] == [9, 9] and len(built) == 2
+
+
 @pytest.mark.parametrize('row, big, key, marked', [(2, 0, b'Greatest Hits\x1fQueen', (1, 0)), (2, 1, b'Greatest Hits\x1fQueen', (0, 1)),
                                                    (2, 0, b'Greatest Hits\x1fABBA', (0, 0)), (2, 2, b'Greatest Hits\x1fQueen', (0, 0)),
                                                    (4, 0, b'Greatest Hits\x1fQueen', (0, 0)), (-1, 0, b'x', (0, 0))])
@@ -4906,6 +4915,7 @@ def gh_songs(records):
     ('row', (b'Greatest Hits', b'Queen', 0), [b'Queen 1', b'Queen 2']),  # its own album's songs
     ('row', (b'GREATEST HITS', b'Queen', 0), [b'Queen 1', b'Queen 2']),  # the name, case aside
     ('row', (b'Greatest Hits', b'ABBA', 0), None),  # classinfo another album's: every song of the name
+    ('row', (b'Jazz', b'Queen', 0), None),  # another name's
     ('row', (b'Greatest Hits', b'Queen', 1), None),
     ('other class', (b'Greatest Hits', b'Queen', 0), None),  # Go to album from elsewhere: stock's list
     ('unknown', (b'Greatest Hits', b'Queen', 0), None)])
@@ -4921,6 +4931,19 @@ def test_an_albums_row_opens_only_its_own_albums_songs(fw, records, opened, info
     load = Localclass(fw, lib, songs)
     n = load(0xff10)
     assert load.shown() == (want or [field(s, 'title') for s in songs]) and n == len(load.shown())
+
+
+def test_an_album_row_with_no_artist_tag_opens_every_song_of_the_name(fw, records):
+    lib = Library(fw)
+    songs = gh_songs(records)
+    row = records.song(id_=3, kind=4)
+    # the album low, so the artist after it reads as none (Records)
+    C.c_uint64.from_address(row + FIELDS['album']).value = records.string(b'Greatest Hits', low=True)
+    fw.mock('stock_detail_trampoline', lambda *_: 5)
+    assert fw.fn('ringnav_album_detail', C.c_int, C.c_int, C.c_void_p)(CLASS_ALBUMS, row) == 5
+    classinfo(fw, b'Greatest Hits')
+    load = Localclass(fw, lib, songs)
+    assert load(0xff10) == 4 and load.shown() == [field(s, 'title') for s in songs]
 
 
 def test_go_to_album_lists_its_own_albums_songs_of_two_with_one_name(fw, records):
@@ -5246,6 +5269,31 @@ def test_a_cue_track_takes_its_own_title_where_its_siblings_slot_comes_first(fw,
     assert load(0xf007) == 1 and load.shown() == [b'Track 2']
 
 
+def test_a_song_takes_its_own_title_where_another_files_slot_comes_first(fw, records):
+    lib = Library(fw)
+    first = b'/mnt/mmc/Music/a.flac'
+    # setup: a second path whose key (the C's own listen_key) lands in the first's slot, the index of two songs having 4
+    listen_key = fw.fn('listen_key', C.c_uint, C.c_void_p)
+    slot = listen_key(records.song(path=first)) & 3
+    paths = (b'/mnt/mmc/Music/%d.flac' % i for i in range(64))
+    second = next((p for p in paths if listen_key(records.song(path=p)) & 3 == slot), None)
+    assert second, 'no path shares the first slot'
+    lib.by_path([records.song(title=b'One', path=first), records.song(title=b'Two', path=second)])
+    load = Localclass(fw, lib, [records.song(path=first), records.song(path=second)])
+    assert load(0xf007) == 2 and load.shown() == [b'One', b'Two']
+
+
+def test_a_stored_row_stays_untitled_where_the_library_has_no_title_for_it(fw, records):
+    # called directly: ringnav_localclass goes on to name an untitled row by its file, from fields Records' layout garbles
+    lib = Library(fw)
+    paths = [b'/mnt/mmc/Music/%s.flac' % n for n in (b'gone', b'untagged', b'empty', b'tagged')]
+    rows = [records.song(path=p) for p in paths]
+    lib.by_path([records.song(path=paths[1]), records.song(title=b'', path=paths[2]),
+                 records.song(title=b'Tagged', path=paths[3])])
+    fw.fn('library_pages__fav_titles', None, C.c_void_p, C.c_int)(lib.d.new(rows), len(rows))
+    assert [field(r, 'title') for r in rows] == [None, None, None, b'Tagged']
+
+
 @pytest.mark.parametrize('row', ['folder', 'pathless song'])
 def test_a_stored_list_with_nothing_to_look_up_never_reads_the_library(fw, records, row):
     lib = Library(fw)
@@ -5276,6 +5324,51 @@ def test_a_class_rows_icon_shows_on_composers_and_genres_two_line_rows_only(fw, 
     fw.mock('class_icon', lambda *_: 8)
     assert fw.fn('ringnav_class_icon', C.c_int, C.c_void_p, C.c_int)(row.addr, 2) == (8 if shown else 0)
     assert icon.visible == shown and len(fw.calls('class_icon')) == shown
+
+
+# Podcasts, Audiobooks and Folder view.
+@pytest.mark.parametrize('spans', [[(0, 600), (600, 1200), (600, 1200)],  # a chapter listed twice: the first of the two
+                                   [(0, 1200), (600, 1200)]])  # two tracks hold the place: the later start
+def test_a_books_place_is_in_the_latest_starting_track_holding_it_as_first_listed(fw, records, spans):
+    path = b'/mnt/mmc/Audiobooks/b.flac'
+    key = fnv1a(path) * FNV_PRIME & 0xffffffff  # the C hashes the name's NUL too
+    Files(fw, {'/mnt/data/ringnav-resume': struct.pack('<Ii', key, 700).ljust(8 * O['RESUME_SLOTS'], b'\0')})
+    fw.mock('tk_str_start_with', lambda s, p, *_: C.string_at(s).startswith(C.string_at(p)))
+    tracks = [records.song(path=path, cue=start) for start, _ in spans]
+    for r, (_, end) in zip(tracks, spans):
+        C.c_int.from_address(r + O['REC_CUE_END']).value = end
+    at, off = C.c_int(-1), C.c_int(-1)
+    place = fw.fn('book_place', C.c_void_p, C.c_void_p, C.c_void_p, C.POINTER(C.c_int), C.POINTER(C.c_int))
+    assert place(Deques(fw).new(tracks), tracks[-1], C.byref(at), C.byref(off)) == tracks[1]
+    assert (at.value, off.value) == (1, 100)
+
+
+def test_a_media_folder_is_found_on_a_card_that_gives_no_entry_types(fw, st):
+    names, keep = [b'Podcasts'], []
+    fw.mock('fw_opendir', lambda *_: 0x77)
+    fw.mock('fw_readdir', lambda *_: dirent_at(names.pop(), keep) if names else 0)  # d_type 0: unknown
+    assert fw.fn('media_click', C.c_int, C.c_void_p, C.c_void_p)(1, None) == 0
+    assert st('media_root', C.c_char * 32).value == b'/mnt/mmc/Podcasts'
+    assert [C.string_at(a[0]) for _, a in fw.calls('navigator_to')] == [b'folder_page']
+
+
+def test_classics_folder_view_slides_only_when_the_level_changes(fw):
+    Config(fw, THEME=CLASSIC)  # its levels move in place
+    ui = Ui(fw)
+    table = ui.add('list_view', ui.window('folder_page'), (0, 0, 375, 300), 'tableview_folder')
+    ui.add('scroll_view', table, (0, 0, 375, 300))
+    fw.mock('widget_animator_prop_create', lambda w, *_: w)
+    layer = fw.var('g_folder_layer', C.c_ubyte)
+    layer.value = 4
+    back = fw.fn('ringnav_folder_back', C.c_int, C.c_void_p, C.c_void_p)
+    click = fw.fn('ringnav_folder_click', C.c_int, C.c_void_p, C.c_void_p)
+    fw.mock('stock_folder_back_trampoline', lambda *_: 7)  # out of an M3U: stock stays on its level
+    fw.mock('stock_folder_click_trampoline', lambda *_: 2)  # a song played: no folder entered
+    assert (back(None, None), click(None, None)) == (7, 2)
+    assert table.box == (0, 0, 375, 300) and not fw.calls('widget_animator_start')
+    fw.mock('stock_folder_back_trampoline', lambda *_: setattr(layer, 'value', layer.value - 1) or 0)
+    back(None, None)  # up a level: it slides in from the left
+    assert table.box == (-375, 0, 375, 300) and len(fw.calls('widget_animator_start')) == 1
 
 
 # An artist's page.
@@ -5382,6 +5475,16 @@ def test_an_artists_albums_tab_orders_its_albums_and_notes_their_ids(fw, st, sta
     assert out.value == b'Stock'  # no name shared: stock's own key
 
 
+def test_an_artists_albums_keep_stocks_order_when_the_artists_songs_cannot_be_read(fw, st, stand_in, records):
+    ArtistPage(fw, Ui(fw))
+    rows, _ = queen(records)
+    lib = artist(fw, stand_in, records, rows, [], view=b'0')
+    fw.mock('stock_dbquery_trampoline', lambda *_: 0)  # the split's and the year order's groupings: no rows
+    assert fw.fn('ringnav_artist_list', C.c_int, C.c_int)(1) == 4
+    assert [field(r, 'album') for r in lib.d[lib.show]] == [field(r, 'album') for r in rows]
+    assert st('art_n', C.c_uint).value == 4
+
+
 @pytest.mark.parametrize('others', [0, 12])
 def test_an_artist_album_prefers_its_folder_then_the_first_album_artist(fw, records, others):
     q = Deques(fw)
@@ -5453,6 +5556,15 @@ def test_an_artists_grid_keeps_ready_covers_on_return(fw, stand_in, records):
     assert covers(lib.show) == 9
 
 
+@pytest.mark.parametrize('answer', [0, 1])
+def test_a_new_artists_grid_shows_its_ready_covers_at_once(fw, answer):
+    refreshed = []
+    fw.mock('stock_artist_grid_trampoline', lambda *_: answer)
+    fw.mock('artist_refresh_covers', lambda win, *_: refreshed.append(win))
+    assert fw.fn('ringnav_artist_grid', C.c_int, C.c_void_p)(0x77) == answer
+    assert refreshed == ([] if answer else [0x77])  # a grid stock could not make is left alone
+
+
 def test_an_artists_songs_tab_keeps_no_keys(fw, st, stand_in, records):
     ui = Ui(fw)
     ArtistPage(fw, ui)
@@ -5497,6 +5609,22 @@ def test_the_toolbar_stays_as_it_is_under_cover_flow_or_a_reload(fw, stand_in, r
     artist(fw, stand_in, records, [], [], view=view)
     fw.fn('ringnav_artist_list', C.c_int, C.c_int)(1)
     assert page.tab.box == (0, 0, 375, 290) and not fw.calls('widget_layout')
+
+
+@pytest.mark.parametrize('name', ['playing_page', 'search_dialog'])
+def test_the_toolbar_waits_while_another_page_covers_the_artists(fw, stand_in, records, name):
+    ui = Ui(fw)
+    page = ArtistPage(fw, ui)
+    top = ui.window(name)
+    navs, tabs = [page.nav], [page.tab]
+    if name == 'search_dialog':  # a hidden navbar and tabs of its own, over other pages than an artist's
+        navs.append(ui.add('view', top, (0, 0, 375, 40), 'view_navbar'))
+        tabs.append(ui.add('tab_control', top, (0, 0, 375, 290), 'tab_control'))
+        navs[1].visible = 0
+    artist(fw, stand_in, records, [], [], view=b'0')
+    fw.fn('ringnav_artist_list', C.c_int, C.c_int)(1)
+    assert not any(nav.visible for nav in navs) and not fw.calls('widget_layout')
+    assert all(tab.box == (0, 0, 375, 290) for tab in tabs)
 
 
 def test_cover_flow_view_opens_unseen_and_shows_the_page_again_if_it_cannot(fw, st, stand_in, records):
@@ -5548,6 +5676,39 @@ def test_cover_flow_for_a_page_no_longer_on_top_drops_its_albums(fw, st, stand_i
     assert [a[0] & 0xffffffff for _, a in fw.calls('fw_deque_destroy')[destroyed:]] == [pending, favs, guests]
     assert not st('art_cf_favs', C.c_void_p).value
     assert page.win.props['anim_hint'] == b'htranslate'
+
+
+def test_cover_flow_with_no_albums_reads_no_favourites_and_shows_the_page_again(fw, st, stand_in, records):
+    page = ArtistPage(fw, Ui(fw))
+    lib = artist(fw, stand_in, records, [records.song(id_=-1, path=b'/m/x.flac', kind=4)], [])  # the Unknown row alone
+    fw.mock('stock_dbquery_trampoline', lambda *_: 0)
+    lib.query('getAllFav', [])
+    timers = []
+    fw.mock('timer_add', lambda fn, ctx, ms, *_: timers.append(fn) or 3)
+    assert fw.fn('ringnav_artist_list', C.c_int, C.c_int)(1) == 1
+    assert not fw.calls('getAllFav') and not st('art_cf_favs', C.c_void_p).value
+    assert page.win.props['anim_hint'] == b''
+    run(timers[0])
+    assert page.win.props['anim_hint'] == b'htranslate' and not st('art_cf_veil', C.c_void_p).value
+
+
+@pytest.mark.parametrize('back', [True, False])  # back from the page's own Cover Flow, else under another window
+def test_cover_flow_is_not_opened_again_for_a_page_back_from_it_or_covered(fw, st, stand_in, records, back):
+    ui = Ui(fw)
+    page = ArtistPage(fw, ui)
+    rows, songs = queen(records)
+    lib = artist(fw, stand_in, records, rows, songs)
+    fw.mock('stock_dbquery_trampoline', lambda *_: 0)
+    if back:
+        st('art_cf_win', C.c_void_p).value = page.win.addr
+    else:
+        ui.window('playing_page')
+    timers = []
+    fw.mock('timer_add', lambda fn, ctx, ms, *_: timers.append(fn) or 3)
+    assert fw.fn('ringnav_artist_list', C.c_int, C.c_int)(1) == 4
+    assert not timers and not st('art_cf_list', C.c_void_p).value and not st('art_cf_veil', C.c_void_p).value
+    assert not fw.calls('widget_set_opacity') and page.win.props['anim_hint'] == b'htranslate'
+    assert [field(r, 'album') for r in lib.d[lib.show]] == [field(rows[i], 'album') for i in (1, 3, 0, 2)]
 
 
 # An artist page's groupings over stock's songtable in sqlite3, as the Q2 runs them: toolsQueryDbTable is the build's
