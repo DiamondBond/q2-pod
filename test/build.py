@@ -1877,6 +1877,9 @@ def validate_assets(directory):
     assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in FLAC_COMMENTS] == [jal(ps[v]) if isinstance(v, str) else v for _, _, v in FLAC_COMMENTS]
     # Lossy gapless: the window's room and the kept edit list.
     from peq import LAVF_PRIV, MOV_EDITS
+    from peq import WMA_SIZES
+    gates += [fileoff(old, a) for a, _, _ in WMA_SIZES]
+    assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in WMA_SIZES] == [v for _, _, v in WMA_SIZES]
     gates += [fileoff(old, a) for a, _, _ in (LAVF_PRIV, MOV_EDITS)]
     from peq import FLAC_JOINED
     gates += [fileoff(old, a) for a, _, _ in FLAC_JOINED]

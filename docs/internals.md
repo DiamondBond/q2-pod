@@ -1970,6 +1970,14 @@ Checks in `test/peq.py` (host build of the filter): the hold window, half-rate e
 
 A short fade starting with effects splits the existing 6 MB ring in half. Each half needs room for the fade and the extra decoder block. Longer fades with effects and a first effect enabled during a plain hold can use another 6 MB until the mix finishes. If the allocation fails before a hold starts, the block plays normally. An existing hold keeps playing within its capacity while the player retries.
 
+## WMA sizes
+
+A WMA is an ASF file. MPlayer's own reader opens it and FFmpeg 3.0's decoders play it. `WMA_SIZES` in `tools/peq.py` checks the sizes in it first:
+
+- **A stream's own data** in the header is compared with what is left of the header, as an unsigned number, as MPlayer does now. Stock added a size over 2 GB as one under 0, and went round for ever or copied from outside the header.
+- **A video stream** is skipped, as the player shows none. Its header had the same unchecked copies. The sound beside it plays as before.
+- **The decoders**: a WMA Voice file with blocks of 0 bytes ran for ever, a WMA Lossless frame too large for its buffer was decoded from none, and a WMA Pro one of the largest size ended the player by an assertion. FFmpeg fixed the last two in 2018 and 2019.
+
 ## Mono Audio
 
 Starting DSE from Off or resuming it after Crossfeed saves Mono Audio and Night Listening as Off. This applies to presets too. Changing rooms, reconnecting headphones and restarting the player leave both settings as the listener last set them.
