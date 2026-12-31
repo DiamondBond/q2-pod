@@ -11,6 +11,7 @@
   - The **AirPlay** receiver now runs under the card-app account with audio access.
   - If a folder cannot be read, the Q2 keeps the saved queue and favourites on the card for another try.
   - Songs with very long file names can use the folder's cover without interrupting playback.
+  - **SyncLink** and the Q2's playlist reader now accept only filenames ending in `.m3u` or `.m3u8`, in any letter case.
   - Two songs joined in one **FLAC** file no longer stop the player where they meet. The first plays, then the queue goes on.
   - An artist, album or genre name of any length from a **SyncLink** app no longer crashes the Q2.
   - On cards mounted for apps, **Wi-Fi Transfer** now runs with the same permissions as a card app.

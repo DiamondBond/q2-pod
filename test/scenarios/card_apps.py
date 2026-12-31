@@ -745,6 +745,7 @@ class ImportMachine(QueueMachine):
         self.handlers[payload_syms['ringnav_localclass']]='import:reload'
         self.word(syms['p_deque_playlist'],self.deque([]))
         self.m3u_files=[self.song(n) for n in ('Broken','Close','Convert','Good','Clear','Full','Later')]
+        for r in self.m3u_files: self.word(r+O['REC_PATH'],self.string(self.text(self.get(r+O['REC_PATH']))+'.m3u'))
         self.steps=[]
     def hook(self,u,address,size,unused):
         name=self.handlers.get(address,'')
@@ -754,7 +755,7 @@ class ImportMachine(QueueMachine):
         ret=0
         if name=='toolsCheckMount': ret=1
         elif name=='parse':
-            self.current=self.text(a).split('/')[-1]; self.steps.append(('parse',self.current))
+            self.current=self.text(a).split('/')[-1].removesuffix('.m3u'); self.steps.append(('parse',self.current))
             self.lines=0
             self.line=b'#EXTM3U\n' if self.current=='Clear' else b'/mnt/mmc/track.flac\n'
             return  # run stock's parser through the patched file calls
