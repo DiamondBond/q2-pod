@@ -7,6 +7,7 @@
   - Saving a large queue takes fewer passes through the list. Both saving and restoring can finish with less free memory.
   - With **Wheel Typing**, turning to the next key keeps the text cursor in place. The cursor appears to the left of the last letter you type in Arabic or Persian.
   - After five seconds on pause, the Q2 suspends Bluetooth audio and keeps your headphones connected. Play starts a fresh stream. Short pauses and track changes keep the stream open. AAC uses the same timing as 2.1.3.
+  - `q2-crash.log` no longer holds web addresses. An online song's address can include a login to the server it plays from.
   - A scrobble log cut short by a power loss, or saved on a computer without its last line break, no longer costs you the next listen.
   - Leaving **Wi-Fi Transfer** on the Q2 stops uploads still in progress.
   - In **EQ → Advanced → Presets → Save editor preset**, save **Studio**, **Spatial** or **Presets Off** with each EQ. **Keep current** leaves the DSE preset alone. The editor and shortcut now call Realistic Surround **DSE**.

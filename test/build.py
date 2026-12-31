@@ -341,6 +341,10 @@ def boot_check():
         assert not minute.exists() and err.read_bytes() == b'x' * 524288 + noise.encode()  # at the cap: kept
         exe('release/bin/demo', demo); err.unlink(); out, cp = logged(137, False)
         assert out.endswith('== stderr\n') and err.read_text() == ''  # the shell makes the file as demo starts: an empty section says so
+        # a web address, a stream's that didn't open say, can hold a login: the log keeps none
+        exe('release/bin/demo', "echo 'Failed to open http://h/stream?u=me&t=SECRET.' >&2; " + demo); err.unlink(); out, cp = logged(137, False)
+        assert out.endswith('== stderr\nFailed to open http://...\n') and 'SECRET' in err.read_text()
+        exe('release/bin/demo', demo)
         err.unlink()
         # an OOM kill (5.10's wording) whose task dump is longer than the 200-line tail: its own lines, from all of
         # dmesg (a stand-in on PATH) go ahead of the tail
