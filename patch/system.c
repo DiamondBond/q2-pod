@@ -698,9 +698,11 @@ int ringnav_card_umount(const char *cmd) {
  * once it has its port. ponytail: on a card not mounted for APP_UID they stay root, or no upload
  * could be written. */
 void ringnav_transfer_open(const char *cmd) {
-    char run[64];
-    tk_snprintf(run, sizeof run, app_card() ? "%s -u app" : "%s", cmd);
-    toolsSystemd(run);
+    if (app_card()) {
+        app_secrets();
+        cmd = "thttpd -C /etc/thttpd.conf -u app";
+    }
+    toolsSystemd(cmd);
 }
 
 /* Stop thttpd first so it starts no more uploads. Each q2cgi runs head with its work file on

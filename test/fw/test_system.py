@@ -757,11 +757,18 @@ def test_an_upload_that_starts_writing_during_the_unmount_is_ended(fw, usb):
 @pytest.mark.parametrize('owner, run', [(1000, b'thttpd -C /etc/thttpd.conf -u app'), (0, b'thttpd -C /etc/thttpd.conf')])
 def test_the_transfer_page_s_server_has_root_s_rights_only_on_a_card_that_needs_them(fw, owner, run):
     """The card apps' user owns the files on a card mounted for it, so the server and its uploads run as that user."""
-    log = []
-    fw.mock('fw___xstat', lambda _, path, info, *__: C.c_uint.from_address(info + 28).__setattr__('value', owner) or -(C.string_at(path) != b'/mnt/mmc'))
+    log: list[tuple[int, bytes, int] | bytes] = []
+    def stat(_, path, info, *__):
+        if C.string_at(path) == b'/mnt/mmc':
+            C.c_uint.from_address(info + 28).value = owner
+            return 0
+        C.c_uint.from_address(info + 20).value = 0o100644
+        return -(C.string_at(path) != b'/mnt/data/tidal.conf')
+    fw.mock('fw___xstat', stat)
+    fw.mock('cf_syscall', lambda nr, path, mode, *_: log.append((nr, C.string_at(path), mode)) or 0)
     fw.mock('toolsSystemd', lambda cmd, *_: log.append(C.string_at(cmd)))
     fw.fn('ringnav_transfer_open', None, C.c_char_p)(b'thttpd -C /etc/thttpd.conf')
-    assert log == [run]
+    assert log == ([(4015, b'/mnt/data/tidal.conf', 0o600)] if owner else []) + [run]
 
 
 def test_the_transfer_page_s_close_ends_its_server_then_its_uploads(fw):
