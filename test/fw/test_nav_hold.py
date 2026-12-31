@@ -805,6 +805,13 @@ def test_an_add_with_no_memory_says_so(editor, ui, fw):
     assert ui.toasts == ['Could not save playlist'] and editor.table.songs(3) == ['One', 'Two', 'Three']
 
 
+def test_an_add_with_no_selection_record_says_so(editor, ui, fw):
+    editor.pick('Add Songs')
+    fw.mock('_create_vector', lambda *_: 0)
+    editor.pick('Five')
+    assert ui.toasts == ['Could not save playlist'] and not fw.calls('batch_add_file')
+
+
 def test_search_filters_by_title_case_aside(editor, ui):
     editor.pick('Add Songs')
     editor.pick('Search')
@@ -937,6 +944,28 @@ def test_a_click_run_after_the_page_closed_does_nothing(editor, ui):
     ui.close(editor.ple.page)
     ui.due()
     assert ui.went == []
+
+
+@pytest.mark.parametrize('twice', ['Return', 'Done'])
+def test_the_search_box_left_twice_in_a_pass_is_left_once(editor, ui, twice):
+    editor.pick('Add Songs')
+    editor.pick('Search')
+    box = ui.lookup(editor.ple.page, 'search_edit', 1)
+    ui.nodes[box].text = 'tw'
+    for _ in range(2):
+        ui.key(editor.ple.page, KEY_RETURN) if twice == 'Return' else ui.fire(box, EVT_IM_ACTION)
+    assert ui.pending() == [ui.fn('ple_run')]  # a second would open the box again, as a press on Search does
+    ui.due()
+    assert editor.rows() == ['Search: tw', 'Two', 'Twenty'] and not ui.timers
+
+
+def test_an_editor_with_no_window_reads_nothing_and_can_be_opened_again(fw, ui, recs, st):
+    e = Editor(fw, ui, recs)
+    use_set(st, MINIMAL)
+    fw.mock('window_create', lambda *_: 0)
+    assert e.open(3, None) == 0 and not e.ple.page and not e.ple.songs and not e.ple.view
+    fw.mock('window_create', lambda *_: ui.window(''))
+    assert e.open(3, None) == 0 and e.rows()[2:] == ['One', 'Two', 'Three']
 
 
 def test_an_out_of_range_pick_does_nothing(editor, ui):
@@ -1511,6 +1540,19 @@ def test_a_delayed_playlist_open_loses_no_list_or_animation(classic, fw, ui, st,
     assert p.ring(p.win) == 0x31 and not ui.due('pl_cf_open')
 
 
+def test_art_made_after_the_list_got_shorter_passes_the_rows_past_it(classic, ui, fw):
+    """Another page read the playlists again, one fewer: this page's last row has no playlist until its rows are."""
+    p = classic()
+    p.ring(p.win)
+    for i in range(3):
+        ui.nodes[p.playlist(i)].name = str(i)
+        ui.nodes[ui.kids(p.playlist(i))[0]].name = '_pl_art'
+    p.deques[fw.var('fw_ctx_p_deque_playlist', C.c_uint).value].pop()
+    asked = len(fw.calls('image_base_set_image'))
+    C.CFUNCTYPE(None, C.c_int)(fw.var('playlist_art_ready', C.c_void_p).value)(3)  # Sleep's, which went
+    assert len(fw.calls('image_base_set_image')) == asked
+
+
 def test_the_playlist_cover_opens_without_an_entrance_and_recovers_its_close_hint(classic, ui, fw):
     p = classic()
     Config(fw, PLAYLISTCF=1)
@@ -1562,6 +1604,34 @@ def test_an_empty_list_says_so_and_offers_import(classic, ui):
     assert p.shown() == [('New Playlist…',), ('Import Playlists',)]
     none = ui.lookup(p.win, '_pl_none', 0)
     assert ui.nodes[none].text == 'No Playlists' and ui.nodes[none].visible
+
+
+def test_an_empty_list_built_again_says_so_once_and_no_more_once_it_has_one(classic, ui, fw, recs):
+    p = classic(counts=())
+    p.ring(p.win)
+    p.ring(p.win)
+    notes = [w for w in ui.kids(p.win) if ui.nodes[w].name == '_pl_none']
+    assert len(notes) == 1 and ui.nodes[notes[0]].visible
+    p.deques[fw.var('fw_ctx_p_deque_playlist', C.c_uint).value].append(recs(name='Gym', title='Gym', disc=1, id_=1))
+    p.names, p.counts = ['Gym'], (2,)
+    p.ring(p.win)
+    assert p.shown()[2:3] == [('Gym', '2 Songs')] and not ui.nodes[notes[0]].visible
+
+
+@pytest.mark.parametrize('stock, count', [('歌曲: 12', '12 Songs'), ('1首', '1 Song'), ('', '0 Songs')])
+def test_a_playlists_count_is_read_from_stocks_line_in_any_language(classic, ui, stock, count):
+    p = classic()
+    build = p.build
+
+    def translated():
+        answer = build()
+        for i in range(3):
+            info = ui.lookup(p.playlist(i), 'view_info', 1)
+            ui.nodes[ui.kids(info)[1]].text = stock
+        return answer
+    p.build = translated
+    p.ring(p.win)
+    assert p.shown()[2] == ('Gym', count)
 
 
 def test_the_picker_offers_new_playlist_and_no_dots(classic, ui):
@@ -1634,6 +1704,20 @@ def test_a_covers_centre_opens_that_playlist_wherever_it_is_in_the_list(classic,
     assert clicks == [p.playlist(2), p.playlist(0)]
 
 
+def test_a_covers_centre_passes_the_rows_stock_gave_no_name(classic, ui, fw):
+    """AWTK gives an unnamed widget's name as NULL, not the default asked for."""
+    p = classic()
+    p.ring(p.win)
+    for i in range(3):
+        ui.nodes[p.playlist(i)].name = str(i)
+    fw.mock('widget_get_prop_str', lambda w, name, default, *_:
+            0 if cstr(name) == 'name' and not ui.nodes[w].name else ui.prop_str(w, cstr(name), default))
+    clicks = []
+    fw.mock('stock_dispatch_trampoline', lambda w, *_: clicks.append(w) or 0)
+    fw.fn('playlist_open', None, C.c_void_p, C.c_int)(p.win, 1)
+    assert clicks == [p.playlist(0)]
+
+
 def test_a_row_click_runs_stocks_handler_next_pass(classic, ui):
     p = classic()
     p.ring(p.win)
@@ -1703,6 +1787,20 @@ def test_the_covers_gone_before_the_pass_after_the_menu_runs_nothing(fw, ui, cla
     ui.due('queue_menu__qm_edit_run')
     ui.due('pl_due')
     assert not ui.dispatched
+
+
+def test_a_row_run_under_stocks_toolbar_leaves_its_page_as_stock_has_it(classic, ui, fw, st):
+    """Minimal's and Modern's Playlists keep stock's rows and title: New Playlist from the covers' menu dresses neither."""
+    p = classic()
+    use_set(st, MINIMAL)
+    p.ring(p.win)
+    covers = ui.window('coverflow_page')
+    ui.nodes[ui.wm].children = ui.stack
+    cf = fw.var('cf', Cf)
+    cf.page, cf.scoped = covers, PLAYLISTS
+    fw.fn('playlists_edit', None, C.c_int)(0)
+    ui.due('pl_due')
+    assert [ui.handlers(t, EVT_CLICK) for t, _ in ui.dispatched] == [[PL_STOCK[PL_NEW]]] and p.title() == 'Gym'
 
 
 def select_mode(p, ui, fw):
@@ -1920,6 +2018,14 @@ def test_a_fresh_classic_list_starts_on_its_first_playlist(classic, ui, fw):
     m = menu(fw, [ui.kids(item)[0] for item in ui.kids(p.view) if ui.nodes[item].visible])
     first = fw.fn('pl_first', C.c_int, C.POINTER(Menu), C.c_int)
     assert first(m, 0) == 2 and first(m, 3) == 3  # below New and Edit; a playlist stays
+
+
+def test_an_empty_classic_list_starts_on_new_playlist(classic, ui, fw):
+    p = classic(counts=())
+    p.ring(p.win)
+    m = menu(fw, [ui.kids(item)[0] for item in ui.kids(p.view) if ui.nodes[item].visible])
+    m.at[m.n] = None
+    assert m.n == 2 and fw.fn('pl_first', C.c_int, C.POINTER(Menu), C.c_int)(m, 0) == 0
 
 
 def test_a_list_with_no_actions_first_starts_where_it_is(fw, ui):
@@ -2367,6 +2473,15 @@ def test_save_queue_as_playlist(hold, recs, fw, ui, tmp_path, failure):
                              (first, "It's here", 0, 0, 0)]
             assert ui.toasts == ['Saved as Queue 2']
             assert hold.deques[hold.queue] == [a, b, a]
+
+
+def test_an_empty_queue_makes_no_playlist(hold, fw, ui, tmp_path):
+    path = tmp_path / 'database.db'
+    with sqlite3.connect(path) as db:
+        db.execute(PLAYLIST)
+    _, sqls = real_sqlite(fw, path)
+    fw.fn('playlist_save_queue', None, C.c_void_p)(hold.deques.new([]))
+    assert ui.toasts == ['Could not save playlist'] and not sqls
 
 
 @pytest.mark.parametrize('case', ['no slots', 'header error', 'metadata', 'numbers', 'not music', 'off card', 'no record'])
@@ -3559,6 +3674,23 @@ def test_songs_with_no_file_there_write_nothing(hold, recs, ui, fw):
     lists.gone = None
     pick(ui, rows[0])
     assert not lists.calls and ui.toasts == ['Could not save playlist'] and ui.nodes[rows[0]].parent in ui.stack
+
+
+def test_a_song_with_no_path_is_never_added(hold, recs, ui, fw):
+    """Stock's add writes a NULL path into the table as text."""
+    songs = [song(recs, i, track=i + 1) for i in range(3)]
+    rows, _, lists = added(hold, recs, ui, fw, songs)
+    C.c_uint64.from_address(songs[0] + REC_PATH).value = 0
+    pick(ui, rows[0])
+    assert [r for _, r, _ in lists.calls] == songs[1:] and ui.toasts == ['2 of 3 songs in playlist']
+    assert [a[0] for _, a in fw.calls('checkPlayListExist')] == songs[1:]  # nor looked for, which reads its path
+
+
+def test_a_playlist_that_grew_by_more_than_the_add_isnt_called_added(hold, recs, ui, fw):
+    rows, _, lists = added(hold, recs, ui, fw, [song(recs, i, track=i + 1) for i in range(2)])
+    lists.during = lambda: lists.rows.append((1, f'/mnt/mmc/other{len(lists.rows)}.flac'))  # another writer's songs
+    pick(ui, rows[0])
+    assert ui.toasts == ['Could not verify playlist'] and ui.nodes[rows[0]].parent in ui.stack
 
 
 def test_an_add_that_wrote_nothing_says_so_and_leaves_the_picker_for_another(hold, recs, ui, st, fw):
