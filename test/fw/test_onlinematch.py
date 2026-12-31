@@ -1541,6 +1541,21 @@ def test_a_jobs_copy_of_the_album_is_freed(fw, mcl, records, more_rows):
     assert job.al.job.total == 100 and job.toasts[-1] == 'No album songs on the card'
 
 
+@pytest.mark.parametrize('field, value', [('type', 0xf1), ('pos', 1)])  # an online queue took over; a queue that ends before pos
+def test_a_press_once_no_song_on_the_card_is_playing_says_so_and_starts_nothing(fw, mcl, records, more_rows, field, value):
+    """The ⋯ page and its row stay as they opened while the queue changes under them."""
+    greatest_hits(fw, mcl, records)
+    net, job, more = lrclib_answers(fw), Run(fw), More(fw)
+    more.open()
+    shown = len(more.texts)
+    setattr(mcl, field, value)
+    assert more.click() == 0 and job.toasts == ['No album songs on the card']
+    assert job.start is None and not job.timers and not job.al.thread
+    assert not net.urls and not fw.calls('getMusicByAlbum') and len(more.texts) == shown  # nothing looked up, the row as it was
+    mcl.type, mcl.pos = 0xf001, 0  # the song back: the same row starts the job
+    assert more.click() == 0 and job.start is not None
+
+
 def test_with_airplay_on_the_card_its_row_is_first_and_album_lyrics_one_lower(fw, mcl, records, more_rows):
     disk = greatest_hits(fw, mcl, records)
     disk.files['/mnt/mmc/.airplay/q2-airplay'] = b'ELF'
