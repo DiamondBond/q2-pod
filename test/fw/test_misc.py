@@ -1186,8 +1186,8 @@ def test_a_preamp_pick_sticks_to_a_long_named_preset(fw):
 
 HOME, BAND, PRESETS, IMPORTS, SAVES, CONFIRM, DELETES, PICK, ADJUST, STOCKS, RENAMES, NAMING = range(12)
 ACT_BACK, ACT_APPLY, ACT_RESET, ACT_BYPASS, ACT_PER_OUTPUT, ACT_MENU, ACT_IMPORT, ACT_SAVE, ACT_ENABLE, ACT_TYPE, ACT_RAISE, ACT_LOWER, \
-    ACT_TYPED, ACT_CHANNEL, ACT_STEP, ACT_YES, ACT_CANCEL, ACT_DELETE, ACT_BALANCE, ACT_PREAMP, ACT_GAIN, ACT_WIDTH, ACT_FREQUENCY, ACT_QUALITY, \
-    ACT_KEYBOARD, ACT_STOCK, ACT_FILE_PREV, ACT_FILE_NEXT, ACT_RENAME, ACT_NAMED = range(1000, 1030)
+    ACT_TYPED, ACT_CHANNEL, ACT_STEP, ACT_YES, ACT_CANCEL, ACT_DELETE, ACT_BALANCE, ACT_PREAMP, ACT_GAIN, ACT_WIDTH, ACT_AUTO_BIAS, \
+    ACT_FREQUENCY, ACT_QUALITY, ACT_KEYBOARD, ACT_STOCK, ACT_FILE_PREV, ACT_FILE_NEXT, ACT_RENAME, ACT_NAMED = range(1000, 1031)
 
 
 def act(fw, *ids):
@@ -1316,7 +1316,8 @@ def test_preamp_s_first_row_is_auto_and_any_other_a_pick(fw):
 def test_back_steps_up_one_screen(fw):
     u = ui(fw)
     for screen, pick, want in ((BAND, 0, HOME), (PRESETS, 0, HOME), (IMPORTS, 0, PRESETS), (SAVES, 0, PRESETS), (STOCKS, 0, PRESETS), (ADJUST, 0, BAND),
-                               (PICK, ACT_GAIN, BAND), (PICK, ACT_PREAMP, HOME), (PICK, ACT_BALANCE, HOME)):
+                               (PICK, ACT_GAIN, BAND), (PICK, ACT_PREAMP, HOME), (PICK, ACT_BALANCE, HOME),
+                               (PICK, ACT_WIDTH, SAVES), (PICK, ACT_AUTO_BIAS, SAVES)):
         u.screen, u.pick = screen, pick
         act(fw, ACT_BACK)
         assert u.screen == want, screen
