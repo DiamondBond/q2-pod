@@ -129,6 +129,27 @@ def check_flac_parser(old, new):
             assert chosen == ([best, best] if scores and max(scores) > 0 else [0, 0 if taken or not size else best]), (scores, taken, size)
 
 
+def check_shapes(old, new):
+    """init_audio_codec's look at a song's channels, bytes a sample and rate, and libavformat's at a WAV's chunk names."""
+    from unicorn.mips_const import UC_MIPS_REG_S0, UC_MIPS_REG_S5
+    def goes(image, start, *ends, regs=(), words=()):
+        """Which of ends the player's code reaches from start."""
+        u, reached = player(image), []
+        w, *_ = helpers(u)
+        for at, *v in words: w(at, *v)
+        for reg, v in regs: u.reg_write(reg, v)
+        for end in ends: u.hook_add(UC_HOOK_CODE, lambda u, at, *_: reached.append(at) or u.emu_stop(), None, end, end)
+        u.emu_start(start, 0, count=100)
+        return reached[0]
+    for channels, size, rate, plays, played in ((1, 1, 8000, 1, 1), (2, 2, 44100, 1, 1), (2, 3, 192000, 1, 1), (6, 4, 48000, 1, 1), (8, 8, 768000, 1, 1), (9, 2, 44100, 0, 1),
+                                                (0x4000, 1, 44100, 0, 1), (2, 8163, 44100, 0, 1), (2, 9, 44100, 0, 1), (0, 2, 44100, 0, 0), (-1, 2, 44100, 0, 0), (2, 2, 0, 0, 0), (2, 2, -1, 0, 0), (2, -1, 44100, 0, 0)):
+        at = [goes(i, 0x47f85c, 0x47f890, 0x47f924, 0x47f928, 0x47f960, 0x47f964, 0x47f968, regs=[(UC_MIPS_REG_S0, HEAP)], words=[(HEAP + 0x3c, rate & 0xffffffff, size & 0xffffffff, channels & 0xffffffff)]) for i in (old, new)]
+        assert [x == 0x47f890 for x in at] == [played, plays] and (plays or at[1] == 0x47f960), (channels, size, rate)
+    for name in b'SMV0', b'XMA2', b'fmt ', b'LIST':  # its picture chunk, then the names it goes on to
+        at = [goes(i, 0x575b34, 0x575fcc, 0x575b50, 0x575f0c, regs=[(UC_MIPS_REG_S5, int.from_bytes(name, 'little')), (UC_MIPS_REG_SP, STACK)]) for i in (old, new)]
+        assert at == {b'SMV0': [0x575fcc, 0x575f0c], b'XMA2': [0x575b50] * 2}.get(name, [0x575f0c] * 2), name
+
+
 def check_packets(old, new):
     """A packet with side data at its end through avcodec_decode_audio4, a codec of 4096 samples a packet stood in for, and the
     object descriptors of an MPEG-TS program map."""

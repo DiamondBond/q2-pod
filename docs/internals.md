@@ -1717,6 +1717,12 @@ ponytail: the rewrite blocks the main thread for what doesn't fit the ALSA ring,
 
 hciplayer tries its file readers by content. libavformat handles MP4 and M4A. Stock also tried older MPlayer readers for QuickTime and RealAudio after libavformat declined a file. `OLD_READERS` in `tools/peq.py` makes those two checks decline the file too. RealAudio is also absent from the [registered file formats](#file-formats).
 
+## A song's shape
+
+`init_audio_codec` (`0x47f85c`) takes the number of channels, the bytes per sample and the rate from the decoder, which for a WAV are the header's own. Stock refused zero, negative ones and a product that doesn't fit 32 bits, so a header with thousands of channels or huge samples went on to a decode loop that never ended. `AUDIO_LIMITS` in `tools/peq.py` keeps 1 to 8 channels, up to 8 bytes a sample and a rate above 0. Stock's own error reports any other song as unreadable.
+
+A WAV can also carry pictures for old toy players (an `SMV0` chunk), which libavformat read for ever when they had no size. The player shows none, so the chunk is skipped like any other it doesn't know, and the sound plays.
+
 ## Large MP3s
 
 Stock `hciplayer` reads an MP3's Xing or VBRI header for its frame count, as MPlayer does, and then, when it found one, walks every frame of the file before playing (`0x4a390c`, called from `demux_audio_open` at `0x492990`): it recounts the frames for the duration, stores the first `0x5000` frame offsets (about 8 minutes) in a table at `0xd42290` and sets MPlayer's `hr_mp3_seek` (`0xb26698`). That reads the whole file off the card, 140 MB for a two-hour yt-dlp mix and 700 MB for a six-hour one, so the track starts late or seems not to start, and the gapless preload of the next track does it again. A seek past the table walks frames from its last entry, as slowly. An `Info` (CBR) header skips all of it.
