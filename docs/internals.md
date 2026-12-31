@@ -1978,6 +1978,12 @@ A WMA is an ASF file. MPlayer's own reader opens it and FFmpeg 3.0's decoders pl
 - **A video stream** is skipped, as the player shows none. Its header had the same unchecked copies. The sound beside it plays as before.
 - **The decoders**: a WMA Voice file with blocks of 0 bytes ran for ever, a WMA Lossless frame too large for its buffer was decoded from none, and a WMA Pro one of the largest size ended the player by an assertion. FFmpeg fixed the last two in 2018 and 2019.
 
+## Song packets
+
+FFmpeg 3.0 keeps what a reader says about a packet, such as the samples to skip, in a list after the packet's last byte, and finds it there by its last 8 bytes. A song's own bytes can end in the same way. `PACKET_SIZES` in `tools/peq.py` holds such a list to the packet, as FFmpeg does now: it can't go on before the packet's first byte (`av_packet_split_side_data`, `0x595618`), and a number of samples to skip below 0 is none (`avcodec_decode_audio4`, `0x6174ec`), where stock moved the frame's samples past its end.
+
+An MPEG-TS stream's program map can carry a list of up to 16 object descriptors, which `pmt_cb` (`0x5285d4`) reads into an array on its stack. A second list went after the first with room for 16 more. The first that has any is the only one read now.
+
 ## Mono Audio
 
 Starting DSE from Off or resuming it after Crossfeed saves Mono Audio and Night Listening as Off. This applies to presets too. Changing rooms, reconnecting headphones and restarting the player leave both settings as the listener last set them.

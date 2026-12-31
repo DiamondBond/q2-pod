@@ -127,3 +127,72 @@ def check_flac_parser(old, new):
                 chosen.append(struct.unpack('<I', u.mem_read(context + 12, 4))[0])
             best = at(scores.index(max(scores))) if scores else 0
             assert chosen == ([best, best] if scores and max(scores) > 0 else [0, 0 if taken or not size else best]), (scores, taken, size)
+
+
+def check_packets(old, new):
+    """A packet with side data at its end through avcodec_decode_audio4, a codec of 4096 samples a packet stood in for, and the
+    object descriptors of an MPEG-TS program map."""
+    MAGIC, (context, internal, codec, packet, frame, data, got) = bytes.fromhex('8c4d9d108e25e9fe'), (HEAP + 0x1000 * i for i in range(7))
+    def side(kind, body, last=False):
+        return body + struct.pack('>IB', len(body), kind | 0x80 * last)
+    def decode(image, *bodies):
+        """What the decoder is given of a packet, the samples left of its frame, and the frame's moves: from which sample, how many.
+        The codec gives no frame of the packets before it."""
+        u, given, moves, heap = player(image), [], [], [HEAP + 0x100000]
+        w, r, _, _, _, call = helpers(u)
+        def answer(at, a, b, c, d, count, *_):
+            if at == 0xadc5e0: u.mem_write(a, bytes(u.mem_read(b, c)))
+            if at == 0x7030e0: moves.append((struct.unpack('<i', struct.pack('<I', d))[0], count))
+            if at == 0x2800000:
+                given.append((r(d + 0x18) - data, r(d + 0x1c)))
+                w(b + 0x4c, 4096), w(c, len(given) == len(bodies))
+                return r(d + 0x1c)
+            if at in (0x6f509c, 0x6f5494):
+                heap[0] += 0x1000
+                return heap[0]
+            return a if at == 0xadc5e0 else 0
+        # memcpy, av_samples_copy, the codec, av_malloc and av_mallocz; then av_frame_unref, av_log, the frame's own details and the packet's end
+        stub_calls(u, (0xadc5e0, 0x7030e0, 0x2800000, 0x6f509c, 0x6f5494, 0x6ee540, 0x6f229c, 0x6eda90, 0x59500c), answer, 5)
+        w(context + 12, codec), w(context + 0x1dc, 1), w(context + 0x40, internal), w(codec + 8, 1, 0, 0x20), w(codec + 0x58, 0x2800000)
+        w(context + 0x1a0, 44100, 2)
+        for body in bodies:
+            w(packet + 0x18, data, len(body))
+            u.mem_write(data - 16, bytes(16) + body)
+            u.reg_write(UC_MIPS_REG_SP, STACK)
+            size = call(0x6174ec, context, frame, got, packet)
+            assert size == len(body), (hex(size), len(body))
+        return given[-1], r(frame + 0x4c), moves
+    song = bytes(range(200))
+    for skip, left, moves in ((0, 4096, []), (1024, 3072, [(1024, 3072)]), (-4096, 4096, []), (-1, 4096, []), (-2**31, 4096, [])):
+        body = song + side(70, struct.pack('<iIBB', skip, 0, 0, 0), True) + MAGIC
+        assert decode(new, body) == ((0, 200), left, moves), skip
+        stock = ((0, 200), left if skip >= 0 else 4096 - skip & 0xffffffff, moves if skip >= 0 else [(skip, 4096 - skip & 0xffffffff)])
+        assert decode(old, body) == stock, skip
+        assert decode(new, body, song) == ((0, 200), left, moves) and decode(old, body, song) == stock, skip  # it waits for the next frame
+    two = song + side(70, struct.pack('<iIBB', 5, 0, 0, 0), True) + side(71, b'') + MAGIC
+    assert decode(new, two) == decode(old, two) == ((0, 200), 4091, [(5, 4091)])
+    assert decode(new, song) == decode(old, song) == ((0, 200), 4096, [])
+    for ahead in range(1, 6):  # a list that goes on from 1 to 5 bytes before the packet's start is no list: the decoder gets the packet whole
+        body = b'\0' * 4 + b'\x80' * 28
+        body += struct.pack('>IB', len(body) - 5 + ahead, 70) + MAGIC
+        assert decode(new, body) == ((0, len(body)), 4096, []), ahead
+    def lists(image, *counts):
+        """Where each object descriptor list of a program map is written, in entries of the array of 16, and the room it is told of."""
+        u, seen = player(image), []
+        w, r, _, _, _, _ = helpers(u)
+        def parse(at, descr, *_):
+            if at == 0x5250e4:
+                seen.append(((r(descr + 0x98) - (STACK - 0x568 + 0x30)) // 68, r(descr + 0xa4)))
+                w(descr + 0xa0, counts[len(seen) - 1])
+            return 0
+        stub_calls(u, (0x5250e4, 0xadd0c0, 0x6f229c, 0x4df0a8, 0x4df8cc), parse)
+        w(context + 0x24, 0xffffffff), w(context + 0x3c, internal), w(internal + 4, codec), w(internal + 0x5c, 1, 1)
+        about = bytes([0x1d, 4, 1, 2, 3, 4]) * len(counts)
+        section = bytes([2, 0xb0, 0, 0, 1, 0xc1, 0, 0, 0xe1, 0]) + struct.pack('>H', 0xf000 | len(about)) + about + bytes(4)
+        u.mem_write(data, section)
+        for reg, v in (UC_MIPS_REG_A0, context), (UC_MIPS_REG_A1, data), (UC_MIPS_REG_A2, len(section)), (UC_MIPS_REG_SP, STACK): u.reg_write(reg, v)
+        u.emu_start(0x5285d4, 0x5289e0, count=100000)
+        assert u.reg_read(UC_MIPS_REG_PC) == 0x5289e0
+        return seen
+    assert lists(new, 16, 16) == lists(new, 1, 16) == [(0, 16)] and lists(old, 16, 16) == [(0, 16), (16, 16)]
+    for counts in (1,), (16,), (0, 3), (0, 0): assert lists(new, *counts) == lists(old, *counts) == [(0, 16)] * len(counts)
