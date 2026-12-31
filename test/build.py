@@ -1565,6 +1565,9 @@ def validate_assets(directory):
     gates += [fileoff(old, a) for a, _, _ in flac]
     # The entry's lui and addiu of main, now guarded_main's, whose object is one that has the stack guard.
     from peq import MAIN_HI, MAIN_LO
+    from peq import SACD_OPEN
+    gates += [fileoff(old, a) for a, _, _ in SACD_OPEN]
+    assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in SACD_OPEN] == [jal(ps[v]) if isinstance(v, str) else v for _, _, v in SACD_OPEN]
     gates += [fileoff(old, a) for a, _ in (MAIN_HI, MAIN_LO)]
     hi, lo = (struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _ in (MAIN_HI, MAIN_LO))
     assert (hi >> 16, lo >> 16) == (0x3c04, 0x2484) and (hi << 16) + ((lo & 0xffff ^ 0x8000) - 0x8000) & 0xffffffff == ps['guarded_main']

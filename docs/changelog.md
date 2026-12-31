@@ -3,6 +3,7 @@
 - **2.1.6**:
   - Pressing **Return** from an album's songs keeps the album names and covers in place as the list or grid slides back. The album you opened stays selected, including on an artist's page.
   - Opening large song lists and updating the library use less CPU time, especially for songs without CUE sheets.
+  - An **SACD** image with more than 32 tracks plays its first 32, and one that ends before its contents is reported as unreadable. Both crashed the player.
   - Scanning song durations uses less memory. If memory runs low, opening Long Songs again retries missing lengths.
   - **Export Playlists** waits for writes to finish before showing the result.
   - If a folder cannot be read, the Q2 keeps the saved queue and favourites on the card for another try.
