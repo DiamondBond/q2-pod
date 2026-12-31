@@ -2859,7 +2859,7 @@ def test_an_artist_s_covers_have_no_sort(hold, recs, ui, fw):
     assert not [r for r in rows if r.startswith('Sort')]
 
 
-@pytest.mark.parametrize('text, word', [(b'Sort: Year', b'Year'), (b'Ordre : Album', b'Album'), (b'Par album', b'Par album')])
+@pytest.mark.parametrize('text, word', [(b'Sort: Year', b'Year'), (b'Ordre : Album', b'Album'), (b'Par album', b'Par album'), (b'Tri:Album', b'Tri:Album')])
 def test_a_choice_is_its_sort_text_past_the_colon(fw, text, word):
     assert fw.fn('after_colon', C.c_char_p, C.c_char_p)(text) == word
 
@@ -2936,11 +2936,13 @@ def test_more_clicks_now_playings_own_more(hold, recs, ui, st):
     assert ui.dispatched == [(more, EVT_CLICK)]
 
 
-@pytest.mark.parametrize('change', ['none', 'song', 'page', 'receiver', 'stream'])
+@pytest.mark.parametrize('change', ['none', 'song', 'page', 'receiver', 'stream', 'now playing gone', 'another page under it'])
 def test_song_options_replaces_more_with_the_playing_songs_menu(hold, recs, ui, st, fw, mcl, change):
     hold.now_playing([song(recs, i) for i in range(3)])
     st('np_win', C.c_void_p).value = hold.page
     ui.nodes[ui.child(hold.page, 'image')].name = 'img_more'
+    if change == 'another page under it':
+        ui.window('other_page')
     more = ui.window('playermore_page')
     view = ui.child(more, 'scroll_view')
     fw.fn('qm_more_row', None, C.c_void_p, C.c_void_p, C.c_int)(more, view, 0)
@@ -2957,8 +2959,10 @@ def test_song_options_replaces_more_with_the_playing_songs_menu(hold, recs, ui, 
         ui.window('other_page')
     if change == 'receiver':
         fw.mock('airplayGetFlag', lambda *_: 2)
+    if change == 'now playing gone':
+        st('np_win', C.c_void_p).value = None
     if change != 'none':
-        assert hold.menu() is None and not ui.closed
+        assert hold.menu() is None and ui.closed == [more] * (change == 'another page under it')
         return
     assert hold.menu() == PLAYING_ROWS + ['More…'] and hold.title() == 'Song 1'
     assert ui.closed == [more] and not st('qm_press', C.c_ulonglong).value
