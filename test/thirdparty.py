@@ -129,10 +129,10 @@ cd /tmp && mkdir /mnt/mmc
 for i in ntfs fat blank; do dd if=/dev/zero of=$i bs=1M count=16 2>/dev/null; done
 mkdosfs fat >/dev/null 2>&1 && /opt/q2test/mkntfs -F -Q -q ntfs >/dev/null 2>&1; echo made $?
 for i in fat blank; do ntfs-3g $i /mnt/mmc 2>/dev/null && echo mounted $i; done
-ntfs-3g -o uid=1000,gid=1000 ntfs /mnt/mmc; echo mount $?
+ntfs-3g -o nosuid,nodev,uid=1000,gid=1000 ntfs /mnt/mmc; echo mount $?
 mkdir '/mnt/mmc/Música 音楽' && cat /bin/busybox > /mnt/mmc/a && mv /mnt/mmc/a '/mnt/mmc/Música 音楽/b c.flac'; echo written $?
 umount /mnt/mmc; echo umount $?; sleep 1
-ntfs-3g -o uid=1000,gid=1000 ntfs /mnt/mmc; echo mount $?
+ntfs-3g -o nosuid,nodev,uid=1000,gid=1000 ntfs /mnt/mmc; echo mount $?
 cmp /bin/busybox '/mnt/mmc/Música 音楽/b c.flac'; echo same $?
 ls -ldn /mnt/mmc/M* | awk '{ print $3, $4 }'
 umount /mnt/mmc
