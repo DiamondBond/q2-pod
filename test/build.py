@@ -1808,6 +1808,9 @@ def validate_assets(directory):
     from peq import flac_words
     ps = symbols(directory/'peq'/'peq.elf')
     flac = flac_words(True, ps)
+    from peq import OGG_HEADERS
+    gates += [fileoff(old, a) for a, _, _ in OGG_HEADERS]
+    assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in OGG_HEADERS] == [v for _, _, v in OGG_HEADERS]
     gates += [fileoff(old, a) for a, _, _ in flac]
     # The entry's lui and addiu of main, now guarded_main's, whose object is one that has the stack guard.
     from peq import MAIN_HI, MAIN_LO
