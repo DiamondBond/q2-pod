@@ -1756,12 +1756,23 @@ def test_a_playlist_path_the_parser_has_no_room_for_fails_as_an_unreadable_file(
     parse = fw.fn('ringnav_m3u_parse', C.c_int, C.c_void_p)
     fw.var('fw_ctx_tools_pdeq_directory', C.c_uint).value = 0x1234
     fw.mock('stock_m3u_parse_trampoline', lambda *_: 7)
-    refused = [None, block(fw), block(fw, b'x.m3u'), block(fw, b'/' + b'a' * 0x3ff)]
+    refused = [None, block(fw), block(fw, b'x.m3u'), block(fw, b'/' + b'a' * 0x3fb + b'.m3u')]
     assert [parse(p) for p in refused] == [-1] * 4 and not fw.calls('stock_m3u_parse_trampoline')
     assert [args[0] & 0xffffffff for _, args in fw.calls('fw_deque_clear')] == [0x1234] * 4
-    taken = [block(fw, p) for p in (b'/' + b'a' * 0x3fe, b'/mnt/mmc/A$AP Rocky/x.m3u', b'/mnt/mmc/`x`/"$(y)".m3u8')]
+    taken = [block(fw, p) for p in (b'/' + b'a' * 0x3fa + b'.m3u', b'/mnt/mmc/A$AP Rocky/x.m3u', b'/mnt/mmc/`x`/"$(y)".m3u8')]
     assert [parse(p) for p in taken] == [7] * 3 and len(fw.calls('fw_deque_clear')) == 4
     assert [args[0] for _, args in fw.calls('stock_m3u_parse_trampoline')] == taken
+
+
+@pytest.mark.parametrize('path, taken', [
+    ('/mnt/mmc/a.m3u', 1), ('/mnt/mmc/a.b.M3U8', 1), ('/mnt/mmc/周杰倫/歌單.M3u', 1), ('/mnt/usb/.m3u8', 1),
+    ('/mnt/data/tidal.conf', 0), ('/etc/passwd', 0), ('/mnt/mmc/a.m3u/b', 0), ('/mnt/mmc/a.m3u/../../data/tidal.conf', 0), ('/mnt/mmc/a.m3u8x', 0), ('/mnt/mmc/m3u', 0),
+    ('/mnt/mmc/a.m3', 0), ('/mnt/mmc/a.m3u ', 0)])
+def test_only_a_playlist_is_read_as_one(fw, path, taken):
+    """SyncLink's phone gets back the lines of the file it names."""
+    fw.mock('stock_m3u_parse_trampoline', lambda *_: 7)
+    assert fw.fn('ringnav_m3u_parse', C.c_int, C.c_char_p)(path.encode()) == (7 if taken else -1)
+    assert len(fw.calls('stock_m3u_parse_trampoline')) == taken and len(fw.calls('fw_deque_clear')) == 1 - taken
 
 
 @pytest.mark.hostile('playlists.c:ringnav_iconv_cmd_0x400', 'playlists.c:ringnav_iconv_cmd_0x600', 'playlists.c:ringnav_iconv_cmd_0x200')
