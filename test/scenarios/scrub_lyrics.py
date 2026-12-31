@@ -826,5 +826,5 @@ class TimeMachine(Machine):
 ours,stock=TimeMachine(True),TimeMachine(False)
 for text in ('00:00','03:21.55','1:02:03','01:02:03.999','59','12.5','','.5',':',':07','7:','1:2:3:4','99:59.99','ar:Artist','00:01:02.12345678','1a2','0x10','-5','1.2:3','5:5a5.5','9999:59'):
     assert ours.seconds(text)==stock.seconds(text),text; passed()
-for text in ('2x and then a long note about how the chorus goes'*3,'1'*18,'0'*300+':01'):
-    ours.seconds(text); passed()  # the machine's call checks the caller's registers
+for text,expected in (('2x and then a long note about how the chorus goes'*3,2),('1'*18,0),('0'*300+':01',1),('596523:14:07',0x7fffffff),('596523:14:08',0)):
+    assert ours.seconds(text)==expected,text; passed()  # the machine's call checks the caller's registers

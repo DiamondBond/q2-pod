@@ -11,15 +11,20 @@
 
 /* A time, h:mm:ss, m:ss or s, as whole seconds, what follows a '.' left out: an .lrc line's, a CUE
  * sheet's INDEX and DLNA's duration. In place of toolsTimeConvert, which copied the text into 20
- * bytes of its stack and each number into 5, however long they were. */
+ * bytes of its stack and each number into 5, however long they were. A time beyond signed 32-bit
+ * seconds is missing. Check each number too, before another digit can wrap it. */
 int ringnav_time(const char *s) {
-    unsigned time = 0;
+    long long time = 0;
     int colons = 0;
     for (const char *p = s; *p; ++p) colons += *p == ':';
     for (;; ++s, --colons) {
-        unsigned n = 0;
-        for (; *s >= '0' && *s <= '9'; ++s) n = n * 10 + (unsigned)(*s - '0');
+        long long n = 0;
+        for (; *s >= '0' && *s <= '9'; ++s) {
+            n = n * 10 + (*s - '0');
+            if (n > 0x7fffffff) return 0;
+        }
         time += colons == 2 ? n * 3600 : colons == 1 ? n * 60 : colons ? 0 : n;
+        if (time > 0x7fffffff) return 0;
         if (!*s || *s == '.') return (int)time;
     }
 }

@@ -1638,9 +1638,12 @@ def test_a_time_is_read_as_stock_reads_it(fw, text, seconds):
     assert fw.fn('ringnav_time', C.c_int, C.c_char_p)(text.encode()) == seconds
 
 
-@pytest.mark.parametrize('text', [b'2x and then a long note about how the chorus goes', b'1' * 18, b'0' * 5000 + b':01', b':' * 5000])
-def test_a_time_of_any_length_takes_no_room(fw, text):
-    fw.fn('ringnav_time', C.c_int, C.c_char_p)(text)
+@pytest.mark.parametrize('text, seconds', [
+    (b'2x and then a long note about how the chorus goes', 2), (b'1' * 18, 0), (b'0' * 5000 + b':01', 1), (b':' * 5000, 0),
+    (b'2147483647', FAR), (b'2147483648', 0), (b'4294967297', 0), (b'18446744073709551617', 0),
+    (b'596523:14:07', FAR), (b'596523:14:08', 0), (b'596524:00:00', 0), (b'35791395:00', 0)])
+def test_a_time_of_any_length_gives_seconds_in_range_or_zero(fw, text, seconds):
+    assert fw.fn('ringnav_time', C.c_int, C.c_char_p)(text) == seconds
     assert not fw.calls()
 
 
