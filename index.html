@@ -200,7 +200,6 @@ h3 { font-size: 19px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 6px
   .dse-overview { border-top: 1px solid #34363e; padding-top: 16px; }
 }
 @media (max-width: 420px) {
-  #dsp .head p:not(.kick) { font-size: 18px; }
   .dsp-link { font-size: 14px; gap: 12px; }
 }
 
@@ -568,12 +567,11 @@ html:lang(ar) { letter-spacing: normal; }
   <section id="dsp" aria-labelledby="dsp-title">
     <div class="head reveal">
       <h2 id="dsp-title" data-t="dsp">Advanced DSP</h2>
-      <p data-t="dspText">Let the chorus open up while the singer stays in place.</p>
     </div>
     <div class="listening reveal">
       <div class="sound-field">
         <div class="phones">
-          <span class="dse"><svg width="18" height="18" viewBox="0 0 14 14" aria-hidden="true"><path d="M1 5.5v3M4 3v8M7 .9v12.2M10 3v8M13 5.5v3"/></svg>Diamond Sound Engine</span>
+          <a class="dse" href="https://diamondbond.github.io/dse/"><img src="img/dse.svg" width="24" height="24" alt="">DSE</a>
           <span><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16v-4a9 9 0 0 1 18 0v4M3 15a2 2 0 0 1 2-2h2v8H5a2 2 0 0 1-2-2zm18 0a2 2 0 0 0-2-2h-2v8h2a2 2 0 0 0 2-2z"/></svg><span data-t="dspPhones">Headphones &amp; IEMs</span></span>
         </div>
         <canvas id="field" width="960" height="440" aria-hidden="true"></canvas>
