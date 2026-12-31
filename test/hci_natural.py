@@ -47,6 +47,10 @@ def setup():
     h[18:26] = bytes(8)
     (aud/'headers.flac').write_bytes(h)
     g = bytes((aud/'a.flac').read_bytes()[:42])          # the same with a good rate and length, and the last-block bit
+    # b's first second joined to a song of another rate and width
+    for name, args in ('first', ['-t', '1']), ('high', ['-ar', '96000', '-sample_fmt', 's32']):
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', aud/'b.wav', *args, '-c:a', 'flac', aud/f'{name}.flac'], check=True)
+    (aud/'joined.flac').write_bytes((aud/'first.flac').read_bytes() + (aud/'high.flac').read_bytes())
     (aud/'headers2.flac').write_bytes(g[:4] + bytes([g[4] | 0x80]) + g[5:])
     # a.flac with STREAMINFO's total samples halved: a header that understates the length
     b = bytearray((aud/'a.flac').read_bytes())
@@ -837,6 +841,7 @@ if __name__ == '__main__':
     exit_apart()
     metadata_cut()
     music_info_no_stream()
+    check(bytes(damaged('joined.flac').pcm[:RATE * 4]) == source('b')[:RATE * 4], 'joined.flac: its first song whole')
     eq_enable_no_stream()
     next_whole('x.wma', 8)  # float stereo
     next_whole('bigmeta.flac')

@@ -1822,6 +1822,27 @@ def validate_assets(directory):
     # Lossy gapless: the window's room and the kept edit list.
     from peq import LAVF_PRIV, MOV_EDITS
     gates += [fileoff(old, a) for a, _, _ in (LAVF_PRIV, MOV_EDITS)]
+    from peq import FLAC_JOINED
+    gates += [fileoff(old, a) for a, _, _ in FLAC_JOINED]
+    assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in FLAC_JOINED] == [v for _, _, v in FLAC_JOINED]
+    # flac_parse's choice of a header, run on chains of every mix of scores: stock's, but for the best of those that score 0 or less
+    # when nothing was read, unless it's the flush at the end
+    from itertools import product
+    from unicorn.mips_const import UC_MIPS_REG_S1, UC_MIPS_REG_S2, UC_MIPS_REG_S3, UC_MIPS_REG_S7, UC_MIPS_REG_V0
+    from mips import machine
+    parsers, context, at = [machine(image, 0x2000000) for image in (old, new)], 0x2000000, lambda i: 0x2000100 + 64 * i
+    for scores in (s for n in range(4) for s in product((-11, -4, 0, 3, 10), repeat=n)):
+        for taken, size in product((0, 1), repeat=2):
+            chosen = []
+            for u in parsers:
+                u.mem_write(context, bytes(0x400))
+                for i, score in enumerate(scores):
+                    u.mem_write(at(i) + 8, struct.pack('<i', score)), u.mem_write(at(i) + 0x38, struct.pack('<I', at(i + 1) if i + 1 < len(scores) else 0))
+                for reg, v in (UC_MIPS_REG_V0, at(0) if scores else 0), (UC_MIPS_REG_S1, 4096 + taken), (UC_MIPS_REG_S2, 4096), (UC_MIPS_REG_S3, size), (UC_MIPS_REG_S7, context): u.reg_write(reg, v)
+                u.emu_start(0x5b7138, 0x5b7178, count=1000)
+                chosen.append(struct.unpack('<I', u.mem_read(context + 12, 4))[0])
+            best = at(scores.index(max(scores))) if scores else 0
+            assert chosen == ([best, best] if scores and max(scores) > 0 else [0, 0 if taken or not size else best]), (scores, taken, size)
     assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in (LAVF_PRIV, MOV_EDITS)] == [LAVF_PRIV[2], MOV_EDITS[2]]
     from peq import DSD_LENGTHS
     gates += [fileoff(old, a) for a, _, _ in DSD_LENGTHS]

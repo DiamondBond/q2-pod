@@ -1671,6 +1671,10 @@ Natural routes, which stamp nothing:
 
 ponytail: compared with the former 130 ms sleep, a wired PCM start adds 270 ms and a scrub adds 120 ms. A stamp left unspent under 5 s (a refused Next, a press that opened paused, a seek while paused, whose word stock's paused `player_seek_time` leaves, a press and a track under 5 s) gives a natural reopen one 400 ms gap, at most one per word; a per-file stamp would close that. A rapid double Next can spend its word on the first init, so the last track keeps the old cut. Stock's cut stays on A-B Repeat's loop, Resume Songs' jump (a list pick's too, though its start waits), a phone's seek, Next on an online queue, a Memory Playback boot and stock's View Queue row. q2video (a station's and a source app's sink) doesn't go through hciplayer and keeps the cut. Changing output format can still pop.
 
+## Joined FLACs
+
+FFmpeg's FLAC parser (`flac_parse`, `0x5b6d00`) holds up to ten frame headers and picks the one that fits best with those around it and with the last frame it gave. Only a score above 0 counted. Where one song is joined to another in a file, of another rate and width, every header of the second scores under 0. With ten held the parser reads no more, so it took no bytes, gave no frame and was called again for ever: silence, a full load, and the queue stood still. `FLAC_JOINED` in `tools/peq.py` takes the best of the ten whatever its score when nothing was read, as FFmpeg does since 2018. Any other choice is as before.
+
 ## Unpause
 
 **The fault.** `soc_aic.ko`'s `aic_dma_trigger` sends `PAUSE_RELEASE` to `audio_dma_start`, which starts the DMA at its first descriptor, the ring's base, and `PAUSE_PUSH` to `audio_dma_stop` (the `audio_dma_pause_push` and `_release` it exports are unused). So `snd_pcm_pause(0)` skipped what the ring still held: `hw_ptr` jumped to the next wrap. And demo's pause fades first: `player_play_pause` (`0x523ed0`) calls `mclSetMute(2)` (`0x5c2fe4`), whose driver steps the volume down over about 180 ms and then raises the mute line, sleeps 150 ms and only then calls `mclSetPause`, so the DMA runs 330-365 ms under the fade and the closed line.
