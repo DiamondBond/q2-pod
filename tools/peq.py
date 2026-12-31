@@ -23,6 +23,17 @@ STREAM_HOOKS = ((0x4c2570, jal(0xadd130), 'hci_stream_header'),
                 (0x4a62f4, 0x8e42b270, 'hci_stream_end'))
 STREAM_WORDS = ((0x4a62f8, 0x8c420014, 0x8e040018),  # lw $a0,0x18($s0) passes the stream type in the delay slot
                 (0x4a635c, 0x1622ffe6, 0x1622ffe5))  # include the call on every retry
+# The stream list open_stream_full (0x4a5af8) looks an address up in: http, https (FFmpeg's) and files, where stock went on to MMS, RTMP,
+# RTSP, RTP, UDP, FTP, PNM and more (docs/internals.md#addresses). A zero ends the list, and an entry's schemes.
+ADDRESSES = ((0x8a4a9c, 0x008a8bc0, 0x008a9590),  # MMS -> the second http entry
+             (0x8a4aa0, 0x008a9590, 0x008a66b0),  # -> FFmpeg's
+             (0x8a4aa4, 0x008a7f50, 0x008a5300),  # MPlayer's own net stream -> files
+             (0x8a4aa8, 0x008a9e64, 0),           # PNM -> the end
+             (0x8a4ca4, 0x008a4c84, 0),           # Blu-ray, loaded by address (0x4a5acc): no scheme
+             (0x8a95f0, 0x008a8f08, 0),           # the first http entry's: unsv, icyx, noicyx
+             (0x8a95ac, 0x008a953c, 0),           # the second's: pnm, mms, mmsu, mmst, rtsp
+             (0x8a66c4, 0x008a5cb4, 0x008a0684),  # FFmpeg's: ffmpeg, rtmp, rtsp, https -> https
+             (0x8a66c8, 0x008a669c, 0))
 # The audio demuxer's seek slot (demuxer_desc_audio at 0x8a1230) holds demux_audio_seek; see docs/internals.md.
 SEEK_SLOT, STOCK_SEEK = 0x8a125c, 0x48dd5c
 # demux_audio_open's calls to the ID3v2 frame walker (0x48f260) that feeds ReplayGain; see docs/internals.md.
@@ -465,6 +476,8 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
     patch_word(data, RS_OPEN_SLOT, RS_OPEN, ps['rs_open'], 'Resampler open slot')
     patch_word(data, AO_INIT_SLOT, AO_INIT, ps['ao_init'], 'Output init slot')
     patch_word(data, AO_UNINIT_SLOT, AO_UNINIT, ps['ao_uninit'], 'Output uninit slot')
+    for a, s, v in ADDRESSES:
+        patch_word(data, a, s, v, 'an address no song has')
     patch_word(data, MP3_ALLOC, jal(0xadc620), jal(ps['mp3_private_alloc']), 'MP3 gapless private state')
     patch_word(data, MP3_FILTER, jal(0x44d840), jal(ps['mp3_filter_entry']), 'MP3 gapless PCM')
     for a, s, v in FLAC_JOINED:

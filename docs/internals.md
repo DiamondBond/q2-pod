@@ -1787,6 +1787,12 @@ The thread and the cold path do run `demux_open` at once; stock's mutex `0xd41f7
 
 `ponytail:` a thread that publishes just before the cold path's clear leaves its context unfreed until the next preload overwrites it, as `mcl-closegapless` does in stock (a file handle). That close is reachable: Gapless off in the 6 s before a song's end adds one open file each time, for the boot (8 to 26 fds over 20 closes), and so may demo's other `close_preload()` sites; Next and Previous don't send it. Under MQA decode the main thread has cleared `0xb121b0`, so a stale thread's decoder isn't uninitialised. `0x42aa0c` has no decoder uninit, so each lost preload may leak the decoder, as stock's close sites do: not measured. A preload racing a cold start can hit `avcodec_open2`'s "Insufficient thread locking" (read from the code, not seen). In a narrow window with no `mcl-stop` before it, `mp_msg("Failed to open %s.\n", -1)` at `0x4a5e0c` faults on `strlen(-1)` (`pc=0x60580038`, in the emulator): stock's, and left.
 
+## Addresses
+
+Any `scheme://` hciplayer is given goes through MPlayer's stream list (`0x8a4a98`), which knew MMS, RTMP, RTSP, RTP, UDP, FTP, PNM, Blu-ray and more: old network code of MPlayer's and FFmpeg's that reads a server's replies as root. Nothing on the Q2 plays from them. Tidal, Baidu, a card app's queue and SyncLink give `http` or `https`, and Q2 Stations plays in its own FFmpeg. `ADDRESSES` in `tools/peq.py` cuts the list to `http`, `https` and files, in nine data words. Any other address fails to open, as a bad one always has.
+
+The MMS entry also took `http`, for a server that says its reply is a Windows Media stream. Such a song now goes to the plain `http` entry and is read as the WMA file it is.
+
 ## A FLAC seek near the end
 
 `mcl-seek` on a FLAC goes to stock's demuxer seek (`0x48dd5c`), which writes the target seconds to `0xb26690` (cleared when the file closes, `0x48c3b8`), estimates a byte position from the file's size, probes the first frame's time there (`0x48c3cc`), steps 64 KB at a time (`0xffff`), then scans for a frame's sync (`0x48e128`). The decoder is what makes it exact: `0x5b7dfc` fails any frame whose time is before the target. That time is frame number x this frame's block size / rate. Three faults.
