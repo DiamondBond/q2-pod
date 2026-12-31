@@ -2133,6 +2133,22 @@ def test_full_charge_once_lasts_until_this_cable_is_out(fw, st):
     assert usb.gpio == 1 and switch(once) == 'switch_off'
 
 
+def test_full_charge_once_ends_when_the_port_drives_something(fw, st):
+    from test_nav_hold import Battery, STOP_AT
+
+    ui, win, _, usb = dac_power(fw, cable=1, never=0)
+    once, battery = row(ui, win.children[0], 'Full Charge Once'), Battery(fw, ui, st)
+    g(fw, 'g_usbdet_value', 1)
+    fw.mock('switch_charge_enable', lambda on, *_: usb.charge(on))
+    battery.poll(STOP_AT)
+    click(ui, once)
+    battery.poll(STOP_AT, state=0)
+    assert switch(once) == 'switch_on'
+    g(fw, 'g_last_otgid', 1)
+    battery.poll(STOP_AT)
+    assert switch(once) == 'switch_off' and not st('charge_once').value
+
+
 def test_usb_dac_charging_cycles_off_on_never_and_drives_the_pin_at_once(fw):
     ui, win, dac, q = dac_power(fw, cable=1, never=0)  # Audio and DAC, a wall adapter: no host, no DAC screen
     assert ui.text(label_of(dac)) == 'USB DAC Charging: Off' and q.gpio == 0
