@@ -1804,108 +1804,33 @@ def validate_assets(directory):
     words = (*STREAM_WORDS, *EQ_RATE_GATES, *MIXER_WORDS, VOLUME_FLOAT, PCM16_SCALE, MQA_OFF, *USB_BUFFER, *PRELOAD_FAIL_STORES, *STOP_NOPS, *SEEK_WORDS, *FLAC_META_EOF, *MEDIA_INFO_NULL)
     gates = [fileoff(old, a) for a in (*(a for a, _, _ in (*words, *STREAM_HOOKS, *DAC_RELEASE, *PROBE_STOP, *STOP_SITES, *STOP_STORES, STOP_FILL, *PRELOAD_CLOSE, FORCED_EOF, EXIT_HOLD, PRELOAD_PUBLISH, PRELOAD_FAILED, COLD_CLEAR, FLAC_GATE, SEEK_PACKET, SEEK_NOSYNC)), *ID3_CALLS, MP3_ALLOC, MP3_FILTER, MP3_READ,
                                        IDLE_WAIT[0], PAUSE_WAIT[0], CMD_DONE[0], MIXER_VOLUME[0], PCM16[0])]
-    from peq import OLD_READERS
-    gates += [fileoff(old, a) for a, _, _ in OLD_READERS]
-    assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in OLD_READERS] == [v for _, _, v in OLD_READERS]
     # The FLAC fast paths (tools/peq.py flac_words, on by default) patch hciplayer's sync calls and LPC/output pointers.
     from peq import flac_words
     ps = symbols(directory/'peq'/'peq.elf')
     flac = flac_words(True, ps)
-    from peq import OGG_HEADERS
-    gates += [fileoff(old, a) for a, _, _ in OGG_HEADERS]
-    assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in OGG_HEADERS] == [v for _, _, v in OGG_HEADERS]
     gates += [fileoff(old, a) for a, _, _ in flac]
-    # Its stream list: each address, looked up by open_stream_full as it is, goes to the entry's open that plays it, or to none.
-    from peq import ADDRESSES
-    from player_streams import opens
-    assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in ADDRESSES] == [v for _, _, v in ADDRESSES]
-    for url, want in {'http://a/x.mp3': [0x4c15f4, 0x4c1730], 'http_proxy://a:80/http://b/x': [0x4c15f4, 0x4c1730], 'https://a/x.flac': [0x4b1880],
-                      '/mnt/mmc/a:b/x.flac': [0x4aa5b0], 'file:///mnt/mmc/x.mp3': [0x4aa5b0]}.items():
-        assert opens(new, url) == want and set(want) <= set(opens(old, url)), url
-    for scheme in 'bd mms mmsu mmst mmsh mmshttp MMS unsv icyx noicyx pnm rtsp rtp udp ftp mpst ffmpeg rtmp cue null mf'.split():
-        assert opens(old, scheme + '://a/x') and not opens(new, scheme + '://a/x'), scheme
     # The entry's lui and addiu of main, now guarded_main's, whose object is one that has the stack guard.
     from peq import MAIN_HI, MAIN_LO
-    from peq import SACD_OPEN
-    gates += [fileoff(old, a) for a, _, _ in SACD_OPEN]
-    assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in SACD_OPEN] == [jal(ps[v]) if isinstance(v, str) else v for _, _, v in SACD_OPEN]
     gates += [fileoff(old, a) for a, _ in (MAIN_HI, MAIN_LO)]
-    from peq import DECODERS_OUT
-    gates += [fileoff(old, a) for a, _, _ in DECODERS_OUT]
-    assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in DECODERS_OUT] == [v for _, _, v in DECODERS_OUT]
-    # avcodec_register_all, run: every decoder a song needs is registered, in stock's order, and only the listed ones are gone.
-    from unicorn import UC_HOOK_CODE
-    from unicorn.mips_const import UC_MIPS_REG_A0, UC_MIPS_REG_PC, UC_MIPS_REG_RA, UC_MIPS_REG_SP
-    from mips import machine
-    def decoders(image):
-        u, seen = machine(image, 0x2000000), []
-        def register(u, pc, size, _):
-            name = struct.unpack('<I', u.mem_read(struct.unpack('<I', u.mem_read(u.reg_read(UC_MIPS_REG_A0), 4))[0], 4))
-            seen.append((u.reg_read(UC_MIPS_REG_RA) - 8, name))
-            u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
-        u.hook_add(UC_HOOK_CODE, register, begin=0x413490, end=0x413490)
-        u.reg_write(UC_MIPS_REG_SP, 0x2008000), u.reg_write(UC_MIPS_REG_RA, 0x2000000)
-        u.emu_start(0x57fdd0, 0x2000000, count=100000)
-        return seen
-    was, now = decoders(old), decoders(new)
-    assert len(was) == 153 and now == [d for d in was if d[0] not in {a for a, _, _ in DECODERS_OUT}] and len(now) == 69
     hi, lo = (struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _ in (MAIN_HI, MAIN_LO))
-    from peq import FORMATS_OUT, HLS_WEB
-    formats = (*FORMATS_OUT, *HLS_WEB)
-    gates += [fileoff(old, a) for a, _, _ in formats]
-    assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in formats] == [jal(ps[v]) if isinstance(v, str) else v for _, _, v in formats]
-    # lavf_hls: only a song from the web may be a playlist, and the network is started for that one alone
-    from mips import player as emulated, helpers, stub_calls, HEAP
-    u, begun = emulated(new), []
-    w, _, _, _, cstr, call = helpers(u)
-    stub_calls(u, (0x573300, ps['peq_lib_strncmp']), lambda at, a, b, n, _: begun.append(1) or 0 if at == 0x573300 else cstr(a)[:n] != cstr(b)[:n])
-    w(HEAP + 0x5c, HEAP + 0x100)
-    for url, web in {b'http://a/x.m3u8': 1, b'https://a/x': 1, b'/mnt/mmc/x.m4a': 0, b'/mnt/mmc/http/x.mp3': 0, b'file:///x.mp3': 0, b'': 0}.items():
-        begun.clear()
-        u.mem_write(HEAP + 0x100, url + b'\0')
-        assert (call(ps['lavf_hls'], HEAP), len(begun)) == (web, web), url
-    w(HEAP + 0x5c, 0)
-    assert not call(ps['lavf_hls'], HEAP)  # a song with no address
     assert (hi >> 16, lo >> 16) == (0x3c04, 0x2484) and (hi << 16) + ((lo & 0xffff ^ 0x8000) - 0x8000) & 0xffffffff == ps['guarded_main']
-    from peq import WEB_REPLIES
-    gates += [fileoff(old, a) for a, _, _ in WEB_REPLIES]
-    assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in WEB_REPLIES] == [v for _, _, v in WEB_REPLIES]
     assert '__stack_chk_fail' in run('readelf', '-sW', directory/'peq/peq_player.c.o')
-    # The FLAC reader's comments: their count is flac_comments'.
-    from peq import FLAC_COMMENTS
-    gates += [fileoff(old, a) for a, _, _ in FLAC_COMMENTS]
-    assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in FLAC_COMMENTS] == [jal(ps[v]) if isinstance(v, str) else v for _, _, v in FLAC_COMMENTS]
     # Lossy gapless: the window's room and the kept edit list.
     from peq import LAVF_PRIV, MOV_EDITS
-    from peq import WMA_SIZES
-    gates += [fileoff(old, a) for a, _, _ in WMA_SIZES]
-    assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in WMA_SIZES] == [v for _, _, v in WMA_SIZES]
     gates += [fileoff(old, a) for a, _, _ in (LAVF_PRIV, MOV_EDITS)]
-    from peq import FLAC_JOINED
-    gates += [fileoff(old, a) for a, _, _ in FLAC_JOINED]
-    assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in FLAC_JOINED] == [v for _, _, v in FLAC_JOINED]
-    # flac_parse's choice of a header, run on chains of every mix of scores: stock's, but for the best of those that score 0 or less
-    # when nothing was read, unless it's the flush at the end
-    from itertools import product
-    from unicorn.mips_const import UC_MIPS_REG_S1, UC_MIPS_REG_S2, UC_MIPS_REG_S3, UC_MIPS_REG_S7, UC_MIPS_REG_V0
-    from mips import machine
-    parsers, context, at = [machine(image, 0x2000000) for image in (old, new)], 0x2000000, lambda i: 0x2000100 + 64 * i
-    for scores in (s for n in range(4) for s in product((-11, -4, 0, 3, 10), repeat=n)):
-        for taken, size in product((0, 1), repeat=2):
-            chosen = []
-            for u in parsers:
-                u.mem_write(context, bytes(0x400))
-                for i, score in enumerate(scores):
-                    u.mem_write(at(i) + 8, struct.pack('<i', score)), u.mem_write(at(i) + 0x38, struct.pack('<I', at(i + 1) if i + 1 < len(scores) else 0))
-                for reg, v in (UC_MIPS_REG_V0, at(0) if scores else 0), (UC_MIPS_REG_S1, 4096 + taken), (UC_MIPS_REG_S2, 4096), (UC_MIPS_REG_S3, size), (UC_MIPS_REG_S7, context): u.reg_write(reg, v)
-                u.emu_start(0x5b7138, 0x5b7178, count=1000)
-                chosen.append(struct.unpack('<I', u.mem_read(context + 12, 4))[0])
-            best = at(scores.index(max(scores))) if scores else 0
-            assert chosen == ([best, best] if scores and max(scores) > 0 else [0, 0 if taken or not size else best]), (scores, taken, size)
     assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in (LAVF_PRIV, MOV_EDITS)] == [LAVF_PRIV[2], MOV_EDITS[2]]
-    from peq import DSD_LENGTHS
-    gates += [fileoff(old, a) for a, _, _ in DSD_LENGTHS]
-    assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in DSD_LENGTHS] == [jal(ps[v]) if isinstance(v, str) else v for _, _, v in DSD_LENGTHS]
+    from peq import ADDRESSES, WEB_REPLIES, DECODERS_OUT, FORMATS_OUT, OLD_READERS, HLS_WEB, DSD_LENGTHS, SACD_OPEN, FLAC_COMMENTS, FLAC_JOINED, OGG_HEADERS, WMA_SIZES
+    from player_streams import check_streams, check_registrations, check_flac_parser, check_dsd
+    for a, original_word, value in (*ADDRESSES, *WEB_REPLIES, *DECODERS_OUT, *FORMATS_OUT, *OLD_READERS, *HLS_WEB, *DSD_LENGTHS, *SACD_OPEN,
+                                    *FLAC_COMMENTS, *FLAC_JOINED, *OGG_HEADERS, *WMA_SIZES):
+        at = fileoff(old, a)
+        gates.append(at)
+        assert struct.unpack_from('<I', old, at)[0] == original_word, hex(a)
+        assert struct.unpack_from('<I', new, at)[0] == (jal(ps[value]) if isinstance(value, str) else value), hex(a)
+    check_streams(old, new, ps)
+    check_registrations(old, new, DECODERS_OUT, FORMATS_OUT)
+    check_flac_parser(old, new)
+    check_dsd(new, ps)
     differ = [i for i in range(0x3e40, 0x485250) if old[i] != new[i]]
     assert set(differ) <= {*range(off, off+4), *(i for g in gates for i in range(g, g+4))} and not any(new[off:off+4])
     assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in words] == [p for _, _, p in words]

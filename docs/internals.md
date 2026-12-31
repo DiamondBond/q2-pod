@@ -1707,7 +1707,7 @@ ponytail: the rewrite blocks the main thread for what doesn't fit the ALSA ring,
 
 ## MPlayer's old readers
 
-hciplayer asks its readers in turn whether a file is theirs, by content, whatever its name. libavformat reads MP4, M4A and RealAudio, and MPlayer has older readers of its own for both, further down the list. So those only ever saw a file libavformat had refused as damaged. They check less of it than libavformat does, and MPlayer has fixed faults in both since the version linked here (1.3.0). `OLD_READERS` in `tools/peq.py` makes both checks answer no. A damaged file then ends as any unreadable one does, with `{player-status\error}` and the prompt, and a good one still opens in libavformat.
+hciplayer tries its file readers by content. libavformat handles MP4 and M4A. Stock also tried older MPlayer readers for QuickTime and RealAudio after libavformat declined a file. `OLD_READERS` in `tools/peq.py` makes those two checks decline the file too. RealAudio is also absent from the [registered file formats](#file-formats).
 
 ## Large MP3s
 
@@ -1719,9 +1719,9 @@ The Xing header's 100-point table fixes that. The audio demuxer's descriptor (`0
 
 ## Decoders
 
-hciplayer has FFmpeg 3.0 (February 2016) linked in, without the fixes FFmpeg has made since, and it registered 153 sound decoders. A decoder is chosen by a tag inside the file, not by its name, so a `.wav`, `.aif`, `.m4a` or `.wma` could pick any of them, though more than half are for the sound of games, phones, RealAudio and old QuickTime. `DECODERS_OUT` in `tools/peq.py` leaves 84 out, by dropping their calls in `avcodec_register_all` (`0x57fdd0`). One of them, QDesign Music 2, wrote past its own tables on a damaged file.
+Stock hciplayer registers 153 FFmpeg 3.0 audio decoders. A tag inside a WAV, AIFF, M4A or WMA file can select a decoder even when its usual file extension is absent from the library. `DECODERS_OUT` in `tools/peq.py` skips 84 calls in `avcodec_register_all` (`0x57fdd0`), including decoders for game audio, RealAudio and older QuickTime codecs.
 
-The 69 that stay are the ones songs use: AAC, AC-3, ALAC, AMR, APE, DTS, DSD, E-AC-3, FLAC, GSM, MP1 to MP3, Opus, TAK, TrueSpeech, Vorbis, WavPack, WMA (all five), PCM of every width, and the ADPCM kinds found in WAV and AIFF files (Microsoft, IMA, Yamaha, G.722, G.726). A file in one of the others is reported as unsupported. `test/build.py` runs the function and compares the list with stock's.
+The 69 remaining decoders cover AAC, AC-3, ALAC, AMR, APE, DTS, DSD, E-AC-3, FLAC, GSM, MP1 to MP3, Opus, TAK, TrueSpeech, Vorbis, WavPack, the five WMA variants, PCM and common WAV and AIFF ADPCM codecs. The player reports other codecs as unsupported. `test/player_streams.py` runs the registration calls and checks the names and order against stock.
 
 ## Forced EOF
 
@@ -1741,7 +1741,7 @@ A DSF's header can't understate here: the same file with its sample count halved
 
 libavformat (FFmpeg 3.0, linked into hciplayer) knew 65 formats and tries all of them on a file's first bytes, whatever its name, so a file with a song's name could be opened as a game's sound, a subtitle list or a playlist. `FORMATS_OUT` in `tools/peq.py` leaves 45 out, by dropping their calls in `av_register_all` (`0x4cea40`). The 20 that stay are the songs' own (AAC in ADTS and LOAS, AC-3, AIFF, APE, ASF, DSF, DTS and DTS-HD, FLAC, DSDIFF, MP4, MP3, Ogg, S/PDIF, TAK, WAV and WavPack), and HLS with the MPEG-TS its parts come in.
 
-HLS is for an address only. Its playlist names more files, which libavformat opens by itself, so `lavf_check` (`0x4afdbc`) now asks `lavf_hls` (`patch/lavf_gapless.c`) whether the song's address begins with `http`. A playlist saved on the card under a song's name was opened too: it could send the player to any address, or, naming nothing it could open, keep it busy for ever. It is reported as unsupported now, like any other text.
+HLS playlists name other files that libavformat opens itself. Before it starts the network, `lavf_check` (`0x4afdbc`) calls `lavf_hls` in `patch/lavf_gapless.c`. This checks for an `http://` or `https://` scheme and the start of a host. A playlist on the card with a song's extension is reported as unsupported.
 
 ## Music info between songs
 
@@ -1805,7 +1805,7 @@ The thread and the cold path do run `demux_open` at once; stock's mutex `0xd41f7
 
 ## Addresses
 
-Any `scheme://` hciplayer is given goes through MPlayer's stream list (`0x8a4a98`), which knew MMS, RTMP, RTSP, RTP, UDP, FTP, PNM, Blu-ray and more: old network code of MPlayer's and FFmpeg's that reads a server's replies as root. Nothing on the Q2 plays from them. Tidal, Baidu, a card app's queue and SyncLink give `http` or `https`, and Q2 Stations plays in its own FFmpeg. `ADDRESSES` in `tools/peq.py` cuts the list to `http`, `https` and files, in nine data words. Any other address fails to open, as a bad one always has.
+MPlayer looks up addresses in its stream list (`0x8a4a98`). `ADDRESSES` in `tools/peq.py` keeps local paths, file URLs, HTTP (including MPlayer's `http_proxy` wrapper) and HTTPS. It drops unused transports such as MMS, RTMP, RTSP, RTP, UDP and FTP. Tidal, Baidu, a card app's queue and SyncLink can still supply HTTP and HTTPS songs.
 
 The MMS entry also took `http`, for a server that says its reply is a Windows Media stream. Such a song now goes to the plain `http` entry and is read as the WMA file it is.
 
@@ -1912,7 +1912,7 @@ A `Q2POD MQA` key left in `config.ini` is read by nothing. The library reads a f
 
 ## SACD images
 
-The vendor's reader of an SACD ISO (`0x478934`) keeps its tracks in tables of 32 and took the count from the disc's contents, a byte. A disc of more wrote past them, over the DSD converter's state. An image that ends before its contents, or whose contents name no track, gave it nothing to play, and it read from there all the same. `iso_open` (`patch/peq_player.c`, at the reader's call of its library's open) lowers the count to 32, and refuses an image with no track to play in the area it reads: the stereo one, or the multichannel one of a disc without. ponytail: tracks past the 32nd don't play; larger tables would move the reader's private block and every offset in it.
+The vendor's SACD ISO reader (`0x478934`) has room for 32 tracks. A larger count overwrote the DSD converter's state. `iso_open` in `patch/peq_player.c` selects the stereo area when present, otherwise the multichannel area. It limits the track count to 32 and to the number available in both the first and selected areas. It closes the image if the required contents are missing or there are no tracks. Tracks past the 32nd are unavailable.
 
 ## Crossfade
 

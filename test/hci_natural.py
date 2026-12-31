@@ -422,9 +422,11 @@ def damaged(name, never=()):
         p.e.send_cmd('{player-status\\request}')
         return b'error' in said or b'exit' in said
     check(p.until(ended, 5) and not reached, f'{name}: ends by itself: {bytes(said[-60:])} {reached[:1]}')
+    end = len(p.pcm)
     p.song('b.flac')
     p.settled(SECONDS + 4)
-    check(bytes(p.pcm[-N * 4:]) == source('b'), f'{name}: the next song whole')
+    check(len(p.pcm) >= end + N * 4 and bytes(p.pcm[-N * 4:]) == source('b'), f'{name}: the next song whole')
+    del p.pcm[end:]  # callers check only the first song's samples
     return p
 
 
@@ -934,7 +936,8 @@ if __name__ == '__main__':
     next_whole('x.wma', 8)  # float stereo
     for name in 'type', 'loop', 'small', 'voice', 'lossless', 'pro':
         damaged(f'{name}.wma')
-    check(damaged('plain.wma').frames() == damaged('video.wma').frames() > N, 'a WMA with a video stream sounds as without it')
+    plain = damaged('plain.wma').pcm
+    check(plain and plain == damaged('video.wma').pcm, 'a WMA with a video stream sounds as without it')
     next_whole('bigmeta.flac')
     for name, titles in ('good', 2), ('long', 1), ('past', 1), ('maker', 0), ('many', 1):
         flac_comments(name, titles)

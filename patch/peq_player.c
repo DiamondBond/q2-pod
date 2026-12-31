@@ -2289,8 +2289,8 @@ int hci_stream_end(int type) {
  * channels, whose packets are 4096 bytes. Null is the end of the file to all three callers. */
 void *dsd_convert(void *state, const unsigned char *in, const void *from, unsigned size, void *out,
                   unsigned *len) {
-    unsigned channels = in[5];
-    if (!from || !channels || channels > 8 || channels & (channels - 1)) return 0;
+    unsigned channels = in ? in[5] : 0;
+    if (!from || !channels || channels > 8 || (channels & (channels - 1))) return 0;
     size &= -channels;
     if (!size) return 0;
     return ((void *(*)(void *, const unsigned char *, const void *, unsigned, void *,
@@ -2307,10 +2307,15 @@ int dff_skip(void *demuxer, long long to) {
 /* libavformat's reader gets what that check refuses, and steps by the same sizes, inside a chunk by
  * that one's: none is more than what's left of the file. */
 unsigned long long iff_size(void *io) {
-    unsigned long long n = ((unsigned long long (*)(void *))0x4e403cu)(io); /* avio_rb64 */
-    long long left = ((long long (*)(void *))0x4dfcdcu)(io) - /* avio_size, avio_tell */
-                     ((long long (*)(void *, long long, int))0x4df8ccu)(io, 0, 1);
-    return left >= 0 && n > (unsigned long long)left ? (unsigned long long)left : n;
+    unsigned long long n = ((unsigned long long (*)(void *))0x4e403cu)(io);       /* avio_rb64 */
+    long long size = ((long long (*)(void *))0x4dfcdcu)(io);                      /* avio_size */
+    long long pos = ((long long (*)(void *, long long, int))0x4df8ccu)(io, 0, 1); /* avio_tell */
+    if (pos < 0) return 0;
+    if (size < 0) /* unknown length: the next position must still fit */
+        return n <= (unsigned long long)(0x7fffffffffffffffLL - pos) ? n : 0;
+    if (pos >= size) return 0;
+    unsigned long long left = (unsigned long long)(size - pos);
+    return n < left ? n : left;
 }
 
 /* A bad DSD file: the DSF and DFF checks (0x47ca34, 0x47a69c), past their magic, and the SACD ISO
@@ -2391,9 +2396,10 @@ __asm__(".set push\n.set noreorder\n"
 /* clang-format on */
 
 /* The SACD reader's open of an image (tools/peq.py SACD_OPEN): the library's handle, or null when
- * it has no tracks to play. An area (+0x64, 0x37f0 each, how many at +0x58) begins with a pointer
- * to its contents, whose byte 0x45 is the track count. The reader plays the stereo area (its number
- * at +0x50), or the multichannel one (+0x54) of a disc without, and takes the count from the first.
+ * it has no tracks to play. Each area's contents pointer is at +0x68 + index * 0x37f0, with the
+ * area count at +0x58. Byte 0x45 holds the track count. The reader plays the stereo area (its
+ * number at +0x50), or the multichannel one (+0x54) of a disc without, and takes the count from the
+ * first.
  */
 #define SACD_TRACKS 32 /* what the reader's tables hold */
 void *iso_open(void *demuxer, int parent) {
@@ -2401,12 +2407,14 @@ void *iso_open(void *demuxer, int parent) {
     if (!h) return 0;
     int i = AT(h, 0x50, int), tracks = 0;
     if (i < 0) i = AT(h, 0x54, int);
-    if (i >= 0 && i < AT(h, 0x58, int)) {
+    if (i >= 0 && i < 2 && i < AT(h, 0x58, int)) {
         unsigned char *first = AT(h, 0x68, unsigned char *),
                       *area = AT(h, 0x68 + i * 0x37f0, unsigned char *);
-        tracks = first[0x45] < area[0x45] ? first[0x45] : area[0x45];
-        if (tracks > SACD_TRACKS) tracks = SACD_TRACKS;
-        first[0x45] = area[0x45] = (unsigned char)tracks;
+        if (first && area) {
+            tracks = first[0x45] < area[0x45] ? first[0x45] : area[0x45];
+            if (tracks > SACD_TRACKS) tracks = SACD_TRACKS;
+            first[0x45] = area[0x45] = (unsigned char)tracks;
+        }
     }
     if (tracks) return h;
     ((void (*)(void *))0x46a380u)(h); /* the library's close */

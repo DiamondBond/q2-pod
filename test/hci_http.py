@@ -112,7 +112,8 @@ if __name__ == '__main__':
             '/closed': reply('audio/mpeg', b'A' * 10, zipped, length=100000),
             '/below': playlist('chunks', 'minus'),
             '/minus': minus('X: ' + 'A' * (4096 - len(minus('X: \r\n'))) + '\r\n') + b'A' * 70000}
-    whole, _ = Web(site).play('a.mp3')
+    whole, done = Web(site).play('a.mp3')
+    assert done and len(whole) == SECONDS * RATE * 4, 'the complete local reference song must play'
     for name in '/a.mp3', '/moved.mp3', '/list':
         e = Web(site)
         pcm, done = e.play('http://127.0.0.1' + name)

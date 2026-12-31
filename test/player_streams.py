@@ -1,14 +1,15 @@
-"""hciplayer's stream lookup for test/build.py: the open function of each entry open_stream_full finds for an address, in turn."""
+"""Run the installed player's stream lookup, format registration and FLAC parser for test/build.py."""
 import struct
 from unicorn import UC_HOOK_CODE
 from unicorn.mips_const import UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_PC, UC_MIPS_REG_RA, UC_MIPS_REG_S1, UC_MIPS_REG_SP, UC_MIPS_REG_V0
-from mips import machine
+from mips import machine, player, helpers, stub_calls, HEAP, STACK
 
 LOOKUP, FOUND, NEXT, NONE = 0x4a5a80, 0x4a5bb0, 0x4a5b94, 0x4a5ba4  # open_stream_full: an entry in $s1 knows the scheme; the next one; no more
 STRSTR, STRLEN, STRNCMP = 0xadc3d0, 0xadc690, 0xadc470
 
 
 def opens(image, url):
+    """The open function of each entry open_stream_full finds for an address, in turn."""
     u, found = machine(image, 0x2000000), []
     u.mem_write(0x2001000, url.encode() + b'\0')
     def text(at):
@@ -31,3 +32,98 @@ def opens(image, url):
     u.emu_start(LOOKUP, NONE, count=100000)
     assert u.reg_read(UC_MIPS_REG_PC) == NONE
     return found
+
+
+def check_streams(old, new, ps):
+    for url, want in {'http://a/x.mp3': [0x4c15f4, 0x4c1730], 'http_proxy://a:80/http://b/x': [0x4c15f4, 0x4c1730], 'https://a/x.flac': [0x4b1880],
+                      '/mnt/mmc/a:b/x.flac': [0x4aa5b0], 'file:///mnt/mmc/x.mp3': [0x4aa5b0]}.items():
+        assert opens(new, url) == want and set(want) <= set(opens(old, url)), url
+    for scheme in 'bd mms mmsu mmst mmsh mmshttp MMS unsv icyx noicyx pnm rtsp rtp udp ftp mpst ffmpeg rtmp cue null mf'.split():
+        assert opens(old, scheme + '://a/x') and not opens(new, scheme + '://a/x'), scheme
+    # lavf_hls: only a song from the web may be a playlist, and the network is started for that one alone
+    u, begun = player(new), []
+    w, _, _, _, cstr, call = helpers(u)
+    stub_calls(u, (0x573300, ps['peq_lib_strncasecmp']), lambda at, a, b, n, _: begun.append(1) or 0 if at == 0x573300 else cstr(a)[:n].lower() != cstr(b)[:n].lower())
+    w(HEAP + 0x5c, HEAP + 0x100)
+    for url, web in {b'http://a/x.m3u8': 1, b'https://a/x': 1, b'HTTPS://a/x': 1, b'/mnt/mmc/x.m4a': 0, b'/mnt/mmc/http/x.mp3': 0, b'file:///x.mp3': 0,
+                     b'http.m3u8': 0, b'httpx://a/x': 0, b'http://': 0, b'https:///x': 0, b'http://?x': 0, b'http://#x': 0, b'': 0}.items():
+        begun.clear()
+        u.mem_write(HEAP + 0x100, url + b'\0')
+        assert (call(ps['lavf_hls'], HEAP), len(begun)) == (web, web), url
+    w(HEAP + 0x5c, 0)
+    begun.clear()
+    assert not call(ps['lavf_hls'], HEAP) and not call(ps['lavf_hls'], 0) and not begun
+
+
+def check_registrations(old, new, decoders_out, formats_out):
+    """The stock registration calls in order, minus the removed ones. Check the retained names as well as the call sites."""
+    def registered(image, decoders):
+        u, seen = player(image), []
+        _, read, _, _, cstr, call = helpers(u)
+        def register(address, entry, *_):
+            seen.append((u.reg_read(UC_MIPS_REG_RA) - 8, cstr(read(entry)).decode()))
+            return 0
+        stub_calls(u, (0x413490 if decoders else 0x4f3e28,), register)
+        if decoders:
+            call(0x57fdd0)  # avcodec_register_all
+        else:
+            u.reg_write(UC_MIPS_REG_SP, STACK)
+            u.emu_start(0x4cea6c, 0x4dcea0, count=100000)  # av_register_all, up to its first protocol registration
+            assert u.reg_read(UC_MIPS_REG_PC) == 0x4dcea0
+        return seen
+    for decoders, edits, count in ((True, decoders_out, 69), (False, formats_out, 20)):
+        was, now = (registered(image, decoders) for image in (old, new))
+        removed = {a for a, _, _ in edits}
+        assert len(now) == count and len(was) == count + len(removed)
+        assert now == [d for d in was if d[0] not in removed]
+        names = {name for _, name in now}
+        if decoders:
+            assert set('aac alac ape ac3 dca dsd_lsbf dsd_msbf flac mp2 mp3 opus pcm_s16le tak vorbis wavpack wmav1 wmav2 wmapro wmalossless wmavoice'.split()) <= names
+        else:
+            assert names == set('aac ac3 aiff ape asf dsf dts dtshd flac hls,applehttp iff loas mov,mp4,m4a,3gp,3g2,mj2 mp3 mpegts ogg spdif tak wav wv'.split())
+
+
+def check_dsd(new, ps):
+    """The library may have no size for a web stream, or return an SACD handle with an incomplete area."""
+    from unicorn.mips_const import UC_MIPS_REG_V1
+    u = player(new)
+    w, _, _, _, _, call = helpers(u)
+    def reply(address, *_):
+        value = {0x4e403c: chunk, 0x4dfcdc: size, 0x4df8cc: pos}[address]
+        u.reg_write(UC_MIPS_REG_V1, (value >> 32) & 0xffffffff)
+        return value
+    stub_calls(u, (0x4e403c, 0x4dfcdc, 0x4df8cc), reply)
+    for chunk, size, pos, want in ((12, 100, 99, 1), (12, 100, 101, 0), (12, 100, -1, 0), (12, -1, 99, 12),
+                                   (1 << 34, 1 << 35, 30, 1 << 34), (1 << 63, -1, 30, 0)):
+        low = call(ps['iff_size'], HEAP)
+        assert low | u.reg_read(UC_MIPS_REG_V1) << 32 == want, (chunk, size, pos)
+    first, second, closed = HEAP + 0x8000, HEAP + 0x9000, []
+    stub_calls(u, (0x46a500, 0x46a380), lambda at, handle, *_: HEAP if at == 0x46a500 else closed.append(handle) or 0)
+    for index, a, b, want in ((1, first, second, 5), (1, first, 0, 0), (1, 0, second, 0), (2, first, second, 0)):
+        w(HEAP + 0x50, 0xffffffff, index, 2)
+        w(HEAP + 0x68, a), w(HEAP + 0x68 + 0x37f0, b)
+        u.mem_write(first + 0x45, b'\x08'), u.mem_write(second + 0x45, b'\x05')
+        closed.clear()
+        assert call(ps['iso_open'], 0, 0) == (HEAP if want else 0)
+        assert closed == ([] if want else [HEAP])
+        if want: assert u.mem_read(first + 0x45, 1) == u.mem_read(second + 0x45, 1) == bytes([want])
+
+
+def check_flac_parser(old, new):
+    # flac_parse's choice of a header, run on chains of every mix of scores: stock's, but for the best of those that score 0 or less
+    # when nothing was read, unless it's the flush at the end
+    from itertools import product
+    from unicorn.mips_const import UC_MIPS_REG_S1, UC_MIPS_REG_S2, UC_MIPS_REG_S3, UC_MIPS_REG_S7, UC_MIPS_REG_V0
+    parsers, context, at = [machine(image, 0x2000000) for image in (old, new)], 0x2000000, lambda i: 0x2000100 + 64 * i
+    for scores in (s for n in range(4) for s in product((-11, -4, 0, 3, 10), repeat=n)):
+        for taken, size in product((0, 1), repeat=2):
+            chosen = []
+            for u in parsers:
+                u.mem_write(context, bytes(0x400))
+                for i, score in enumerate(scores):
+                    u.mem_write(at(i) + 8, struct.pack('<i', score)), u.mem_write(at(i) + 0x38, struct.pack('<I', at(i + 1) if i + 1 < len(scores) else 0))
+                for reg, v in (UC_MIPS_REG_V0, at(0) if scores else 0), (UC_MIPS_REG_S1, 4096 + taken), (UC_MIPS_REG_S2, 4096), (UC_MIPS_REG_S3, size), (UC_MIPS_REG_S7, context): u.reg_write(reg, v)
+                u.emu_start(0x5b7138, 0x5b7178, count=1000)
+                chosen.append(struct.unpack('<I', u.mem_read(context + 12, 4))[0])
+            best = at(scores.index(max(scores))) if scores else 0
+            assert chosen == ([best, best] if scores and max(scores) > 0 else [0, 0 if taken or not size else best]), (scores, taken, size)

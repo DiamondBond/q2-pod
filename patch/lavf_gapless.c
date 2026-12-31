@@ -20,8 +20,15 @@
  * and what it names, by itself. Only when the song's address is a web one: a file on the card is a
  * song or nothing. */
 int lavf_hls(void *stream) {
-    const char *url = AT(stream, 0x5c, const char *);
-    if (!url || strncmp(url, "http", 4)) return 0;
+    const char *url = stream ? AT(stream, 0x5c, const char *) : 0;
+    if (!url) return 0;
+    if (!strncasecmp(url, "http://", 7))
+        url += 7;
+    else if (!strncasecmp(url, "https://", 8))
+        url += 8;
+    else
+        return 0;
+    if (*url <= ' ' || *url == '/' || *url == '?' || *url == '#') return 0;
     NETWORK_INIT();
     return 1;
 }

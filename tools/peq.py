@@ -519,15 +519,14 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
                       '*(.MIPS.abiflags) *(.reginfo) } }')
     jal_hooks = (*STREAM_HOOKS, *DAC_RELEASE, MIXER_VOLUME, PCM16, PRELOAD_FAILED, FORCED_EOF, EXIT_HOLD, *STOP_SITES, *STOP_STORES, COLD_CLEAR)
     j_hooks = (*PROBE_STOP, PRELOAD_PUBLISH, STOP_FILL, *PRELOAD_CLOSE, FLAC_GATE, SEEK_PACKET, SEEK_NOSYNC)
+    readers = (*ADDRESSES, *WEB_REPLIES, *DECODERS_OUT, *FORMATS_OUT, *OLD_READERS, *HLS_WEB, *DSD_LENGTHS, *SACD_OPEN,
+               *FLAC_COMMENTS, *FLAC_JOINED, *OGG_HEADERS, *WMA_SIZES)
     run('ld.lld', '-m', 'elf32ltsmip', '--gc-sections', '-T', script, '-e', 'peq_open', '--undefined=mp3_seek', '--undefined=id3_gain',
         '--undefined=mp3_private_alloc', '--undefined=mp3_filter_entry', '--undefined=mp3_close', '--undefined=mp3_read', '--undefined=mp3_fill',
-        '--undefined=lavf_hls',
         '--undefined=hci_idle_wait', '--undefined=guarded_main', f'--defsym=stock_main_trampoline={MAIN:#x}',
-        '--undefined=dsd_convert', '--undefined=dff_skip', '--undefined=iff_size',
         '--undefined=hci_pause_wait', '--undefined=hci_command', '--undefined=rs_open', '--undefined=ao_init', '--undefined=ao_uninit',
-        '--undefined=flac_comments',
         *(f'--undefined={name}' for _, _, name in (*jal_hooks, *j_hooks)),
-        '--undefined=iso_open',
+        *(f'--undefined={name}' for name in sorted({v for _, _, v in readers if isinstance(v, str)})),
         *(f'--undefined={symbol}' for symbol in FLAC_EXPORTS if flac_fast_paths),
         *objects, '-o', out/'peq.elf')
     run('llvm-objcopy', '-O', 'binary', '-R', '.data', out/'peq.elf', out/'peq.bin')
@@ -538,8 +537,6 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
     off = fileoff(raw, EQ_OPEN_SLOT)
     data[off:off+4] = struct.pack('<I', ps['peq_open'])
     patch_word(data, VBR_SCAN, 0x144008a8, 0, 'VBR scan')  # bnez $v0, 0x492990 -> nop
-    for a, s, v in WMA_SIZES:
-        patch_word(data, a, s, v, 'WMA sizes')
     patch_word(data, *PAUSE_WAIT, jal(ps['hci_pause_wait']), 'pause loop waits for a command')
     patch_word(data, *CMD_DONE, jal(ps['hci_command']), 'a command wakes the idle and pause loops')
     patch_word(data, *IDLE_WAIT, jal(ps['hci_idle_wait']), 'idle loop waits on the play flag')
@@ -553,36 +550,18 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
                     *STREAM_WORDS, *MEDIA_INFO_NULL, LAVF_PRIV, MOV_EDITS, VOLUME_FLOAT, PCM16_SCALE):
         patch_word(data, a, s, v, 'player word')
     patch_word(data, SEEK_SLOT, STOCK_SEEK, ps['mp3_seek'], 'Audio demuxer seek slot')
-    for a, s, v in OLD_READERS:
-        patch_word(data, a, s, v, 'readers no song needs')
     patch_word(data, RS_OPEN_SLOT, RS_OPEN, ps['rs_open'], 'Resampler open slot')
-    for a, s, v in DECODERS_OUT:
-        patch_word(data, a, s, v, 'a decoder no song needs')
     patch_word(data, AO_INIT_SLOT, AO_INIT, ps['ao_init'], 'Output init slot')
-    for a, s, v in (*FORMATS_OUT, *HLS_WEB):
-        patch_word(data, a, s, jal(ps[v]) if isinstance(v, str) else v, 'a format no song needs')
     patch_word(data, AO_UNINIT_SLOT, AO_UNINIT, ps['ao_uninit'], 'Output uninit slot')
-    for a, s, v in ADDRESSES:
-        patch_word(data, a, s, v, 'an address no song has')
     patch_word(data, MP3_ALLOC, jal(0xadc620), jal(ps['mp3_private_alloc']), 'MP3 gapless private state')
-    for a, s, v in WEB_REPLIES:
-        patch_word(data, a, s, v, 'a web server reply')
     patch_word(data, MP3_FILTER, jal(0x44d840), jal(ps['mp3_filter_entry']), 'MP3 gapless PCM')
-    for a, s, v in FLAC_JOINED:
-        patch_word(data, a, s, v, 'FLAC frame choice')
     patch_word(data, MP3_CLOSE, 0x48c394, ps['mp3_close'], 'MP3 gapless cleanup')
-    for a, s, v in DSD_LENGTHS:
-        patch_word(data, a, s, jal(ps[v]) if isinstance(v, str) else v, 'DSD lengths')
     patch_word(data, MP3_READ, jal(DEMUX_READ), jal(ps['mp3_read']), 'MP3 last frame')
-    for a, s, v in SACD_OPEN:
-        patch_word(data, a, s, jal(ps[v]) if isinstance(v, str) else v, 'SACD contents')
     patch_word(data, MP3_FILL, DEMUX_FILL, ps['mp3_fill'], 'MP3 tail tags')
-    for a, s, v in OGG_HEADERS:
-        patch_word(data, a, s, v, 'Ogg headers')
     for address in ID3_CALLS:
         patch_word(data, address, jal(STOCK_ID3), jal(ps['id3_gain']), 'MP3 ReplayGain')
-    for a, s, v in FLAC_COMMENTS:
-        patch_word(data, a, s, jal(ps[v]) if isinstance(v, str) else v, 'FLAC comments')
+    for a, s, v in readers:
+        patch_word(data, a, s, jal(ps[v]) if isinstance(v, str) else v, 'stream or file reader')
     for address, stock, patched in flac_words(flac_fast_paths, ps):
         patch_word(data, address, stock, patched, 'FLAC fast path')
     append_payload(data, payload, PLAYER_BASE, 'player', (ps['__data'], (out/'peq.data').read_bytes(), ps['__end']-ps['__data']))
