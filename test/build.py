@@ -1844,6 +1844,22 @@ def validate_assets(directory):
     was, now = decoders(old), decoders(new)
     assert len(was) == 153 and now == [d for d in was if d[0] not in {a for a, _, _ in DECODERS_OUT}] and len(now) == 69
     hi, lo = (struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _ in (MAIN_HI, MAIN_LO))
+    from peq import FORMATS_OUT, HLS_WEB
+    formats = (*FORMATS_OUT, *HLS_WEB)
+    gates += [fileoff(old, a) for a, _, _ in formats]
+    assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in formats] == [jal(ps[v]) if isinstance(v, str) else v for _, _, v in formats]
+    # lavf_hls: only a song from the web may be a playlist, and the network is started for that one alone
+    from mips import player as emulated, helpers, stub_calls, HEAP
+    u, begun = emulated(new), []
+    w, _, _, _, cstr, call = helpers(u)
+    stub_calls(u, (0x573300, ps['peq_lib_strncmp']), lambda at, a, b, n, _: begun.append(1) or 0 if at == 0x573300 else cstr(a)[:n] != cstr(b)[:n])
+    w(HEAP + 0x5c, HEAP + 0x100)
+    for url, web in {b'http://a/x.m3u8': 1, b'https://a/x': 1, b'/mnt/mmc/x.m4a': 0, b'/mnt/mmc/http/x.mp3': 0, b'file:///x.mp3': 0, b'': 0}.items():
+        begun.clear()
+        u.mem_write(HEAP + 0x100, url + b'\0')
+        assert (call(ps['lavf_hls'], HEAP), len(begun)) == (web, web), url
+    w(HEAP + 0x5c, 0)
+    assert not call(ps['lavf_hls'], HEAP)  # a song with no address
     assert (hi >> 16, lo >> 16) == (0x3c04, 0x2484) and (hi << 16) + ((lo & 0xffff ^ 0x8000) - 0x8000) & 0xffffffff == ps['guarded_main']
     assert '__stack_chk_fail' in run('readelf', '-sW', directory/'peq/peq_player.c.o')
     # The FLAC reader's comments: their count is flac_comments'.

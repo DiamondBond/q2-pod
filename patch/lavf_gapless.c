@@ -14,6 +14,17 @@
  * Matroska and WebM's Vorbis and Opus aren't read. ADTS .aac has no numbers to read and native
  * ASF's WMA none. */
 #define AT(p, o, type) (*(type *)((char *)(p) + (o)))
+#define NETWORK_INIT ((int (*)(void))0x573300u) /* avformat_network_init */
+
+/* lavf_check's answer for an HLS playlist (tools/peq.py HLS_WEB): whether libavformat may open it,
+ * and what it names, by itself. Only when the song's address is a web one: a file on the card is a
+ * song or nothing. */
+int lavf_hls(void *stream) {
+    const char *url = AT(stream, 0x5c, const char *);
+    if (!url || strncmp(url, "http", 4)) return 0;
+    NETWORK_INIT();
+    return 1;
+}
 /* clang-format off */
 #define LAVF_PREF_DESC 0x8a5f5cu  /* demuxer_desc_lavf_preferred */
 #define LAVF_DESC 0x8a5f90u       /* demuxer_desc_lavf: same functions */

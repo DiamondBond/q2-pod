@@ -89,6 +89,10 @@ def setup():
         (aud/f'comment_{name}.flac').write_bytes(block)
     (aud/'cutinfo.flac').write_bytes((aud/'a.flac').read_bytes()[:30])    # cut inside STREAMINFO
     c = (aud/'a.flac').read_bytes()
+    # a playlist with a song's name: one song beside it, no end mark; and a subtitle index, which names the file beside it
+    (aud/'hls.m4a').write_text('#EXTM3U\n#EXT-X-TARGETDURATION:0\n#EXTINF:0,\na.flac\n')
+    (aud/'idx.m4a').write_text('# VobSub index file, v7 (do not modify this line!)\nid: en, index: 0\ntimestamp: 00:00:01:000, filepos: 000000000\n')
+    (aud/'idx.sub').write_bytes(c[:4096])
     (aud/'cutblock.flac').write_bytes(c[:4] + bytes([c[4] & 0x7f]) + c[5:42])  # cut where the next metadata block's header should be
     wav('nextq', RATE, 8 * RATE, 4)
     subprocess.run(['flac', '-s', '-f', '-o', aud/'nextq.flac', aud/'nextq.wav'], check=True)
@@ -860,6 +864,8 @@ if __name__ == '__main__':
     iso_no_tracks()
     exit_apart()
     metadata_cut()
+    for name, other in ('hls.m4a', 'a.flac'), ('idx.m4a', 'idx.sub'):
+        check(not damaged(name).opened(other), f'{name}: {other} beside it never opened')
     music_info_no_stream()
     check(bytes(damaged('joined.flac').pcm[:RATE * 4]) == source('b')[:RATE * 4], 'joined.flac: its first song whole')
     eq_enable_no_stream()
