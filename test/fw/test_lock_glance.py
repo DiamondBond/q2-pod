@@ -738,6 +738,28 @@ def test_the_half_turning_makes_the_glass_and_its_shade_again(fw, mcl, now, st, 
     assert pills.unlocked.count(pill) == 2 and (channels(pills.pixels(pill)[24][180])[1] >= 130) == bool(light)
 
 
+@pytest.mark.parametrize('light', [0, 1])
+def test_a_part_painted_after_the_half_turns_shows_the_plain_pill_not_the_old_glass(fw, mcl, now, st, light):
+    """As the shine's step paints: the other half's glass is kept, undrawn, until a paint of the whole slider makes it again."""
+    pills = Pills(fw)
+    g = Glance(fw, mcl, picture=WALLS[AURORA], LIGHT=str(1 - light), LOCKSLIDER='3')
+    seen = draws(fw)
+    lcd = Screen(fw)
+    for w in ('img_screensaver', 'slider'):
+        lcd.paint(fw, g[w])
+    pill, = [b for b, m in pills.made.items() if m[:2] == (303, 48)]
+    st('light').value = light
+    part = Screen(fw, clip=(100, 0, 90, 48))
+    part.paint(fw, g['img_screensaver'])
+    seen.clear()
+    part.boxes.clear()
+    part.paint(fw, g['slider'])
+    assert pill not in [s[0] for s in seen] and part.boxes[0] == ((0, 0, 303, 48), rgba(0xffffff if light else 0, 150), 24)
+    assert pills.unlocked.count(pill) == 1 and pills.destroyed == []
+    Screen(fw).paint(fw, g['slider'])
+    assert pills.unlocked.count(pill) == 2 and seen[-1][0] == pill
+
+
 @pytest.mark.parametrize('unavailable', ['allocation', 'rotated'])
 def test_unavailable_glass_leaves_readable_words_and_only_repaints_the_shine(fw, mcl, now, unavailable):
     Pills(fw)
@@ -814,6 +836,19 @@ def test_glass_shades_a_picture_softly_behind_the_clock(fw, mcl, now, light, pic
     assert shade == sorted(shade, reverse=True) and shade[-1] <= 2 and rows[-1][1] < 160
     hides = (picture == 0) == (light == '1')
     assert (shade[0] > 110) == hides and shade[0] >= 95
+
+
+def test_the_shade_is_strongest_until_the_whole_picture_has_been_painted(fw, mcl, now):
+    """A part can't say how bright the picture behind the clock is, so nothing is kept from one."""
+    Pills(fw)
+    g = Glance(fw, mcl, picture=WALLS[AURORA], LOCKSLIDER='3')
+    alphas = []
+    fw.mock('canvas_set_fill_color', lambda c, v, *_: alphas.append(v >> 24 & 255))
+    Screen(fw, 0x000000, clip=(0, 0, 375, 60)).paint(fw, g['img_screensaver'])
+    assert alphas[0] == 215  # the top row at SHADE_MOST
+    alphas.clear()
+    Screen(fw, 0x000000).paint(fw, g['img_screensaver'])
+    assert alphas[0] == 100  # SHADE_LEAST: black needs no more behind white words
 
 
 def test_glass_s_lines_are_larger_and_the_rest_keep_theirs(fw, mcl, now):
