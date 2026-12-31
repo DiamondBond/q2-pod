@@ -5477,6 +5477,16 @@ def test_a_long_track_stopped_in_its_first_seconds_starts_again_from_its_start(p
     assert player.seeks == []
 
 
+@pytest.mark.parametrize('manifest, logged', [(b'name=Foo\nscrobble=0\n', 0), (b'name=Foo\n', 1)])
+def test_an_apps_song_stays_out_of_the_scrobble_log_if_the_app_says_so(player, recs, manifest, logged):
+    player.card.files['/mnt/mmc/.foo/q2app'] = manifest
+    player.play([recs(path='/mnt/mmc/.foo/a.flac', artist='A')], total=100)
+    for sec in range(60):
+        player.poll(sec)
+    assert player.card.files.get('/mnt/mmc/.q2/data/scrobbler.log', b'').count(b'A\t') == logged
+    assert plays(player.card.files[PLAYS_FILE]) == [(key_of('/mnt/mmc/.foo/a.flac'), 1)]
+
+
 def test_a_gap_in_the_players_time_is_no_stop_to_come_back_from(player, recs):
     """player_playtime_and_length has none while stock loads or seeks, still playing: a restart from Now Playing stays
     at the start."""
@@ -5666,6 +5676,18 @@ def test_scrobble_percent_sends_at_its_share(player, recs, fw):
     assert '/mnt/mmc/.q2/data/scrobbler.log' not in player.card.files and PLAYS_FILE in player.card.files
     player.poll(181)
     assert '/mnt/mmc/.q2/data/scrobbler.log' in player.card.files  # 90% of all but its last 2 s
+
+
+@pytest.mark.parametrize('percent', [b'0', b'150', b'-20', b'half'])
+def test_a_scrobble_percent_that_is_no_share_sends_at_half(player, recs, fw, percent):
+    fw.mock('toolsReadConfig', lambda path, section, key, out, d, *_:
+            C.memmove(out, percent + b'\0', len(percent) + 1) if cstr(key) == 'PERCENT' else 0)
+    player.play([recs(path='/mnt/mmc/Music/a.flac', artist='A')], total=200)
+    for sec in range(101):
+        player.poll(sec)
+    assert '/mnt/mmc/.q2/data/scrobbler.log' not in player.card.files
+    player.poll(101)
+    assert player.card.files['/mnt/mmc/.q2/data/scrobbler.log'].count(b'A\t') == 1
 
 
 def test_an_untagged_song_counts_but_isnt_scrobbled(player, recs):
