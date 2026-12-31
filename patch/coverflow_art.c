@@ -462,6 +462,20 @@ int ringnav_picture_info(const char *path, int *type, int *w, int *h, int *size,
 int ringnav_picture_probe(const char *path, int *type, int *w, int *h, int *size) {
     return kept_from_stock(path) ? 0 : stock_picture_probe_trampoline(path, type, w, h, size);
 }
+/* toolsGetExternCover's entry: it copies the song's file name, all after the path's last /, into
+ * 512 bytes of its stack, to look for a picture of that name. A playlist's line can give a longer
+ * one, and so can a card's 255 characters of 3 bytes. Such a name is cut to fit: its song still has
+ * the folder's cover.jpg and the like. */
+extern int stock_extern_cover_trampoline(const char *track, const char *dst, int w, int h);
+int ringnav_extern_cover(const char *track, const char *dst, int w, int h) {
+    char cut[1024];
+    const char *slash = strrchr(track, '/');
+    if (slash && strlen(slash) > 512) {
+        tk_snprintf(cut, sizeof cut, "%.*s", (int)(slash - track) + 512, track);
+        track = cut;
+    }
+    return stock_extern_cover_trampoline(track, dst, w, h);
+}
 
 /* airplaySetArtcoverInfo's entry: stock's now_playing reader (0x5bd460) gives it each artwork=
  * line's text, which it keeps as /tmp/dirairplay/<name>, the AirPlay page's cover for the cover
