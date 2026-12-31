@@ -865,11 +865,22 @@ assert m.text(0x78a078)=='iconv -f unicodelittle -t utf-8 "%s" > %s'
 assert m.text(cmd)=="iconv -f unicodelittle -t utf-8 '/mnt/mmc/$x/it'\\''s.cue' >/tmp/tempcue.cue"; passed()
 # AirPlay's cover (coverflow_art.c ringnav_airplay_art, at airplaySetArtcoverInfo): stock keeps a name the receiver
 # writes as /tmp/dirairplay/<name> and raises its changed flag; any other name leaves both as they were.
-m=Machine(); good='cover-'+'0123456789abcdef'*2+'.png'
+m=Machine(); good='cover-'+'0123456789abcdef'*2+'.png'; covers=['cover-%032x.jpg'%n for n in range(4)]
+def cover_statx(u,intno,unused):
+    path=m.text(u.reg_read(UC_MIPS_REG_A1)); buf=m.get(u.reg_read(UC_MIPS_REG_SP)+16); found=path.rpartition('/')[2] in covers; u.mem_write(buf,bytes(256))
+    if found: m.word(buf+28,0o100600); m.word(buf+40,1000); m.word(buf+112,2000+covers.index(path.rpartition('/')[2]))
+    u.reg_write(UC_MIPS_REG_A3,int(not found)); u.reg_write(UC_MIPS_REG_V0,0 if found else 2)
+m.u.hook_add(UC_HOOK_INTR,cover_statx)  # ringnav_statx's syscall
 m.call(address=HOOKS['airplaySetArtcoverInfo'][0],args=(m.string(good),0,0,0),gap=0)
 assert m.text(0xa55988)=='/tmp/dirairplay/'+good and m.get(0xa55b94)==1
 m.word(0xa55b94,0); m.call(address=HOOKS['airplaySetArtcoverInfo'][0],args=(m.string('../../mnt/mmc/$(x).jpg'),0,0,0),gap=0)
 assert m.text(0xa55988)=='/tmp/dirairplay/'+good and m.get(0xa55b94)==0; passed()
+# Each name clears the folder of the covers written before it, but for the last one's; here each is a second older than the next.
+names=('now_playing',*covers); m.scope_tree['/tmp/dirairplay']=[(n,8) for n in names]; m.scope_files={'/tmp/dirairplay/'+n:b'' for n in names}
+for shown,gone in ((1,[0]),(2,[0]),(3,[0,1])):
+    m.call(address=HOOKS['airplaySetArtcoverInfo'][0],args=(m.string(covers[shown]),0,0,0),gap=0)
+    assert m.text(0xa55988)=='/tmp/dirairplay/'+covers[shown]
+    assert list(m.scope_files)==['/tmp/dirairplay/'+n for n in names if n not in [covers[g] for g in gone]]; passed()
 
 # A playlist cover's hold under Minimal: Import Playlists, the menu's last row, runs once the menu's dialog is destroyed
 # and from the pass after (playlists_edit 2), as New Playlist does.

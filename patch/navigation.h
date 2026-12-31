@@ -1136,7 +1136,6 @@ extern int stock_updatemusic_trampoline(void *, void *);
  * probes files, the UI publishes after join. */
 int durations_start(void *songs), durations_busy(int *done, int *total);
 void durations_cancel(void), durations_poll(void), durations_shutdown(int bounded);
-int duration_stat(const char *path, unsigned *stamp); /* size, mtime, its ns; any thread's */
 /* FNV-1a 64's start */
 #define FNV64_SEED 0xcbf29ce484222325ull
 void mp_counted(void *r, unsigned key, unsigned evicted);
