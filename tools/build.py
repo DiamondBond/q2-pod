@@ -233,6 +233,9 @@ HOOKS = {
     'tidalPlaylistDetailThd': (0x48c2f8, 'ringnav_tidal_playlist', 'tidalplaylist'),
     'tidalAlbumDetailThd': (0x48c4bc, 'ringnav_tidal_album', 'tidalalbum'),
     'tidalColTracksThd': (0x4891f4, 'ringnav_tidal_favs', 'tidalfavs'),
+    # and what empties their list, so that no thread left over adds to the next one (tidal.c)
+    'init_infodata': (0x4e2f78, 'ringnav_tidal_open', 'tidal_open'),
+    'tidal_collection_clear': (0x4df3a8, 'ringnav_tidal_collection', 'tidal_collection'),
     # Ratings (ratings.c rate_bind): Now Playing's heart, held, opens the picker
     'playing_page_init': (0x541e54, 'ringnav_playing', 'playing'),
     # Now Playing back in front after a window closed over it: a paused seek's target on the bar again, after stock's
@@ -2649,6 +2652,7 @@ PRIVATE_FUNCTIONS = {
     'quick_lock': HOOKS['quick_lock'][0],
     "playlist_rebuild": HOOKS['playlist_rebuild'][0],  # picker init and re-entry rebuild all rows
     "stock_search": 0x538bf4,
+    'tidal_collection_clear': HOOKS['tidal_collection_clear'][0],
     'playing_page_resume_timer': HOOKS['playing_page_resume_timer'][0],
     'search_load_results': HOOKS['search_load_results'][0],
     'search_dialog_on_foreground': HOOKS['search_dialog_on_foreground'][0],

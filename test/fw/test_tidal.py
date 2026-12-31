@@ -1976,12 +1976,16 @@ class Lists:
         fw.mock('fw_pthread_self', lambda *_: 77)
         fw.mock(thread, self.thread)
         fw.mock(parser, self.parse)
+        fw.mock('stock_tidal_open_trampoline', self.empty)
+        fw.mock('stock_tidal_collection_trampoline', self.empty)
+        self.during = lambda offset: None  # what happens elsewhere while the request at offset is in flight
         self.hook = fw.fn(hook, C.c_int, C.c_void_p)
 
     def thread(self, arg, *_):
         assert PAGE not in self.card.files  # removed first: a failed request leaves no old page to parse again
         offset = arg if self.kind == 'favs' else self.t[2]
         self.requests.append((arg or 0, self.t[2]))
+        self.during(offset)
         if offset == self.moved:
             self.t[2] = 0
         if offset not in self.fail:
@@ -1996,8 +2000,36 @@ class Lists:
         self.t[0], self.t[1] = self.total, self.limit
         return 1
 
+    def empty(self, *_):
+        self.deques[self.handle].clear()
+        self.t[1], self.t[2] = 50, 0
+        return 0
+
     def rows(self):
         return self.deques[self.handle]
+
+    def opened(self, kind, songs):
+        """Another page of kind opened and loaded: its list emptied and its flag set to 1 as stock does, then its run,
+        on a thread of its own, of one page of songs."""
+        fw, (hook, thread, parser, flag) = self.fw, KINDS[kind]
+        opens = 'ringnav_tidal_collection' if kind == 'favs' else 'ringnav_tidal_open'
+        fw.fn(opens, C.c_int if kind == 'favs' else None)()
+        fw.var(flag, C.c_ubyte).value = 1
+        page = '/tmp/tidal_78'
+        def reply(*_):
+            self.card.files[page] = b','.join(b'%d' % i for i in songs)
+            return 0
+        def parse(path, *_):
+            if C.string_at(path).decode() != page:
+                return self.parse(path)
+            self.rows().extend(songs)
+            self.t[0], self.t[1] = len(songs), 50
+            return 1
+        fw.mock('fw_pthread_self', lambda *_: 78)
+        fw.mock(thread, reply)
+        fw.mock(parser, parse)
+        assert fw.fn(hook, C.c_int, C.c_void_p)(0) == 0
+        fw.mock('fw_pthread_self', lambda *_: 77)
 
     def run(self, arg):
         assert self.hook(arg) == 0
@@ -2043,6 +2075,61 @@ def test_a_page_opened_again_mid_run_ends_it(fw):
     lists = Lists(fw, 'playlist', 200, moved=50)
     lists.run(0xab)
     assert [o for _, o in lists.requests] == [0, 50] and lists.card.files[PAGE] == EMPTY
+
+
+@pytest.mark.parametrize('kind, then', [('playlist', 'album'), ('album', 'album'), ('favs', 'favs'), ('album', 'favs')])
+@pytest.mark.parametrize('at', [0, 50])
+def test_a_list_left_loading_adds_nothing_to_the_one_opened_next(fw, kind, then, at):
+    lists = Lists(fw, kind, 200)
+    lists.during = lambda offset: offset == at and lists.opened(then, range(900, 930))
+    assert lists.hook(0) == 0
+    assert lists.rows() == list(range(900, 930)) and lists.t[2] == 0  # the second list alone
+    assert [o for _, o in lists.requests] == list(range(0, at + 1, 50))  # and no request after it
+    assert PAGE not in lists.card.files and lists.card.files['/tmp/tidal_78'] == EMPTY
+    assert fw.var(KINDS[then][3], C.c_ubyte).value == 2  # the second's own
+
+
+@pytest.mark.parametrize('kind, opens', [('playlist', 'ringnav_tidal_open'), ('favs', 'ringnav_tidal_collection')])
+def test_a_run_left_loading_does_not_tell_the_page_opened_next_that_it_is_done(fw, kind, opens):
+    lists, flag = Lists(fw, kind, 200), fw.var(KINDS[kind][3], C.c_ubyte)
+    def opened(offset):  # its thread is yet to start
+        fw.fn(opens, None)()
+        flag.value = 1
+    lists.during = opened
+    assert lists.hook(0) == 0
+    assert flag.value == 1 and lists.rows() == [] and PAGE not in lists.card.files
+
+
+def test_my_collection_is_not_left_waiting_when_an_album_takes_its_list(fw):
+    lists, flag = Lists(fw, 'favs', 200), fw.var(KINDS['favs'][3], C.c_ubyte)
+    flag.value = 1
+    lists.during = lambda offset: lists.opened('album', range(900, 930))
+    lists.run(0)  # its flag is set, as after a failed request
+    assert lists.rows() == list(range(900, 930)) and len(lists.requests) == 1
+
+
+def test_another_tab_s_load_in_my_collection_leaves_an_album_s_list_loading(fw):
+    lists = Lists(fw, 'album', 120)
+    lists.during = lambda offset: offset == 50 and fw.fn('ringnav_tidal_collection', None)()
+    fw.mock('stock_tidal_collection_trampoline', lambda *_: 0)  # it empties that tab's own list
+    lists.run(0xab)
+    assert lists.rows() == list(range(120))
+
+
+@pytest.mark.parametrize('opens, stock', [('ringnav_tidal_open', 'stock_tidal_open_trampoline'),
+                                          ('ringnav_tidal_collection', 'stock_tidal_collection_trampoline')])
+def test_the_list_is_emptied_only_under_the_lock_its_runs_parse_under(fw, opens, stock):
+    held, log = [], []
+    fw.mock('fw_pthread_mutex_lock', lambda m, *_: held.append(m) or 0)
+    fw.mock('fw_pthread_mutex_unlock', lambda m, *_: held.remove(m) or 0)
+    lists = Lists(fw, 'favs' if stock == 'stock_tidal_collection_trampoline' else 'album', 60)
+    fw.mock(stock, lambda *_: log.append(held[:]) or 7)
+    fw.mock(KINDS[lists.kind][2], lambda *a: log.append(held[:]) or lists.parse(*a))
+    assert fw.fn(opens, C.c_int)() == 7 or opens == 'ringnav_tidal_open'
+    lists.during = lambda offset: log.append(held[:])
+    lists.run(0)
+    lock = log[0]
+    assert len(lock) == 1 and log == [lock, [], lock, [], lock] and held == []  # never held over a request
 
 
 def test_a_list_stops_at_2000_tracks(fw):
