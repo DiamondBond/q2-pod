@@ -1947,7 +1947,8 @@ def test_a_stale_request_cannot_interrupt_a_song(fw, incoming, state):
     assert not opened and player.status == PLAYING
 
 
-@pytest.mark.parametrize('change', ['disconnect', 'replacement', 'reconnect', 'usb', 'airplay', 'new request'])
+@pytest.mark.parametrize('change', ['disconnect', 'replacement', 'reconnect', 'usb', 'airplay', 'new request',
+                                    'bluetooth off', 'power off'])
 def test_accept_is_for_the_link_that_asked(fw, incoming, change):
     player, flag, opened, timer = incoming
     asked = []
@@ -1963,6 +1964,10 @@ def test_accept_is_for_the_link_that_asked(fw, incoming, change):
             fw.var('g_usblink_status', C.c_ubyte).value = 2
         elif change == 'airplay':
             fw.mock('airplayGetFlag', lambda *_: 2)
+        elif change == 'bluetooth off':
+            flags(fw, on=0)
+        elif change == 'power off':
+            fw.var('g_poweroff_state', C.c_ubyte).value = 1
         elif len(asked) == 1:
             flag.value = 1
             timer()  # a fresh request in the modal loop waits for its own answer
