@@ -1415,6 +1415,10 @@ AIRPLAY_FRAMES = ((0x40af90, 0x00e06025, 0x90ab0000),  # lbu $t3, 0($a1)
                   (0x40aff8, 0x00000000, 0xac850004),  # sw $a1, 4($a0)
                   (0x40affc, 0x8f998020, 0x15620094),  # bne $t3, $v0, 0x40b250 ($v0 is 1 on loop exit)
                   (0x40b000, 0x2739a6e0, 0),  # nop
+                  (0x40a9d8, 0x2b020080, 0x2f020080),  # slti $v0, $t8, 0x80 -> sltiu $v0, $t8, 0x80: a compressed packet: the history below 0, which no sender's is, is no run of zeros
+                  (0x40aaa4, 0x8fa8001c, 0x02093023),  # lw $t0, 0x1c($sp) -> subu $a2, $s0, $t1: and a run clears what is left of the frame at most
+                  (0x40aaa8, 0x00023080, 0x00063080),  # sll $a2, $v0, 0x2 -> sll $a2, $a2, 2
+                  (0x40aab8, 0x25040004, 0x00092080),  # addiu $a0, $t0, 0x4 -> sll $a0, $t1, 2
                   (0x40baa8, 0x8fc40010, 0x0222202b),  # lw $a0, 0x10($fp) -> sltu $a0, $s1, $v0: stereo: more samples than the frame has?
                   (0x40baac, 0x00408825, 0x1480fde8),  # move $s1, $v0 -> bnez $a0, 0x40b250: then the packet is left out
                   (0x40bab4, 0x70822002, 0x00408825),  # mul $a0, $a0, $v0 -> move $s1, $v0
@@ -1428,7 +1432,7 @@ AIRPLAY_FRAMES = ((0x40af90, 0x00e06025, 0x90ab0000),  # lbu $t3, 0($a1)
 # li $v0,2.
 NET_TYPE_READS = ((0x5c58ac, 0x8c435d14), (0x5c58b0, 0x24020002), (0x5c5bb8, 0x8c435d14), (0x5c5bbc, 0x24020002))
 # The AirPlay receiver ended itself over a session it can't play: SETUP with no ANNOUNCE before it, a second SETUP, or a format with numbers
-# missing or other than 16 bits at 44.1 kHz. It answers 400 now (docs/internals.md#airplay).
+# missing or other than 16 bits at 44.1 kHz; and one of huge frames went past its buffers. It answers 400 now (docs/internals.md#airplay).
 AIRPLAY_SETUP = ((0x4048c4, 0x2406000a, 0x1040001d),  # addiu $a2, $zero, 0xa -> beqz $v0, 0x40493c: ANNOUNCE's format: a number that isn't there leaves the answer 400
                  (0x4048cc, 0x00002825, 0x2406000a),  # move $a1, $zero -> addiu $a2, $zero, 0xa
                  (0x4048d0, 0x8f998310, 0x00002825),  # lw $t9, -0x7cf0($gp) -> move $a1, $zero
@@ -1438,6 +1442,11 @@ AIRPLAY_SETUP = ((0x4048c4, 0x2406000a, 0x1040001d),  # addiu $a2, $zero, 0xa ->
                  (0x4048e0, 0xae020000, 0x8fbc0010),  # sw $v0, 0x0($s0) -> lw $gp, 0x10($sp)
                  (0x4048e8, 0x1650fff3, 0x1650fff2),  # bne $s2, $s0, 0x4048b8 -> bne $s2, $s0, 0x4048b4
                  (0x4048ec, 0x8f998460, 0xae02fffc),  # lw $t9, -0x7ba0($gp) -> sw $v0, -4($s0)
+                 (0x404c4c, 0x00402025, 0x8e640028),  # move $a0, $v0 -> lw $a0, 0x28($s3): SETUP: the samples in a frame
+                 (0x404c50, 0x8f998354, 0x2484ffe0),  # lw $t9, -0x7cac($gp)   -> addiu $a0, $a0, -32
+                 (0x404c54, 0x0320f809, 0x2c8401e1),  # jalr $t9 -> sltiu $a0, $a0, 481
+                 (0x404c58, 0x2405003d, 0x1080002f),  # addiu $a1, $zero, 0x3d -> beqz $a0, 0x404d18: not 32 to 512: 400
+                 (0x404c70, 0x24440001, 0x2444000d),  # addiu $a0, $v0, 0x1 -> addiu $a0, $v0, 0xd: past control_port=, without strchr
                  (0x404c98, 0x00402025, 0x8e630030),  # move $a0, $v0 -> lw $v1, 0x30($s3): SETUP: the sample size
                  (0x404c9c, 0x8f998354, 0x8e650050),  # lw $t9, -0x7cac($gp) -> lw $a1, 0x50($s3): and the rate
                  (0x404ca4, 0x0320f809, 0x38630010),  # jalr $t9 -> xori $v1, $v1, 0x10
