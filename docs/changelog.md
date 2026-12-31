@@ -1,7 +1,6 @@
 # Changelog
 
 - **2.1.8**:
-  - With **Blur** on, the background stays visible behind the cover as it flips from **Cover Flow** into Now Playing.
   - A damaged **SACD** image, or one with more than 32 tracks, no longer restarts the Q2 when its folder opens or the library updates. The first 32 tracks are listed.
   - An **SACD** image without its list of tracks is reported as unreadable. It crashed the player.
   - A damaged **M4A** song no longer stops the player or fills its memory.
@@ -22,6 +21,7 @@
   - A damaged sound packet no longer stops **Bluetooth** from receiving audio.
   - A damaged answer from another **Bluetooth** device no longer fills the memory.
   - Losing the connection to **Bluetooth** headphones between two songs no longer leaves them silent until you turn Bluetooth off and on.
+  - With **Blur** on, the background stays visible behind the cover as it flips from **Cover Flow** into Now Playing.
 - **2.1.7**:
   - With **Smart Width** on **Auto**, use **Playback → DSE → Auto Width Bias** to narrow or widen the sound as you listen. Studio and Spatial remember separate settings. Choose **0** for the original sound.
   - Save **Auto Width Bias** with an EQ under **Advanced → Presets → Save editor preset**. Choose **Keep current** to leave the bias alone when you recall the EQ.
