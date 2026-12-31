@@ -2173,10 +2173,10 @@ def validate_assets(directory):
     from peq import LAVF_PRIV, MOV_EDITS
     gates += [fileoff(old, a) for a, _, _ in (LAVF_PRIV, MOV_EDITS)]
     assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in (LAVF_PRIV, MOV_EDITS)] == [LAVF_PRIV[2], MOV_EDITS[2]]
-    from peq import ADDRESSES, WEB_REPLIES, DECODERS_OUT, FORMATS_OUT, OLD_READERS, HLS_WEB, DSD_LENGTHS, SACD_OPEN, FLAC_COMMENTS, FLAC_JOINED, OGG_HEADERS, WMA_SIZES
-    from player_streams import check_streams, check_registrations, check_flac_parser, check_dsd
+    from peq import ADDRESSES, WEB_REPLIES, DECODERS_OUT, FORMATS_OUT, OLD_READERS, HLS_WEB, DSD_LENGTHS, SACD_OPEN, FLAC_COMMENTS, FLAC_JOINED, OGG_HEADERS, WMA_SIZES, PACKET_SIZES
+    from player_streams import check_streams, check_registrations, check_flac_parser, check_dsd, check_packets
     for a, original_word, value in (*ADDRESSES, *WEB_REPLIES, *DECODERS_OUT, *FORMATS_OUT, *OLD_READERS, *HLS_WEB, *DSD_LENGTHS, *SACD_OPEN,
-                                    *FLAC_COMMENTS, *FLAC_JOINED, *OGG_HEADERS, *WMA_SIZES):
+                                    *FLAC_COMMENTS, *FLAC_JOINED, *OGG_HEADERS, *WMA_SIZES, *PACKET_SIZES):
         at = fileoff(old, a)
         gates.append(at)
         assert struct.unpack_from('<I', old, at)[0] == original_word, hex(a)
@@ -2185,6 +2185,7 @@ def validate_assets(directory):
     check_registrations(old, new, DECODERS_OUT, FORMATS_OUT)
     check_flac_parser(old, new)
     check_dsd(new, ps)
+    check_packets(old, new)
     differ = [i for i in range(0x3e40, 0x485250) if old[i] != new[i]]
     assert set(differ) <= {*range(off, off+4), *(i for g in gates for i in range(g, g+4))} and not any(new[off:off+4])
     assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in words] == [p for _, _, p in words]
