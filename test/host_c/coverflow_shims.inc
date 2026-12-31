@@ -565,6 +565,7 @@ int bitmap_destroy(void *b) { free(*(void **)((char *)b + 0x14)); free(b); --fra
 unsigned char *bitmap_lock_buffer_for_write(void *b) { ++locks; return *(unsigned char **)((char *)b + 0x14); }
 int bitmap_unlock_buffer(void *b) { return 0; }
 unsigned bitmap_get_line_length(void *b) { return ((unsigned *)b)[2]; }
+int stbi_build_huffman(void *table, const int *count) { return 1; }
 static int moves_ok, moves, moved[2][2][4]; /* moves_ok: a draw elsewhere than its source, src and dst kept */
 int canvas_draw_image(void *c, void *b, const void *src, const void *dst) {
     const int *r = dst, *q = src;

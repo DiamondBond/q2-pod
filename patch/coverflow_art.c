@@ -219,6 +219,14 @@ static int picture_scan(const char *path, int *w, int *h, int *one) {
     if (f) fclose(f);
     return kind;
 }
+/* JPEG_TABLE_CALLS: the widgets' picture reader (stb_image) has 256 places for a Huffman table's
+ * codes, as many as a byte can name. A table that counts more is a bad picture, as to libjpeg. */
+int ringnav_jpeg_table(void *table, const int *count) {
+    int codes = 0;
+    for (int i = 0; i < 16; ++i) codes += count[i];
+    return codes <= 256 && stbi_build_huffman(table, count);
+}
+
 /* shared with addon.c */
 int picture_size(const char *path, int *w, int *h) {
     int one;

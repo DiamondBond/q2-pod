@@ -186,7 +186,7 @@ passed()
 # Opaque JPEG and PNG covers. Run the decoder and LCD, including libc's
 # memcpy, so the cost of soft_copy_image includes the 160 rows it copies into a wider canvas.
 for name in ('bitmap_lock_buffer_for_read', 'bitmap_lock_buffer_for_write', 'bitmap_unlock_buffer',
-             'bitmap_get_line_length', 'lcd_draw_image'):
+             'bitmap_get_line_length', 'lcd_draw_image', 'stbi_build_huffman'):
     del m.handlers[syms[name]]
 m.mock('tk_alloc')
 m.mock('tk_calloc', 'tk_free', prefix='alloc:')
@@ -219,6 +219,24 @@ copied = cover('png24:-', O['LCD_BGRA8888'], 1, solid)
 blended = cover('png32:-', O['BITMAP_RGBA8888'], 0, solid)
 assert copied * 5 < blended, (copied, blended)
 cover('jpeg:-', O['LCD_BGRA8888'], 1, solid)
+
+# stb_image has 256 places for a JPEG table's codes, as many as a byte names. One that counts more is a bad picture, though this
+# picture's scan never uses the table: before the frame header, and after it, for each kind.
+plain = imagemagick('-size', '160x160', '-depth', '8', 'bgra:-', '-strip', 'jpeg:-', data=b''.join(solid))
+frame = plain.index(b'\xff\xc0')
+def reads(data):
+    m.u.mem_write(SRC, data)
+    heap = m.next
+    ret = m.timed(syms['stb_load_image'], (2, SRC, len(data), m.alloc()), (1, 1, 0))[0]
+    m.next = heap  # which frees nothing by itself
+    return ret == 0
+for kind in 0x03, 0x13:  # the last DC table, and the last AC one
+    for counts, good in ((0, 1, 255), True), ((0, 2, 255), False), ((1, 1, 255), False), ((40, 205, 255), False):
+        codes = sum(counts)
+        table = struct.pack('>2sHB', b'\xff\xc4', 19 + codes, kind) + bytes((*[0] * 13, *counts)) + bytes(i & 15 for i in range(codes))
+        assert [reads(plain[:at] + table + plain[at:]) for at in (2, frame)] == [good] * 2, (kind, counts)
+passed()
+
 rows = [b''.join(bytes((240, y, x, 255)) for x in range(160)) for y in range(160)]  # BGRA, one colour per pixel
 cover('png24:-', O['LCD_BGRA8888'], 1, rows)
 cost_line('cover copy 160x160', copied); passed()

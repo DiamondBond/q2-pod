@@ -2536,6 +2536,19 @@ def test_thumb_sends_a_picture_stock_would_decode_whole_to_ffmpeg(fw, head, big)
     assert len(fw.calls('toolsThumbSpecCover')) == 1 - big and len(fw.calls('fw_fork')) == big
 
 
+@pytest.mark.parametrize('counts, read', [
+    ([0] * 16, True), ([0, 1, 5, 1, 1, 1, 1, 1, 1] + [0] * 7, True), ([16] * 16, True), ([0] * 14 + [1, 255], True),
+    ([0] * 14 + [2, 255], False), ([1, 255, 1] + [0] * 13, False), ([16] * 15 + [17], False), ([255] * 16, False)])
+def test_a_jpeg_table_of_more_codes_than_a_byte_names_never_reaches_stock(fw, counts, read):
+    """stb_image keeps a table's codes in 256 places and counts none of them (JPEG_TABLE_CALLS)."""
+    seen = []
+    fw.mock('stbi_build_huffman', lambda table, count, *_: seen.append((table, (C.c_int * 16).from_address(count)[:])) or 7)
+    ret = fw.fn('ringnav_jpeg_table', C.c_int, C.c_void_p, C.c_void_p)(0x40, (C.c_int * 16)(*counts))
+    assert (ret, seen) == ((1, [(0x40, counts)]) if read else (0, []))
+    fw.mock('stbi_build_huffman', lambda *_: 0)  # stock finds the table bad
+    assert fw.fn('ringnav_jpeg_table', C.c_int, C.c_void_p, C.c_void_p)(0x40, (C.c_int * 16)(*counts)) == 0
+
+
 TAG, UNSIZED = b'/tmp/.tmp_picture', b'\xff\xd8' + bytes(64)
 
 
