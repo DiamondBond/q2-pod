@@ -2595,13 +2595,15 @@ def test_a_file_name_too_long_for_stock_s_finder_is_cut(fw):
     fw.mock('stock_extern_cover_trampoline', lambda track, dst, w, h, *_: got.append((track, C.string_at(track), C.string_at(dst), w, h)) or 1)
     find = fw.fn('ringnav_extern_cover', C.c_int, C.c_void_p, C.c_char_p, C.c_int, C.c_int)
     for path, kept in ((b'/m/a.mp3', 1), (b'/m/' + b'a' * 511, 1), (b'/m/' + b'a' * 512, 0), (b'/' + b'd' * 600 + b'/' + b'a' * 700, 0),
-                       (b'a' * 600, 1)):  # no folder: stock copies no name
+                       (b'/' + b'd' * 1021 + b'/a', 1)):
         track = C.create_string_buffer(path)
         assert find(track, b'/d', 60, 61) == 1
         at, name, *rest = got.pop()
         assert (at == C.addressof(track)) == kept and rest == [b'/d', 60, 61]
         assert name == (path if kept else path[:path.rindex(b'/') + 512][:1023])
         assert kept or len(name.split(b'/')[-1]) <= 511
+    for path in (None, b'a' * 600, b'/m/' + b'd' * 1020 + b'/song.mp3'):
+        assert find(path, b'/d', 60, 61) == 0 and not got
 
 
 def finder(fw, card):

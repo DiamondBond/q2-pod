@@ -469,8 +469,10 @@ int ringnav_picture_probe(const char *path, int *type, int *w, int *h, int *size
 extern int stock_extern_cover_trampoline(const char *track, const char *dst, int w, int h);
 int ringnav_extern_cover(const char *track, const char *dst, int w, int h) {
     char cut[1024];
-    const char *slash = strrchr(track, '/');
-    if (slash && strlen(slash) > 512) {
+    const char *slash = track ? strrchr(track, '/') : 0;
+    /* Stock walks its 1024-byte copy back to a slash. Keep the actual folder or skip the search. */
+    if (!slash || (unsigned)(slash - track) >= sizeof cut - 1) return 0;
+    if (strlen(slash) > 512) {
         tk_snprintf(cut, sizeof cut, "%.*s", (int)(slash - track) + 512, track);
         track = cut;
     }

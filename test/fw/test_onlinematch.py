@@ -659,7 +659,10 @@ def test_stock_s_downloads_are_http_and_stop_at_16_mb(fw):
     assert opts == {13: 5, 181: 3, 182: 3}  # TIMEOUT; PROTOCOLS and REDIR_PROTOCOLS: http and https
     for size[0], taken in ((0, 4), ((16 << 20) - 4, 4), ((16 << 20) - 3, 0), (16 << 20, 0), (-1, 0)):
         assert got(b'abcd', 1, 4, 9) == taken
-    assert wrote == [(b'abcd', 9)] * 2
+    size[0] = 0
+    assert got(b'abcd', 2, 2, 9) == 4
+    assert got(b'abcd', 0, 4, 9) == got(b'abcd', 2, 0x80000002, 9) == 0
+    assert wrote == [(b'abcd', 9)] * 3
 
 
 def test_no_title_asks_nothing(fw):

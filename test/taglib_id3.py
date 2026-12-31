@@ -229,7 +229,7 @@ def main():
             got = read(exe, root, work, data)
             if got != (want['title'], want['artist'], want['album'], want['cover']):
                 failures += 1
-                shown = None if got is None else got[:3] + (len(got[3]),)
+                shown = got[:3] + (len(got[3]),) if isinstance(got, tuple) else got
                 print(f'FAIL {name}: read {shown}, want {(want["title"], want["artist"], want["album"], len(want["cover"]))}')
         artist = tag(4, [text(4, 'TPE1', 'Art')])  # the file's ID3v2 tag still reads
         for name, tail, title in ape_cases():

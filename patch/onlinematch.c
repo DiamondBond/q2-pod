@@ -311,8 +311,10 @@ static unsigned got(const char *data, unsigned size, unsigned n, void *ctx) {
  * redirect's too, and STOCK_GET_MAX for the file, which its three tries share. */
 #define STOCK_GET_MAX (16 << 20)
 static unsigned file_got(const void *data, unsigned size, unsigned n, void *f) {
-    long at = ftell(f), add = size * n;
-    return at >= 0 && add <= STOCK_GET_MAX - at ? fwrite(data, 1, (unsigned)add, f) : 0;
+    long at = ftell(f);
+    if (at < 0 || at > STOCK_GET_MAX || !size || n > (STOCK_GET_MAX - (unsigned)at) / size)
+        return 0;
+    return fwrite(data, 1, size * n, f);
 }
 void ringnav_http_options(void *c, int option, long seconds) {
     curl_easy_setopt(c, option, seconds);
