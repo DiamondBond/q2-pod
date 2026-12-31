@@ -2393,7 +2393,8 @@ def test_any_one_reported_part_brings_the_battery_row(fw, packet, text):
     parse(fw, bytes.fromhex(packet))
     poll(fw, player)
     assert len(choices.children) == before + 1
-    assert ui.text(label_of(choices.children[0])) == text
+    battery = choices.children[0]
+    assert battery.visible and ui.text(label_of(battery)) == text
 
 
 def test_options_open_with_the_rows_of_an_airpods_report_that_came_before(fw):
@@ -2451,18 +2452,20 @@ def test_options_covered_as_airpods_connect_get_their_rows_once_in_front_again(f
     flags(fw, link=0)
     state.linked = 0
     choices = bluetooth_options(fw, ui, win, view)
+    before = list(choices.children)
     options = ui.top
     ui.window('about_page')
     flags(fw)
     poll(fw, player)
+    assert choices.children == before
     state.worker_generation = state.generation  # as the new link's worker does
-    before = list(choices.children)
     parse(fw, BATTERY)
     poll(fw, player)
     assert choices.children == before
     ui.top = options
     poll(fw, player)
-    assert ui.text(label_of(choices.children[0])) == 'L 99%  R 100%  Case 17%'
+    battery = choices.children[0]
+    assert battery.visible and ui.text(label_of(battery)) == 'L 99%  R 100%  Case 17%'
 
 
 @pytest.mark.parametrize('way, sent', [(1, 1), (0, 0)])
