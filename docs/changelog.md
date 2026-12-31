@@ -24,6 +24,8 @@
   - An online cover over 16 MB is not loaded. One sent over **DLNA** could fill the Q2's memory.
   - **At a Glance** now shows the Arabic unlock prompt with joined letters in the correct reading order.
   - Opening a **Tidal** list while the one before it still loads no longer mixes their songs.
+  - In glass themes, **Quick Settings** leaves the page visible around its corners. **Return** and **More** on Centred Now Playing sit farther inside the bezel.
+  - Now Playing artwork keeps moving while you adjust the volume. Centred themes can use `playing icons slide` to move the heart, play mode and track labels with the artwork.
 - **2.1.5**:
   - **Diamond Sound Engine (DSE)**
     - In [**Playback → DSE**](https://diamondbond.github.io/q2-pod/guide/#dse), **Presets** replaces **Room**. Choose **Presets → Off** to use **Smart Width**, **Dynamics** and **Spectral Contrast** without a room. If you had **Room** set to **Off**, it stays off.
