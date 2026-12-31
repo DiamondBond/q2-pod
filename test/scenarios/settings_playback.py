@@ -131,6 +131,22 @@ assert names(png).count('fclose')==1 and not png.live; passed()
 png=PngMachine(True,'png_write_info')
 assert png.read(GRAY)==1 and names(png)[-6:]==['png_write_info','free','free','free','png_destroy_write_struct','fclose']
 assert names(png).count('fclose')==2 and not png.live; passed()
+# A grey JPEG cover beside a song, or one from AirPlay or online: read as a colour one, so nothing of it stays in RAM (stock kept
+# both its copies of the picture and the list), its shape is kept, and its file always has three components, which the screens'
+# loader needs. A colour one is as stock's, and one already small enough is still copied.
+FINDER,ONLINE=CoverFileMachine.FINDER,CoverFileMachine.ONLINE
+for entry,kept in ((FINDER,['_create_deque']),(ONLINE,[])):
+    grey=lambda patched,w,h: CoverFileMachine(patched,(1,w,h)).cover(entry,24,24)
+    ret,(parts,w,h,pixels),left=grey(False,60,40); assert (ret,parts,w,h)==(1,3,24,24) and left==kept+['malloc']*26
+    for size,shown in (((60,40),(24,16)),((40,60),(16,24)),((20,12),(20,12)),((24,24),(24,24))):
+        ret,(parts,w,h,pixels),left=grey(True,*size)
+        assert (ret,parts,w,h,left)==(1,3,*shown,[]) and all(pixels[i:i+1]*3==pixels[i:i+3] for i in range(0,len(pixels),3)),(entry,size,ret,parts,w,h,left)
+        if size==shown: assert pixels[::3]==bytes((3*x+5*y)&255 for y in range(h) for x in range(w))
+    for picture in (3,60,40),(3,20,12),(4,60,40),(4,20,12):
+        new,old=(CoverFileMachine(patched,picture) for patched in (True,False))
+        assert new.cover(entry,24,24)==old.cover(entry,24,24) and new.copied==old.copied and bool(new.copied)==(picture[1]==20),(entry,picture,new.written,old.written)
+assert CoverFileMachine(False,(1,60,40),'cover.png').cover(FINDER,24,24)==(1,'png',['_create_deque'])
+assert CoverFileMachine(True,(1,60,40),'cover.png').cover(FINDER,24,24)==(1,'png',[]); passed()
 # The crash log's scan record (tags.c crash_note): each tag read names its file in /tmp/q2-scan-file
 # before stock reads it, and every 500th appends "<count> <VmRSS kB> <path>" to /tmp/q2-scan.log, which
 # each demo starts afresh and stops past 64 KB.

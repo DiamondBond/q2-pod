@@ -2519,8 +2519,8 @@ DRI, COM, APP14 = segment(0xdd, bytes(2)), segment(0xfe, b'made by hand'), segme
 def test_thumb_sends_a_picture_stock_would_decode_whole_to_ffmpeg(fw, head, big):
     """Stock's PNG reader expands the whole image before its 1024 px test, libjpeg holds the full-size coefficients of a
     JPEG it reads in passes (progressive, arithmetic, hierarchical, or a first scan short of a component) at any
-    scale, and stock's folder-image finder decodes a one-component JPEG unscaled, all in demo, the OOM killer's pick
-    (#216): those over 1024 px go to ffmpeg alone, whose child the kernel kills first, even one ffmpeg can't decode. A
+    scale, both in demo, the OOM killer's pick (#216), and its thumbnailer reads a one-component JPEG only up to
+    1024 px: those over 1024 px go to ffmpeg alone, whose child the kernel kills first, even one ffmpeg can't decode. A
     colour JPEG whose first scan holds every component decodes scaled in one pass, so it stays with stock, as does what
     thumb can't size (a cut-short PNG header, another type). A JPEG whose first scan isn't found in its first 64
     segments counts as one read in passes. A PNG that doesn't begin with its header is one of unknown size too, and

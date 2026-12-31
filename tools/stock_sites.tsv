@@ -591,6 +591,10 @@ demo	0x5ccb30	0x4	tools_db_open	the load of $25 for the only call to sqlite3_ope
 demo	0x5ccb34	0x4	tools_db_open	the only call to sqlite3_open; tools/build.py STOCK_DB_OPEN
 demo	0x5cd0bc	0x4	png_load_file	the only call to png_init_io, after "1.2.37"; tools/build.py PNG_GUARDS
 demo	0x5cd1c0	0x4	png_load_file	`sw $zero, 0x28($sp)` (4th of 4 such), before 2nd of 2 calls to png_destroy_read_struct, after "1.2.37"; patch/offsets.inc PNG_READ_FAIL
+demo	0x5cd768	0x4	sub_5cd5d8	`move $4, $3`, before the only call to jpeg_start_decompress, after "jpeg_read_header failed"; tools/build.py GREY_COVER
+demo	0x5cd76c	0x4	sub_5cd5d8	`xori $3, $2, 0x1`, before the only call to jpeg_start_decompress, after "jpeg_read_header failed"; tools/build.py GREY_COVER
+demo	0x5cd770	0x4	sub_5cd5d8	`movn $2, $4, $3`, before the only call to jpeg_start_decompress, after "jpeg_read_header failed"; tools/build.py GREY_COVER
+demo	0x5cd77c	0x4	sub_5cd5d8	`sw $2, 0x44($sp)`, the delay slot of the only call to jpeg_start_decompress, after "jpeg_read_header failed"; tools/build.py GREY_COVER
 demo	0x5cdc24	0x4	jpeg_thumb_file	the only call to snprintf; tools/build.py COPY_CALLS
 demo	0x5cdf6c	0x9c	folder_cmp_japanese	the load of $25 for 1st of 2 calls to strcmp; tools/build.py CUE_SORT_PATHS
 demo	0x5ce244	0x15c	folder_cmp_japanese	the load of $25 for 1st of 2 calls to strlen; tools/build.py SORT_DIGITS
@@ -681,6 +685,14 @@ demo	0x5dac1c	0x2b8	tools_scan_folder_list	the load of $25 for 1st of 2 calls to
 demo	0x5daed4	0x7c	tools_scan_folder_list	`move $2, $zero` (4th of 4 such), after ".Iso"; tools/build.py CUE_MATCHES
 demo	0x5daff0	0x24	tools_scan_folder_list	the only call to toolsGetFileCreateTime, after ".Iso"; tools/build.py SCAN_STRINGS
 demo	0x5db0f0	0x4	toolsGetAlbumCover	the only call to sub_5cdc58, after "/tmp/.tmp_picture"; patch/coverflow_art.c embedded_big
+demo	0x5dbda0	0x4	toolsGetExternCover	the load of $25 for 7th of 10 calls to deque_at, after ".jpeg"; tools/build.py GREY_COVER
+demo	0x5dbdd0	0x4	toolsGetExternCover	`b -54 words` (3rd of 7 such), after ".jpeg"; tools/build.py GREY_COVER
+demo	0x5dbe18	0x4	toolsGetExternCover	`b -18 words` (4th of 7 such), after ".jpeg"; tools/build.py GREY_COVER
+demo	0x5dbe6c	0x4	toolsGetExternCover	`lw $gp, 0x18($sp)` (65th of 65 such), before 2nd of 2 calls to deque_destroy, after ".jpeg"; tools/build.py GREY_COVER
+demo	0x5dbe9c	0x4	toolsGetExternCover	the load of $25 for 10th of 10 calls to deque_at, after ".jpeg"; tools/build.py GREY_COVER
+demo	0x5dc0bc	0x4	toolsTidalSpecCover	`addiu $25, $25, -0x3944` (1st of 5 such), before the only call to sub_5cc6bc, after "ffmpeg -i %s %s &> /dev/null"; tools/build.py GREY_COVER
+demo	0x5dc0c0	0x4	toolsTidalSpecCover	the only call to sub_5cc6bc, after "ffmpeg -i %s %s &> /dev/null"; tools/build.py GREY_COVER
+demo	0x5dc178	0x4	toolsTidalSpecCover	1st of 2 calls to png_thumb, after "ffmpeg -i %s %s &> /dev/null"; tools/build.py GREY_COVER
 demo	0x5dcaa0	0x4	toolsFixId3ErrorCode	the only call to tools_fix_kana_combining_marks, after "gbk"; tools/build.py check_kana
 demo	0x5dcc8c	0x4	toolsGetMusicInfo	`addiu $18, $sp, 0x20`, before 1st of 6 calls to memset, after ".aac"; patch/tags.c ogg_music_info
 demo	0x5dced8	0x4	toolsGetMusicInfo	`addiu $4, $17, 0x200` (3rd of 5 such), before 4th of 6 calls to strcpy, after "genre"; tools/build.py GENRE_COPY
