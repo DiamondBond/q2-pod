@@ -294,6 +294,7 @@ int retitle(const void *unused);
 
 /* coverflow_home.c */
 unsigned *cf_player_art(widget_t *art, int size, int flat);
+int cf_restore_blur(widget_t *w, canvas_t *canvas, void *blur);
 void slant_render(unsigned *d, int pitch, int side, int rows, const unsigned *tex, int t,
                   unsigned paper);
 void home_show(widget_t *w, int on);

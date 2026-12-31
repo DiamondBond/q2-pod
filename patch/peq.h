@@ -606,7 +606,7 @@ void land_quad(const int from[4], const int to[3], int ms, int len, int travel, 
 typedef struct {
     int from[4], to[3], len, travel, out_at, out_ms, np_at, np_ms;
     const unsigned *shelf, *back, *front;
-    unsigned paper; /* opaque */
+    unsigned paper; /* opaque, or 0 for a thumbnail held over Blur */
     int top, flat;
     const unsigned short *inset;
     int pixels; /* side of the player's texture, 0 for the shelf's ART_SIZE */

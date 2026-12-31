@@ -6623,6 +6623,33 @@ def test_the_landing_s_art_is_drawn_in_the_art_s_own_paint(fw, mcl):
     assert rects == [[list(land.box), [0, 0, 178, 218]]] and list(land.box) == [16, 22, 178, 218]
 
 
+@pytest.mark.parametrize('flat, x, y, side, height', [(0, 16, 22, 178, 218), (1, 94, 12, 187, 187)])
+def test_the_landing_restores_the_blur_behind_the_turning_cover(fw, mcl, flat, x, y, side, height):
+    run = Run(fw, mcl)
+    land = run.land
+    land.flat, land.to[:] = flat, [x, y, side]
+    struct.pack_into('<ii', run.art, W_W, side, height)
+    C.memset(land.front, 255, ART * ART * 4)  # white thumbnail
+    fw.var('np_centred__blur', C.c_void_p).value = 123
+    run.paint(1000)
+    run.run_to(1200)
+    canvas = Canvas(fw)
+    struct.pack_into('<ii', canvas.raw, 0, x, y + 26)
+    clip = (C.c_int * 4)(100, 60, 80, 90)  # repaint part of the cover
+    fw.mock('canvas_get_clip_rect', lambda c, out, *_: C.memmove(out, clip, 16) and 0)
+    art = fw.fn('land_art', None, C.c_void_p, C.c_void_p)
+    art(land.art, canvas.p)
+    assert canvas.images == [(123, tuple(clip), (100 - x, 60 - y - 26, 80, 90))] and not canvas.rects
+    run.run_to(1400)  # the thumbnail held while the player reads its picture
+    art(land.art, canvas.p)
+    assert canvas.images[1:] == [canvas.images[0], (land.frame, tuple(land.box), (0, 0, side, height))]
+    flags = C.c_ushort.from_address(land.frame + 0xc).value
+    assert flags & (O['BITMAP_PREMULTI'] | 1) == (0 if flat else O['BITMAP_PREMULTI'])
+    assert run.px[(y + side // 2) * 375 + x + side // 2] == 0xffffffff
+    if not flat:
+        assert run.px[y * 375 + x + side - 1] == 0  # above the slant
+
+
 def test_centred_s_landing_is_a_whole_screen_and_draws_over_stock_s_art(fw, mcl):
     """Full screen: the frame and the veil are 320 rows. Centred's art has no slanted paint of its own, so the image's
     border hook fills its box, and the landed frame there is not opaque: the ground shows at its corners."""

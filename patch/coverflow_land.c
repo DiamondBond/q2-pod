@@ -98,7 +98,7 @@ int land_frame(unsigned *d, int pitch, int ms, const land_t *L, int box[4], int 
         box[0] = L->to[0], box[1] = L->to[1], box[2] = side;
         box[3] = side + (side * SLANT_REFLECT_PCT + 99) / 100;
         slant_render(d + box[1] * pitch + box[0], pitch, side, box[3], L->front, size,
-                     L->paper & 255);
+                     L->paper ? L->paper & 255 : CF_CLEAR);
         return 2;
     }
     float q[8], deg;
@@ -275,19 +275,22 @@ static void land_end(void) {
     memset(&land, 0, sizeof land);
 }
 
-/* The frame at ms into land.frame, opaque as land_frame says. */
+/* The moving cover uses straight alpha. A thumbnail held over Blur uses
+ * slant_render's premultiplied alpha, just like Now Playing. */
 static void land_render(int ms) {
     unsigned *d = (unsigned *)bitmap_lock_buffer_for_write(land.frame);
     land.L.shelf = (const unsigned *)bitmap_lock_buffer_for_read(fx.frame);
     land.L.back = land.back, land.L.front = land.front;
-    land.L.paper = 0xff000000u | flat_page(); /* BGRA8888, as the frame */
+    int thumb = ms >= land.L.len && !land.L.flat && land.L.pixels <= ART_SIZE;
+    int clear = thumb && playing_blur();
+    land.L.paper = clear ? 0 : 0xff000000u | flat_page(); /* BGRA8888, as the frame */
     land.got = land_frame(d, (int)(bitmap_get_line_length(land.frame) / 4), ms, &land.L, land.box,
                           &land.veil);
     bitmap_unlock_buffer(fx.frame);
     bitmap_unlock_buffer(land.frame);
     unsigned short *flags = (unsigned short *)((char *)land.frame + 0xc); /* BITMAP_FLAG_OPAQUE */
-    int solid = land.got == 1 || (land.got == 2 && !land.L.flat && land.L.pixels <= ART_SIZE);
-    *flags = solid ? *flags | 1 : *flags & ~1u;
+    unsigned short mode = clear ? BITMAP_PREMULTI : (land.got == 1 || thumb);
+    *flags = (*flags & ~(1u | BITMAP_PREMULTI)) | mode;
     land.ms = ms;
 }
 
@@ -325,15 +328,19 @@ static unsigned land_ground(int flat) {
     return g ? g : RGBA(flat_page());
 }
 
-/* Now Playing's art under the landing (coverflow_slant, its own paint, so what Now Playing paints
- * after it, the page dots, stays on top): the paper, or Centred's ground, so its own art does not
- * show, and once landed the landed frame, at the art's place. */
+/* Hide stock's cover with the page background until the moving cover lands.
+ * Draw the landed frame here so the page dots stay on top. */
 void land_art(widget_t *w, canvas_t *canvas) {
     if (!w || w != land.art) return;
-    unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
-    stock_canvas_set_fill_color(canvas, land_ground(land.L.flat));
-    canvas_fill_rect(canvas, 0, 0, I(w, W_W), I(w, W_H));
-    stock_canvas_set_fill_color(canvas, fill);
+    void *blur = playing_blur();
+    if (blur) {
+        if (!cf_restore_blur(w, canvas, blur)) return;
+    } else {
+        unsigned fill = (unsigned)I(P(canvas, CANVAS_LCD), LCD_FILL_COLOR);
+        stock_canvas_set_fill_color(canvas, land_ground(land.L.flat));
+        canvas_fill_rect(canvas, 0, 0, I(w, W_W), I(w, W_H));
+        stock_canvas_set_fill_color(canvas, fill);
+    }
     int at[4] = { 0, 0, land.box[2], land.box[3] };
     if (land.got == 2) canvas_draw_image(canvas, land.frame, land.box, at);
 }

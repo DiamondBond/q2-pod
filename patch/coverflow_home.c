@@ -673,22 +673,24 @@ static void *slant_image(widget_t *w, const char *url, int clear) {
     return slant.key == key ? slant.frame : 0;
 }
 
+/* Replace stock's flat cover with the visible part of Now Playing's background. */
+int cf_restore_blur(widget_t *w, canvas_t *canvas, void *blur) {
+    int x = I(canvas, CANVAS_X), y = I(canvas, CANVAS_Y), old[4], src[4];
+    if (!clip_within(canvas, old, src, x, y, I(w, W_W), I(w, W_H))) return 0;
+    int dst[4] = { src[0] - x, src[1] - y, src[2], src[3] };
+    canvas_draw_image(canvas, blur, src, dst);
+    return 1;
+}
+
 void coverflow_slant(widget_t *w, canvas_t *canvas, void *blur) {
     if (coverflow_landing()) {
         land_art(w, canvas);
         return;
     }
     void *frame = slant_image(w, widget_get_prop_str(w, "image", (void *)0), blur != 0);
-    if (frame) {
-        int r[4] = { 0, 0, I(w, W_W), I(w, W_H) };
-        if (blur) { /* Replace stock's flat cover with the visible part of the page. */
-            int x = I(canvas, CANVAS_X), y = I(canvas, CANVAS_Y), old[4], src[4];
-            if (!clip_within(canvas, old, src, x, y, r[2], r[3])) return;
-            int dst[4] = { src[0] - x, src[1] - y, src[2], src[3] };
-            canvas_draw_image(canvas, blur, src, dst);
-        }
-        canvas_draw_image(canvas, frame, r, r);
-    }
+    if (!frame || (blur && !cf_restore_blur(w, canvas, blur))) return;
+    int r[4] = { 0, 0, I(w, W_W), I(w, W_H) };
+    canvas_draw_image(canvas, frame, r, r);
 }
 
 /* The theme's pane shadow down the panel's left edge at x, y. */
