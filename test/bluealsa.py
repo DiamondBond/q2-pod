@@ -8,7 +8,7 @@ from unicorn import UC_HOOK_CODE, UC_HOOK_INTR
 from unicorn.mips_const import *
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / 'tools'))
 from build import BLUEALSA, BLUEALSA_APLAY, BT_DROP, BT_DROP_HANDLER, BT_PCM_CALLERS, BT_SILENCE_SAMPLES, bt_silence
-from mips import machine, read, stub_calls, word
+from mips import call, machine, read, stub_calls, word
 
 
 def check_drop(raw, queued, caller=None):
@@ -160,6 +160,114 @@ def check_silence(stock, raw):
     assert call(1) == 64
     word(u, quiet, 0)
     assert call(0, timeout=100) == 0 and log['drained'] and log['timeout_after'] == -1, 'no budget: drain as stock'
+
+
+def pause_flow(raw, steps, profile=1, reverse=False, control_reverse=False):
+    """Run the PCM controller, manager and socket acquisition. Only the manager advances the timer."""
+    t, main, worker = 0x1000000, 77, 99
+    pcm, enc = (t+624, t+208) if control_reverse else (t+448, t+80)
+    u = machine(raw, t)
+    for offset, value in ((28, profile), (64, 10), (136, worker), (264, main), (340, 3), (344, 4),
+                          (412, 2), (660, 12 if reverse else -1), (808, 0x40ab10)):
+        word(u, t+offset, value)
+    for offset, value in ((0, t), (4, enc), (8, 1), (36, 11), (40, 1)):
+        word(u, pcm+offset, value)
+    word(u, 0x4415ec, main)  # config.main_thread
+    word(u, 0x4415f4, 5000)  # --keep-alive=5
+    events, pending, locks = [], [], set()
+    def stub(at, a, b, c, d):
+        if at == 0x430590:  # g_io_channel_read_chars
+            u.mem_write(b, step.encode())
+            word(u, d, len(step))
+            return 1
+        if at == 0x430950:
+            return int(u.mem_read(a, c) != u.mem_read(b, c))
+        if at == 0x4302c0:
+            events.append(bytes(u.mem_read(b, 8)).split(b'\0')[0].decode())
+            return 1
+        if at == 0x430670:
+            assert a not in locks
+            locks.add(a)
+        elif at == 0x430380:
+            locks.remove(a)
+        elif at == 0x430040:  # command to the manager
+            assert a == 4 and read(u, b) == 2
+            pending.append(2)
+            return 4
+        elif at == 0x430780:  # poll the manager pipe
+            assert read(u, a) == 3 and b == 1
+            if c == 5000:
+                events.append('timeout')
+                if step == 'refresh' and events.count('timeout') == 1:
+                    pending.append(2)
+                u.mem_write(a+6, b'\0\0')
+                return 0
+            if c == 0:
+                assert {t+40, t+460, t+636} <= locks
+            elif not pending:
+                pending.append(0)  # terminate after the check
+            u.mem_write(a+6, struct.pack('<H', bool(pending)))
+            return int(bool(pending))
+        elif at == 0x4301b0:
+            word(u, b, pending.pop(0))
+            return 4
+        elif at == 0x40b50c:  # the manager joins the workers and releases the transport
+            assert not locks and read(u, t+400) == 1
+            events.append('release')
+            word(u, t+400, 0)
+            word(u, t+136, main)
+            if step != 'retained':
+                word(u, t+64, -1)
+        elif at == 0x40ab10:  # A2DP Acquire
+            assert t+40 in locks and read(u, pcm+40) == 1
+            events.append('acquire')
+            if events.count('acquire') == 1 and 'retry' in steps:
+                return -1
+            word(u, t+64, 42)
+            return 42
+        elif at == 0x40cca0:
+            events.append('start')
+            word(u, t+136, worker)
+        elif at == 0x40c584:
+            events.append('stop')
+        elif at == 0x40ca9c:
+            events.append('drain')
+        return 0
+    stub_calls(u, (0x430590, 0x430950, 0x4302c0, 0x430670, 0x430380, 0x430040, 0x430780, 0x4301b0,
+                   0x40b50c, 0x40ab10, 0x40cca0, 0x40c584, 0x40ca9c, 0x40b718, 0x40b47c, 0x430af0,
+                   0x4300b0, 0x4308a0), stub)
+    for step in steps.split():
+        if step in ('expire', 'refresh', 'retained'):
+            args = 0x40be04, t
+        elif step in ('idle', 'active'):
+            args = 0x40cec8, t, 2 if step == 'active' else 0
+        elif step == 'retry':
+            assert read(u, pcm+40) == 0
+            continue
+        else:
+            args = 0x40dd78, 123, 1, pcm
+        call(u, *args, sp=t+0xc000, done=t+0xf000, count=5000)
+        assert not locks and read(u, pcm+36) == 11
+    return events
+
+
+def check_pause(stock, patched):
+    long_pause = 'Pause expire Resume'
+    restart = ['OK', 'timeout', 'release', 'acquire', 'OK', 'start']
+    assert pause_flow(stock, long_pause) == ['OK', 'OK']
+    assert pause_flow(patched, 'Pause expire idle Resume active ' + long_pause + ' idle active') == restart * 2
+    assert pause_flow(patched, 'Pause Resume expire Drain') == ['OK', 'OK', 'timeout', 'drain', 'OK']
+    assert pause_flow(patched, 'Pause refresh Drain Resume') == ['OK', 'timeout', 'timeout', 'release',
+                                                                 'OK', 'acquire', 'OK']
+    assert pause_flow(patched, 'Pause retained Resume') == ['OK', 'timeout', 'release', 'start', 'OK']
+    assert pause_flow(patched, long_pause + ' retry Resume') == ['OK', 'timeout', 'release', 'acquire',
+                                                               'Invalid', 'acquire', 'OK']
+    assert pause_flow(patched, long_pause, reverse=True) == ['OK', 'timeout', 'OK']
+    assert pause_flow(patched, long_pause, control_reverse=True) == ['OK', 'OK']
+    for profile in (2, 8):  # A2DP sink and SCO
+        assert pause_flow(patched, long_pause, profile) == ['OK', 'OK']
+    assert pause_flow(patched, 'idle') == ['stop']
+    print('Bluetooth pause: short, expired, delayed Idle, retries and reverse channel passed.')
 
 
 def aac_packets(raw):
@@ -333,6 +441,7 @@ def check(directory):
         assert not check_drop(stock, 4096, caller)
         assert check_drop(patched, 4096, caller), f'DROP retained partial PCM for {caller[0]:x}'
     check_silence(stock, patched)
+    check_pause(stock, patched)
     packets = aac_packets(patched)
     assert packets == aac_packets(stock), 'AAC resume must keep both stock RTP offsets'
     # The minute-long gap crosses the sequence wrap. Its first frame takes two

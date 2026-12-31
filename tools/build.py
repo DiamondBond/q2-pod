@@ -680,6 +680,11 @@ BT_SILENCE_STATE = 0x460000  # its two words
 BT_SILENCE_SITES = ((0x41463c, 0x8e460030, 'j', 'timeout'), (0x414664, 0x00002825, 'j', 'fill'),
                     (0x414668, 0x0c10c2a8, None, 0x00002825), (0x414734, 0x0c10504b, 'jal', 'read'),
                     (0x42d07c, 0x0041461c, None, 0x00414780))
+# tools/bt_suspend.S uses the same five-second keep-alive for a paused A2DP source as for a closed PCM.
+BT_SUSPEND = 0x450600
+BT_SUSPEND_SITES = ((0x40df54, 0x0c103290, 'arm'), (0x40bf78, 0x1622ffe6, 'idle'),
+                    (0x40df40, 0x0c10329b, 'wake'), (0x40df00, 0x0c1032a7, 'drain'),
+                    (0x40ce3c, 0x0c10c0e0, 'reuse'), (0x40cee0, 0x08103161, 'state_idle'))
 # platform_init's crash watchdog forks pgrep every 2 s; 10 s is still quick to reboot a dead UI.
 WATCHDOG = 'usr/bin/checkappprocess.sh'
 DAC_CODEC = 'module_driver/codec_cs43131.ko'
@@ -3114,7 +3119,7 @@ def patch_bt_receive(raw):
 
 # Keep the AAC sender's pause offsets in both RTP fields, as in 2.1.3 (docs/internals.md).
 def patch_bluealsa(raw):
-    """The A2DP Sink left to -p, DROP's flush in the control thread, and silence through a skip."""
+    """Leave the A2DP sink to -p, flush DROP, bridge skips and suspend on a long pause."""
     from ipod import patch_word
     image = bytearray(raw)
     address, old, new = BT_SINK_DEFAULT
@@ -3128,7 +3133,10 @@ def patch_bluealsa(raw):
     drop, dsym = assemble('bt_drop', BT_DROP_PAYLOAD, f'-DCALLERS={callers}')
     check(len(drop) <= BT_SILENCE - BT_DROP_PAYLOAD, 'Bluetooth DROP payload too long')
     code, sym = bt_silence()
+    check(len(code) <= BT_SUSPEND - BT_SILENCE, 'Bluetooth silence payload too long')
+    suspend, ssym = assemble('bt_suspend', BT_SUSPEND)
     payload = drop.ljust(BT_SILENCE - BT_DROP_PAYLOAD, b'\0') + code
+    payload = payload.ljust(BT_SUSPEND - BT_DROP_PAYLOAD, b'\0') + suspend
     append_payload(image, payload, BT_DROP_PAYLOAD, 'bluealsa', (BT_SILENCE_STATE, bytes(8), 8))
     struct.pack_into('<2I', image, fileoff(raw, BT_DROP), j(dsym['drop']), 0)
     # Never flush the new track's FIFO from this asynchronously handled signal.
@@ -3136,6 +3144,8 @@ def patch_bluealsa(raw):
     for address, old, op, target in BT_SILENCE_SITES:
         new = {'j': j, 'jal': jal}[op](sym[target]) if op else target
         patch_word(image, address, old, new, 'Bluetooth silence site')
+    for address, old, target in BT_SUSPEND_SITES:
+        patch_word(image, address, old, j(ssym[target]), 'Bluetooth suspend site')
     return bytes(image)
 
 STOCK_VERSION = 'V1.39'

@@ -1348,7 +1348,11 @@ Before `ringnav_hand_over` gives a takeover app the device, `bt_handover.c` latc
 
 ## Bluetooth keep-alive
 
-`hciplayer` closes its ALSA PCM at a stop, a skip and a cold start (a gapless change keeps it open: [USB output buffer](#usb-output-buffer)), and stock starts `bluealsa` (`/usr/bin/bluealsa2`) without `--keep-alive`, so the A2DP transport is released and every song begins with a fresh AVDTP start. True-wireless buds start the primary bud (often the right) first and the other joins a moment later, so one ear began early on every track. The build adds `--keep-alive=5` to that launcher (`BT_KEEPALIVE`): the transport stays open 5 s after the PCM closes, which covers a track change. ponytail: inferred from bluealsa's option and the report, not traced on a Q2; the headset stays in streaming state up to 5 s after a stop, and a pause that leaves the PCM open never starts this timer.
+`hciplayer` closes its ALSA PCM at a stop, a skip and a cold start (a gapless change keeps it open: [USB output buffer](#usb-output-buffer)), and stock starts `bluealsa` (`/usr/bin/bluealsa2`) without `--keep-alive`, so the A2DP transport is released and every song begins with a fresh AVDTP start. True-wireless buds start the primary bud (often the right) first and the other joins a moment later, so one ear began early on every track. The build adds `--keep-alive=5` to that launcher (`BT_KEEPALIVE`). The transport stays open for five seconds after the PCM closes, which covers a track change.
+
+Pause leaves the PCM open. Once the [skip silence](#bluetooth-aac) runs out, an active stream can go a minute without a packet. `tools/bt_suspend.S` starts the same five-second timer on Pause. At expiry the manager releases the A2DP transport if playback is still paused, no newer command is pending and the reverse channel is closed. The player keeps its PCM and the headset stays connected.
+
+Resume marks the PCM active before acquiring the transport. A short pause reuses the socket. If the manager has started stopping the encoder, acquisition waits for it to finish. BlueZ’s Active event starts the fresh encoder. The PCM controller also dispatches that event, so it cannot wait for the new worker. A late Idle from the old transport must not cancel the new worker. If Release failed and left an active socket with no worker, Resume or a new Open restarts the encoder on that socket.
 
 ## Bluetooth stream setup
 
