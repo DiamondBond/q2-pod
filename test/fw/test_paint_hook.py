@@ -65,6 +65,18 @@ def test_a_rating_of_1_to_4_hearts_fills_the_heart_that_far_from_its_tip(fw, lib
     assert 0 < boxes[0][3] < boxes[1][3] < boxes[2][3] < boxes[3][3] < 21  # up to under its whole height
 
 
+def test_a_rating_with_no_heart_image_to_fill_from_draws_nothing(fw, library_ui, song, mcl):  # noqa: F811
+    fw.mock('stock_paint_trampoline', lambda *_: 0)
+    fw.var('g_backlight_status', C.c_ubyte).value = 1
+    heart = Heart(fw, library_ui, song, mcl, kept=3)
+    fill, = [w for w in library_ui.kids[heart.win] if library_ui.kind[w] == 'image_create' and w != heart.heart]
+    library_ui.fire('rate_tick')
+    canvas = Canvas(fw)
+    fw.mock('widget_load_image', lambda *_: 1)
+    paint(fw, fill, canvas.p)
+    assert canvas.arts == []
+
+
 def test_battery_history_s_graph_is_drawn_on_its_own_widget(fw, st):  # noqa: F811
     q2 = Q2(fw)
     q2.poll(90)

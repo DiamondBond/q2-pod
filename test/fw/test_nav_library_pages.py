@@ -924,6 +924,17 @@ def test_a_ratings_list_already_open_is_not_opened_again(fw, ui, song):
     assert ui.windows == [page] and 'All Rated' in ui.shown(page)
 
 
+@pytest.mark.parametrize('name, args, page', [('ratings_menu', (), 'ratings_page'), ('rated_open', (4,), 'rated_page')])
+def test_a_ratings_page_with_no_window_can_be_opened_later(fw, ui, song, name, args, page):
+    rated = Rated(fw, ui, song)
+    fw.mock('window_create', lambda *_: 0)
+    call(fw, name, *args)
+    assert not ui.windows and not rated.library.asked and not fw.calls('list_view_create')  # nothing read or built
+    fw.mock('window_create', lambda p, x, y, w, h, *_: ui.new('window_create', p, x, y, w, h))
+    call(fw, name, *args)
+    assert ui.name[ui.top()] == page
+
+
 def shuffle_rated(fw, ui, library, held, close=False):
     """rated_hold's pass for list held (Top Rated, Loved, All Rated, Disliked), the Ratings menu open (or closed
     since the hold): test_nav_hold.py holds the menu's rows."""
@@ -1972,6 +1983,18 @@ def test_a_tap_on_the_heart_goes_to_the_card_s_copy(fw, ui, song, mcl):
     ui.handler(heart.heart, EVT_POINTER_DOWN)()
     ui.handler(heart.heart, EVT_CLICK)()
     assert log[0] == Heart.CTX and heart.kept() == 0 and heart.copy_due()
+
+
+@in_fork
+def test_a_tap_on_the_heart_under_its_picker_changes_nothing(fw, ui, song, mcl):
+    heart = Heart(fw, ui, song, mcl, kept=3)
+    log = (C.c_long * 3)()
+    stock_stub(FAV_CLICK, 0, log)
+    heart.hold()
+    heart.tap(heart.heart)  # the hold's own release
+    up = heart.picker()
+    heart.tap(heart.heart)
+    assert up and heart.picker() == up and not log[0] and heart.kept() == 3 and not heart.copy_due()
 
 
 @in_fork

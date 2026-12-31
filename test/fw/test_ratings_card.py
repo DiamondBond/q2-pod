@@ -1653,6 +1653,17 @@ def test_a_copy_over_half_its_bound_still_wins(fw, st):
     assert lib.run(600) and hearts(lib) == THEIRS_WON and len(lib.deletes) == 2
 
 
+def test_a_marked_copy_longer_than_is_read_only_adds(fw, st):
+    """Only a copy's first RC_MAX bytes are read, so one that goes on past them never clears a rating."""
+    most, end = define('RC_MAX'), rc_end(OLDER)
+    pad = most + 1 - len(THEIRS) - len(end)
+    theirs = THEIRS + (b'#' * 1023 + b'\n') * (pad // 1024) + b'#' * (pad % 1024 - 1) + b'\n' + end
+    assert len(theirs) == most + 1
+    lib = two_q2s(fw, theirs)
+    assert lib.run(6000) and hearts(lib) == ADDED and not lib.deletes
+    assert lib.copy() != theirs and b'song\t5\t' + M + b'mine.flac\t\n' in lib.copy()  # read, then this Q2's
+
+
 def test_a_ratings_import_keeps_the_first_hearts_across_index_growth(fw):
     keys = [i * 8 for i in range(1, 258)]
     random.Random(9).shuffle(keys)
