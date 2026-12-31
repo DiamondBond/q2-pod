@@ -550,12 +550,13 @@ BLUEALSA = 'usr/bin/bluealsa'
 # a track change doesn't restart the stream (true-wireless buds started one ear first).
 BLUEALSA2 = 'usr/bin/bluealsa2'
 # Sizes in another device's answers to what it offers, SDP's lists and GATT's entries: one under 0 led
-# back over the list, and one of 0 was divided by (docs/internals.md#bluetooth-service-answers).
+# back over the list, a list cut inside its header was read again for ever, and one of 0 was divided by (docs/internals.md#bluetooth-service-answers).
 REPLY_SIZES = ((0xb31b4, 0x7c0318a0, 0x3065ffff),  # andi $a1, $v1, 0xffff: the first two bytes of the big-endian list size
                (0xb31b8, 0x00231c02, 0x14a0fff4),  # bnez $a1, 0xb318c: sdp_extract_seqtype returns 0 if the list exceeds 65535
                (0xb31bc, 0xace30000, 0x00031c02),  # srl $v1, $v1, 16
                (0xb31c0, 0x03e00008, 0x1000000b),  # b 0xb31f0: store as for a two-byte size
                (0xb31c4, 0x27bd0020, 0x7c0318a0),  # wsbh $v1, $v1
+               (0xb6548, 0x1040006b, 0x10400093),  # beqz $v0, 0xb66f8 -> 0xb6798: extract_seq: a list with no whole header is freed and is none, not one of no length
                (0xe94b4, 0x00000000, 0x8f998f64),  # lw $t9, -0x709c($gp): read_by_type_cb, moved from 0xe9514
                (0xe9504, 0x026001f4, 0x2e620002),  # teq $s3, $zero, 0x7 -> sltiu $v0, $s3, 2
                (0xe9508, 0x00d3001b, 0x1440ffeb),  # bnez $v0, 0xe94b8: reject entries shorter than their handle before dividing
