@@ -1054,6 +1054,48 @@ def dac_filter(module):
         assert u.mem_read(bss+0x62, 1)[0] == min(power, 1)
     assert run(1, 255) == 0 and writes == chips(0x90000, 0x42)
 
+def airplay_frames(stock, program):
+    """alac_decode_frame, run: a packet's own number of samples never goes past the frame, and good packets decode as stock's."""
+    import struct
+    from mips import HEAP, helpers
+    size, room = 352, 64
+    def decode(image, packet):
+        """The frame, what its size is given as, and whether anything around the decoder's buffers was written."""
+        blocks = []
+        def malloc(n, *_):
+            blocks.append(((blocks[-1][0]+blocks[-1][1]+2*room+7)//8*8 if blocks else HEAP+room, n))
+            return blocks[-1][0]
+        def calloc(n, each, *_):
+            u.mem_write(malloc(n*each), bytes(n*each))
+            return blocks[-1][0]
+        u, _, _ = airplay_machine(image, {-0x7c44: malloc, -0x7c1c: calloc})
+        w, r, _, _, _, call = helpers(u)
+        u.mem_write(HEAP, b'\xa5'*0x10000)
+        alac = call(0x40c114, 16, 2)
+        w(alac+0x2c, size), u.mem_write(alac+0x31, b'\x10')  # as player_play sets them
+        call(0x40ae38, alac)
+        out, sent, length = malloc(4*size), malloc(len(packet)+8), malloc(4)
+        u.mem_write(sent, packet.ljust(len(packet)+8, b'\0'))
+        call(0x40af7c, alac, sent, out, length)
+        clean = all(bytes(u.mem_read(at, room)) == b'\xa5'*room for p, n in blocks for at in (p-room, p+n))
+        return bytes(u.mem_read(out, 4*size)), r(length), clean
+    def packet(channels, count=None, sent=size):
+        """An uncompressed packet of a sound that climbs, with its own number of samples or without."""
+        bits = f'{channels-1:03b}' + '0'*16 + ('0' if count is None else '1') + '001' + ('' if count is None else f'{count:032b}')
+        bits += ''.join(f'{(i*7+c*1000) & 0xffff:016b}' for i in range(sent) for c in range(channels))
+        return int(bits.ljust(-len(bits) % 8 + len(bits), '0'), 2).to_bytes((len(bits)+7)//8, 'big')
+    for channels in 1, 2:
+        full = b''.join(struct.pack('<2h', i*7, i*7+1000 if channels == 2 else 0) for i in range(size))
+        # Stock writes mono into the left channel only. The reused right channel must go quiet too.
+        original = full if channels == 2 else b''.join(struct.pack('<h', i*7) + b'\xa5\xa5' for i in range(size))
+        for count in None, size:
+            assert decode(stock, packet(channels, count)) == (original, 4*size, True)
+            assert decode(program, packet(channels, count)) == (full, 4*size, True)
+        for count in 0, 1, 100, size-1:
+            assert decode(program, packet(channels, count, count)) == (full[:4*count].ljust(4*size, b'\0'), 4*size, True)
+        for count in size+1, 2*size, 4096:
+            assert decode(program, packet(channels, count, count)) == (bytes(4*size), 4*size, True), count
+
 def dac_loader(stock, installed):
     """Run S11's codec script with insmod reporting the module and its arguments."""
     import pathlib, subprocess, tempfile
@@ -1611,6 +1653,7 @@ def validate_assets(directory):
     old, new = read('stock.squashfs', SHAIRPORT), read('rootfs.squashfs', SHAIRPORT)
     airplay_requests(old, new)
     assert changed[SHAIRPORT] == dict(original_sha256=sha(old), sha256=sha(new))
+    airplay_frames(old, new)
     assert new == zero_pdr(patch_airplay_items(old), SHAIRPORT) and len(new) == len(old)
     airplay_items(new)
     old, new = read('stock.squashfs', PTHRES), read('rootfs.squashfs', PTHRES)
