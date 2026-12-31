@@ -1220,7 +1220,8 @@ def test_a_file_past_its_cap_empty_or_unreadable_refuses_the_pick_and_keeps_ever
 VARIANTS = theme_file(b'name Slate', b'base compact', b'color bg #123456', b'variant rose Rose', b'variant sky Sky Blue')
 
 
-@pytest.mark.parametrize('overlay', [b'color bg #abcdef', b'\xef\xbb\xbf' + theme_file(b'color bg #abcdef', nl=b'\r\n')])
+@pytest.mark.parametrize('overlay', [b'color bg #abcdef', theme_file(b'color bg #abcdef'),
+                                     b'\xef\xbb\xbf' + theme_file(b'color bg #abcdef', nl=b'\r\n')])
 def test_an_update_keeps_the_chosen_variant_and_falls_back_to_the_root_per_file(fw, store, overlay):
     store.files.update({THEME_DIR + 'theme.txt': VARIANTS, THEME_DIR + 'mask.png': b'shared',
                         THEME_DIR + 'bar.png': b'root', THEME_DIR + 'variants/sky/bar.png': b'blue',
@@ -1245,7 +1246,9 @@ def test_a_variant_of_a_collection_with_windows_line_ends_keeps_its_first_line(f
 
 
 @pytest.mark.parametrize('overlay', [None, b'', b'x' * 16384, b'color bg #123456\0', b'q2theme 1\ncut', b'base modern',
-                                     b'variant nested Nested', b'pair night'])
+                                     b'variant nested Nested', b'pair night',
+                                     theme_file(b'color bg #abcdef', head=b'q2theme 2'),
+                                     theme_file(b'color bg #abcdef', head=b'q2theme 10')])
 def test_an_unusable_variant_keeps_the_previous_pick(fw, picks, overlay):
     path = THEME_DIR + 'variants/rose/theme.txt'
     picks.files[THEME_DIR + 'theme.txt'] = VARIANTS
@@ -1255,6 +1258,33 @@ def test_an_unusable_variant_keeps_the_previous_pick(fw, picks, overlay):
         picks.files[path] = overlay
     assert pick_copy(fw) == -1
     assert copies(picks) == EARLIER and not staged(picks)
+
+
+@pytest.mark.parametrize('overlay, added', [(b'end\n', b''), (b'author Legend\n', b'author Legend\n')])
+def test_only_a_line_of_end_ends_a_variant(fw, picks, overlay, added):
+    picks.files.update({THEME_DIR + 'theme.txt': VARIANTS, THEME_DIR + 'variants/sky/theme.txt': overlay})
+    assert pick_copy(fw, b'sky') == INDEX['compact']
+    assert picks.files[PICK] == VARIANTS[:-4] + added + b'variant-id sky\nend\n'
+
+
+@pytest.mark.parametrize('lines, wanted, got', [
+    ([b'variant v%d Shade %d' % (i, i) for i in range(17)], b'v15', b'v15'),
+    ([b'variant v%d Shade %d' % (i, i) for i in range(17)], b'v16', b'v0'),  # sixteen at most
+    ([b'variant rose', b'variant sky Sky Blue'], b'rose', b'sky'),  # no name
+    ([b'variant rose ' + 'é'.encode() * 14, b'variant sky Sky Blue'], b'rose', b'sky')])  # a name of 28 bytes
+def test_a_variant_out_of_shape_or_past_sixteen_is_not_listed(fw, picks, lines, wanted, got):
+    root = theme_file(b'name Slate', b'base compact', *lines)
+    for text in (root, root[:-1]):  # with and without a line end after its last line
+        picks.files[THEME_DIR + 'theme.txt'] = text
+        assert pick_copy(fw, wanted) == INDEX['compact']
+        assert picks.files[PICK].endswith(b'\nvariant-id ' + got + b'\nend\n')
+
+
+@pytest.mark.parametrize('root, ok', [(VARIANTS.ljust(16384, b'\n'), 1), (VARIANTS.ljust(16385, b'\n'), 0),
+                                      (VARIANTS.replace(b'base compact\n', b''), 0)], ids=['16 KB', 'over', 'no base'])
+def test_a_package_over_16_kb_or_with_no_base_is_refused(fw, picks, root, ok):
+    picks.files.update({THEME_DIR + 'theme.txt': root, THEME_DIR + 'variants/sky': b''})  # its folder
+    assert fw.fn('theme_package_ok', C.c_int, C.c_char_p, C.c_char_p)(THEME_DIR[:-1].encode(), None) == ok
 
 
 def test_a_write_that_fails_at_the_fourth_file_keeps_every_copy_as_it_was(fw, picks):
@@ -1449,6 +1479,12 @@ def test_a_bundle_has_one_declaration_and_no_separate_partner_or_boot_mode(fw, p
     picks.files.update(MODES)
     picks.files[THEME_DIR + 'theme.txt'] = BUNDLE.replace(b'end\n', extra + b'\nend\n')
     assert pick_copy(fw) == -1 and copies(picks) == EARLIER and not staged(picks)
+
+
+@pytest.mark.parametrize('name, bundle', [(b'slate-and-night', 1), (b'slate-and-nights', -1)])
+def test_a_bundle_id_has_at_most_15_characters(fw, name, bundle):
+    text = theme_file(b'name Slate', b'bundle ' + name)
+    assert fw.fn('theme_bundle', C.c_int, C.c_char_p, C.c_char_p)(text, name) == bundle
 
 
 @pytest.mark.parametrize('count', [16, 17])
