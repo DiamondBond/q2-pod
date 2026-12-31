@@ -2925,7 +2925,7 @@ def patch_avrcp(out, daemon):
                      jump(0x3c2a0, 0x3ec4c), 0x8fa7001c)
     obj = out/'btposition.o'
     payload = bytearray()
-    for name, start in [('disconnect', 0), ('subscribe', 0x100), ('tick', 0x500), ('change', 0x900)]:
+    for name, start in [('disconnect', 0), ('subscribe', 0x100), ('tick', 0x500), ('change', 0x900), ('elements', 0xd00), ('items', 0xf00)]:
         path = out/(name + '.bin')
         check('.rel.' + name not in run('readelf', '-rW', obj), name + ' needs relocation')
         run('llvm-objcopy', '-O', 'binary', '--only-section=.' + name, obj, path)
@@ -2951,6 +2951,21 @@ def patch_avrcp(out, daemon):
             (0x39c38, 0x8f8595b0, 0x27851be0),  # adapter: addiu a1,gp,0x1be0 for g_slist_free_full
             (0x3e930, 0x8e110000, jump(0x3e930, 0x3c260, 0x04110000)),
             (0x3e934, 0x9622002e, 0x8e110000),  # move lw s1 into delay slot
+            (0x39ac8, 0x24490009, 0x24040004),  # addiu $t1, $v0, 0x9 -> addiu $a0, $zero, 4: the settings a player says it has: four, the room on the stack
+            (0x39acc, 0x2463ffff, 0x2c690005),  # addiu $v1, $v1, -0x1 -> sltiu $t1, $v1, 5
+            (0x39ad0, 0x306300ff, 0x0089180a),  # andi $v1, $v1, 0xff -> movz $v1, $a0, $t1
+            (0x39ad4, 0x00694821, 0x24420008),  # addu $t1, $v1, $t1 -> addiu $v0, $v0, 8
+            (0x39ad8, 0x24420008, 0x00434821),  # addiu $v0, $v0, 0x8 -> addu $t1, $v0, $v1
+            (0x3e2c0, 0x10400018, 0x1040fff1),  # beqz $v0, 0x3e324 -> beqz $v0, 0x3e288: an event past the 13 a session has room for: none of ours
+            (0x3e270, 0x10920041, 0x1092003f),  # beq $a0, $s2, 0x3e378 -> beq $a0, $s2, 0x3e370
+            (0x3e370, 0x027e1821, 0x2fc2000e),  # addu $v1, $s3, $fp -> sltiu $v0, $fp, 14: and one refused
+            (0x3e374, 0x03c01025, 0x1040ffc4),  # move $v0, $fp -> beqz $v0, 0x3e288
+            (0x3e378, 0x24040001, 0x027e1821),  # addiu $a0, $zero, 0x1 -> addu $v1, $s3, $fp
+            (0x3e388, 0x00441004, 0x03c21004),  # sllv $v0, $a0, $v0 -> sllv $v0, $v0, $fp
+            (0x36b50, 0x8f828548, 0x278228e0),  # lw $v0, -0x7ab8($gp) -> addiu $v0, $gp, 0x28e0: GetElementAttributes' answer: elements
+            (0x36b5c, 0x2442ba14, 0),  # addiu $v0, $v0, -0x45ec -> nop
+            (0x3e538, 0x8f878548, 0x27872ae0),  # lw $a3, -0x7ab8($gp) -> addiu $a3, $gp, 0x2ae0: GetItemAttributes': items
+            (0x3e548, 0x24e7b90c, 0),  # addiu $a3, $a3, -0x46f4 -> nop
             (0x3d474, 0x34440106, 0x34440126),  # capability masks
             (0x3d488, 0x34422106, 0x34422126)]:
         check(struct.unpack_from('<I', data, offset)[0] == old, 'position hook mismatch')
