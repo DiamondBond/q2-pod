@@ -1695,7 +1695,7 @@ int playback_queue_remove(unsigned at) {
                 --heard.ahead;
             else {
                 --heard.n;
-                heard.count -= x == at;
+                --heard.count;
             }
         }
         --heard.size;

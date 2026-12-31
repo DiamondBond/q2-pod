@@ -1598,6 +1598,8 @@ def test_a_song_replayed_around_one_an_app_removes_is_gone_back_to_once(q2):
     assert q.fw.fn('playback_queue_remove', C.c_int, C.c_uint)(third)
     q.previous_key()
     assert q.opened[-1] == was
+    q.ui_pass()
+    assert q.now_playing()[0] == '2 of 6'  # its place before the replay
 
 
 @pytest.mark.parametrize('gapless', [0, 1])
