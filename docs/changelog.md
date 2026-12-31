@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.1.6**:
+  - **Bluetooth** stays on when the connection drops just as the other device starts to play.
   - Pressing **Return** from an album's songs keeps the album names and covers in place as the list or grid slides back. The album you opened stays selected, including on an artist's page.
   - Opening large song lists and updating the library use less CPU time, especially for songs without CUE sheets.
   - Scanning song durations uses less memory. If memory runs low, opening Long Songs again retries missing lengths.

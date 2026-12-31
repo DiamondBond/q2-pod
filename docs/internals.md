@@ -1407,6 +1407,13 @@ The agent keeps one pending request. A new code supersedes the old one even if t
 
 ponytail: prompt 5 gives the code without the address. Track two links across Connected (3) and Disconnected (4). Bind only when exactly one is present. A third simultaneous link leaves an already bound prompt alone and prevents binding subsequent prompts for the rest of the process because its later state is unknown. A new code can still replace an old prompt. Missing link events can give the wrong address. A timeout without Disconnected or a new code leaves the prompt to the user.
 
+## Bluetooth link loss
+
+Two places in `bluetoothd` (BlueZ 5.66) used an audio connection's setup after the link had dropped, and BlueZ fixed both late in 2026 (`LINK_LOSS` in `tools/build.py`):
+
+- **While asking what the other side offers.** `connection_lost` (`0x206a8`) released the streams first, which could free the setup, and then told the question's owner, who wrote to it. The owner is told first now.
+- **While the Q2's own player side answers.** The other side asks for a stream, `bluealsa` takes a moment to accept, and the link is gone by then. `auto_config` (`0x1ac5c`) went on with no session, and `bluetoothd` ended, so Bluetooth was off until it was switched on again. It stops there now. ponytail: the setup of such a try stays allocated, about 200 bytes, as its last holder can't be told from here.
+
 ## Bluetooth Receive Audio
 
 Stock decides for each device whether the Q2 sends it audio or receives from it, in `checkBluetoothStatus` (`0x500e2c`). `getBtService` (`0x4febe8`) answers from the device's UUIDs as libbtctl lists them: 1, Audio Source only (a phone: the Q2 receives, and on its link `on_wm_timer_dialog` opens the receiver page, `bluetoothrecv_page`), 2, Audio Sink only (a headset: the output switches to Bluetooth), 3, both (an Amazon Echo, a computer, another player). For 3 it looks up `/mnt/data/bta2dpfile` (`btA2dpDirectionCheck`: lines `MAC-[A2DP-SOURCE]-name` or `MAC-[A2DP-SINK**]-name`, by MAC, then by name and the MAC's first 12 characters), and with no record writes one from who connected: a link the Q2's link thread made (`bt_connectstatus` 2) records a sink and sends, and one the other side made records a source and receives. The record holds for every later connection, until the device is unpaired (`btA2dpDirectionDelete`) or the Q2 is reset. An Echo that connects back to the Q2 right after pairing becomes a source for good, so the Q2 opens the receiver page whenever it links, instead of playing to it.
