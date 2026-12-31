@@ -2699,6 +2699,16 @@ def test_an_airplay_cover_name_reaches_stock_only_as_the_receiver_writes_it(fw):
     assert [args[0] for _, args in fw.calls('stock_airplay_art_trampoline')] == taken
 
 
+def test_a_cover_task_s_name_stays_in_the_cover_thread_s_buffer(fw):
+    copy = fw.fn('ringnav_cover_name', None, C.c_void_p, C.c_char_p)
+    for n, kept in ((0, 0), (279, 279), (415, 415), (416, 415), (1000, 415)):  # 279: the library's longest title
+        out = C.create_string_buffer(b'\xff' * 600, 600)
+        copy(out, b'n' * n)
+        assert out.raw == b'n' * kept + b'\0' + b'\xff' * (599 - kept)
+    copy(out, b'100%s')
+    assert out.value == b'100%s'
+
+
 def ogg_rig(fw, cover=0, status=1 << 8, ogg=b'/m/a.ogg'):
     card = Card(fw, {ogg.decode(): b''})
     fw.mock('toolsGetAlbumCover', lambda *_: cover)

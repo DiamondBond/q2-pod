@@ -409,6 +409,22 @@ for init in ('foldercoverinfo_init','albumcoverinfo_init'):
     m.call(address=syms[init],args=(m.deque([]),0,0,0),gap=0)
     assert not m.live and not m.items(m.get(syms['pdeq_albumcoverlist']))
 passed()
+# The cover thread's copy of a task's name (get_ablumcover_info, COVER_NAME_CALL) keeps to the 416 bytes before its pointers.
+class CoverNameMachine(SongCoversMachine):
+    def hook(self,u,address,size,unused):
+        if self.handlers.get(address)!='name:strcpy': return super().hook(u,address,size,unused)
+        a,b=[u.reg_read(r) for r in REGS[:2]]; u.mem_write(a,self.text(b).encode()+b'\0'); self.returns(a,clobber=True)
+m=CoverNameMachine(); m.handlers.pop(syms['get_ablumcover_info'],None); m.handlers.pop(syms['foldercoverinfo_init'],None)
+m.handlers[syms['strcpy@GLIBC_2.0']]='name:strcpy'
+name,path=m.alloc(1024),m.alloc(1024)
+for text in ('Album','a'*415,'a'*416,'100%s '*150):
+    m.call(address=syms['foldercoverinfo_init'],args=(m.deque([m.song(text,kind=4)]),0,0,0),gap=0)
+    m.u.mem_write(name,b'\xee'*1024)
+    m.call(address=syms['get_ablumcover_info'],args=(0,name,path,0),gap=0)
+    got=bytes(m.u.mem_read(name,1024))
+    assert got[:got.index(0)]==text.encode()[:415] and got[416:]==b'\xee'*608,text[:9]
+    assert m.text(path)=='/p/'+text
+passed()
 # Every Library class and detail load scopes SQL, including empty results and failures, and
 # restores an already-scoped caller. The trampoline supplies stock's displayed copies.
 

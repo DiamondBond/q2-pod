@@ -1117,6 +1117,9 @@ COVER_ROWS = (
     (0x4f8104, 0x4f8168, 'REC_ALBUM', 0x1040001a, 0x4f8258, 0x4f826c, 0x8fbc0010),  # albumcoverinfo_init
     (0x4f82f4, 0x4f8378, 'REC_NAME', 0x14400031, 0x4f8404, 0x4f843c, 0x26100001),   # foldercoverinfo_init
 )
+# get_ablumcover_info's strcpy of a cover task's name (jalr, the name into a1 in its delay slot) becomes jal
+# ringnav_cover_name.
+COVER_NAME_CALL = 0x4f8548
 # Library Artists rows: the row bind's bal to class_icon becomes jal ringnav_class_icon, which hides the head.
 CLASS_ICON = 0x4b3954
 # Library Genres: after deque_at, pass {class, row} to album_page as Artists does to artistinfo_page.
@@ -2858,6 +2861,7 @@ def compile_payload(out):  # pragma: no mutate block
         *[f'--undefined={name}' for _, name, _ in HOOKS.values()], f'--undefined={GRADIENT_LEAF[2]}', '--undefined=ringnav_lrc_open',
         '--undefined=ringnav_sort_numbers', '--undefined=ringnav_sort_copy', '--undefined=ringnav_sort_file', '--undefined=ringnav_listing_name',
         '--undefined=ringnav_listing_path', '--undefined=ringnav_listing_suffix', '--undefined=ringnav_playlist_row',
+        '--undefined=ringnav_cover_name',
         '--undefined=ringnav_find_cue', '--undefined=ringnav_row_number', '--undefined=edit_caret_width',
         '--undefined=addon_m3u_at', *[f'--undefined={e}' for _, e, *_ in M3U_IO],
         '--undefined=ringnav_export',
@@ -4211,6 +4215,8 @@ def patch_demo(raw_demo, ps, syms, lw):  # pragma: no mutate block
           'genre copy: expected strcpy import')
     patch_word(patched, *GENRE_COPY, jal(ps['ringnav_genre_copy']),
                'long genre tags stay inside the style field')
+    check(word(raw_demo, COVER_NAME_CALL - 4) == lw['strcpy'], 'cover task name: expected strcpy import')
+    patch_word(patched, COVER_NAME_CALL, 0x0320f809, jal(ps['ringnav_cover_name']), "a long cover task name stays in the thread's buffer")
     patch_word(patched, *TAG_YEAR, 0x02602825, 'year tag: TagLib file to a1')  # or a1,s3,zero
     patch_word(patched, TAG_YEAR[0] + 4, 0x0320f809, jal(ps['ringnav_tag_year']), 'year tag keeps a full date')
     for address in CUE_TEXT:

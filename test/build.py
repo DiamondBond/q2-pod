@@ -1502,6 +1502,11 @@ def validate_assets(directory):
     off = fileoff(stock, TIDAL_URL_COPY)
     assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809
     assert struct.unpack_from('<I', demo, off)[0] == jal(payload_symbols['ringnav_tidal_url'])
+    # The cover thread's copy of a task's name (strcpy, jalr $25) is coverflow_art.c's, which bounds it.
+    from build import COVER_NAME_CALL
+    off = fileoff(stock, COVER_NAME_CALL)
+    assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809
+    assert struct.unpack_from('<I', demo, off)[0] == jal(payload_symbols['ringnav_cover_name'])
     # Tidal's API over https alone: stock asks three addresses over http, the login token in their headers.
     from build import TIDAL_HTTP
     for address, url in TIDAL_HTTP:

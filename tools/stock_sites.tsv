@@ -265,6 +265,7 @@ demo	0x4f82f4	0x18	foldercoverinfo_init	the load of $25 for the only call to deq
 demo	0x4f8378	0x8c	foldercoverinfo_init	`lw $2, 0x8($2)` (1st of 2 such), before 3rd of 8 calls to deque_at; tools/build.py COVER_ROWS
 demo	0x4f8404	0x38	foldercoverinfo_init	the load of $25 for the only call to _deque_push_back; tools/build.py COVER_ROWS
 demo	0x4f843c	0x70	foldercoverinfo_init	`b -82 words` (2nd of 3 such), before 7th of 8 calls to deque_at; tools/build.py COVER_ROWS
+demo	0x4f8548	0x4	get_ablumcover_info	1st of 2 calls to strcpy; tools/build.py COVER_NAME_CALL
 demo	0x4f8ba0	0x4	parse_albumcovertask_thd	the only call to usleep, after "/mnt/mmc/.downpic/fd_%s.jpg"; tools/build.py DARK_POLLS
 demo	0x4f8d5c	0x4	parse_albumcovertask_thd	`lw $25, GOT[set_albumcover_flag]` (14th of 187 such), before 1st of 2 calls to set_albumcover_flag, after "/mnt/mmc/.sldp/%s0.jpg"; tools/build.py patch_demo
 demo	0x4f8d60	0x4	parse_albumcovertask_thd	1st of 2 calls to set_albumcover_flag, after "/mnt/mmc/.sldp/%s0.jpg"; tools/build.py patch_demo
