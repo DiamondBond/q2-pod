@@ -478,6 +478,12 @@ void ringnav_airplay_art(const char *name) {
         stock_airplay_art_trampoline(name);
 }
 
+/* COVER_NAME_CALL: get_ablumcover_info copies the name of a cover task, a folder row's or an
+ * album's, into the cover thread's 256 bytes. The next 160 are scratch the thread writes before it
+ * reads, then come its pointers. All 416 are kept, so a longer album title keeps the cached cover
+ * it is hashed into. */
+void ringnav_cover_name(char *out, const char *name) { tk_snprintf(out, 416, "%s", name); }
+
 /* Stock's three libpng routines call _setjmp and never test what it returns: the reader for an
  * embedded PNG (0x5ccf8c, under toolsGetAlbumCover), and toolsGrayPngConvRgbPng (0x5cf74c), which
  * toolsGetExternCover gives every PNG cover file of up to 1 MB beside the music, at its read and
