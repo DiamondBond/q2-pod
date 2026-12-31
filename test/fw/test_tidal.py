@@ -237,6 +237,20 @@ def test_a_skip_mid_download_drops_its_copy_and_the_next_track_downloads_after(f
     assert cdn.fetched == [URL, NEXT] and card.listing() == ['2-0.flac'] and card.files[cached('2-0.flac')] == b'b' * 3000
 
 
+def test_a_skipped_track_s_waiting_download_is_dropped_once_a_later_track_starts_from_the_card(fw):
+    card, cdn = Card(fw, {cached('3-0.flac'): b'third'}), Cdn(fw, {URL: b'a' * 4000, NEXT: b'b' * 3000})
+    t = Tidal(fw, card)
+    t.play(URL, '1')
+    def skips(i):
+        if cdn.fetched == [URL] and i == 1:
+            t.play(NEXT, '2')  # its download waits for the running thread to take it
+            t.play('https://cdn.example/c/0.flac', '3')  # on the card already: it asks for no download of its own
+    cdn.on_chunk = skips
+    t.run()
+    assert t.played == [URL, NEXT, cached('3-0.flac')] and len(t.threads) == 1 and t.td.busy == 0
+    assert cdn.fetched == [URL] and card.listing() == ['3-0.flac'] and card.files[cached('3-0.flac')] == b'third'
+
+
 def test_a_refetch_of_the_same_track_leaves_its_download_running(fw):
     card, cdn = Card(fw), Cdn(fw, {URL: b'a' * 4000})
     t = Tidal(fw, card)
@@ -626,6 +640,14 @@ def test_something_else_started_during_the_wait_keeps_the_sound(fw, queue, mcl, 
 
 
 @in_fork
+def test_a_paused_source_app_leaves_the_waiting_song_to_play(fw, queue, mcl):
+    w = Wake(fw, queue, mcl, running=False, answers_at=4)
+    w.later = lambda: source(fw, playing=0)  # a source app owns the sound while the song waits, paused
+    w.run(w.start(0))
+    assert w.tries == 4 and w.slept == 3 * 100000 and w.played == [LOCAL]
+
+
+@in_fork
 def test_another_queue_loaded_during_the_wait_drops_the_song(fw, queue, mcl):
     w = Wake(fw, queue, mcl, running=False, answers_at=10 ** 6)
     w.later = lambda: fw.fn('ringnav_load', C.c_int, C.c_void_p, C.c_int, C.c_int)(queue.handle, 0, 1)  # an album picked
@@ -910,6 +932,38 @@ def test_a_row_without_a_cover_file_gets_no_picture(fw, queue):
     Ffmpeg(fw, card)
     t = played(fw, card)
     assert not fw.calls('toolsThumbSpecCover') and card.listing() == ['123-0 Song.flac']
+
+
+# lost: the first song's thumbnail was made, then its file went. failed: stock's thumbnailer refused the picture and the ffmpeg tried
+# next could not start, so the thumbnail in place is still an earlier album's.
+@pytest.mark.parametrize('what, stock, forks', [('lost', [1, 1], [4242, 4242]), ('failed', [0, 1], [-1, 4242, 4242])])
+def test_an_album_s_next_song_makes_the_thumbnail_again_when_there_is_none_to_keep(fw, queue, what, stock, forks):
+    cover, thumbnail = '/tmp/tidal/cover.jpg', '/tmp/.tidal_cover.jpg'  # the rows' picture, and the job's TIDAL_COVER
+    card = Card(fw, {cover: b'jpeg', thumbnail: b'earlier'})
+    Cdn(fw, {URL: b'fLaC-1', NEXT: b'fLaC-2'})
+    covers = []
+    answers, pids = iter(stock), iter(forks)
+
+    def thumb(src, dst, w, h, *_):  # stock's thumbnailer writes its output only when it takes the picture
+        covers.append(C.string_at(src))
+        ok = next(answers)
+        if ok:
+            card.files[C.string_at(dst).decode()] = b'thumb'
+        return ok
+    fw.mock('toolsThumbSpecCover', thumb)
+    ffmpeg = Ffmpeg(fw, card)
+    fw.mock('fw_fork', lambda *_: next(pids))  # a remux a song; in failed, the thumbnail's ffmpeg before them, refused
+    for tidal_id in '11', '22':
+        queue.row(tidal_id, 'Song', 'Artist', 'Album', cover)
+    t = Tidal(fw, card)
+    t.play(URL, '11')
+    t.run()
+    if what == 'lost':
+        del card.files[thumbnail]
+    t.play(NEXT, '22')
+    t.run()
+    assert covers == [cover.encode()] * 2 and card.files[thumbnail] == b'thumb'
+    assert card.listing() == ['11-0 Artist - Song.flac', '22-0 Artist - Song.flac'] and ffmpeg.waits == 2
 
 
 @pytest.mark.parametrize('rows', [[], [('5', 'Other')], [('123', None)]])
