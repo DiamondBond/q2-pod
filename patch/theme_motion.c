@@ -107,7 +107,8 @@ static widget_t *lit_top(void) {
  * shows (theme_pictures_paint's test). st.np_win is nulled as it goes (np_gone), so st.np_slide is
  * read only once it is the top. */
 static int on_art(widget_t *top) {
-    return top && top == st.np_win && !window_manager_is_animating(window_manager()) &&
+    widget_t *wm = window_manager();
+    return top && (top == st.np_win || vol_band(wm)) && !window_manager_is_animating(wm) &&
            card_playing_layout() && !(st.np_slide && widget_get_prop_int(st.np_slide, "value", 0));
 }
 static int tick(const void *unused);
@@ -159,8 +160,8 @@ static int np_tick(widget_t *top, unsigned dt) {
         if (f == tm.frame[r]) continue;
         tm.frame[r] = (unsigned char)f;
         for (int k = 0; k < 2 * tm.places[r]; k += 2) {
-            rect_t d = place(top, r, k);
-            widget_invalidate_force(top, &d);
+            rect_t d = place(st.np_win, r, k);
+            widget_invalidate_force(st.np_win, &d);
         }
     }
     return moving && (!still || state);
