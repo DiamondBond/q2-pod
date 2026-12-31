@@ -1510,6 +1510,11 @@ def validate_assets(directory):
         off = fileoff(stock, address)
         assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809
         assert struct.unpack_from('<I', demo, off)[0] == jal(payload_symbols[name])
+    # A cover fetched by its address (curl_easy_setopt's timeout, jalr $25) is bounded in onlinematch.c.
+    from build import COVER_GET_CALL
+    off = fileoff(stock, COVER_GET_CALL)
+    assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809
+    assert struct.unpack_from('<I', demo, off)[0] == jal(payload_symbols['ringnav_http_options'])
     # The stack guard: each file that has it checks it, in the payload's own words
     from build import GUARDED
     from peq import UI_SOURCES
