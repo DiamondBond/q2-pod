@@ -204,6 +204,19 @@ def test_the_timer_starts_on_the_art_page_while_playing(fw, card, st, world, cas
     assert len(np.timers()) == (case in ('playing', 'locked centred'))
 
 
+@pytest.mark.parametrize('under, steps', [('playing_page', 1), ('localmusic_page', 0)])
+def test_motion_runs_under_volume_only_on_now_playing(fw, card, st, world, under, steps):
+    np = Np(fw, card, st, world, HUBS)
+    assert np.timers()
+    if under != 'playing_page':
+        world.window(under)
+    world.window('volume_dialog', 'dialog')
+    world.invalid.clear()
+    assert np.fire(80) == (8 if steps else 7)
+    assert len(world.invalid) == (2 if steps else 0)
+    assert all(w == np.win for w, _ in world.invalid)
+
+
 @pytest.mark.parametrize('case', ['pause', 'dark', 'gone', 'page 1', 'another on top'])
 def test_the_timer_ends_itself(fw, card, st, world, case):
     """The next tick answers RET_REMOVE; the next paint where it should run starts it again."""
