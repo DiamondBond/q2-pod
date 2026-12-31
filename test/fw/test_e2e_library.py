@@ -18,6 +18,7 @@ import pytest
 import host
 from conftest import NAVIGATION_SOURCE, O, Deques, Dirent, high_halves, libc
 from test_nav_library_pages import file_key
+from test_playback import stock_call  # noqa: F401 (fixture)
 
 FIXED = 0x100022  # MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE
 STRINGS = 'name path title album artist genre composer album_artist cover'.split()  # REC_NAME on, a word apart
@@ -1622,6 +1623,103 @@ def test_an_apps_jump_and_remove_in_one_request_leave_the_shuffle_button_no_song
     for path in playing, first:
         q.previous_key()
         assert q.opened[-1] == path
+
+
+DELETE_RET = 0x504d10  # delete_playqueue_file's player_start_queue
+
+
+def shuffled(q, *rows):
+    """Songs under the Shuffle button, the queue's rows played in this order."""
+    q.update()
+    q.call('mclSetPlayMode', SHUFFLE)
+    q.pick(q.songs()[rows[0]], SONGS)
+    for row in rows[1:]:
+        q.fw.fn('queue_force', None, C.c_int)(row)
+        q.call('mclNextSong', 1)
+    q.ui_pass()
+    assert q.mcl.pos == rows[-1] and len(q.opened) == len(rows)
+
+
+def delete_playing(q, stock_call):
+    """Now Playing's Delete: the playing row leaves the queue alone, then the row now in its place, or the last, starts."""
+    queue = q.deques[q.queue]
+    del queue[q.mcl.pos]
+    stock_call(DELETE_RET, 'ringnav_start_queue', C.c_int, C.c_int)(min(q.mcl.pos, len(queue) - 1))
+    q.ui_pass()
+
+
+def test_deleting_the_song_previous_went_back_to_can_start_the_one_it_left_and_next_goes_on(q2, stock_call):  # noqa: F811
+    """Row 3 played after row 2, and Previous is back on 2. Row 2 deleted, the song it left starts in its place: Next
+    goes on to another song."""
+    q = q2(*music_card())
+    shuffled(q, 5, 2, 3)
+    q.previous_key()
+    q.ui_pass()
+    first, _, left = q.opened[:3]
+    delete_playing(q, stock_call)
+    assert q.opened[-1] == left
+    q.next_key()
+    assert q.opened[-1] not in (left, first)
+    for path in left, first:
+        q.previous_key()
+        assert q.opened[-1] == path
+
+
+def test_deleting_the_song_previous_went_back_to_ends_the_way_forward(q2, stock_call):  # noqa: F811
+    """Row 3, then 2, then 6, and Previous is back on 2. Row 2 deleted, 3 starts again in its place: like any pick, Next
+    then draws from the songs still to play (row 6's is taken out of them here) instead of going forward to row 6."""
+    q = q2(*music_card())
+    shuffled(q, 5, 3, 2, 6)
+    q.previous_key()
+    q.ui_pass()
+    again, left = q.opened[1], q.opened[3]
+    delete_playing(q, stock_call)
+    assert q.opened[-1] == again
+    q.deques[q.pool].pop(q.pool_left().index(5))
+    q.next_key()
+    assert q.opened[-1] not in (again, left)
+
+
+@pytest.mark.parametrize('back', [0, 1], ids=['at the newest', 'after Previous'])
+@pytest.mark.parametrize('rows', [(2, 5, 4, 0, 3), (2, 0, 5, 3, 6), (2, 1, 4, 6, 0)], ids=['first row', 'middle row', 'last row'])
+def test_deleting_the_playing_song_keeps_the_shuffle_buttons_way_back_and_its_pass(q2, stock_call, rows, back):  # noqa: F811
+    """The fourth of rows goes. The row that starts in its place wasn't heard yet."""
+    q = q2(*music_card())
+    shuffled(q, *rows[:4 + back])
+    for _ in range(back):
+        q.previous_key()
+        q.ui_pass()
+    assert q.now_playing()[0] == '4 of 7'
+    heard = q.opened[:3]
+    delete_playing(q, stock_call)
+    after = q.opened[-1]
+    assert q.now_playing()[0] == '4 of 6'
+    songs = [text_of(r, 'path') for r in q.deques[q.queue]]
+    owed = set(songs) - {*heard, after}
+    assert all(row < 6 for row in q.pool_left()) and sorted(songs[row] for row in q.pool_left()) == sorted({*owed, after})
+    n = len(q.opened)
+    for key in (q.previous_key, q.previous_key, q.next_key, q.next_key):
+        key()
+    assert q.opened[n:] == [heard[2], heard[1], heard[2], after]
+    n = len(q.opened)
+    for _ in owed:
+        q.call('mclNextSong', 1)
+    assert sorted(q.opened[n:]) == sorted(owed)  # the rest of the pass, each once, with the song Previous left
+
+
+@pytest.mark.parametrize('row', [1, 4, 6])
+def test_deleting_the_playing_song_keeps_play_next_under_the_shuffle_button(q2, stock_call, row):  # noqa: F811
+    q = q2(*music_card())
+    shuffled(q, 2, 3)
+    song = text_of(q.deques[q.queue][row], 'path')
+    q.fw.fn('queue_force', None, C.c_int)(row)
+    delete_playing(q, stock_call)
+    if q.opened[-1] != song:  # row 4 starts anyway, in place of the one deleted
+        assert text_of(q.deques[q.queue][q.fw.fn('playback_held', C.c_int)()], 'path') == song
+        q.next_key()
+    assert q.opened[-1] == song
+    q.next_key()
+    assert q.opened[-1] != song
 
 
 @pytest.mark.parametrize('gapless', [0, 1])

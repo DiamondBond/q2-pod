@@ -295,6 +295,7 @@ demo	0x503318	0x4	batch_add_file	`addiu $2, $zero, 0x8` (2nd of 4 such), before 
 demo	0x503af0	0x4	remove_file	the only call to snprintf, after "sync"; tools/build.py FOLDER_RM_CALL, FOLDER_RM_FMT
 demo	0x503af4	0x4	remove_file	`addiu $6, $6, 0x7cd8, forming "rm -rf "%s""`, the delay slot of the only call to snprintf, after "sync"; tools/build.py FOLDER_RM_CALL, FOLDER_RM_FMT
 demo	0x504b50	0x4	delete_playqueue_file	`ori $2, $zero, 0xff13`, before 1st of 5 calls to deque_at; patch/playback.c PLAYLIST_QUEUE
+demo	0x504d10	0x4	delete_playqueue_file	`lw $gp, 0x10($sp)`, after the only call to player_start_queue; patch/playback.c DELETE_RET
 demo	0x5059f0	0x4	screen_action	the only call to disable_fb; tools/build.py LOCK_DARK_CALL
 demo	0x505e5c	0x4	device_standby	4th of 7 calls to system, after "/tmp/mmc_add"; tools/build.py CARD_UMOUNTS
 demo	0x505ed8	0x4	device_standby	the only call to awake_screen, after "rmmod soc_msc"; tools/build.py STANDBY_WAKE
