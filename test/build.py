@@ -1563,6 +1563,15 @@ def validate_assets(directory):
     ps = symbols(directory/'peq'/'peq.elf')
     flac = flac_words(True, ps)
     gates += [fileoff(old, a) for a, _, _ in flac]
+    # Its stream list: each address, looked up by open_stream_full as it is, goes to the entry's open that plays it, or to none.
+    from peq import ADDRESSES
+    from player_streams import opens
+    assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in ADDRESSES] == [v for _, _, v in ADDRESSES]
+    for url, want in {'http://a/x.mp3': [0x4c15f4, 0x4c1730], 'http_proxy://a:80/http://b/x': [0x4c15f4, 0x4c1730], 'https://a/x.flac': [0x4b1880],
+                      '/mnt/mmc/a:b/x.flac': [0x4aa5b0], 'file:///mnt/mmc/x.mp3': [0x4aa5b0]}.items():
+        assert opens(new, url) == want and set(want) <= set(opens(old, url)), url
+    for scheme in 'bd mms mmsu mmst mmsh mmshttp MMS unsv icyx noicyx pnm rtsp rtp udp ftp mpst ffmpeg rtmp cue null mf'.split():
+        assert opens(old, scheme + '://a/x') and not opens(new, scheme + '://a/x'), scheme
     # The entry's lui and addiu of main, now guarded_main's, whose object is one that has the stack guard.
     from peq import MAIN_HI, MAIN_LO
     gates += [fileoff(old, a) for a, _ in (MAIN_HI, MAIN_LO)]
