@@ -1301,6 +1301,21 @@ def test_an_app_stopped_for_usb_starts_when_the_card_is_back(fw, usb_page, on_th
     assert a.relaunch == 0 and a.launched == 1 and world.of('system') == [(b'run',)]
 
 
+def test_the_card_is_read_again_once_the_usb_page_closes_and_not_under_it(fw):
+    """The cable out while the USB storage page is still up: the computer's copy may not be back yet."""
+    world = card(fw, foo=b'name=Foo\n')
+    scan(fw)
+    fw.fn('addon_card_away', None)()
+    world.files[b'/mnt/mmc/.foo/q2app'] = b'name=New\n'
+    up = {b'usbmode_page'}
+    fw.mock('navigator_window_is_exist', lambda name, *_: C.string_at(name) in up)
+    addon_poll(fw, world, 5000)
+    assert ap(fw).a[0].name == b'Foo'
+    up.clear()
+    addon_poll(fw, world, 5000)
+    assert ap(fw).a[0].name == b'New'
+
+
 def test_an_app_with_its_loop_file_runs_however_long_ago_it_started(fw):
     world, a = running(fw, b'hold=1\n')
     world.ms += 60000

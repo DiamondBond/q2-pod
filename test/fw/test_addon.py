@@ -1301,6 +1301,13 @@ def test_bar_icon_first_by_name(fw):
     assert bar_icon(fw) == b'file:///mnt/mmc/.aa/bar.png' and fw.fn('addon_bar_width', C.c_int)() == 16
 
 
+def test_bar_icon_first_by_name_though_the_card_lists_it_first(fw):
+    world = card(fw, aa=b'name=alpha\n', zz=b'name=Zed\n')
+    bar_app(fw, world, 'aa')
+    bar_app(fw, world, 'zz')
+    assert bar_icon(fw) == b'file:///mnt/mmc/.aa/bar.png'
+
+
 def test_library_s_apps_are_by_name(fw):
     card(fw, tools=(b'name=Utilities\nrow=library\n', ('icon.png', 'icon-40.png')), mixtape=b'name=Mixtape\nrow=library\n',
          small=(b'name=small\nrow=library\n', ('icon-40.png',)), foo=(b'name=Foo\n', ('icon.png', 'icon-40.png')))
@@ -1327,6 +1334,17 @@ def test_what_is_no_app(fw):
 def test_an_empty_manifest_is_no_app(fw):
     card(fw, one=b'')
     assert scan(fw) == 0 and ap(fw).n == 0
+
+
+def test_an_app_whose_program_is_gone_from_the_card_opens_nowhere(fw):
+    """Its folder and q2app still there: no page by its id, no Shortcut, no Go to."""
+    from test_addon_page import Page
+    p = Page(fw, b'name=Foo\ngoto=1\n', opens=False)
+    del p.world.files[b'/mnt/mmc/.foo/q2-foo']
+    fw.fn('addon_open_id', None, C.c_char_p)(b'foo')
+    assert fw.fn('addon_open_app', C.c_int, C.c_char_p)(b'foo') == -1
+    assert fw.fn('addon_goto', C.c_int, C.c_char_p, C.c_char_p, C.c_int)(b'/mnt/mmc/.foo/a.flac', b'T', 1) == 0
+    assert not p.pg.page and p.world.of('system') == []
 
 
 def test_an_app_without_its_binary_is_not_shown(fw):
