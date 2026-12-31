@@ -155,6 +155,18 @@ def test_segments_wants_32_byte_headers():
         build.segments(data)
 
 
+def test_data_stack_takes_the_right_to_run_code_and_nothing_else():
+    """One flags word of the stack's header; a file without that header, or whose stack is data already, is not the one audited."""
+    load, stack = (1, 0x1000, 0x400000, 0x400000, 0x400, 0x800, 7, 0x1000), (0x6474e551, 0, 0, 0, 0, 0, 7, 16)
+    data = program(load, stack, NULL)
+    fixed = build.data_stack(data)
+    assert [row for _, row in build.segments(fixed)] == [load, (0x6474e551, 0, 0, 0, 0, 0, 6, 16), NULL]
+    assert sum(a != b for a, b in zip(data, fixed)) == 1 and len(data) == len(fixed)
+    for other in (fixed, program(load, NULL), program(stack, stack)):
+        with pytest.raises(ValueError, match='^Unexpected stack header$'):
+            build.data_stack(other)
+
+
 def two_loads():
     """A note whose offset disagrees with its LOAD's, a note where nothing is loaded, then two LOAD
     segments, the first with 0x800 bytes of bss."""
