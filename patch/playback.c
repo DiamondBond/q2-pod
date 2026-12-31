@@ -2077,7 +2077,10 @@ static void restore_shuffle(unsigned *map, unsigned n) {
     heard.n = heard.ahead = 0;
     for (unsigned i = 0; i < old->n + old->ahead; ++i) {
         unsigned x = old->idx[i];
-        if (x >= n || map[x] == ~0u) continue;
+        if (x >= n || map[x] == ~0u) {
+            heard.count -= i < old->n; /* a song gone from the card isn't one of N */
+            continue;
+        }
         heard.idx[heard.n + heard.ahead] = map[x];
         if (i < old->n)
             ++heard.n;
