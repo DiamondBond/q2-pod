@@ -1153,6 +1153,14 @@ class Probe:
         fw.mock('taglib_file_new', self.open)
         fw.mock('taglib_file_audioproperties', lambda f, *_: f if self.asked[f] else 0)
         fw.mock('fw_pthread_create', lambda t, attr, fn, arg, *_: self.threads.append(fn) or 0)
+        self.free = 16  # MiB on /mnt/data
+        fw.mock('fw_statfs', self.space)
+
+    def space(self, path, fs, *_):
+        assert C.string_at(path) == b'/mnt/data'
+        words = (C.c_uint * 32).from_address(fs)
+        words[1], words[7] = 4096, self.free * 256
+        return 0
 
     def stat(self, dirfd, path, flags, mask, out, *_):
         """statx: a regular file of stamps[path] (size, mtime, nanoseconds), or none for None."""

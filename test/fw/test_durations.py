@@ -407,6 +407,21 @@ def test_a_failed_save_keeps_the_lengths_in_memory(fw, ui, song):
     assert seconds(fw, song(b'/m/a')) == 700 and not files.files  # no cache, and no temporary file left where it was written
 
 
+@pytest.mark.parametrize('songs, free, saved', [(1, 3, True), (1, 2, False), (1, 0, False), (43691, 4, True), (43691, 3, False)])
+def test_a_save_leaves_2_mib_free_beside_the_table(fw, ui, song, songs, free, saved):
+    """The table's MiB, counted up, and 2 more, where the settings and the library are too. Without them the old file stays as it is
+    and the pass's lengths stay in memory. 43,691 songs' table is just over 1 MiB."""
+    old, keep = lengths((b'/m/old', 1)), []
+    files = Files(fw, {LENGTHS: old})
+    paths = [b'/m/%d' % i for i in range(songs)]
+    probe = Probe(fw, dict.fromkeys(paths, 225))
+    probe.free = free
+    assert start(fw, ui, [bare(p, keep) for p in paths])
+    finish(fw, probe)
+    assert {seconds(fw, song(p)) for p in (paths[0], paths[-1])} == {225}
+    assert (files.files[LENGTHS] == old) == (not saved) and list(files.files) == [LENGTHS]
+
+
 @pytest.mark.parametrize('over, kept', [(1, False), (0, True)])
 def test_a_cache_over_the_cap_is_replaced_and_one_that_failed_to_read_is_kept(fw, ui, song, over, kept):
     """#347's first format held every path in this file, up to 16 MB: over the cap nothing reads it, so the next
