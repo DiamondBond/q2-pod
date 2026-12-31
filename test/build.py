@@ -1569,6 +1569,10 @@ def validate_assets(directory):
     hi, lo = (struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _ in (MAIN_HI, MAIN_LO))
     assert (hi >> 16, lo >> 16) == (0x3c04, 0x2484) and (hi << 16) + ((lo & 0xffff ^ 0x8000) - 0x8000) & 0xffffffff == ps['guarded_main']
     assert '__stack_chk_fail' in run('readelf', '-sW', directory/'peq/peq_player.c.o')
+    # The FLAC reader's comments: their count is flac_comments'.
+    from peq import FLAC_COMMENTS
+    gates += [fileoff(old, a) for a, _, _ in FLAC_COMMENTS]
+    assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in FLAC_COMMENTS] == [jal(ps[v]) if isinstance(v, str) else v for _, _, v in FLAC_COMMENTS]
     # Lossy gapless: the window's room and the kept edit list.
     from peq import LAVF_PRIV, MOV_EDITS
     gates += [fileoff(old, a) for a, _, _ in (LAVF_PRIV, MOV_EDITS)]
