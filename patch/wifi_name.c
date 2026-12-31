@@ -70,7 +70,7 @@ char *wifi_name_close(const char *from) {
  * the name's, and stock took each column up to a tab it didn't check for: the two numbers into 16
  * bytes, the flags into 65. So a row without its four tabs, or with a column no real one has, is
  * left out, and the flags are cut at 64 bytes: stock looks for WPA, WEP and [ESS] in them, and
- * wpa_supplicant writes the security first. Empty flags left stock a null text to read. */
+ * wpa_supplicant writes the security first. Skip empty flags. Open networks have [ESS]. */
 char *wifi_scan_row(char *row, int size, void *f) {
     char line[512];
     while (fgets(line, sizeof line, f)) {
@@ -78,10 +78,10 @@ char *wifi_scan_row(char *row, int size, void *f) {
         for (unsigned i = 0; line[i] && n < 4; ++i)
             if (line[i] == '\t') at[n++] = i;
         if (n < 4 || at[0] > 17 || at[1] - at[0] > 16 || at[2] - at[1] > 16) continue;
+        if (at[3] == at[2] + 1) continue;
         line[at[2]] = line[at[3]] = 0;
         const char *flags = line + at[2] + 1;
-        snprintf(row, (unsigned)size, "%s\t%.64s\t%s", line, *flags ? flags : "[ESS]",
-                 line + at[3] + 1);
+        snprintf(row, (unsigned)size, "%s\t%.64s\t%s", line, flags, line + at[3] + 1);
         return row;
     }
     return NULL;

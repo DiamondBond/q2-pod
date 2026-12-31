@@ -124,7 +124,7 @@ def test_a_scan_row_reaches_stock_as_it_is(fw, row):
 
 @pytest.mark.parametrize('row', [b'\n', b'aa:bb:cc:dd:ee:ff\n', b'aa:bb:cc:dd:ee:ff\t2412\t-40\t[ESS]\n', b'a' * 18 + b'\t2412\t-40\t[ESS]\tx\n',
                                  b'aa:bb:cc:dd:ee:ff\t' + b'1' * 16 + b'\t-40\t[ESS]\tx\n', b'aa:bb:cc:dd:ee:ff\t2412\t' + b'1' * 16 + b'\t[ESS]\tx\n',
-                                 b'a' * 900 + b'\t\t\t\tx\n', b'x' * 511 + b'\n', b'x' * 512 + b'\n'])
+                                 HEAD + b'\tunknown\n', b'a' * 900 + b'\t\t\t\tx\n', b'x' * 511 + b'\n', b'x' * 512 + b'\n'])
 def test_a_row_stock_has_no_room_for_is_left_out_and_the_next_is_read(fw, row):
     good = HEAD + b'[ESS]\tHome\n'
     assert rows(fw, good + row + good) == [good, good]
@@ -132,4 +132,4 @@ def test_a_row_stock_has_no_room_for_is_left_out_and_the_next_is_read(fw, row):
 
 def test_long_flags_are_cut_and_the_name_after_them_is_whole(fw):
     flags, name = b'[WPA2-EAP+PSK+SAE-CCMP+GCMP-256]' * 8, b'\\xe5' * 32
-    assert rows(fw, HEAD + flags + b'\t' + name + b'\n' + HEAD + b'\tHome\n') == [HEAD + flags[:64] + b'\t' + name + b'\n', HEAD + b'[ESS]\tHome\n']
+    assert rows(fw, HEAD + flags + b'\t' + name + b'\n') == [HEAD + flags[:64] + b'\t' + name + b'\n']

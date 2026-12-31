@@ -853,9 +853,9 @@ class ScanRows(Machine):
         elif name=='_deque_push_back': self.found.append((self.raw(self.get(b)),self.raw(self.get(b+4)),signed(self.get(b+0x10)),signed(self.get(b+0x14))))
         self.returns(ret)
 near=lambda ssid,flags=b'[WPA2-PSK-CCMP][ESS]',head=b'aa:bb:cc:dd:ee:ff\t2412\t-40\t': head+flags+b'\t'+ssid+b'\n'
-m=ScanRows([near(b'Home'),near(b'long flags',b'[WPA2-EAP+PSK+SAE-CCMP+GCMP-256]'*8),near(b'no flags',b''),b'aa:bb:cc:dd:ee:ff\t2412\n',near(b'x',head=b'aa:bb:cc:dd:ee:ff\t'+b'1'*200+b'\t-40\t'),b'y'*1200+b'\n',near(b'Caf\\xc3\\xa9')])
+m=ScanRows([near(b'Home'),near(b'long flags',b'[WPA2-EAP+PSK+SAE-CCMP+GCMP-256]'*8),near(b'no flags',b''),near(b'Open',b'[ESS]'),b'aa:bb:cc:dd:ee:ff\t2412\n',near(b'x',head=b'aa:bb:cc:dd:ee:ff\t'+b'1'*200+b'\t-40\t'),b'y'*1200+b'\n',near(b'Caf\\xc3\\xa9')])
 assert m.call(address=syms['networkGetWifiResult'],args=(0x1234,0,0,0),gap=0)==1
-assert [f[0] for f in m.found]==[b'Home',b'long flags',b'no flags',b'Caf\xc3\xa9'],m.found
+assert [f[0] for f in m.found]==[b'Home',b'long flags',b'Open',b'Caf\xc3\xa9'],m.found
 assert [f[1] for f in m.found]==[b'[WPA2-PSK-CCMP][ESS]',(b'[WPA2-EAP+PSK+SAE-CCMP+GCMP-256]'*2)[:64],b'[ESS]',b'[WPA2-PSK-CCMP][ESS]'] and {f[2:] for f in m.found}=={(2412,-40)},m.found; passed()
 m=QueueMachine(mode=2); m.run(0,steps=5); assert m.names()==['A','Row 5','B','C']
 # Screen off, the window manager does not paint: stock blanks the framebuffer but paints on. A window
