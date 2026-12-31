@@ -16,9 +16,13 @@ DUR_SONGS = 100000
 NR_SETPRIORITY, NR_IOPRIO_SET, IOPRIO_CLASS_IDLE = 4097, 4314, 3  # MIPS o32 (asm/unistd.h); linux/ioprio.h
 
 
+class Job(C.Structure):
+    _fields_ = [('path', C.c_void_p), ('tracks', C.c_uint), ('record', C.c_uint64 * 3)]
+
+
 class Ds(C.Structure):
-    _fields_ = [*((k, C.c_void_p) for k in ('blob', 'out', 'jobs')),
-                *((k, C.c_uint) for k in ('n', 'out_n', 'total', 'cap', 'writable', 'pass_', 'whole')),
+    _fields_ = [('blob', C.c_void_p), ('out', C.c_void_p), ('jobs', C.POINTER(Job)),
+                *((k, C.c_uint) for k in ('n', 'out_n', 'writable', 'njobs', 'cap', 'total', 'fresh', 'pass_', 'whole')),
                 ('thread', C.c_ulong),
                 *((k, C.c_int) for k in ('running', 'done', 'cancel', 'exited', 'due'))]
 
@@ -199,6 +203,24 @@ def test_duplicate_cue_paths_are_probed_once_and_jobs_own_paths(fw, ui, song):
     del ui.deques.lists[records]  # caller's snapshot can go before the worker runs
     finish(fw, probe)
     assert probe.opened == [b'/m/a'] and [seconds(fw, r) for r in (a, b)] == [900, 400]
+
+
+def test_cue_runs_keep_one_path_each_and_count_every_track(fw, tmp_path):
+    a, b = b'/m/disc.flac', b'/m/other.flac'
+    paths = [a] * 1500 + [b] * 12 + [a] * 6
+    up = Update(fw, tmp_path, paths)
+    up.scanned(), up.poll(2)
+    ds = up.state
+    assert ds.njobs == 3 and ds.cap < len(paths)
+    assert [ds.jobs[i].tracks for i in range(ds.njobs)] == [1500, 12, 6]
+    assert ds.total == len(paths) and not ds.done
+    up.probe.run()
+    assert ds.done == ds.total and sorted(up.probe.opened) == [a, b]
+    up.poll()
+    assert up.files.files[LENGTHS] == lengths((a, 225), (b, 225))
+    assert not ds.jobs and not ds.njobs and not ds.fresh
+    up.measure()
+    assert len(up.toasts) == 1  # the second pass has no missing length
 
 
 def test_one_shared_worker_and_results_published_only_after_join(fw, ui, song):
@@ -730,14 +752,14 @@ def test_a_library_over_the_cap_gets_no_pass(fw, tmp_path):
 def test_long_songs_starts_no_pass_over_the_cap_and_grows_only_to_the_cap(fw, ui, song):
     Files(fw)
     probe = Probe(fw, {})
-    songs = [song(b'/m/a')] * DUR_SONGS
-    assert not start(fw, ui, songs + [song(b'/m/b')])
+    a, b = song(b'/m/a'), song(b'/m/b')
+    assert not start(fw, ui, [a] * (DUR_SONGS + 1))  # even one file counts every track
     state = fw.var('durations__ds', Ds)
     assert not state.jobs and not state.total
     fw.fn('durations_poll', None)()
     assert not probe.threads
-    assert start(fw, ui, songs)
-    assert state.total == state.cap == DUR_SONGS
+    assert start(fw, ui, [a, b] * (DUR_SONGS // 2))
+    assert state.njobs == state.total == state.cap == DUR_SONGS
     fw.fn('durations_cancel', None)()
     finish(fw, probe)
 
@@ -1093,8 +1115,8 @@ def test_the_worker_frees_each_path_once_compared(fw, ui, song):
     ds = fw.var('durations__ds', Ds)
     held = []
 
-    def stat(dirfd, path, *rest, inner=probe.stat):  # job_t: the path, then rec_t's 24 bytes
-        held.append(sum(bool(C.c_void_p.from_address(ds.jobs + i * 32).value) for i in range(3)))
+    def stat(dirfd, path, *rest, inner=probe.stat):
+        held.append(sum(bool(ds.jobs[i].path) for i in range(ds.njobs)))
         return inner(dirfd, path, *rest)
     fw.mock('ringnav_statx', stat)
     finish(fw, probe)
