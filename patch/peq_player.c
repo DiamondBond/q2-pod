@@ -2390,6 +2390,29 @@ __asm__(".set push\n.set noreorder\n"
         "1:\nmove $v0, $zero\njr $ra\naddiu $sp, $sp, 0x50\n.set pop\n");
 /* clang-format on */
 
+/* The SACD reader's open of an image (tools/peq.py SACD_OPEN): the library's handle, or null when
+ * it has no tracks to play. An area (+0x64, 0x37f0 each, how many at +0x58) begins with a pointer
+ * to its contents, whose byte 0x45 is the track count. The reader plays the stereo area (its number
+ * at +0x50), or the multichannel one (+0x54) of a disc without, and takes the count from the first.
+ */
+#define SACD_TRACKS 32 /* what the reader's tables hold */
+void *iso_open(void *demuxer, int parent) {
+    char *h = ((char *(*)(void *, int))0x46a500u)(demuxer, parent);
+    if (!h) return 0;
+    int i = AT(h, 0x50, int), tracks = 0;
+    if (i < 0) i = AT(h, 0x54, int);
+    if (i >= 0 && i < AT(h, 0x58, int)) {
+        unsigned char *first = AT(h, 0x68, unsigned char *),
+                      *area = AT(h, 0x68 + i * 0x37f0, unsigned char *);
+        tracks = first[0x45] < area[0x45] ? first[0x45] : area[0x45];
+        if (tracks > SACD_TRACKS) tracks = SACD_TRACKS;
+        first[0x45] = area[0x45] = (unsigned char)tracks;
+    }
+    if (tracks) return h;
+    ((void (*)(void *))0x46a380u)(h); /* the library's close */
+    return 0;
+}
+
 /* demo learns of a track's end only from the newest player-status it reads (0x5be838, 0x5be038):
  * one value, cleared by a read of exit and overwritten by any later reply. An exit moves it on at
  * its next UI pass (0xa55c6d, mclAutoChange). So a second exit within a pass of the first, from a

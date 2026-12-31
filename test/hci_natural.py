@@ -40,6 +40,36 @@ def setup():
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', f'anoisesrc=d={SECONDS}:c=pink:r={RATE}:seed={seed}:a=0.4',
                         '-ac', '2', '-c:a', 'pcm_s16le', aud/f'{name}.wav'], check=True)
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', aud/f'{name}.wav', '-c:a', 'flac', aud/f'{name}.flac'], check=True)
+    def iso(tracks, frames=8, form=2, surround=0):  # an SACD image: its contents, the lists of its tracks, and frames of noise (75 a second); then a multichannel area's
+        rng, start = random.Random(8), 523
+        be, sector = lambda *v: struct.pack(f'>{len(v)}I', *v), lambda b: b.ljust(2048, b'\0')
+        def frame(at):
+            data = rng.randbytes(9408)
+            time = bytes([at // 4500, at // 75 % 60, at % 75])
+            out = sector(bytes([1 << 5 | 1 << 2, 0x90 | 2040 >> 8, 2040 & 255]) + time + data[:2040])
+            for i in range(2040, 9408, 2042):
+                part = data[i:i + 2042]
+                out += sector(bytes([1 << 5, 0x10 | len(part) >> 8, len(part) & 255]) + part)
+            return out
+        times = lambda every: b''.join(bytes([t // 4500, t // 75 % 60, t % 75, 0]) for t in every).ljust(0x3fc, b'\0')
+        master = bytearray(sector(b'SACDMTOC\1\x14'))
+        master[0x40:0x44], master[0x54:0x56] = be(520), b'\0\3'
+        if surround: master[0x48:0x4c], master[0x56:0x58] = be(start + tracks * frames * 5), b'\0\3'
+        def area(kind, channels, tracks):
+            toc = bytearray(sector(kind + b'\1\x14\0\3'))
+            toc[0x15], toc[0x20], toc[0x45] = form, channels, tracks
+            toc[0x48:0x50] = be(start, start + tracks * frames * 5 - 1)
+            places = sector(b'SACDTRL1' + be(*(start + i * frames * 5 for i in range(tracks))).ljust(0x3fc, b'\0') + be(*[frames * 5] * tracks))
+            lengths = sector(b'SACDTRL2' + times(i * frames for i in range(tracks)) + times([frames] * tracks))
+            return bytes(toc) + places + lengths
+        return (bytes(510 * 2048) + bytes(master) + sector(b'SACDText') * 8 + sector(b'SACD_Man') + area(b'TWOCHTOC', 2, tracks) +
+                b''.join(frame(i) for i in range(tracks * frames)) + (area(b'MULCHTOC', 6, surround) if surround else b''))
+    (aud/'disc.iso').write_bytes(iso(3))
+    (aud/'both.iso').write_bytes(iso(3, surround=2))
+    (aud/'tracks.iso').write_bytes(iso(40, frames=2))
+    (aud/'empty.iso').write_bytes(iso(0))
+    (aud/'cut.iso').write_bytes(iso(3)[:520 * 2048 + 1000])
+    (aud/'format.iso').write_bytes(iso(3, form=0))
     for name in 'junk.flac', 'junk.dff', 'junk.iso':
         (aud/name).write_bytes(random.Random(1).randbytes(200000))
     (aud/'empty.flac').write_bytes(b'')
@@ -570,21 +600,24 @@ def close_while_open(again):
     check(p.opened('c.flac') == 1, f"close, then c: c opened {p.opened('c.flac')}")
 
 
-def iso_no_tracks():
-    """A SACD ISO with a good TOC and no tracks (0x479030), next: the check's hooks return a TOC of our own, as making a real
-    one for this one branch isn't worth it. The stop stays clear, and it's reported at a's end."""
+def iso_tracks(name, tracks):
+    """An SACD image plays, and its reader's table of 32 tracks, just before the DSD converter's state, isn't written past."""
     p = Player()
-    toc, area = 0x6fe00000, 0x6fe00800
-    p.e.ensure(toc, 0x1000)
-    p.e.w32(toc + 0x68, area)
+    put = []
+    p.e.watch_fn(0x46c0b4, lambda e: put.append(e.u.reg_read(UC_MIPS_REG_S2) - 0xd420e0 >> 2))
+    p.song(name)
+    p.settled(SECONDS)
+    check(put == list(range(tracks)) and p.frames() > 0, f'{name}: tracks {put}, {p.frames()} frames')
+
+
+def iso_no_tracks():
+    """A SACD ISO whose area names no frame format (0x479030), next: the stop stays clear, and it's reported at a's end."""
+    p = Player()
     hit = []
     p.e.watch_fn(0x479030, lambda e: hit.append(e.cur.tid))
-    p.e.hook_fn(0x46a500, lambda e: toc)
-    p.e.hook_fn(0x46c208, lambda e: 0)
-    p.e.hook_fn(0x46a380, lambda e: 0)
     p.song('a.flac')
     p.run(1)
-    p.gapless('junk.iso')
+    p.gapless('format.iso')
     stopped = []
     p.until(lambda: stopped.append(1) if p.e.r32(STOP) and p.frames() < N else p.frames() >= N, SECONDS + 1)
     check([t for t in hit if t != 1], f'no-track ISO: the thread reached it ({hit})')
@@ -865,6 +898,11 @@ if __name__ == '__main__':
     bad_next('rate.dff', 0x47b47c)
     bad_next('big.aac', 0x480d34)
     bad_next('nostreams.wma', 0x483254)
+    iso_tracks('disc.iso', 3)
+    iso_tracks('both.iso', 3)
+    iso_tracks('tracks.iso', 32)
+    for name in 'empty.iso', 'cut.iso':
+        damaged(name)
     iso_no_tracks()
     damaged('mov.m4a', OLD_READERS)
     damaged('ra.mp3', OLD_READERS)

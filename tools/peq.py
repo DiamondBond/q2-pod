@@ -167,6 +167,9 @@ DSD_LENGTHS = ((0x47c3ec, 0x14400003, 0x14400005),  # bnez $v0, 0x47c3fc -> bnez
 # The ISO check's failure exit stores the global stop: on the preload thread it doesn't (peq_player.c,
 # docs/internals.md#a-bad-file-next): (address, stock word, hook). The delay slot's lui stays, unused.
 PROBE_STOP = ((0x479100, 0xac6422b4, 'probe_stop_iso'),)  # sw $a0, 0x22b4($v1)
+# The SACD reader's call of its library's open (0x46a500). Its tables hold 32 tracks, a disc's contents say up to 255, and an image
+# that ends before them gives none (docs/internals.md#sacd-images).
+SACD_OPEN = ((0x4789a8, 0x0c11a940, 'iso_open'),)  # jal 0x46a500 -> jal
 # V1.39's DSF and DFF checks store mid-function, two stores each: `sw $v1, 0x22b4($v0)`, the second lui in its delay slot.
 STOP_STORES = ((0x47cb6c, 0xac4322b4, 'stop_dsf'), (0x47d32c, 0xac4322b4, 'stop_dsf'),
                (0x47b47c, 0xac4322b4, 'stop_dff'), (0x47b7c8, 0xac4322b4, 'stop_dff'))
@@ -485,6 +488,7 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
         '--undefined=hci_pause_wait', '--undefined=hci_command', '--undefined=rs_open', '--undefined=ao_init', '--undefined=ao_uninit',
         '--undefined=flac_comments',
         *(f'--undefined={name}' for _, _, name in (*jal_hooks, *j_hooks)),
+        '--undefined=iso_open',
         *(f'--undefined={symbol}' for symbol in FLAC_EXPORTS if flac_fast_paths),
         *objects, '-o', out/'peq.elf')
     run('llvm-objcopy', '-O', 'binary', '-R', '.data', out/'peq.elf', out/'peq.bin')
@@ -527,6 +531,8 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
     for a, s, v in DSD_LENGTHS:
         patch_word(data, a, s, jal(ps[v]) if isinstance(v, str) else v, 'DSD lengths')
     patch_word(data, MP3_READ, jal(DEMUX_READ), jal(ps['mp3_read']), 'MP3 last frame')
+    for a, s, v in SACD_OPEN:
+        patch_word(data, a, s, jal(ps[v]) if isinstance(v, str) else v, 'SACD contents')
     patch_word(data, MP3_FILL, DEMUX_FILL, ps['mp3_fill'], 'MP3 tail tags')
     for a, s, v in OGG_HEADERS:
         patch_word(data, a, s, v, 'Ogg headers')

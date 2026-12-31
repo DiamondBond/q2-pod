@@ -1910,6 +1910,10 @@ Stock V1.39's hciplayer probes for MQA, and Q2 Pod holds the probe off. Its `rei
 
 A `Q2POD MQA` key left in `config.ini` is read by nothing. The library reads a file's `MQAENCODER` tag for stock's flag (`patch/xiph.c`, `patch/tags.c`).
 
+## SACD images
+
+The vendor's reader of an SACD ISO (`0x478934`) keeps its tracks in tables of 32 and took the count from the disc's contents, a byte. A disc of more wrote past them, over the DSD converter's state. An image that ends before its contents, or whose contents name no track, gave it nothing to play, and it read from there all the same. `iso_open` (`patch/peq_player.c`, at the reader's call of its library's open) lowers the count to 32, and refuses an image with no track to play in the area it reads: the stereo one, or the multichannel one of a disc without. ponytail: tracks past the 32nd don't play; larger tables would move the reader's private block and every offset in it.
+
 ## Crossfade
 
 **Smooth Crossfade** (`Q2POD XFADESMOOTH`, off by default) appears only when Crossfade is on. It sets bit 14 of `/tmp/q2xfade` only for a requested fade. Bits 0–13 hold up to 15,000 ms. The player keeps the curve it read when it began holding the tail. For each track it replaces the usual power `x` (gain squared) with `x²(3 − 2x)`. The two powers still sum to one, with a gentler start and finish and a quicker change in the middle.
