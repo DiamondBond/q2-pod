@@ -257,6 +257,14 @@ def test_a_half_white_glyph_is_not_a_surface(fw, bitmaps):
     assert bm.get(0, 0) == px(ACCENTS[GRAPHITE][RED])
 
 
+def test_a_button_s_red_is_a_surface_with_no_white_in_it(fw, bitmaps):
+    """Its white label is a widget's text, not the image's."""
+    theme(fw, MODERN, ACCENT=str(GRAPHITE))
+    bm = bitmaps(fw, [[RED_PX, CLEAR]])
+    image_add(fw, STRINGS['BUTTON_IMAGE'].encode() + b'ok', bm)
+    assert bm.rows() == [[px(ACCENTS[GRAPHITE][LIGHT]), CLEAR]]
+
+
 @pytest.mark.parametrize('first, last', [(WHITE, RED_PX), (RED_PX, px(0x7f7f7f))])
 def test_a_glyph_and_red_on_different_rows_still_make_a_surface(fw, bitmaps, first, last):
     theme(fw, MODERN, ACCENT=str(GRAPHITE))
@@ -287,6 +295,13 @@ def test_an_inactive_quick_control_keeps_its_white_glyph(fw, bitmaps):
     bm = bitmaps(fw, [[px(0x555555), WHITE]])
     image_add(fw, STRINGS['DROPDOWN_IMAGE'].encode() + b'wifi_off', bm)
     assert bm.rows() == [[px(0x555555), WHITE]]
+
+
+def test_minimal_greys_an_active_quick_control_and_keeps_its_glyph(fw, bitmaps):
+    theme(fw, MINIMAL, MINIMAL_ACCENT=str(TIDAL))
+    bm = bitmaps(fw, [[RED_PX, WHITE]])
+    image_add(fw, STRINGS['DROPDOWN_IMAGE'].encode() + b'wifi_on', bm)
+    assert bm.rows() == [[(luma(ACCENTS[TIDAL][RED]),) * 3 + (255,), WHITE]]
 
 
 def test_the_brightness_suns_are_not_controls(fw, bitmaps):
@@ -353,11 +368,14 @@ def test_another_minimal_accent_keeps_the_list_marks_white(fw, bitmaps):
     assert bm.rows() == [[WHITE]]
 
 
-def test_minimal_s_navigation_icons_are_grey_after_the_accent(fw, bitmaps):
-    theme(fw, MINIMAL, MINIMAL_ACCENT=str(TIDAL))
+@pytest.mark.parametrize('accent, name', [(CRIMSON, b'navbar_back')] + [(TIDAL, name) for name in (
+    b'navbar_back', b'home_music', b'btn_ok', b'singer_big', b'song_big', b'album_big', b'search', b'airplay', b'dlna',
+    b'wifitransport')])
+def test_minimal_s_navigation_icons_are_grey_after_the_accent(fw, bitmaps, accent, name):
+    theme(fw, MINIMAL, MINIMAL_ACCENT=str(accent))
     bm = bitmaps(fw, [[RED_PX, px(0x2040c0)]])
-    image_add(fw, b'navbar_back', bm)
-    tone = luma(ACCENTS[TIDAL][RED])
+    image_add(fw, name, bm)
+    tone = luma(ACCENTS[accent][RED])
     assert bm.rows() == [[(tone,) * 3 + (255,), (luma(0x2040c0),) * 3 + (255,)]]
 
 
@@ -490,7 +508,8 @@ def test_a_premultiplied_shrink_is_the_plain_mean(fw, bitmaps):
     assert bm.get(1, 1) == (50, 0, 0, 63) and bm.flags == PREMULTI
 
 
-@pytest.mark.parametrize('w, h, to', [(65, 65, 38), (48, 48, 48), (48, 48, 0), (30, 48, 38)])
+@pytest.mark.parametrize('w, h, to', [(65, 65, 38), (48, 48, 48), (48, 48, 0), (30, 48, 38), (48, 65, 38),
+                                      (48, 30, 38)])
 def test_shrink_leaves_what_it_can_t_shrink(fw, bitmaps, w, h, to):
     bm = bitmaps(fw, fill(w, h, WHITE), flags=OPAQUE)
     shrink(fw, bm, to)
@@ -629,6 +648,14 @@ def test_light_mode_keeps_a_coloured_image(fw, bitmaps):
     bm = bitmaps(fw, [[px(0x2080ff), WHITE]])
     image_add(fw, b'list_more', bm)
     assert bm.rows() == [[px(0x2080ff), WHITE]]
+
+
+def test_crimson_s_light_half_flips_a_white_mark_and_keeps_a_red_one(fw, bitmaps):
+    theme(fw, MODERN, ACCENT=str(CRIMSON), LIGHT='1')
+    white, red = bitmaps(fw, [[WHITE, CLEAR]]), bitmaps(fw, [[RED_PX, CLEAR]])
+    image_add(fw, b'list_more', white)
+    image_add(fw, b'list_tick', red)
+    assert white.rows() == [[(INK, INK, INK, 255), CLEAR]] and red.rows() == [[RED_PX, CLEAR]]
 
 
 def test_light_mode_flips_a_quick_control_s_inactive_disc_whole(fw, bitmaps):
