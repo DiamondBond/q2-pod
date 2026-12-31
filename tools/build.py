@@ -3317,6 +3317,8 @@ DLNA_REQUESTS = (
     (0x152f3c, 0x3442ffff, 0x34424000),  # ori $v0, $v0, 0xffff -> ori $v0, $v0, 0x4000
     (0x1538f0, 0x8f848034, 0x1000fc80),  # lw $a0, -0x7fcc($gp)   -> b 0x152af4: MHD_NO, which closes the connection
     (0x1538f4, 0x8f99c4bc, 0x00008825),  # lw $t9, -0x3b44($gp)   -> move $s1, $zero
+    # its Host header: a name, which the server refuses or redirects, is no longer looked up first
+    (0x152924, 0x00003025, 0x24060001),  # move $a2, $zero -> addiu $a2, $zero, 1: parse_hostport's noresolve
     # npupnp's queryvalues_cb: an argument without a value is skipped
     (0x154324, 0x10800069, 0x10e00069),  # beqz $a0, 0x1544cc -> beqz $a3, 0x1544cc
     # expat: no document has a DTD, as SOAP's and DIDL-Lite's never do: the keyword DOCTYPE has a byte no XML can hold
