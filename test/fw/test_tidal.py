@@ -2032,6 +2032,12 @@ def test_a_stream_url_the_player_has_no_room_for_is_copied_as_none(fw):
         assert dst.value == (src or b'') * kept
 
 
+def test_a_manifest_that_is_no_json_has_no_urls(fw):
+    fw.mock('cJSON_GetObjectItem', lambda *_: 0x55)
+    urls = fw.fn('ringnav_tidal_urls', C.c_void_p, C.c_void_p, C.c_char_p)
+    assert urls(0x44, b'urls') == 0x55 and urls(None, b'urls') is None and len(fw.calls('cJSON_GetObjectItem')) == 1
+
+
 # Track lists, paged whole.
 
 PAGE = '/tmp/tidal_77'

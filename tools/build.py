@@ -141,6 +141,8 @@ HOOKS = {
     'toolsGetPictureInfo': (0x5cf430, 'ringnav_picture_probe', 'picture_probe'),
     # The picture beside a song (coverflow_art.c): a file name too long for its stack is cut
     'toolsGetExternCover': (0x5db5f0, 'ringnav_extern_cover', 'extern_cover'),
+    # Every JSON reply (onlinematch.c): one cJSON would read or write past its end is none
+    'cJSON_Parse': (0x51a478, 'ringnav_json_parse', None),
     # AirPlay's cover, through the GOT alone (0x5bd754): a name only as the receiver writes its covers (coverflow_art.c)
     'airplaySetArtcoverInfo': (0x5bd26c, 'ringnav_airplay_art', 'airplay_art'),
     # Power gains Charge limit; Playback gains Artists (Album Artist)
@@ -1244,6 +1246,8 @@ TRANSFER_OPEN, TRANSFER_CLOSE = 0x51d60c, 0x51d638
 # The Tidal stream thread's strcpy of the manifest's urls[0] (jalr $25, $a0 = its 1,024-byte buffer, the buffer's first
 # byte cleared in the delay slot) goes to tidal.c's ringnav_tidal_url, which leaves a URL too long for the player empty.
 TIDAL_URL_COPY = 0x487c48
+# ... and its cJSON_GetObjectItem(manifest, "urls") before that, which reads a manifest that is no JSON: tidal.c's ringnav_tidal_urls
+TIDAL_URLS = 0x487c14
 # get_onlineid3info's player_set_coverinfo(REC_COVER, REC_NAME, type) for a 0xf1 record: its jalr, the
 # REC_COVER load in its delay slot, and the stub that adds the record ($s1) for tidal.c app_coverinfo
 COVERINFO_CALL = (0x493888, 0x8e240028, 'app_coverinfo_call')
@@ -2667,7 +2671,7 @@ FUNCTIONS = {
  'ab_x': ('int', 'int'),  # an A-B marker's x for a point (ringnav_ab_x)
  'getFormatString': ('int', 'const char *, char *, int'),  # a string's label in the language: key, out, size
  # Lyrics and cover search (onlinematch.c): demo's cJSON, a node's valuestring at +16
- 'cJSON_Parse': ('void *', 'const char *'), 'cJSON_Delete': ('void', 'void *'),
+ 'cJSON_Parse': ('void *', 'const char *'), 'cJSON_ParseWithOpts': ('void *', 'const char *, const char **, int'), 'cJSON_Delete': ('void', 'void *'),
  'cJSON_GetArraySize': ('int', 'void *'), 'cJSON_GetArrayItem': ('void *', 'void *, int'),
  'cJSON_GetObjectItem': ('void *', 'void *, const char *'),
  'online_getkeyword_info': ('void', 'char *'),  # stock's lyric keywords (0x600 bytes), copied under its lock
@@ -2916,6 +2920,7 @@ def compile_payload(out):  # pragma: no mutate block
         '--undefined=ringnav_find_cue', '--undefined=ringnav_row_number', '--undefined=edit_caret_width',
         '--undefined=addon_m3u_at', *[f'--undefined={e}' for _, e, *_ in M3U_IO],
         '--undefined=ringnav_export',
+        '--undefined=ringnav_tidal_urls',
         f'--undefined={WM_PAINT_LEAF[2]}', f'--undefined={QUEUE_LEAF[2]}', f'--undefined={FONT_GLYPH_LEAF[2]}', '--undefined=ringnav_glyph_added', '--undefined=ringnav_audio_extension', '--undefined=ringnav_record_sort', '--undefined=start_mute', '--undefined=start_sleep', '--undefined=lock_clock_format', '--undefined=ringnav_genre_copy', '--undefined=ringnav_lyric_save', '--undefined=ringnav_lyric_drop', '--undefined=ringnav_cover_copy','--undefined=ringnav_folder_rm','--undefined=ringnav_bootmode', '--undefined=lockscreen_access','--undefined=lockscreen_dark','--undefined=ringnav_ts_read',
         '--undefined=ringnav_baidu_poll', '--undefined=ringnav_tidal_poll', '--undefined=ringnav_tidal_url', '--undefined=addon_m3u_dir', '--undefined=ringnav_m3u_name', *[f'--undefined={e}' for e in sorted({e for e, *_ in ICONV_CMD_CALLS})], '--undefined=ringnav_playlist_add', f'--undefined={COVERINFO_CALL[2]}',
         '--undefined=ringnav_http_options',
@@ -4366,6 +4371,7 @@ def patch_demo(raw_demo, ps, syms, lw):  # pragma: no mutate block
           "online id3: expected the REC_COVER load in the cover call's delay slot")
     patch_word(patched, COVERINFO_CALL[0], 0x0320f809, jal(ps[COVERINFO_CALL[2]]), "a card app's cover by URL")
     patch_word(patched, TIDAL_URL_COPY, 0x0320f809, jal(ps['ringnav_tidal_url']), 'a Tidal URL too long for the player is none')
+    patch_word(patched, TIDAL_URLS, 0x0320f809, jal(ps['ringnav_tidal_urls']), 'a Tidal manifest that is no JSON has no URL')
     check_words(raw_demo, COVER_GET_CALL - 8, (0x2405000d, lw['curl_easy_setopt']), 'cover download timeout')
     patch_word(patched, COVER_GET_CALL, 0x0320f809, jal(ps['ringnav_http_options']), "a cover's download is bounded")
     for address, name in DARK_POLLS:

@@ -56,6 +56,7 @@ static void toast(const char *text) {}
 #define tr(en) (en) /* language.c's, with no language: English */
 static void reset_poweroptions_timer(int standby, int off, int screen) {}
 static void tidal_all_show(void) {}
+static void *cJSON_GetObjectItem(void *item, const char *name) { return NULL; }
 static void *read_all(const char *path, unsigned max, unsigned *size) { *size = 0; return NULL; }
 static int blob_io(const char *path, const char *tmp, void *buf, unsigned size, int write) { return 0; }
 #define mcl_pdeqplaylist (&queue)

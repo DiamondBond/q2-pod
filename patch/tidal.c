@@ -584,6 +584,10 @@ char *ringnav_tidal_url(char *dst, const char *src) {
     if (src && player_len(src) < AU_PATH) memcpy(dst, src, strlen(src) + 1);
     return dst;
 }
+/* The manifest's urls, or none when it isn't JSON: stock looked in the 0 cJSON_Parse gives then. */
+void *ringnav_tidal_urls(void *manifest, const char *name) {
+    return manifest ? cJSON_GetObjectItem(manifest, name) : 0;
+}
 #define AU_ITEM 128     /* an item this long or longer is none: the song's heart stays stock's */
 #define AU_WAKE_MS 5000 /* the most a song waits for its app, started for it, to answer */
 /* stock's, at build.py APP_URL_CALLS (checked against the demo's symbols) */

@@ -14,6 +14,7 @@
   - On cards mounted for apps, **Wi-Fi Transfer** now runs with the same permissions as a card app.
   - `q2-crash.log` no longer holds web addresses. An online song's address can include a login to the server it plays from.
   - Damaged song information from a device on your network no longer stops the **AirPlay** receiver.
+  - A damaged reply from an online service no longer crashes the Q2.
   - A damaged DSDIFF, FLAC, Ogg, Opus, WavPack or M4A file no longer stops **Update Library** or restarts the Q2 each time it is scanned.
   - **Tidal Cache** saves the size to the card before you remove it. If the new size is active but the save is unconfirmed, press again to retry.
   - Stepping **Tidal Cache** past a smaller size no longer deletes downloads when a song is saved at that moment.

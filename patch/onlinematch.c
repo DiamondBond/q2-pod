@@ -362,21 +362,27 @@ static char *get(const char *url, unsigned max, volatile int *cancel, void **kee
     return b.buf;
 }
 
-/* A reply as demo's cJSON reads it, which calls itself for each level: one nested deeper than any
- * these services send would run through the match thread's stack, so it is no JSON here, 0. */
-static void *json_parse(const char *body) {
+/* A reply as demo's cJSON reads it, in place of cJSON_Parse, for stock's own callers too. It calls
+ * itself for each level: one nested deeper than any these services send would run through the match
+ * thread's stack. And it steps over the character after a backslash, and over a \u's four digits,
+ * unseen: past the text's end, and past its own copy of it. Either is no JSON here, 0. */
+void *ringnav_json_parse(const char *body) {
     int depth = 0, quoted = 0;
     for (const char *p = body; p && *p; ++p) {
         if (*p == '"')
             quoted = !quoted;
-        else if (quoted)
-            p += *p == '\\' && p[1]; /* an escape: the character after it too */
-        else if (*p == '[' || *p == '{') {
+        else if (quoted) {
+            if (*p != '\\') continue;
+            if (!*++p) return 0; /* an escape: the character after it too */
+            if (*p == 'u')
+                for (int k = 0; k < 4; ++k)
+                    if (hex(*++p) < 0) return 0;
+        } else if (*p == '[' || *p == '{') {
             if (++depth > JSON_DEPTH) return 0;
         } else if (*p == ']' || *p == '}')
             --depth;
     }
-    return cJSON_Parse(body);
+    return cJSON_ParseWithOpts(body, 0, 0);
 }
 
 /* How many of a cJSON array's items to read: a service's own limit at most, whatever it sent.
@@ -429,7 +435,7 @@ static int lrclib_search(const char *title, const char *artist, const char *out,
         free(body);
         return LRC_BUSY;
     }
-    void *json = json_parse(body);
+    void *json = cJSON_Parse(body);
     const char *synced = 0, *words = 0;
     for (int i = 0, n = results(json); i < n && !synced; ++i) {
         void *r = cJSON_GetArrayItem(json, i);
@@ -789,7 +795,7 @@ static void covers(void) {
     /* ponytail: MusicBrainz unreachable means likely offline, so iTunes isn't tried either (one
      * timeout, not two, before stock's sources); ask iTunes anyway if one service is down alone. */
     if (mb && !body) return;
-    void *json = json_parse(body), *list = json ? cJSON_GetObjectItem(json, "releases") : 0;
+    void *json = cJSON_Parse(body), *list = json ? cJSON_GetObjectItem(json, "releases") : 0;
     n = results(list);
     /* a release group's chosen front once; at most 4 groups asked, on one handle */
     void *caa_curl = 0;
@@ -807,7 +813,7 @@ static void covers(void) {
     cJSON_Delete(json);
     free(body);
     body = itunes_url(url, sizeof url, album, artist) ? get(url, COVER_MAX, 0, 0) : 0;
-    json = body ? json_parse(body) : 0;
+    json = body ? cJSON_Parse(body) : 0;
     list = json ? cJSON_GetObjectItem(json, "results") : 0;
     n = results(list);
     for (int i = 0; i < n && online_getsize_coverlist() < COVER_FILL; ++i) {
