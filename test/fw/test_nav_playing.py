@@ -1309,6 +1309,30 @@ def test_default_clock_gives_way_to_the_page_title_away_from_home(fw, st, ui):
     assert st.bar_titled == 0 and ui.box(bar.clock)[0] == 48
 
 
+def test_only_on_home_titles_homes_own_settings_list(fw, st, ui):
+    from test_coverflow import Home
+    theme(fw, st)
+    bar = Bar(fw, ui)
+    ui.place(bar.idle, 50, 0, 28, 30)
+    bar.sync()
+    home = fw.var('coverflow_home__home', Home)
+    home.win = window(ui, 'home_page')
+    home.sets = ui.widget(home.win, 'list_view_homeset')
+    ui.shown[home.sets] = 0
+    bar_title(fw, bar, home.win)
+    assert ui.text(bar.clock) == '12:00' and st.bar_titled == 0 and ui.box(bar.clock)[0] == 48
+    ui.shown[home.sets] = 1
+    bar_title(fw, bar, home.win)
+    assert ui.text(bar.clock) == 'Settings' and st.bar_titled == 1 and ui.box(bar.clock)[0] == 150
+
+
+def test_only_on_home_a_page_without_a_title_still_hides_the_clock(fw, st, ui):
+    theme(fw, st)
+    bar = Bar(fw, ui)
+    bar_title(fw, bar, window(ui, 'bare_page'))
+    assert ui.text(bar.clock) == '' and st.bar_titled == 1
+
+
 def test_classics_home_clock_uses_the_titles_left_edge_only_on_home(fw, st, ui):
     theme(fw, st, CLASSIC)
     bar = Bar(fw, ui, title=True)
@@ -1352,8 +1376,9 @@ def test_with_time_in_title_on_the_clock_stays(fw, st, ui):
     assert ui.text(bar.clock) == '12:00'
 
 
+# '(' only begins stock's "(null)": it is a title of its own
 @pytest.mark.parametrize('name, navbar, want', [('playing_page', None, 'Now Playing'), ('coverflow_page', None, 'Cover Flow'),
-                                                ('display_page', 'Display', 'Display')])
+                                                ('display_page', 'Display', 'Display'), ('album_page', '(', '(')])
 def test_the_bar_names_the_page_in_front(fw, st, ui, name, navbar, want):
     theme(fw, st, TIMETITLE=0)
     bar = Bar(fw, ui)
@@ -1365,6 +1390,31 @@ def test_the_bar_names_the_page_in_front(fw, st, ui, name, navbar, want):
     sets = len(fw.calls('widget_set_text'))
     bar_title(fw, bar, top)
     assert len(fw.calls('widget_set_text')) == sets  # the same title is written once
+
+
+@pytest.mark.parametrize('children, want', [
+    ((('hscroll_label', 'Backlight'), ('hscroll_label', 'Other')), 'Backlight'),
+    ((('image', None), ('hscroll_label', 'Backlight')), '12:00'),  # only a first child that is a label counts
+    ((), '12:00')])
+def test_a_hidden_navbar_without_scrlabel_title_is_named_by_its_first_label(fw, st, ui, children, want):
+    theme(fw, st, TIMETITLE=0)
+    bar = Bar(fw, ui)
+    top = window(ui, 'backlight_page')
+    nav = ui.widget(top, 'view_navbar', 0, 0, 375, 60)
+    ui.shown[nav] = 0
+    for kind, text in children:
+        ui.widget(nav, '', 0, 0, 200, 40, kind=kind, text=text)
+    bar_title(fw, bar, top)
+    assert ui.text(bar.clock) == want and st.bar_titled == int(want != '12:00') and not ui.due('clock_due')
+
+
+def test_the_next_pages_title_replaces_the_last(fw, st, ui):
+    theme(fw, st, TIMETITLE=0)
+    bar = Bar(fw, ui)
+    bar_title(fw, bar, window(ui, 'display_page', 'Display'))
+    ui.run_all('bar_repaint')
+    bar_title(fw, bar, window(ui, 'sound_page', 'Sound'))
+    assert ui.text(bar.clock) == 'Sound' and len(ui.due('bar_repaint')) == 1 and not ui.due('clock_due')
 
 
 def test_a_card_themes_caps_bar_names_the_page_in_capitals_once(fw, st, ui):
@@ -1400,6 +1450,19 @@ def test_modern_names_the_page_in_its_bold_and_the_clock_goes_back_to_stocks_fac
     assert ui.prop(bar.clock, b'style:normal:font_name') == b'bold'
     bar_title(fw, bar, window(ui, 'games_page', 'Games', navbar_shown=1))
     assert ui.prop(bar.clock, b'style:normal:font_name') == b'default' and len(ui.due('clock_due')) == 1
+
+
+def test_a_new_theme_restyles_the_same_title_without_writing_it_again(fw, st, ui):
+    theme(fw, st, MINIMAL, TIMETITLE=0)
+    bar = Bar(fw, ui)
+    top = window(ui, 'display_page', 'Display')
+    bar_title(fw, bar, top)
+    ui.run_all('bar_repaint')
+    sets = len(fw.calls('widget_set_text'))
+    theme(fw, st, MODERN, TIMETITLE=0)
+    bar_title(fw, bar, top)
+    assert ui.prop(bar.clock, b'style:normal:font_name') == b'bold' and len(ui.due('bar_repaint')) == 1
+    assert len(fw.calls('widget_set_text')) == sets
 
 
 def test_modern_clock_loses_a_cjk_titles_bold_mark_when_the_title_goes(fw, st, ui):
@@ -1992,6 +2055,19 @@ def test_classics_times_and_bar_fit_a_long_track_off_the_paint(fw, ui, mcl, st):
     fit, = ui.due('np_fit_due')
     ui.run(fit)
     assert ui.box(now.slider)[0] == 66 and st.np_fit_timer == 0
+
+
+def test_a_length_gone_before_the_fit_runs_leaves_the_times_and_bar(fw, ui, mcl, st):
+    theme(fw, st, CLASSIC)
+    now = Now(fw, ui, mcl, st, sec=10, total=4000)
+    boxes = [ui.box(w) for w in (now.elapsed, now.slider, now.remain)]
+    ui.ints[now.slider, b'max'] = 300
+    for _ in range(2):
+        fw.fn('np_sync', C.c_int, C.c_void_p)(now.win)
+    fit, = ui.due('np_fit_due')  # the second sync asked for no other
+    ui.ints[now.slider, b'max'] = 0
+    ui.run(fit)
+    assert [ui.box(w) for w in (now.elapsed, now.slider, now.remain)] == boxes and st.np_fit_timer == 0
 
 
 def test_times_under_the_bar_are_never_refitted(fw, ui, mcl, st):
@@ -2702,6 +2778,25 @@ def test_the_rows_painter_draws_its_themes_rows_and_the_fill_over_them(fw, st, l
     assert canvas.rects == [r for j in range(len(track)) for r in ((10, 5 + j, 100, 1, final(track[j])),
                                                                    (10, 5 + j, 30, 1, final(fill[j])))]
     assert canvas.fill == 0xff123456
+
+
+@pytest.mark.parametrize('light', [0, 1])
+def test_an_accent_other_than_blue_fills_classics_bars_with_its_own_band(fw, ui, mcl, st, light):
+    theme(fw, st, CLASSIC, light, CLASSIC_LIGHT_ACCENT=host.tools_theme.ACCENT_NAMES.index('tidal'))
+    now = Now(fw, ui, mcl, st)
+    canvas = Canvas(fw)
+    scrubber(fw, now.slider, canvas)
+    band = fw.fn('progress_band', C.c_void_p)()
+    row = fw.fn('stops_row', C.c_uint, C.c_void_p, C.c_int, C.c_int)
+    bar, on = CLASSIC['np_bar'], ui.box(now.slider)[2] * 50 // 200
+    played = [r[4] for r in canvas.rects if r[3] == 1 and r[0] == 0 and r[2] == on]
+    assert played[:bar] == [rgba(row(band, j, bar)) for j in range(bar)]
+    canvas = Canvas(fw)
+    track = CLASSIC[f'np_rows[{2 * light}]']
+    paint = fw.fn('paint_rows_bar', None, C.c_void_p, C.c_int, C.c_int, C.c_int, C.c_int, C.c_int)
+    paint(canvas.p, 10, 5, 100, len(track), 30)
+    assert canvas.rects == [r for j, c in enumerate(track) for r in (
+        (10, 5 + j, 100, 1, rgba(c & 0xffffff, c >> 24)), (10, 5 + j, 30, 1, rgba(row(band, j, len(track)))))]
 
 
 # The lyrics page (lyric_poll, every UI pass): the follow glides on the page, the wheel's raw travel nudges or
