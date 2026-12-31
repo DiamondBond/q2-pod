@@ -32,9 +32,9 @@ REVISIONS = {
     '2.1.2': '29d7e33bd9da7d6e0ee5c35b82322f35a2e98ca6',
     '2.1.3': '17c7890c9edb401a64534976bcc3274f86c17038',
     '2.1.4': 'bb6b06064ea001cb42f407ed6f9264abda452e88',
-    '2.1.5': '51c283e05a338722faed9f1794f5b47cb48979aa',
+    '2.1.7': '3337ee95bad1cdd0154d9e567ac066df1cc24d82',
 }
-CURRENT = '2.1.5'
+CURRENT = '2.1.7'
 FS = 48000
 HZ = 1000 * 2**(np.arange(-16, 13)/3)
 WINDOW = 16384

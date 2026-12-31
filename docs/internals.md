@@ -2062,7 +2062,7 @@ Width and Dynamics changes ramp over 20 ms. Turned on mid-song, Dynamics starts 
 
 ## Realistic Surround
 
-The [Studio and Spatial report](dse/studio-and-spatial.html) ([PDF](dse/studio-and-spatial.pdf)) compares the presets on 40 loudness-matched excerpts and follows the room filters from 2.0.8 to 2.1.5. The [component reference](dse/studio-and-spatial.html#reference) links each listening goal to a controlled test, the implementation and the research. [The measurement script](dse/presets.py) builds each revision with its own room files.
+The [Studio and Spatial report](dse/studio-and-spatial.html) ([PDF](dse/studio-and-spatial.pdf)) compares the presets on 40 loudness-matched excerpts and follows the room filters from 2.0.8 to 2.1.7. The [component reference](dse/studio-and-spatial.html#reference) links each listening goal to a controlled test, the implementation and the research. [The measurement script](dse/presets.py) builds each revision with its own room files.
 
 For the [DSE 1.0 white paper](dse/diamond-sound-engine.pdf), use the player, response files and measurement tools together at [the revision in the appendix](https://github.com/DiamondBond/q2-pod/tree/5507f6838c56b31d8e0e32d067544f3209747066). For the current player, run [`python3 test/rooms.py`](../test/rooms.py).
 
