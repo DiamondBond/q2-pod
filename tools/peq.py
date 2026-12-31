@@ -170,6 +170,7 @@ DAC_RELEASE = ((0x4391e0, 0x0c2b74c0, 'dac_ioctl'),   # end of init: jal ioctl
 # The vendor's DSD readers trusted a file's 64-bit sizes and its channel count, and gave the converter, which asserts, whatever
 # a cut file had left (docs/internals.md#dsd-lengths).
 DSD_LENGTHS = ((0x47c3ec, 0x14400003, 0x14400005),  # bnez $v0, 0x47c3fc -> bnez $v0, 0x47c404: DSF: fewer than 0 bytes left is the end
+               (0x47c3e8, 0x00000000, 0x7c116004),  # nop -> ins $s1, $zero, 0, 13: and a last block of less than both channels' 4096 bytes
                (0x479e74, 0x14400003, 0x14400005),  # bnez $v0, 0x479e84 -> bnez $v0, 0x479e8c: DFF: the same
                (0x47c288, 0x0c119a31, 'dsd_convert'),  # jal 0x4668c4 -> jal
                (0x479d14, 0x0c119a31, 'dsd_convert'),  # jal 0x4668c4 -> jal
