@@ -1000,3 +1000,52 @@ m.image_size=(300,300); m.byte(syms['g_playcover_type'],1); m.u.mem_write(syms['
 for _ in range(3): m.call(address=HOOKS['widget_on_paint_background'][0],args=(m.home,m.canvas,0,0))
 assert not [t for t in m.timers.values() if t[1]==payload_syms['home_drift']] and not m.nodes[m.art]['visible']
 assert [signed(m.get(m.art+O[k])) for k in ('W_X','W_Y','W_W','W_H')]==[SPLIT,0,PW,290]; passed()
+
+
+# An SACD image's tracks, by stock's lister: libsacd's handle stood in for, its lists as an image has them. Stock keeps
+# each track's end in a table of 64 on its stack, before the row it is filling.
+from unicorn.mips_const import UC_MIPS_REG_CP0_STATUS
+class Sacd(Machine):
+    LISTER=0x5d8160
+    def __init__(self,tracks,stereo=0,areas=1,missing=(),patched=True):
+        super().__init__(patched=patched)
+        self.u.reg_write(UC_MIPS_REG_CP0_STATUS,self.u.reg_read(UC_MIPS_REG_CP0_STATUS)|1<<29|1<<26)  # the times are doubles: CU1, FR
+        self.rows,self.freed=[],[]
+        for n in ('sacd_open','sacd_close','scarletbook_open','scarletbook_close','get_music_filename','make_filename','deque_size','_deque_push_back',
+                  'toolsGetFileCreateTime','strcpy@GLIBC_2.0'): self.handlers[syms[n]]='sacd:'+n
+        self.word(0xa3f74c,0x1000014); self.handlers[0x1000014]='sacd:malloc'  # lazy-bound, as free's slot is
+        self.word(0xa3f8d4,0x1000010); self.handlers[0x1000010]='sacd:free'
+        self.book=self.alloc(0x7040); toc,times,genres=self.alloc(0x100),self.alloc(0x800),self.alloc(0x1000)
+        for at,v in ((0x50,stereo),(0x54,-1),(0x58,areas),(0x60,toc),(0x68,times),(0x3838,genres)): self.word(self.book+at,0 if at in missing else v)
+        self.byte(toc+0x45,tracks)
+        for i in range(tracks): self.u.mem_write(times+0x404+4*i,bytes([i//60,i%60,0]))  # a second a track
+        self.texts=range(0x6000000,0x6000000+64*14*tracks,64)  # 14 texts of each, which the close frees by the count it finds
+        for i,text in enumerate(self.texts): self.word(self.book+0x5c+0x14+4*i,text)
+    def hook(self,u,address,size,unused):
+        name=self.handlers.get(address,'')
+        if not name.startswith('sacd:'): return super().hook(u,address,size,unused)
+        name=name[5:]; a,b,c,d=(u.reg_read(r) for r in REGS); self.calls.append((name,a,b,c)); ret=0
+        if name=='sacd_open': ret=0x55
+        elif name=='scarletbook_open': ret=self.book
+        elif name=='get_music_filename':
+            for i in range(3): u.mem_write(self.get(u.reg_read(UC_MIPS_REG_SP)+16+4*i),b'%d'%c if i==2 else b'name\0')
+            ret=self.string('Track %d'%c)
+        elif name=='make_filename': ret=self.string(self.text(c))
+        elif name=='deque_size': ret=len(self.rows)
+        elif name=='_deque_push_back': self.rows.append((self.text(self.get(b+8)),self.get(b+0x4c)))
+        elif name=='malloc': ret=self.alloc(a)
+        elif name=='free' and a in self.texts: self.freed.append(a)
+        elif name=='scarletbook_close': self.freed+=[self.get(a+0x5c+0x14+4*i) for i in range(14*self.u.mem_read(self.get(a+0x60)+0x45,1)[0])] if self.get(a+0x60) else []
+        elif name=='strcpy@GLIBC_2.0': u.mem_write(a,self.raw(b)+b'\0'); ret=a
+        return self.returns(ret,clobber=True)
+    def listed(self):
+        self.call(address=self.LISTER,args=(self.string('/mnt/mmc/disc.iso'),1,0,0),gap=0)
+        assert [c[0] for c in self.calls][-3:].count('sacd_close')==1 and [c[0] for c in self.calls].count('scarletbook_close')==1
+        return self.rows
+for tracks in (1,12,32):
+    rows=Sacd(tracks).listed(); assert rows==Sacd(tracks,patched=False).listed() and len(rows)==tracks; passed()
+for tracks in (33,64,67,157,255):
+    m=Sacd(tracks); assert m.listed()==Sacd(32).listed(),tracks
+    assert sorted(m.freed)==list(m.texts),tracks; passed()  # those of the tracks left out too
+for image in (dict(tracks=0),dict(tracks=3,stereo=-1),dict(tracks=3,areas=0),dict(tracks=3,missing=(0x60,)),dict(tracks=3,missing=(0x68,))): assert not Sacd(**image).listed(); passed()
+assert Sacd(3,missing=(0x3838,)).listed()==Sacd(3).listed(); passed()  # no list of genres: none
