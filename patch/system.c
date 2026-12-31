@@ -694,6 +694,15 @@ int ringnav_card_umount(const char *cmd) {
     return result;
 }
 
+/* The server and each q2cgi it starts have the card apps' rights, not root's: thttpd leaves root
+ * once it has its port. ponytail: on a card not mounted for APP_UID they stay root, or no upload
+ * could be written. */
+void ringnav_transfer_open(const char *cmd) {
+    char run[64];
+    tk_snprintf(run, sizeof run, app_card() ? "%s -u app" : "%s", cmd);
+    toolsSystemd(run);
+}
+
 /* Stop thttpd first so it starts no more uploads. Each q2cgi runs head with its work file on
  * stdout. Leave other uses of head alone, including Bluetooth handover's pipe to aplay. */
 int ringnav_transfer_close(const char *cmd) {

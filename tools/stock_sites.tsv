@@ -385,7 +385,8 @@ demo	0x51c2f4	0x4	importPlayList	`bne $21, $2, +24 words`, before 1st of 2 calls
 demo	0x51c354	0x4	importPlayList	the load of $25 for 3rd of 8 calls to deque_at, after "/mnt/mmc/_explaylist_data"; tools/build.py M3U_IMPORT
 demo	0x51c37c	0x4	importPlayList	the load of $25 for 3rd of 4 calls to deque_size, after "/mnt/mmc/_explaylist_data"; tools/build.py M3U_IMPORT
 demo	0x51c390	0x4	importPlayList	`lw $25, GOT[load_localclass_list]` (20th of 50 such), before 2nd of 2 calls to load_localclass_list, after "/mnt/mmc/_explaylist_data"; tools/build.py M3U_IMPORT
-demo	0x51d638	0x4	switch_wifitransport	the only call to system, after "thttpd -C /etc/thttpd.conf"; tools/build.py TRANSFER_CLOSE
+demo	0x51d60c	0x4	switch_wifitransport	the only call to toolsSystemd; tools/build.py TRANSFER_OPEN, TRANSFER_CLOSE
+demo	0x51d638	0x4	switch_wifitransport	the only call to system, after "thttpd -C /etc/thttpd.conf"; tools/build.py TRANSFER_OPEN, TRANSFER_CLOSE
 demo	0x5207b4	0x4	check_mem_thd	`addiu $gp, $gp, -0x690`; tools/build.py DROP_CACHES
 demo	0x520cf8	0x4	platform_init	the only call to btctl_create_daemon_thread, after "int"; tools/build.py BT_INIT
 demo	0x5215d4	0x4	player_parsecover_thd	2nd of 3 calls to snprintf, after "/mnt/mmc/.downpic/%s.jpg"; tools/build.py COVER_PICK_CALL, COVER_PICK_FMT

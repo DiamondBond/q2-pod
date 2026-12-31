@@ -1494,10 +1494,12 @@ def validate_assets(directory):
         assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809
         assert struct.unpack_from('<I', demo, off)[0] == jal(payload_symbols['ringnav_card_umount'])
     # The transfer page's close (system, jalr $25, its killall of thttpd in $a0) is system.c's, which ends its uploads too.
-    from build import TRANSFER_CLOSE
-    off = fileoff(stock, TRANSFER_CLOSE)
-    assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809
-    assert struct.unpack_from('<I', demo, off)[0] == jal(payload_symbols['ringnav_transfer_close'])
+    # Its open (toolsSystemd) is too, which starts thttpd as the card apps' user.
+    from build import TRANSFER_CLOSE, TRANSFER_OPEN
+    for address, name in ((TRANSFER_OPEN, 'ringnav_transfer_open'), (TRANSFER_CLOSE, 'ringnav_transfer_close')):
+        off = fileoff(stock, address)
+        assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809
+        assert struct.unpack_from('<I', demo, off)[0] == jal(payload_symbols[name])
     # The stream thread's copy of a Tidal URL (strcpy, jalr $25) is tidal.c's, which bounds it.
     off = fileoff(stock, TIDAL_URL_COPY)
     assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809
