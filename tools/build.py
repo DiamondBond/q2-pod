@@ -2711,6 +2711,7 @@ PRIVATE_FUNCTIONS = {
     "jpeg_thumb": HOOKS['jpeg_thumb'][0],
 }
 GLOBALS = ['tidal_albuminfo_thread_run', 'tidal_collection_thread_run',  # 2: a Tidal list loaded
+           'addplaylists_flag',  # My Collection is choosing a playlist regardless of the selected tab
            'savestartbt', 'transposition', 'tidalfurlstart',  # a stream to start paused; 1 arms Now Playing's online tick (tidal.c app_start)
            'isFav_playing',  # Now Playing's heart on a 0xf1 track: 1 a favourite (tidal.c app_fav)
            'g_time_zone','g_playspeed_mode', 'g_time24h_flag', 'g_backlight_status', 'g_lockscreen_pageflag', 'g_testmode_flag',
@@ -2762,6 +2763,7 @@ CONTEXT_DATA = {'bt_showcoding': 4, 'bt_a2dp_direction': 4, 'g_memory_info': 347
                 # Streaming quality it will ask at, the id it copies and the mutex it copies it under
                 'tidalStreamingLevelNext': 4, 'tidalsongid': 1024, 'tidalmutex': 24,
                 'stTidalTracks': 16,  # a Tidal track list: total, limit, offset, its deque
+                'selection_collection': 4,  # My Collection's tab, 3 for Tracks
                 'g_pressdown_y': 4,  # the touch's start, the window manager's pointer-down writes it
                 'g_dropdown_menu_state': 4,  # Quick Settings: 1, 2 while it slides or follows a swipe, 3 open
                 # the lock screen's picture (SYSSET SCREENSAVERPATH) and the picker's list

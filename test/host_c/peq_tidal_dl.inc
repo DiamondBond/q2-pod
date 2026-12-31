@@ -78,6 +78,8 @@ static unsigned time_now_ms(void) { return (unsigned)clk; }
 static void sleep_ms(unsigned ms) { usleep(ms * 1000); }
 /* stTidalTracks as on MIPS: total, limit, offset and the deque at byte 12, here rows' address. */
 static unsigned char tracks[24], tidal_albuminfo_thread_run, tidal_collection_thread_run;
+static unsigned char addplaylists_flag;
+static int selection_collection[1];
 static int rows, runs, fail_at, reopen_at;
 #define stTidalTracks tracks
 static int deque_size(void *q) { return q == &rows ? rows : 0; }

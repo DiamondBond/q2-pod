@@ -487,19 +487,23 @@ void ringnav_tidal_open(void) {
 }
 int ringnav_tidal_collection(void) {
     pthread_mutex_lock(list_lock);
-    list_of[1] = 0; /* not list_run: only its Tracks tab has this list, and that starts a run */
+    list_of[1] = 0;
+    /* Only Tracks clears the shared list (0x4df434). An album can finish after this clear
+     * but before the new worker starts. Other tabs and Add to Playlist leave its run alone. */
+    if (!addplaylists_flag && I(selection_collection, 0) == 3) ++list_run;
     int r = stock_tidal_collection_trampoline();
     pthread_mutex_unlock(list_lock);
     return r;
 }
 
-static void tidal_pages(int (*page)(void *), int (*parse)(const char *), void *arg, int offset,
-                        int favs, volatile unsigned char *done) {
+static void tidal_pages(int (*page)(void *), int (*parse)(const char *), void *arg, int favs,
+                        volatile unsigned char *done) {
     int *t = (int *)stTidalTracks;
     char path[32];
     snprintf(path, sizeof path, "/tmp/tidal_%u", (unsigned)pthread_self());
     pthread_mutex_lock(list_lock);
     unsigned run = list_of[favs] = ++list_run;
+    int offset = favs ? (int)(long)arg : t[2];
     unsigned first = P(t, 12) ? deque_size(P(t, 12)) : 0;
     for (unsigned had = first;;) {
         pthread_mutex_unlock(list_lock);
@@ -512,8 +516,8 @@ static void tidal_pages(int (*page)(void *), int (*parse)(const char *), void *a
         }
         unsigned n = parse(path) > 0 && P(t, 12) ? deque_size(P(t, 12)) : 0;
         if (n <= had && had == first) break;
-        if (n <= had || t[1] <= 0 || offset + t[1] >= t[0] || n >= TIDAL_MAX_TRACKS ||
-            t[2] != offset) {
+        if (n <= had || t[1] <= 0 || offset < 0 || t[0] <= offset || t[1] >= t[0] - offset ||
+            n >= TIDAL_MAX_TRACKS || t[2] != offset) {
             void *f = fopen(path, "w");
             if (f) fputs("{\"items\":[]}", f), fclose(f);
             break;
@@ -525,12 +529,12 @@ static void tidal_pages(int (*page)(void *), int (*parse)(const char *), void *a
 }
 
 int ringnav_tidal_playlist(void *id) {
-    tidal_pages(stock_tidalplaylist_trampoline, parseTidalPlaylistDetailJson, id,
-                I(stTidalTracks, 8), 0, &tidal_albuminfo_thread_run);
+    tidal_pages(stock_tidalplaylist_trampoline, parseTidalPlaylistDetailJson, id, 0,
+                &tidal_albuminfo_thread_run);
     return 0;
 }
 int ringnav_tidal_album(void *id) {
-    tidal_pages(stock_tidalalbum_trampoline, parseTidalAlbumDetailJson, id, I(stTidalTracks, 8), 0,
+    tidal_pages(stock_tidalalbum_trampoline, parseTidalAlbumDetailJson, id, 0,
                 &tidal_albuminfo_thread_run);
     return 0;
 }
@@ -538,7 +542,7 @@ int ringnav_tidal_album(void *id) {
  * evidently doesn't reach (inferred from #101, not traced); after the whole list stTidalTracks'
  * offset is the last page's, so that check finds no more. */
 int ringnav_tidal_favs(void *offset) {
-    tidal_pages(stock_tidalfavs_trampoline, parseTidalColTracksJson, 0, (int)(long)offset, 1,
+    tidal_pages(stock_tidalfavs_trampoline, parseTidalColTracksJson, offset, 1,
                 &tidal_collection_thread_run);
     return 0;
 }

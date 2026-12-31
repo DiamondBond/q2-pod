@@ -2039,6 +2039,8 @@ class Lists:
         on a thread of its own, of one page of songs."""
         fw, (hook, thread, parser, flag) = self.fw, KINDS[kind]
         opens = 'ringnav_tidal_collection' if kind == 'favs' else 'ringnav_tidal_open'
+        if kind == 'favs':
+            fw.var('fw_ctx_selection_collection', C.c_int).value = 3
         fw.fn(opens, C.c_int if kind == 'favs' else None)()
         fw.var(flag, C.c_ubyte).value = 1
         page = '/tmp/tidal_78'
@@ -2134,9 +2136,20 @@ def test_my_collection_is_not_left_waiting_when_an_album_takes_its_list(fw):
     assert lists.rows() == list(range(900, 930)) and len(lists.requests) == 1
 
 
-def test_another_tab_s_load_in_my_collection_leaves_an_album_s_list_loading(fw):
+def test_tracks_cleared_before_the_collection_thread_starts_reject_the_old_album(fw):
     lists = Lists(fw, 'album', 120)
-    lists.during = lambda offset: offset == 50 and fw.fn('ringnav_tidal_collection', None)()
+    fw.var('fw_ctx_selection_collection', C.c_int).value = 3
+    lists.during = lambda offset: fw.fn('ringnav_tidal_collection', C.c_int)()
+    lists.run(0xab)
+    assert lists.rows() == [] and len(lists.requests) == 1 and PAGE not in lists.card.files
+
+
+@pytest.mark.parametrize('tab, adding', [(2, 0), (3, 1)])
+def test_another_tab_s_load_in_my_collection_leaves_an_album_s_list_loading(fw, tab, adding):
+    lists = Lists(fw, 'album', 120)
+    fw.var('fw_ctx_selection_collection', C.c_int).value = tab
+    fw.var('addplaylists_flag', C.c_ubyte).value = adding
+    lists.during = lambda offset: offset == 50 and fw.fn('ringnav_tidal_collection', C.c_int)()
     fw.mock('stock_tidal_collection_trampoline', lambda *_: 0)  # it empties that tab's own list
     lists.run(0xab)
     assert lists.rows() == list(range(120))
@@ -2151,7 +2164,8 @@ def test_the_list_is_emptied_only_under_the_lock_its_runs_parse_under(fw, opens,
     lists = Lists(fw, 'favs' if stock == 'stock_tidal_collection_trampoline' else 'album', 60)
     fw.mock(stock, lambda *_: log.append(held[:]) or 7)
     fw.mock(KINDS[lists.kind][2], lambda *a: log.append(held[:]) or lists.parse(*a))
-    assert fw.fn(opens, C.c_int)() == 7 or opens == 'ringnav_tidal_open'
+    result = fw.fn(opens, C.c_int if lists.kind == 'favs' else None)()
+    assert result == (7 if lists.kind == 'favs' else None)
     lists.during = lambda offset: log.append(held[:])
     lists.run(0)
     lock = log[0]
