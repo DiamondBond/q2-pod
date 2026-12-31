@@ -1,4 +1,5 @@
-"""Stock's visual copy of a right-to-left string, as drawn by the album and lyric painters."""
+"""Stock's visual copy of a right-to-left string, as drawn by the album and lyric painters, and an edit's text
+cursor in one."""
 import ctypes as C
 
 import pytest
@@ -90,3 +91,66 @@ def test_a_right_to_left_lyric_lights_from_the_right_on_its_shaped_width(fw, wor
         for _, _, draws in inks:
             assert [(s, x) for s, x, y in draws] == [(word[::-1], 375 - X - 34 + i) for i in range(3)]
         assert restore == (page.base, TEXT)
+
+
+MODEL, CANVAS = 0x1230, 0x4560
+# Capitals are Hebrew letters and ^ a vowel mark, so a line reads here in the order it is on screen.
+RTL = str.maketrans('ABC^', '\u05d0\u05d1\u05d2\u05b8')
+
+
+def caret_width(fw):
+    return fw.fn('edit_caret_width', C.c_uint, C.c_void_p, C.c_void_p, C.c_uint, C.c_uint, C.c_void_p)
+
+
+def left_of_cursor(fw, text, drawn, places, levels):
+    """What is drawn to the left of the text cursor at each of its stops, from before the first character to after the
+    last. FriBidi answers with the line as drawn, each character's place in it and its level (odd is right to left)."""
+    asked, left = [], []
+
+    def log2vis(s, n, direction, visual, place, _):
+        asked.append((C.wstring_at(s, n), C.c_uint.from_address(direction).value))
+        C.memmove(visual, wide(drawn), 4 * n)
+        C.memmove(place, (C.c_int * n)(*places), 4 * n)
+        C.memmove(place + 4 * n, bytes(levels), n)  # right after the places: a seventh argument, past a stub's six
+        return 1
+
+    def measure(model, s, mask, at, canvas, _):
+        assert (model, mask, canvas) == (MODEL, 0, CANVAS)
+        left.append(C.wstring_at(s, at))
+        return 11 * at
+
+    fw.mock('fribidi_log2vis', log2vis)
+    fw.mock('text_edit_width', measure)
+    width, stops = caret_width(fw), range(len(text) + 1)
+    assert [width(MODEL, wide(text), 0, at, CANVAS) for at in stops] == [11 * len(s) for s in left]
+    assert asked == [(text, 0x40)] * len(stops)  # 0x40: the direction is the text's own, as for the paint
+    return left
+
+
+def test_the_text_cursor_goes_left_along_the_joined_arabic_letters(fw):
+    drawn = '\ufe96\ufef4\ufe91'  # teh's final form, yeh's medial and beh's initial
+    assert left_of_cursor(fw, '\u0628\u064a\u062a', drawn, (2, 1, 0), (1, 1, 1)) == [drawn, drawn[:2], drawn[:1], '']
+
+
+@pytest.mark.parametrize('text, drawn, places, levels, left', [
+    # A letter's marks are drawn after it: the cursor goes round them all, and never between them.
+    ('A^^B^', 'B^A^^', (2, 3, 4, 0, 1), (1, 1, 1, 1, 1), ['B^A^^', 'B^', 'B^', 'B^', '', '']),
+    # Hebrew within Latin: a letter's own left edge, though the one before it is drawn on its left.
+    ('xA yBC', 'xA yCB', (0, 1, 2, 3, 5, 4), (0, 1, 0, 0, 1, 1), ['', 'x', 'x', 'xA ', 'xA y', 'xA yC', 'xA y']),
+    # A number still goes to the right, after a word and before one.
+    ('AB 12', '12 BA', (4, 3, 2, 0, 1), (1, 1, 1, 2, 2), ['12 BA', '12 B', '12 ', '12', '1', '12']),
+    ('12 A', 'A 12', (2, 3, 1, 0), (2, 2, 1, 1), ['A ', 'A 1', 'A 12', 'A', '']),
+])
+def test_the_text_cursor_stands_past_the_last_character_in_its_own_direction(fw, text, drawn, places, levels, left):
+    assert left_of_cursor(fw, text.translate(RTL), drawn.translate(RTL), places, levels) == [s.translate(RTL) for s in left]
+
+
+@pytest.mark.parametrize('text, mask', [('', 0), ('xy', 0), ('AB', ord('*'))])
+def test_a_line_with_no_right_to_left_letter_to_show_keeps_stocks_text_cursor(fw, text, mask):
+    fw.mock('text_edit_width', lambda *_: 33)
+    line, width = wide(text.translate(RTL)), caret_width(fw)
+    stops = range(len(text) + 1)
+    assert [width(MODEL, line, mask, at, CANVAS) for at in stops] == [33] * len(stops)
+    assert [args[:5] for _, args in fw.calls('text_edit_width')] == [
+        (MODEL, C.addressof(line), mask, at, CANVAS) for at in stops]
+    assert not fw.calls('fribidi_log2vis')
