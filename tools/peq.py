@@ -42,6 +42,12 @@ ID3_CALLS, STOCK_ID3 = (0x4902b4, 0x492f88), 0x48f260
 LAVF_PRIV = (0x4afd9c, 0x24040c38, 0x24040c58)
 # mov_read_trak's av_freep(&sc->elst_data): its window reads the edit's duration. mov_read_close frees it instead.
 MOV_EDITS = (0x517c48, jal(0x6f5468), 0)
+# MPlayer's own RealAudio and QuickTime readers see only what libavformat's, asked first, has refused, and check it less: they take
+# no file now (docs/internals.md#mplayers-old-readers). Their places in the reader list stay: a zero there would end it.
+OLD_READERS = ((0x4a0420, 0x27bdffd8, 0x03e00008),  # addiu $sp, $sp, -0x28 -> jr $ra: demux_realaud.c's check
+               (0x4a0424, 0xafb0001c, 0x00001025),  # sw $s0, 0x1c($sp) -> move $v0, $zero: not its file
+               (0x496194, 0x27bdff60, 0x03e00008),  # addiu $sp, $sp, -0xa0 -> jr $ra: demux_mov.c's check
+               (0x496198, 0x240508e0, 0x00001025))  # addiu $a1, $zero, 0x8e0 -> move $v0, $zero
 # Audio private allocation, pre-filter PCM call, and audio demuxer close slot.
 MP3_ALLOC, MP3_FILTER, MP3_CLOSE = 0x490740, 0x480490, 0x8a1258
 # ad_libmad read_frame's demux_read_data call (0x4857bc), which gets the last frame its guard bytes.
@@ -502,6 +508,8 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
                     *STREAM_WORDS, *MEDIA_INFO_NULL, LAVF_PRIV, MOV_EDITS, VOLUME_FLOAT, PCM16_SCALE):
         patch_word(data, a, s, v, 'player word')
     patch_word(data, SEEK_SLOT, STOCK_SEEK, ps['mp3_seek'], 'Audio demuxer seek slot')
+    for a, s, v in OLD_READERS:
+        patch_word(data, a, s, v, 'readers no song needs')
     patch_word(data, RS_OPEN_SLOT, RS_OPEN, ps['rs_open'], 'Resampler open slot')
     for a, s, v in DECODERS_OUT:
         patch_word(data, a, s, v, 'a decoder no song needs')

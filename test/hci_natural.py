@@ -23,6 +23,7 @@ DICT_SET, FLAC_COMMENT = 0x6eba94, 0x491dd8  # av_dict_set; back from it, in the
 SECONDS, RATE = 5, 44100
 N = SECONDS * RATE
 LONG_SECONDS = 10
+OLD_READERS = 0x49f86c, 0x4a0ddc  # demux_mov.c's and demux_realaud.c's open
 LONG_N = LONG_SECONDS * RATE
 SEEKS = (('s44', 44100, 215 * 4096 + 3000, 4096), ('s1152', 44100, 765 * 1152 + 700, 1152), ('s96', 96000, 8 * 96000 + 2000, 4096),
          ('s192', 192000, 5 * 192000 + 3000, 8192))
@@ -42,6 +43,9 @@ def setup():
     for name in 'junk.flac', 'junk.dff', 'junk.iso':
         (aud/name).write_bytes(random.Random(1).randbytes(200000))
     (aud/'empty.flac').write_bytes(b'')
+    # what libavformat refuses and MPlayer's own readers took: an MP4 whose compressed header is empty, and a RealAudio file of version 5
+    (aud/'mov.m4a').write_bytes(b'\0\0\0\x18moov\0\0\0\x10cmov' + bytes(8) + b'\0\0\0\x18mdat' + bytes(16))
+    (aud/'ra.mp3').write_bytes(b'.ra\xfd\0\5' + bytes(16))
     h = bytearray((aud/'a.flac').read_bytes()[:42])  # STREAMINFO, the last metadata block, no rate or length, no frames
     h[4] |= 0x80
     h[18:26] = bytes(8)
@@ -862,6 +866,8 @@ if __name__ == '__main__':
     bad_next('big.aac', 0x480d34)
     bad_next('nostreams.wma', 0x483254)
     iso_no_tracks()
+    damaged('mov.m4a', OLD_READERS)
+    damaged('ra.mp3', OLD_READERS)
     exit_apart()
     metadata_cut()
     for name, other in ('hls.m4a', 'a.flac'), ('idx.m4a', 'idx.sub'):
