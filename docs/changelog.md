@@ -10,7 +10,7 @@
   - **Export Playlists** waits for writes to finish before showing the result.
   - If a folder cannot be read, the Q2 keeps the saved queue and favourites on the card for another try.
   - Songs with very long file names can use the folder's cover without interrupting playback.
-  - A **SyncLink** app can open playlists on the Q2, and no other files.
+  - **SyncLink** and the Q2's playlist reader now accept only filenames ending in `.m3u` or `.m3u8`, in any letter case.
   - Two songs joined in one **FLAC** file no longer stop the player where they meet. The first plays, then the queue goes on.
   - On cards mounted for apps, **Wi-Fi Transfer** now runs with the same permissions as a card app.
   - `q2-crash.log` no longer holds web addresses. An online song's address can include a login to the server it plays from.
