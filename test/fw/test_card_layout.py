@@ -3,16 +3,18 @@ import ctypes as C
 
 import pytest
 
-from conftest import Config
+from conftest import O, Config
 from test_addon import App, ap, bar_icon, png, scan
+from test_addon_games import CardGame
 from test_addon_page import goes
 from test_card_theme import DARK, LIGHT, PAIR, PICK
 from test_language import MB, statfs_free
 from test_nav_library_pages import Up
-from test_nav_loop import jpeg
+from test_nav_loop import Clock, jpeg
 from test_netupdate import (Disk, FOO, LISTED_THEMES, MOUNTS, NEEDS_LIST, SOURCES, Sh, Store, app_zip, github, one_app, store_net,
                             theme_rows, theme_store, theme_txt)
 from test_scrobble import HEADER, LB_ONLY, LOG, Card, Net, Upload, config, line
+from test_system import logo_poll
 
 ROOT = b'/mnt/mmc/'
 POD = ROOT + b'.q2/'
@@ -212,6 +214,45 @@ def test_a_mount_during_an_upload_or_a_store_job_moves_their_files_at_the_next(f
     store.running = 0
     card.again()
     assert {p: v for p, v in card.files.items() if p != MOUNTS} == {POD + names[k]: old[ROOT + k] for k in names}
+
+
+def test_an_app_just_started_stays_put_when_the_card_is_back_before_its_pid_file_is_written(fw):
+    """A card pulled and put back is laid out again by logo_poll, with no addon_card_away to end the app."""
+    clock = Clock(fw)
+    card = Volume(fw, {OLD + b'q2app': PORTABLE, OLD + b'q2-foo': b'app', ROOT + b'.ratings.tsv': b'rated',
+                       MOUNTS: RW.replace(b' rw ', b' ro ')})
+    assert scan(fw) == 1 and fw.fn('addon_wake', C.c_int, C.c_char_p)(b'foo') == 1
+    assert ap(fw).a[0].launched and b'/tmp/q2-foo' not in card.files
+    fw.var('g_backlight_status', C.c_ubyte).value = 1
+    fw.mock('fw_pthread_create', lambda *_: 11)  # the logo's thread can't start: nothing here needs it
+    card.files[MOUNTS] = b''
+    logo_poll(fw)
+    card.files[MOUNTS] = RW
+    clock.now += O['CHARGE_POLL_MS']  # the next look, still within ADDON_START_MS of the app's start
+    logo_poll(fw)
+    assert card.files[POD + b'data/ratings.tsv'] == b'rated'  # the card was laid out
+    assert card.files[OLD + b'q2-foo'] == b'app' and APP + b'q2-foo' not in card.files
+    card.again()  # this ends the app
+    assert card.files[APP + b'q2-foo'] == b'app' and OLD + b'q2-foo' not in card.files
+
+
+@pytest.mark.parametrize('own', [True, False], ids=['its own game', 'another game'])
+def test_a_game_in_front_in_usb_dac_mode_keeps_only_its_own_folder_in_place(fw, own):
+    files = {OLD + b'q2app': PORTABLE + (b'game=1\n' if own else b''), OLD + b'q2-foo': b'app', MOUNTS: RW.replace(b' rw ', b' ro ')}
+    if not own:
+        files.update({ROOT + b'.snake/q2app': b'name=Snake\ngame=1\n', ROOT + b'.snake/q2-snake': b'game'})  # not relocatable
+    card = Volume(fw, files)
+    g = CardGame(fw, world=card)
+    assert g.start() == 1
+    fw.var('g_usbmode', C.c_ubyte).value = 1  # the card stays mounted and the game running
+    card.files[MOUNTS] = RW
+    card.again()
+    assert g.on() == g.PID and (OLD if own else APP) + b'q2-foo' in card.files
+    g.exited = True
+    fw.fn('addon__game_poll', None)()
+    assert g.on() == 0
+    card.again()
+    assert APP + b'q2-foo' in card.files and OLD + b'q2-foo' not in card.files
 
 
 @pytest.mark.parametrize('source, files', [
