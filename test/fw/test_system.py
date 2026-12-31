@@ -79,6 +79,18 @@ def test_only_a_resume_at_the_alarm_powers_off(fw, power, slept, off):
     assert shown == ([b'poweroff_page'] if off else []) and power('standby_off').value == 0
 
 
+def test_a_limit_whose_alarm_is_refused_is_stocks_standby(fw, power):
+    """The clear taken and the new alarm not: nothing would wake the Q2, so nothing powers it off after."""
+    rtc = Rtc(fw)
+    close = rtc.fclose
+    def refused(f, *_):
+        rtc.refuse = rtc.open[f][0] == RTC_ALARM and int(rtc.open[f][2]) > 0
+        return close(f)
+    fw.mock('fw_fclose', refused)
+    assert standby(fw, rtc, 1, LIMITS[1] * 3600)[0] == 7
+    assert len(rtc.writes) == 2 and rtc.alarm == 0 and power('standby_off').value == 0
+
+
 @pytest.mark.parametrize('cable, status', [(1, 1), (0, 2)])
 def test_a_cable_or_music_keeps_the_q2_on_after_the_alarm(fw, power, cable, status):
     standby(fw, Rtc(fw), 1, LIMITS[1] * 3600)
@@ -303,6 +315,12 @@ def test_a_landscape_logo_is_turned_upright_by_ffmpeg(fw, power):
     assert fw.calls('fw_waitpid')[0][1][0] == card.pid
 
 
+def test_a_landscape_logo_comes_before_one_in_the_old_folder(fw, power):
+    card = Card(fw, {'/mnt/mmc/.q2/boot/boot-logo.jpg': jpeg(375, 320), LOGO_SRC: jpeg(320, 375, tag=b'old')})
+    card.rot = jpeg(320, 375, tag=b'turned')
+    assert logo_sync(fw, power) is None and card.files[LOGO_DST] == card.rot
+
+
 @pytest.mark.parametrize('status, rot', [(1 << 8, jpeg(320, 375)), (0, None), (0, jpeg(375, 320))])
 def test_a_failed_turn_keeps_the_old_logo_and_says_so(fw, power, status, rot):
     old = jpeg(320, 375, tag=b'old')
@@ -517,6 +535,22 @@ def test_the_charger_offers_to_finish_downloads_only_when_some_were_paused(fw, s
         for _ in range(4):
             loop(O['CHARGE_POLL_MS'])
         assert said == ([b'Finish paused downloads in Tidal Downloads'] if paused and cable else [])
+
+
+def test_the_offer_to_finish_downloads_is_not_for_a_drive_on_the_port(fw):
+    Mounts(fw, Card(fw, {'/mnt/mmc/.tidal/.paused': b'11\n'}))
+    said = []
+    fw.mock('navigator_to_with_context', lambda page, ctx, *_: said.append(C.string_at(ctx + 8)))
+    fw.var('g_backlight_status', C.c_ubyte).value = fw.var('g_usbdet_value', C.c_ubyte).value = 1
+    logo_poll(fw)
+    drive = fw.var('g_last_otgid', C.c_ubyte)
+    offer = fw.fn('system__offer_downloads', None)
+    drive.value = 1
+    offer()
+    assert not said
+    drive.value = 0
+    offer()
+    assert said == [b'Finish paused downloads in Tidal Downloads']
 
 
 def test_the_card_mounting_lit_syncs_the_logo(fw, power):
@@ -844,6 +878,28 @@ def test_a_card_a_reader_held_through_usb_storage_comes_back_with_the_cable_stil
     clock.now += O['CHARGE_POLL_MS']
     logo_poll(fw)
     assert mounts.mounted
+
+
+@pytest.mark.parametrize('refused', [b'mount -o remount,ro ', b'umount -l '])
+def test_a_card_not_let_go_read_only_is_not_mounted_again_by_us(fw, refused):
+    """The old volume may still be written to: only one detached read-only is mounted over."""
+    clock, usb = Clock(fw), fw.var('g_usblink_status', C.c_ubyte)
+    fw.var('g_backlight_status', C.c_ubyte).value = 1
+    card = Card(fw, {'/proc/partitions': PARTS + b' 179 1 204800 mmcblk4p1\n'})
+    mounts, ran = Mounts(fw, card), []
+
+    def system(cmd, *_):
+        ran.append(C.string_at(cmd))
+        return 256 if ran[-1] == b'umount /mnt/mmc' or ran[-1].startswith(refused) else 0
+    fw.mock('fw_system', system)
+    usb.value = 2
+    fw.fn('ringnav_card_umount', C.c_int, C.c_char_p)(b'umount /mnt/mmc')
+    card.files['/tmp/mmc_add'] = b''
+    mounts.set(False)
+    usb.value = 0
+    clock.now += O['CHARGE_POLL_MS']
+    logo_poll(fw)
+    assert not [cmd for cmd in ran if cmd.startswith(b'q2mount')]
 
 
 def test_the_hand_over_ends_demo(fw, power):
