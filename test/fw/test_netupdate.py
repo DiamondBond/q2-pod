@@ -4293,6 +4293,8 @@ def test_a_failed_icon_fetch_keeps_the_cards_icons(fw, listed, png):
     b'me/q2-bar\n' + b'z' * 64,
     b'me/q2-bar\nme/q2-foo' + sha(sheet(seed=b'new')).encode(),  # no line's end after the last repo
     b'nobody\n' + sha(sheet(seed=b'new')).encode(),
+    icon_list(sheet(seed=b'new'), b'me/q2-bar', b'# me/q2-foo'),  # a commented-out line, so a bad owner
+    icon_list(sheet(seed=b'new'), b'me/q2-bar', b'me/q2-foo Foo'),  # a display name, so a bad repo
 ])
 def test_only_a_digest_on_its_own_last_line_can_name_a_sheet(fw, bad):
     card = Disk(fw, {SOURCES: b'me/q2-foo Foo\n', **OLD_ICONS})
