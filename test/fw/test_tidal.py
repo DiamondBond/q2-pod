@@ -1023,6 +1023,32 @@ def test_a_signal_while_waiting_for_ffmpeg_waits_again(fw, queue, errno, tagged)
     assert card.files[cached('123-0 Artist - Song.flac')] == (b'TAGGED' if tagged else b'fLaC')
 
 
+@pytest.mark.parametrize('refused, left', [('.tag.tmp', b'fLaC'), ('.tmp', None)])
+def test_a_rename_the_card_refuses_leaves_no_half_named_copy(fw, queue, refused, left):
+    """The remux's: the copy is kept as downloaded. The copy's own: none is kept."""
+    card = fetched(fw)
+    queue.row('123', 'Song', 'Artist', 'Album', '')
+    Ffmpeg(fw, card)
+    rename = card.rename
+
+    def refuse(old, new, *_):
+        name = C.string_at(old).decode()
+        return -1 if name.endswith(refused) and (refused == '.tag.tmp' or not name.endswith('.tag.tmp')) else rename(old, new)
+    fw.mock('fw_rename', refuse)
+    played(fw, card)
+    assert {n: card.files[cached(n)] for n in card.listing()} == ({'123-0 Artist - Song.flac': left} if left else {})
+
+
+def test_a_song_after_one_that_is_not_tidal_s_is_named_from_its_own_row(fw, queue):
+    card = fetched(fw)
+    queue.row('')
+    C.c_void_p.from_address(queue.deques[queue.handle][0] + O['REC_TIDAL_ID']).value = None  # a card song's row
+    queue.row('123', 'Song', 'Artist', 'Album', '')
+    Ffmpeg(fw, card)
+    played(fw, card)
+    assert card.listing() == ['123-0 Artist - Song.flac']
+
+
 # A card's file system (FAT32, exFAT) refuses a name over 255 characters: the copy's .tmp couldn't be made at all
 # for the longer title, and for the shorter its remux's .tmp.tag.tmp would have been over.
 @pytest.mark.parametrize('length', [300, 228])
@@ -1269,6 +1295,12 @@ def test_download_all_saves_the_queue_s_tidal_songs_one_after_another_without_pl
     assert a.toasts == ['Downloaded 2 of 2 songs'] and a.t.played == [] and cdn.fetched == [URL, NEXT]
     a.poll(3)
     assert len(a.toasts) == 1 and len(a.posts) == 2
+
+
+def test_download_all_passes_over_a_row_with_no_tidal_id_at_all(fw, queue, mcl):
+    a = All(fw, queue, mcl, Card(fw), ['11', '', '22'])
+    C.c_void_p.from_address(queue.deques[queue.handle][1] + O['REC_TIDAL_ID']).value = None
+    assert a.row(press=1) == 'Downloading 1 of 2. Press to stop'
 
 
 def test_download_all_names_and_tags_a_song_from_its_own_copy_of_the_queue(fw, queue, mcl):
