@@ -1353,6 +1353,13 @@ For small queues and the fallback query, `ringnav_memory` asks for the libraryâ€
 
 Options uses the Display sub-page mechanism to avoid starting another scan. Stock's `btmenu_setting_row_build` supplies Quality, Bluetooth Name when available and manual headset volume on an output link. The four saved switches are available before pairing. While the page is in front, `bt_options_poll` follows the link, name availability and codec choice on the existing headset poll. A change rebuilds the rows after the finger lifts. Hide Track Info checks the receiver's address again on click.
 
+## Bluetooth service answers
+
+On pairing, and often on connecting, `bluetoothd` (BlueZ 5.66) asks the other device what it offers, over SDP and, for some, GATT. Two sizes in the answers were used as they came (`REPLY_SIZES` in `tools/build.py`):
+
+- **A list's 32-bit size** (`0xb3114`) could be under 0 and lead back to the start of the same record. Its low 16 bits are used, as no answer is longer. BlueZ refuses one over 2 GB since May 2026.
+- **An entry size of 0 or 1** in a GATT answer (`read_by_type_cb`) ended `bluetoothd` by a division or gave a value of 65,535 bytes. The answer is refused, as in BlueZ since November 2026.
+
 ## Bluetooth boot reconnect
 
 Stock `platform_init` starts `btctl_create_daemon_thread` (`0x520cf8`) before `config_bt_init` calls `openBluetooth`. Registering callbacks at the radio's GPIO write can still miss connections discovered by that thread during startup. `headset_bt_init` initializes the stock Bluetooth lists and installs the stock prompt and A2DP callbacks and `headset_bt_status` (below) before starting the control thread, preserving its thread pointer and return value. The later `initBluetoothParam` call in `config_bt_init` is removed so it cannot erase links discovered during startup. Stock's later registration remains for Bluetooth toggles, with `BT_STATUS` registering `headset_bt_status` there too. `test/patch.py` checks the patched call site, callback order and successful/failed thread-start forwarding.

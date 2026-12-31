@@ -2233,6 +2233,7 @@ def bluetooth_daemon():
                          (0x39c38, 0x8f8595b0), (0x3e930, 0x8e110000),
                          (0x3e934, 0x9622002e), (0x3d474, 0x34440106), (0x3d488, 0x34422106)]:
         struct.pack_into('<I', raw, offset, word)
+    for offset, word, _ in build.REPLY_SIZES: struct.pack_into('<I', raw, offset, word)
     return bytes(raw)
 
 
