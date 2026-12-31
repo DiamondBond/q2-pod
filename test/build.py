@@ -1040,6 +1040,7 @@ def airplay_setup(stock, program):
         u, _, _ = machine(image, {0x40857c: lambda *a: calls.append(a[1:]) or 6000, 0x40a008: lambda *a: calls.append(a[0]) or 0, 0x4049bc: lambda *_: 0})
         w, r, _, _, _, call = helpers(u)
         w(conn+0x28, 352, 0, bits), w(conn+0x50, rate)
+        w(answer+0x9c, 400)  # the request loop sets this before dispatch at 0x4058ec
         w(request, 2, text, text+16), w(request+0x44, text+32, text+48)
         for at, value in (0, b'CSeq'), (16, b'Transport'), (32, b'3'), (48, transport):
             u.mem_write(text+at, value + b'\0')
@@ -1051,7 +1052,7 @@ def airplay_setup(stock, program):
     good = setup(program, 16, 44100, usual)
     assert good[0] == 200 and good[1][0][:2] == (6001, 6002) and good[1][1:] == [conn+4]
     for bits, rate in (0, 0), (24, 44100), (16, 48000), (16, 0), (0, 44100):
-        assert setup(program, bits, rate, usual) == (0, [])
+        assert setup(program, bits, rate, usual) == (400, [])
     def numbers(image, line):
         u, reg, run = machine(image, {})
         u.mem_write(text, line + b'\0'), word(u, conn, text)
