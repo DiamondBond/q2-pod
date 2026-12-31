@@ -5615,6 +5615,10 @@ def test_a_check_keeps_the_themes_list_only_with_a_theme_in_it(fw, reply, kept):
     s = Store(fw, card)
     assert s.run() == 0 and s.toasts == [] and s.check_label() == 'Checked just now' and THEMES_URL in net.urls
     assert card.files[TH_LIST] == (reply[3] if kept else old) and TH_LIST + b'.tmp' not in card.files
+    saves = [e for e in card.log if e[0] in ('fsync', 'rename')]  # each list's own name synced after its rename, as FAT needs
+    for name in (SOURCES, *[TH_LIST] * kept):
+        at = saves.index(('rename', name + b'.tmp', name))
+        assert saves[at + 1] == ('fsync', name)
     fw.fn('shelf_tab', None, C.c_int)(2)
     assert theme_rows(fw, s) == (['Chalk', 'Slate Night'] if kept else ['Slate Night'])
 

@@ -1316,7 +1316,7 @@ static void cache_save(const char *pod, const char *old, char *text, unsigned n)
     const char *path = cache_path(pod, old);
     if (path == pod) card_mkdir(SD_STORE);
     snprintf(tmp, sizeof tmp, "%s.tmp", path);
-    blob_io(path, tmp, text, n, 1);
+    if (blob_io(path, tmp, text, n, 1)) sync_file(path);
 }
 
 /* The card's copy of themes.list into the Themes tab's rows, on the UI thread with no theme's job
