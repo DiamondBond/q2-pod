@@ -675,7 +675,8 @@ def test_another_list_of_the_same_page_starts_at_its_top(fw, ui):
 
 @pytest.mark.parametrize('name, cls, kept', [
     ('localclass_page', O['CLASS_ALBUMS'], True),  # a root collection ignores the saved detail query
-    ('localclass_page', 0xff10, False), ('album_page', O['CLASS_ALBUMS'], False),
+    ('localclass_page', 0xff10, False), ('album_page', O['CLASS_ALBUMS'], True),
+    ('albuminfo_page', 0xff10, False),  # the songs do depend on the opened album
 ])
 def test_opening_an_artist_keeps_a_root_collections_row(fw, ui, name, cls, kept):
     fw.var('fw_ctx_g_class_type', C.c_int).value = cls
@@ -684,6 +685,39 @@ def test_opening_an_artist_keeps_a_root_collections_row(fw, ui, name, cls, kept)
     again = Page(ui, titles(40), name=name)
     paint(fw, again)
     assert again.selected == (25 if kept else 0)
+
+
+@pytest.mark.parametrize('name, cls, group', [
+    ('album_page', 0xff01, 0), ('album_page', 0xff02, 1), ('album_page', 0xff03, 2),
+    ('artistinfo_page', 0xff07, 0),  # Albums tab before its first Return
+])
+def test_album_position_follows_the_group_and_not_the_last_album(fw, ui, name, cls, group):
+    current = fw.var('fw_ctx_g_class_type', C.c_int)
+    info = fw.var('fw_ctx_g_local_classinfo_save', C.c_ubyte * 912)
+    tag = 0x10d + 0x100 * group
+    current.value = cls
+    C.c_int.from_buffer(info).value = 0xff01 + group
+    info[tag] = ord('A')
+    page = chosen(fw, ui, Page(ui, titles(40), name=name), 25)
+    if name == 'artistinfo_page':
+        current.value = 0xff01
+    else:  # stock leaves the songs' class and album name in the saved query
+        C.c_int.from_buffer(info).value = (0xff11, 0xff14, 0xff12)[group]
+        info[0xd] = ord('X')
+    paint(fw, page)
+    assert page.selected == 25
+    info[tag] = ord('B')
+    other = chosen(fw, ui, Page(ui, titles(40), name=name), 6)
+    assert other.selected == 6
+    info[0xa + group] = 1  # Unknown, even with the last name still there
+    unknown = Page(ui, titles(40), name=name)
+    paint(fw, unknown)
+    assert unknown.selected == 0
+    info[0xa + group] = 0
+    info[tag] = ord('A')
+    again = Page(ui, titles(40), name=name)
+    paint(fw, again)
+    assert again.selected == 25
 
 
 @pytest.mark.parametrize('name, cls', [('localclass_page', 0xf004), ('album_page', O['CLASS_ALBUMS'])])

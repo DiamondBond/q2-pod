@@ -566,14 +566,24 @@ static int context_now(unsigned *scope) {
          * the row; the Add to Playlist picker keeps its own. */
         *scope = (unsigned)widget_get_prop_int(top, PL_MODE, 0) + 1;
     } else if (contexts[ctx].kind == CTX_LOCAL) {
-        unsigned h = local_hash(FNV_SEED);
-        int cls = I(g_class_type, 0);
-        /* Root collections ignore the saved detail query, which opening an artist overwrites. */
+        /* An artist's tab sets classinfo, but g_class_type catches up only on Return. */
+        int artist = !tk_strcmp(name, "artistinfo_page");
+        const unsigned char *info = g_local_classinfo_save;
+        const unsigned char *type = artist ? info : g_class_type;
+        int cls = I(type, 0);
+        unsigned h;
+        /* Opening an album overwrites the detail query. Only the parent artist, composer
+         * or genre identifies a filtered album list. Root collections need none of it. */
         if ((!tk_strcmp(name, "localclass_page") && cls >= CLASS_ALBUMS && cls <= 0xf006) ||
-            (hires_active && cls == CLASS_ALBUMS && !tk_strcmp(name, "album_page"))) {
-            h = hash_bytes(FNV_SEED, g_class_type, 4);
+            (album_list_class(cls) && (artist || !tk_strcmp(name, "album_page")))) {
+            h = hash_bytes(FNV_SEED, type, 4);
             h = hash_bytes(h, g_artist_type, 4);
-        }
+            if (cls >= CLASS_ARTIST_ALBUMS) {
+                unsigned g = cls - CLASS_ARTIST_ALBUMS;
+                if (!info[0xa + g]) h = hash_bytes(h, info + 0x10d + 0x100 * g, g == 2 ? 128 : 256);
+            }
+        } else
+            h = local_hash(FNV_SEED);
         if (cls == CLASS_ALBUMS && albums_by_date) h ^= 1; /* its own place in Recently Added */
         if (hires_active) h ^= 2; /* Hi-Res shares these pages, with different rows */
         *scope = hash_bytes(h, album_modetype, 4);
