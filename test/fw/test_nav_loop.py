@@ -1280,7 +1280,11 @@ def test_the_wheel_over_the_keyboard_and_centre_over_the_volume_stay_stocks(fw, 
     assert keys(KEY_CENTER, 1000) == 0  # stock's screen off
 
 
-def typing(fw, on=1, edit='search_edit', name='kb_default_t9', ui=None):
+KEYPAD = [('lower', ['. abc def del', 'ghi jkl mno shift', 'pqrs tuv wxyz action', 'sym 123 space']),
+          ('symnum', ['1 2 3 del', '4 5 6 0', '7 8 9 action', '. abc space'])]
+
+
+def typing(fw, on=1, edit='search_edit', name='kb_default_t9', ui=None, pages=KEYPAD):
     Config(fw, KBWHEEL=on)
     if ui is None:
         ui = Ui(fw)
@@ -1288,8 +1292,7 @@ def typing(fw, on=1, edit='search_edit', name='kb_default_t9', ui=None):
     search_edit(fw, ui, edit)
     kb = ui.window(name, 'keyboard')
     panel = kb.add(W(ui, 'pages', 'panel', active=0))
-    for page, rows in [('lower', ['. abc def del', 'ghi jkl mno shift', 'pqrs tuv wxyz action', 'sym 123 space']),
-                       ('symnum', ['1 2 3 del', '4 5 6 0', '7 8 9 action', '. abc space'])]:
+    for page, rows in pages:
         group = panel.add(W(ui, 'clip_view', page))
         for row in rows:
             line = group.add(W(ui, 'view'))
@@ -1556,6 +1559,75 @@ def test_wheel_typing_reaches_only_live_pinyin_candidates_and_returns_to_the_key
     assert keys(KEY_CENTER) == STOP and len(ui.clicks) == 1
     syllable.set_text('')
     assert keys(KEY_PREV) == STOP and focus.value == kb.find(b'space').p
+
+
+KOREAN = [('lower_ko', ['ㅂ ㄱ', 'ㄴ ㅎ ㅏ', 'page:upper_ko key:backspace', 'page:lower space page:symnum_ko action']),
+          ('upper_ko', ['ㅃ ㄲ', 'ㄴ ㅎ ㅏ', 'page:lower_ko key:backspace', 'page:upper space page:symnum_ko action'])]
+
+
+class Korean:
+    """Wheel Typing on Korean's two pages, a few keys to a row, over a box that takes what the keyboard commits."""
+    def __init__(self, fw, keys):
+        self.keys, self.typed, self.selected = keys, '', (0, 0)
+        ui = self.ui = Ui(fw)
+        self.box = ui.window('search_dialog', 'dialog').add(W(ui, 'edit', 'search_edit', text=''))
+        _, self.kb, self.panel = typing(fw, ui=ui, pages=KOREAN)
+        for key in (key for page in self.panel.children for line in page.children for key in line.children):
+            if len(key.name.decode()) == 1:
+                key.set_text(key.name.decode())
+        self.focus = fw.var('kb_focus', C.c_void_p)
+        fw.mock('edit_get_cursor', lambda *_: self.selected[1])
+        fw.mock('edit_set_select', lambda w, a, b, *_: setattr(self, 'selected', (a, b)))
+        fw.mock('input_method_commit_text', self.commit)
+
+    def commit(self, im, text, *_):
+        (a, b), letters = self.selected, C.string_at(text).decode()
+        self.typed = self.typed[:a] + letters + self.typed[b:]
+        self.selected = (a + len(letters), a + len(letters))
+        self.box.set_text(self.typed)
+
+    def show(self, page):
+        self.panel.ints[b'active'] = page
+        self.ui.emit(self.panel, EVT_VALUE_CHANGED)
+
+    def centre(self, name):
+        """Turn the wheel to a key of the page and press Centre: the box's text then."""
+        around = [key for line in self.panel.children[self.panel.ints[b'active']].children for key in line.children]
+        at, to = [key.p for key in around].index(self.focus.value), [key.name for key in around].index(name.encode())
+        for _ in range(abs(to - at)):
+            assert self.keys(KEY_NEXT if to > at else KEY_PREV, 100) == STOP
+        assert self.focus.value == around[to].p and self.keys(KEY_CENTER, 100) == STOP
+        return self.typed
+
+
+def test_wheel_typing_joins_korean_letters_and_backspace_undoes_the_last_one(fw, keys):
+    k = Korean(fw, keys)
+    assert [k.centre(letter) for letter in 'ㅎㅏㄴㅏ'] == ['ㅎ', '하', '한', '하나']
+    assert k.centre('key:backspace') == '하ㄴ' and not k.ui.clicks  # none of these was a click for stock
+    assert k.centre('key:backspace') == '하ㄴ' and k.ui.clicks == [(b'key:backspace', EVT_CLICK)]  # a lone letter is
+
+
+@pytest.mark.parametrize('key, page, letter, text', [('page:upper_ko', 1, 'ㄲ', '밖'), ('page:symnum_ko', 0, 'ㄱ', '바ㄱ')],
+                         ids=['Shift', 'the numbers and back'])
+def test_wheel_typing_keeps_a_korean_syllable_open_through_shift_alone(fw, keys, key, page, letter, text):
+    k = Korean(fw, keys)
+    assert [k.centre(c) for c in 'ㅂㅏ'] == ['ㅂ', '바']
+    assert k.centre(key) == '바' and k.ui.clicks == [(key.encode(), EVT_CLICK)]
+    k.show(page)
+    assert k.centre(letter) == text
+
+
+def test_a_korean_syllable_goes_on_from_a_tap_to_the_wheel_and_back(fw, keys):
+    k = Korean(fw, keys)
+    fw.mock('widget_index_of', lambda w, *_: k.ui.by[w].parent.children.index(k.ui.by[w]))
+    dispatch = fw.fn('ringnav_dispatch', C.c_int, C.c_void_p, C.c_void_p)
+
+    def tap(letter):
+        return dispatch(k.kb.find(letter.encode()).p, key_event(0, EVT_CLICK))
+
+    assert tap('ㅎ') == STOP and k.typed == 'ㅎ' and k.focus.value == k.kb.find('ㅎ'.encode()).p
+    assert k.centre('ㅏ') == '하'
+    assert tap('ㄴ') == STOP and k.typed == '한' and not k.ui.clicks
 
 
 @pytest.mark.parametrize('on, name', [(0, 'kb_default_t9'), (2, 'kb_default_t9'), (1, 'other_keyboard')])
