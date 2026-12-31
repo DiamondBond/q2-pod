@@ -403,6 +403,23 @@ def test_centred_volume_restores_the_page_under_the_speakers_and_track(fw, card,
     assert pics.draws == before * 4
 
 
+@pytest.mark.parametrize('layout, drawn', [(0, 1), (1, 0)])
+def test_volume_puts_the_centred_picture_back_only_on_a_layout_the_theme_draws(fw, card, st, world, layout, drawn):
+    from test_nav_paint import volume, vol_paint
+    picked(fw, card, {'playing.png': png(30, 20)})
+    dialog, *_ = volume(fw, world, st, under='playing_page', np=True)
+    win = st('np_win', C.c_void_p).value
+    world.box(win, 0, 26, 375, 294)
+    st('np_open_layout').value = layout
+    canvas = Canvas(fw)
+    pics = Pictures(fw, card)
+    paint_bg(fw, win, canvas)
+    assert pics.loads and len(pics.draws) == drawn  # read on both layouts
+    fw.mock('canvas_set_clip_rect', lambda *_: 0)
+    vol_paint(fw, dialog, canvas)
+    assert len(pics.draws) == 2 * drawn
+
+
 def test_a_one_pixel_picture_is_read(fw, card, st, world):
     assert len(window_paint(fw, card, st, world, {'playing.png': png(1, 1)}).draws) == 1
 
@@ -457,9 +474,11 @@ def test_centred_cover_keeps_its_rounding_only_on_a_plain_ground(fw, card, st, w
     assert bool(canvas.fills) == (not square)
 
 
+@pytest.mark.parametrize('glass', [True, False])
 @pytest.mark.parametrize('name', ['playing.png', 'backdrop.png', None])
-def test_glass_over_a_blur_fills_no_corners_when_a_picture_is_under_the_cover(fw, card, st, world, name):
-    window_paint(fw, card, st, world, {name: png(375, 320)} if name else {}, lines=(b'playing lock centred', b'material glass'),
+def test_over_a_blur_only_glass_with_no_picture_under_the_cover_fills_corners(fw, card, st, world, name, glass):
+    lines = (b'playing lock centred', *(b'material glass',) * glass)
+    window_paint(fw, card, st, world, {name: png(375, 320)} if name else {}, lines=lines,
                  NPCENTRED=1, theme='compact', ROUNDED=1)
     win = st('np_win', C.c_void_p).value
     fw.fn('np_centred_open', None, C.c_void_p)(win)
@@ -470,7 +489,7 @@ def test_glass_over_a_blur_fills_no_corners_when_a_picture_is_under_the_cover(fw
     fw.var('np_centred__blur', C.c_void_p).value = blur
     canvas = Canvas(fw)
     fw.fn('navigation__paint_cover', None, C.c_void_p, C.c_void_p)(cover, canvas.p)
-    assert bool(canvas.fills) == (name is None)
+    assert bool(canvas.fills) == (name is None and glass)  # a blur without glass is drawn square
     # Only the blur shows around the corners. No rim crosses the art's straight edges.
     for x, y, w, h, c in canvas.fills:
         assert (x + w <= 13 or x >= 209 - 13) and (y + h <= 13 or y >= 209 - 13)
@@ -589,6 +608,20 @@ def test_a_lists_ground_clears_over_the_backdrop(fw, card, st, world):
                                                        ({'backdrop.png': png(40, 30)}, 'coverflow_page', 'window', 'list_view')])
 def test_a_ground_with_no_backdrop_under_it_stays(fw, card, st, world, files, name, kind, widget):
     assert list_ground(fw, card, st, world, files, name, kind, widget) == rgba(0)
+
+
+@pytest.mark.parametrize('name, blur, clears', [('home_page', True, True), ('home_page', False, False),
+                                                ('localmusic_page', True, False)])
+def test_through_glass_a_lists_ground_clears_only_over_homes_blur(fw, card, st, world, name, blur, clears):
+    from test_coverflow import Home
+    window_paint(fw, card, st, world, {}, 'home_page', False, lines=(b'material glass',))
+    home = fw.var('coverflow_home__home', Home)
+    home.win = world.top
+    home.art = world.add(home.win, 'img_homeart', 'image')
+    home.blur = 1 if blur else None
+    win = home.win if name == 'home_page' else world.window(name)
+    st('paint_w', C.c_void_p).value = world.add(win, 'list', 'list_view')
+    assert (gradient_hook(fw, [rgba(0)])[0][0] == 0) == clears
 
 
 # Only the pick's, only past the guard
@@ -783,6 +816,8 @@ def test_mask_scales_alpha_and_keeps_the_result_until_the_cover_or_palette_chang
     draws = [(1, (0, 0, 8, 8), (7, 9, 8, 8)), (0, (0, 0, 10, 10), (6, 8, 10, 10))]
     assert pics.draws == draws and len(pics.made) == 2  # overlay and one cover
     assert pics.picture(1)[4][-4:] == bytes((3, 3, 7, 64))
+    fw.fn('theme_cover_overlay', None, C.c_void_p, C.c_void_p)(cover, canvas.p)
+    assert pics.draws == draws  # the masked cover has its overlay already
     paint()
     assert pics.draws == draws * 2 and len(pics.loads) == len(pics.unloads) == 3
     world[cover].props['image'] = 'changed'
@@ -842,6 +877,16 @@ def test_resizing_the_same_cover_replaces_both_spin_buffers(fw, card, st, world,
     assert pics.picture(3)[4][-4:] == bytes((*last, 7, 128))  # crop to at least one source row or column
 
 
+def test_a_hidden_cover_is_left_alone(fw, card, st, world):
+    cover, pics, opacity, _, paint = cover_page(fw, card, st, world, {'mask.png': png(2, 2, 6)})
+    world[cover].visible = 0
+    paint()
+    assert not pics.draws and not opacity
+    world[cover].visible = 1
+    paint()
+    assert opacity == [(cover, 0)] and len(pics.draws) == 1
+
+
 @pytest.fixture
 def poll(fw, stock_bytes):
     """A real UI pass, including its existing slide check and idle sleep."""
@@ -854,7 +899,8 @@ def poll(fw, stock_bytes):
 @pytest.mark.parametrize('line, ms', [(b'cover spin', 33), (b'cover spin 25', 25), (b'cover spin 400', 400),
                                       (b'cover spin 24', 0), (b'cover spin 401', 0), (b'cover spin x', 0),
                                       (b'cover spin 50 60', 0), (b'cover spin 33\ncover spin x', 0),
-                                      (b'cover spin\ncover spin 401', 0), (b'cover spin 50\ncover spin 25', 25)])
+                                      (b'cover spin\ncover spin 401', 0), (b'cover spin 50\ncover spin 25', 25),
+                                      (b'cover spin 50\ncover spins 25', 50), (b'cover spin 50\ncover turn 25', 50)])
 def test_cover_spin_turns_the_one_cropped_copy_while_a_song_plays(fw, card, st, world, poll, line, ms):
     clock, playing = Clock(fw), [2]
     fw.mock('mclGetPlayStatus', lambda *_: playing[0])
@@ -976,7 +1022,8 @@ def test_no_memory_for_the_spin_frame_keeps_a_still_cover(fw, card, st, world, p
 
 
 @pytest.mark.parametrize('lines', [(), (b'cover spin',)])
-@pytest.mark.parametrize('failure', ['no image', 'no memory', 'bad format', 'invalid mask', 'too large', 'no mask'])
+@pytest.mark.parametrize('failure', ['no image', 'no memory', 'bad format', 'invalid mask', 'too large', 'no mask',
+                                     'no name', 'too tall', 'other layout'])
 def test_unusable_mask_leaves_stock_cover_visible_with_its_overlay(fw, card, st, world, failure, lines):
     files = {'overlay.png': png(6, 6, 6)}
     if failure != 'no mask':
@@ -991,10 +1038,17 @@ def test_unusable_mask_leaves_stock_cover_visible_with_its_overlay(fw, card, st,
         pics.fmt = 9
     if failure == 'too large':
         world.box(cover, 7, 9, 257, 8)
+    if failure == 'no name':
+        del world[cover].props['image']
+    if failure == 'too tall':
+        world.box(cover, 7, 9, 8, 257)
+    if failure == 'other layout':
+        st('np_open_layout').value = 1
     paint()
     assert not opacity and not pics.draws and not st('np_spin', C.c_void_p).value
     fw.fn('theme_cover_overlay', None, C.c_void_p, C.c_void_p)(cover, canvas.p)
-    x = (world.at(cover)[2] - 6) // 2
-    assert pics.draws == [(0, (0, 0, 6, 6), (x, 1, 6, 6))]
+    x, y = ((side - 6) // 2 for side in world.at(cover)[2:])
+    # a layout the theme doesn't draw gets no overlay either
+    assert pics.draws == ([] if failure == 'other layout' else [(0, (0, 0, 6, 6), (x, y, 6, 6))])
     if failure == 'invalid mask':
         assert pics.loads == ['file://' + PICK + '.overlay.png']
