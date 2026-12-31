@@ -2548,11 +2548,11 @@ An AP's Transition Disable makes its network SAE only, with frame protection req
 
 ## DLNA requests
 
-`libdmr.so` answers DLNA and QPlay requests from the network inside demo, so a fault there ends the UI. `patch_dlna` in `tools/build.py` changes 56 instructions and one keyword of it:
+`libdmr.so` answers DLNA and QPlay requests from the network inside demo, so a fault there ends the UI. `patch_dlna` in `tools/build.py` changes 48 instructions and one keyword in the library.
 
 - A request's body ends at 2,048,000 bytes, the size the library is set to but never compared with. The connection is closed.
 - An XML text with a `DOCTYPE` is refused: SOAP, DIDL-Lite and UPnP's events have none. A list of entities could take a thread's whole stack.
-- A JSON escape without its four hex digits stays in the text without its `\u`, as `\u0000` does. Stock stepped over the text's closing quote and copied on past its buffer. A text that ends in a backslash is refused.
+- Stock could copy past the closing quote of a JSON string with an incomplete Unicode escape. The reader now keeps the text after `\u`. It skips a complete `\u0000` as stock does. It rejects a trailing backslash.
 - Song metadata without an `<item>` is refused, and an item without a `<res>` has no length.
 - A QPlay track's field that is missing, or that is no text, is left empty. A number that is missing or out of range is what `strtol` gives.
 - A query argument without a `=` is skipped.

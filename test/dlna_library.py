@@ -121,6 +121,10 @@ def cases():
     J = lambda name, text, want: (f'JSON, {name}', 'J', b'"' + text.encode() + b'"', ('1', '1', want))
     yield J('plain text', r'Sång 歌 \"a\" \\ \/ \n\t', 'Sång 歌 "a" \\ / \n\t')
     yield J('escapes', r'\u00e9\u6B4C\ud83d\ude00\uFB01x', 'é歌😀ﬁx')
+    yield J('null in text', r'Hi\u0000There', 'HiThere')
+    yield J('null after half a pair', r'a\ud83d\u0000b', 'ab')
+    for digits in ('', '0', '00', '000'):
+        yield J(f'{len(digits)} digits', r'x\u' + digits, 'x' + digits)
     yield J('half a pair', r'a\ud83dx\ude00y', 'axy')
     yield J('half a pair, then another escape', r'a\ud83d\u0041b', 'ab')
     yield J('an escape of no digits', r'a\uZZZZb', 'aZZZZb')

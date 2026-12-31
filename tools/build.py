@@ -3124,22 +3124,16 @@ DLNA_REQUESTS = (
     (0xec18c, 0x24420001, 0x10600010),  # addiu $v0, $v0, 0x1 -> beqz $v1, 0xec1d0: the text ends after a backslash: no string
     (0xec190, 0xafc20018, 0x24420001),  # sw $v0, 0x18($fp) -> addiu $v0, $v0, 0x1
     (0xec198, 0x00000000, 0xafc20018),  # nop -> sw $v0, 0x18($fp)
-    (0xec348, 0x8fc20018, 0x8fc30018),  # lw $v0, 0x18($fp) -> lw $v1, 0x18($fp)
-    (0xec34c, 0x24420004, 0x24640004),  # addiu $v0, $v0, 0x4 -> addiu $a0, $v1, 0x4
-    (0xec350, 0xafc20018, 0x0082180b),  # sw $v0, 0x18($fp) -> movn $v1, $a0, $v0: on past the digits, if there are any
-    (0xec354, 0x8fc30024, 0xafc30018),  # lw $v1, 0x24($fp) -> sw $v1, 0x18($fp)
-    (0xec358, 0x3402dc00, 0x00401825),  # ori $v0, $zero, 0xdc00 -> move $v1, $v0
-    (0xec35c, 0x0062102b, 0x3402dc00),  # sltu $v0, $v1, $v0 -> ori $v0, $zero, 0xdc00
-    (0xec360, 0x14400006, 0x0062102b),  # bnez $v0, 0xec37c -> sltu $v0, $v1, $v0
-    (0xec364, 0x00000000, 0x14400005),  # nop -> bnez $v0, 0xec37c
-    (0xec408, 0x8fc20018, 0x8fc30018),  # lw $v0, 0x18($fp) -> lw $v1, 0x18($fp): a pair's second half: the same
-    (0xec40c, 0x24420006, 0x24640006),  # addiu $v0, $v0, 0x6 -> addiu $a0, $v1, 0x6
-    (0xec410, 0xafc20018, 0x0082180b),  # sw $v0, 0x18($fp) -> movn $v1, $a0, $v0
-    (0xec414, 0x8fc3002c, 0xafc30018),  # lw $v1, 0x2c($fp) -> sw $v1, 0x18($fp)
-    (0xec418, 0x3402dc00, 0x00401825),  # ori $v0, $zero, 0xdc00 -> move $v1, $v0
-    (0xec41c, 0x0062102b, 0x3402dc00),  # sltu $v0, $v1, $v0 -> ori $v0, $zero, 0xdc00
-    (0xec420, 0x14400094, 0x0062102b),  # bnez $v0, 0xec674 -> sltu $v0, $v1, $v0
-    (0xec424, 0x00000000, 0x14400093),  # nop -> bnez $v0, 0xec674
+    # parse_hex4 leaves $a0 pointing to the first digit. Clear it on each bad digit so a valid
+    # \u0000 still advances to the last digit, even though both cases return zero in $v0.
+    (0xebd78, 0x00000000, 0x00002025),  # move $a0, $zero
+    (0xebe80, 0x00000000, 0x00002025),  # move $a0, $zero
+    (0xebf88, 0x00000000, 0x00002025),  # move $a0, $zero
+    (0xec090, 0x00000000, 0x00002025),  # move $a0, $zero
+    (0xec348, 0x8fc20018, 0x10800002),  # beqz $a0, 0xec354
+    (0xec34c, 0x24420004, 0x24820003),  # addiu $v0, $a0, 3
+    (0xec408, 0x8fc20018, 0x10800002),  # beqz $a0, 0xec414 (second half of a surrogate pair)
+    (0xec40c, 0x24420006, 0x24820003),  # addiu $v0, $a0, 3
     # npupnp's answer_to_connection: a request's body ends at 2,048,000 bytes, the size the library is set to, where std::string's own 1 GB was the limit
     (0x1527f4, 0x3c023fff, 0x3c02001f),  # lui $v0, 0x3fff -> lui $v0, 0x1f
     (0x152f3c, 0x3442ffff, 0x34424000),  # ori $v0, $v0, 0xffff -> ori $v0, $v0, 0x4000
