@@ -1155,6 +1155,18 @@ def test_chapter_file(fw, path, cue, m4b):
     assert fw.fn('chapter_file', C.c_int, C.c_void_p)(record([], path, cue=cue)) == m4b
 
 
+@pytest.mark.parametrize('path, answer', [
+    (b'/mnt/mmc/Audiobooks/b.flac', 0), (b'/mnt/mmc/Podcasts/b.mp3', 0), (b'/mnt/mmc/Audiobooks/b.m4b', 1),
+])
+def test_a_spoken_cue_sheets_first_track_is_not_taken_for_a_whole_file(fw, path, answer):
+    """It starts at 0 like a whole file, so only its end tells them apart; an M4B's keeps its embedded chapters."""
+    strings(fw)
+    check = fw.fn('chapter_file', C.c_int, C.c_void_p)
+    keep = []
+    assert check(record(keep, path)) == 1
+    assert check(record(keep, path, end=600)) == answer
+
+
 def test_chapter_file_any_path(fw, heap):
     strings(fw)
     check = fw.fn('chapter_file', C.c_int, C.c_void_p)
