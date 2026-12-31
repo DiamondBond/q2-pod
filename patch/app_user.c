@@ -33,6 +33,19 @@ static void dev_group(const char *dev, unsigned gid) {
     cf_syscall(SYS_CHMOD, (long)dev, 0660, 0);
 }
 
+static void snd_group(void) {
+    /* etc/mdev.conf's root:audio rules for these name snd/, which a rule with a / may never match
+     * (the subsystem is sound/), and a USB DAC's come at its plug */
+    char node[48];
+    void *d = opendir("/dev/snd");
+    for (struct dirent *e; d && (e = readdir(d));)
+        if (e->d_name[0] != '.') {
+            tk_snprintf(node, sizeof node, "/dev/snd/%s", e->d_name);
+            dev_group(node, GID_AUDIO);
+        }
+    if (d) closedir(d);
+}
+
 /* Root's alone: stock's Wi-Fi passwords (wifi_connect.sh keeps that one 600 at each save as well:
  * tools/build.py WPA_HOOK), its Tidal and Baidu logins, and q2remote's key. */
 static const char *const secrets[] = { "/mnt/data/wpa_supplicant.conf", "/mnt/data/tidal.conf",
@@ -68,16 +81,7 @@ void app_user(void) {
     app_secrets();
     dev_group("/dev/fb0", GID_VIDEO);
     dev_group("/dev/shanling_dac", GID_AUDIO);
-    /* etc/mdev.conf's root:audio rules for these name snd/, which a rule with a / may never match
-     * (the subsystem is sound/), and a USB DAC's come at its plug */
-    char node[48];
-    void *d = opendir("/dev/snd");
-    for (struct dirent *e; d && (e = readdir(d));)
-        if (e->d_name[0] != '.') {
-            tk_snprintf(node, sizeof node, "/dev/snd/%s", e->d_name);
-            dev_group(node, GID_AUDIO);
-        }
-    if (d) closedir(d);
+    snd_group();
     drop(2, groups);
 }
 
@@ -119,3 +123,30 @@ void app_system(const char *cmd) {
  * app's to replace or remove again: /tmp is sticky, so one of root's would refuse APP_UID. Root
  * replaces it either way. lchown: a link left at the .tmp is renamed there, never followed. */
 void app_own(const char *path) { cf_syscall(SYS_LCHOWN, (long)path, APP_UID, APP_UID); }
+
+/* AirPlay's receiver, which reads what anyone on the network sends it, as APP_UID in group audio
+ * alone, on any card or none, as it uses none (docs/internals.md#airplay): in place of
+ * airplayStartService's toolsSystemd(cmd), once stock has made the folder for the receiver's pipe
+ * and covers. */
+void ringnav_airplay_start(const char *cmd) {
+    static const unsigned audio = GID_AUDIO;
+    app_own("/tmp/dirairplay");
+    int status, pid = fork();
+    if (!pid) {
+        for (int fd = 3; fd < 1024; ++fd) close(fd); /* demo's */
+        app_secrets();
+        snd_group();
+        drop(1, &audio);
+        execl("/bin/sh", "sh", "-c", cmd, (char *)0);
+        child_exit(127);
+    }
+    if (pid > 0) waitpid(pid, &status, 0);
+}
+
+/* airplaySendOutput's entry: demo tells the receiver where to play before it lets it open that. A
+ * USB DAC (2) plugged in since the receiver started has nodes of root's alone. */
+extern int stock_airplay_output_trampoline(int way);
+int ringnav_airplay_output(int way) {
+    if (way == 2) snd_group();
+    return stock_airplay_output_trampoline(way);
+}

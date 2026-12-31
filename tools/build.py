@@ -143,6 +143,8 @@ HOOKS = {
     'toolsGetExternCover': (0x5db5f0, 'ringnav_extern_cover', 'extern_cover'),
     # AirPlay's cover, through the GOT alone (0x5bd754): a name only as the receiver writes its covers (coverflow_art.c)
     'airplaySetArtcoverInfo': (0x5bd26c, 'ringnav_airplay_art', 'airplay_art'),
+    # The output its receiver, which isn't root, is told to open: a USB DAC's nodes are its group's first (app_user.c)
+    'airplaySendOutput': (0x5bdcd8, 'ringnav_airplay_output', 'airplay_output'),
     # Power gains Charge limit; Playback gains Artists (Album Artist)
     'systemset_sysset_page_init': (0x4d4240, 'ringnav_systemset', 'systemset'),
     'systemset_reset_page_init': (0x4cf1b0, 'ringnav_reset', 'reset'),
@@ -1241,6 +1243,8 @@ CARD_UMOUNTS = (0x505e5c, 0x546b48)
 # system("killall -9 thttpd") as it closes: each jalr goes to system.c's ringnav_transfer_open or _close, the command
 # still in $a0 from the delay slot.
 TRANSFER_OPEN, TRANSFER_CLOSE = 0x51d60c, 0x51d638
+# airplayStartService's toolsSystemd(shairport ...): its bal goes to app_user.c's ringnav_airplay_start, the command still in $a0.
+AIRPLAY_START = 0x5bd8d8
 # The Tidal stream thread's strcpy of the manifest's urls[0] (jalr $25, $a0 = its 1,024-byte buffer, the buffer's first
 # byte cleared in the delay slot) goes to tidal.c's ringnav_tidal_url, which leaves a URL too long for the player empty.
 TIDAL_URL_COPY = 0x487c48
@@ -3055,6 +3059,7 @@ def compile_payload(out):  # pragma: no mutate block
         '--undefined=coverflow_player_cover', '--undefined=coverflow_grid_cover', '--undefined=coverflow_album_cover', '--undefined=coverflow_folder_cover', '--undefined=headset_bt_init',
         '--undefined=headset_status_register', '--undefined=headset_bt_autolink', '--undefined=headset_bt_service', '--undefined=headset_bt_receive', '--undefined=headset_pair_prompt', '--undefined=headset_pair_code', '--undefined=btmeta_refresh', '--undefined=ringnav_scan_subfolder', *[f'--undefined={guard[2]}' for guard in PNG_GUARDS],
         '--undefined=ringnav_transfer_open',
+        '--undefined=ringnav_airplay_start',
         *[f'--undefined={name}' for *_, name in WIFI_NAME_CALLS],
         *nav,out/'trampoline.o',*extra,'-o',out/'patch.elf')
     run('llvm-objcopy','-O','binary','-R','.data',out/'patch.elf',out/'patch.bin')
@@ -4507,6 +4512,7 @@ def patch_demo(raw_demo, ps, syms, lw):  # pragma: no mutate block
     check(word(raw_demo, TRANSFER_OPEN-4) == lw['toolsSystemd'], "transfer page: expected the server's start")
     patch_word(patched, TRANSFER_OPEN, 0x0320f809, jal(ps['ringnav_transfer_open']), "the transfer page's server isn't root")
     patch_word(patched, TRANSFER_CLOSE, 0x0320f809, jal(ps['ringnav_transfer_close']), "the transfer page's close ends its uploads")
+    patch_word(patched, AIRPLAY_START, branch(0x04110000, AIRPLAY_START, syms['toolsSystemd']), jal(ps['ringnav_airplay_start']), "AirPlay's receiver isn't root")
     check(word(raw_demo, COVERINFO_CALL[0] + 4) == COVERINFO_CALL[1],
           "online id3: expected the REC_COVER load in the cover call's delay slot")
     patch_word(patched, COVERINFO_CALL[0], 0x0320f809, jal(ps[COVERINFO_CALL[2]]), "a card app's cover by URL")

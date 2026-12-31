@@ -1994,6 +1994,11 @@ def validate_assets(directory):
         off = fileoff(stock, address)
         assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809
         assert struct.unpack_from('<I', demo, off)[0] == jal(payload_symbols[name])
+    # AirPlay's receiver starts as the card apps' user, not root (bal toolsSystemd, the command in $a0).
+    from build import AIRPLAY_START
+    off = fileoff(stock, AIRPLAY_START)
+    assert struct.unpack_from('<2I', stock, off) == (0x04110000 | (0x5d3da4 - AIRPLAY_START - 4 >> 2), 0x2411ffff)
+    assert struct.unpack_from('<2I', demo, off) == (jal(payload_symbols['ringnav_airplay_start']), 0x2411ffff)
     # The stream thread's copy of a Tidal URL (strcpy, jalr $25) is tidal.c's, which bounds it.
     off = fileoff(stock, TIDAL_URL_COPY)
     assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809
