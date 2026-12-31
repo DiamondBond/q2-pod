@@ -3897,14 +3897,29 @@ def test_the_same_song_twice_restores_twice(saved):
     assert restore(saved) == 0 and saved.deques[saved.handle] == [a, b, a]
 
 
-def test_cue_tracks_of_one_file_restore_apart(saved):
-    rows = [saved.song(b'/m/image.flac', cue=(i * 60, (i + 1) * 60)) for i in range(3)]
+def test_cue_tracks_of_one_file_restore_apart(fw, saved):
+    path = b"/m/I'm an image.flac"
+    rows = [saved.song(path, cue=(i * 60, (i + 1) * 60)) for i in range(3)]
     saved.load(rows, 2)
     saved.mcl.type = LIBRARY
     saved.deques[saved.library][:] = rows[::-1]
     assert saved.set(1, ONE_PASS) == 1
     saved.checkpoint()
+    checks, queries = [], []
+
+    def query(db, sql, *args):
+        queries.append(C.string_at(sql))
+        return saved.by_path(db, sql, *args)
+
+    fw.mock('stock_dbquery_trampoline', query)
+    fw.mock('fw_access', lambda p, *_: checks.append(C.string_at(p)) or 0)
     assert restore(saved) == 2 and saved.deques[saved.handle] == rows
+    assert checks == [path]
+    assert len(queries) == 1 and queries[0].count(b"/m/I''m an image.flac") == 1
+    saved.missing(path)
+    before = len(fw.calls('fw_access'))
+    assert restore(saved) == -7 and saved.deques[saved.out] == rows  # leave the earlier load intact
+    assert len(fw.calls('fw_access')) == before + 1
 
 
 @pytest.mark.parametrize('error', [errno.ENOENT, errno.ENOTDIR])

@@ -30,6 +30,8 @@ void *songs_by_path(const char *const *paths, unsigned n) {
     static const char tail[] = ") order by time_create desc"; /* getAllMusic(3)'s order */
     unsigned size = sizeof head + sizeof tail;
     for (unsigned i = 0; i < n; ++i) {
+        /* One entry in the IN list matches every track of a CUE image. */
+        if (i && !strcmp(paths[i - 1], paths[i])) continue;
         size += 3; /* the quotes and a comma */
         for (const char *c = paths[i]; *c; ++c) size += 1 + (*c == '\'');
     }
@@ -38,6 +40,7 @@ void *songs_by_path(const char *const *paths, unsigned n) {
     memcpy(sql, head, sizeof head - 1);
     unsigned at = sizeof head - 1;
     for (unsigned i = 0; i < n; ++i) {
+        if (i && !strcmp(paths[i - 1], paths[i])) continue;
         if (i) sql[at++] = ',';
         scan_quote(sql, size, &at, paths[i]); /* fits: tail's room follows, past its 3-byte guard */
     }

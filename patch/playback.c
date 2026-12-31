@@ -2180,12 +2180,18 @@ enum { RESTORE_CARD_ERROR = -2 };
 static int resume_lookup(void *all, const char **paths, unsigned n, unsigned *map, int by_id) {
     group_link *lookup = calloc(n, sizeof *lookup), *folders = 0;
     if (!lookup) return 0;
+    const char *last = 0;
+    int present = 0;
     for (unsigned i = 0; i < n; ++i) {
         map[i] = ~0u;
-        int present = card_present(paths[i]);
-        if (present < 0) {
-            free(lookup);
-            return RESTORE_CARD_ERROR;
+        /* Consecutive CUE tracks share one card lookup, even for a missing file. */
+        if (!last || strcmp(last, paths[i])) {
+            last = paths[i];
+            present = card_present(last);
+            if (present < 0) {
+                free(lookup);
+                return RESTORE_CARD_ERROR;
+            }
         }
         if (!present) {
             paths[i] = 0;
