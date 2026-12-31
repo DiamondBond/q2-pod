@@ -200,6 +200,11 @@ WMA_SIZES = ((0x481ffc, 0x24040008, 0x8ae3002b),  # addiu $a0, $zero, 0x8 -> lwl
              (0x482008, 0x8ae3002b, 0x0043102b),  # lwl $v1, 0x2b($s7) -> sltu $v0, $v0, $v1
              (0x48200c, 0x9ae30028, 0x1440002d),  # lwr $v1, 0x28($s7) -> bnez $v0, 0x4820c4: more: a bad header
              (0x48202c, 0x104401ac, 0),  # beq $v0, $a0, 0x4826e0 -> nop: a video stream is skipped, as one of any other kind
+             (0x481c20, 0x1bc0009f, 0x1000009f),  # blez $fp, 0x481ea0 -> b 0x481ea0: neither the DRM text nor a TV recording's sound is looked for
+             (0x48af20, 0x8e340030, 0x8e320020),  # lw $s4, 0x30($s1) -> lw $s2, 0x20($s1): the packet buffer: none ends the song
+             (0x48af24, 0x1a800039, 0x1240007e),  # blez $s4, 0x48b00c -> beqz $s2, 0x48b120
+             (0x48af28, 0x8e320020, 0x8e340030),  # lw $s2, 0x20($s1) -> lw $s4, 0x30($s1)
+             (0x48b1a0, 0x8e340030, 0x8e320020),  # lw $s4, 0x30($s1) -> lw $s2, 0x20($s1)
              (0x639260, 0x0050182a, 0x0202100a),  # slt $v1, $v0, $s0 -> movz $v0, $s0, $v0: WMA Voice: a block of 0 bytes is the whole packet
              (0x639264, 0x1060003a, 0x0050182a),  # beqz $v1, 0x639350 -> slt $v1, $v0, $s0
              (0x639268, 0x00a0b025, 0x10600039),  # move $s6, $a1 -> beqz $v1, 0x639350

@@ -1983,6 +1983,8 @@ A short fade starting with effects splits the existing 6 MB ring in half. Each h
 A WMA is an ASF file. MPlayer's own reader opens it and FFmpeg 3.0's decoders play it. `WMA_SIZES` in `tools/peq.py` checks the sizes in it first:
 
 - **A stream's own data** in the header is compared with what is left of the header, as an unsigned number, as MPlayer does now. Stock added a size over 2 GB as one under 0, and went round for ever or copied from outside the header.
+- **The packet size** decides the reader's buffer. One too large to allocate ends the song; stock wrote to address 0.
+- **DRM text and TV recordings**: two searches before the stream list are left out. The first only printed what it found (a protected WMA doesn't play either way) and wrote a zero byte at a place the file chose. The second looked for the sound of a DVR-MS recording, which the Q2 doesn't list, and copied it with no check of its size.
 - **A video stream** is skipped, as the player shows none. Its header had the same unchecked copies. The sound beside it plays as before.
 - **The decoders**: a WMA Voice file with blocks of 0 bytes ran for ever, a WMA Lossless frame too large for its buffer was decoded from none, and a WMA Pro one of the largest size ended the player by an assertion. FFmpeg fixed the last two in 2018 and 2019.
 
