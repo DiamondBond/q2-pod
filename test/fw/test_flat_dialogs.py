@@ -8,6 +8,7 @@ import test_nav_hold as hold_
 from test_nav_hold import recs, ui  # noqa: F401 (fixtures)
 from conftest import rgba
 from test_card_theme import parse, theme_file
+from test_coverflow import Bitmaps, screen_pixels
 from test_nav_painters import MODERN, SETS, Canvas, Confirm, Scheme, Ui, g, layout, paint_bg, theme  # noqa: F401 (layout: a fixture)
 
 MODERN_SET = next((i for i, s in enumerate(SETS) if s.name == 'modern'), 0)
@@ -34,6 +35,16 @@ def test_the_flat_confirm_s_cells_are_side_by_side_8_apart(fw, st):
     assert abs((x0 + x1 + w1) - 375) <= 1 and w0 > 6 * 10 and w1 > 2 * 10  # centred, each wider than its text
     confirm.paint()
     assert (confirm.cancel.box, confirm.enter.box) == ((x0, y0, w0, h0), (x1, y1, w1, h1))  # dressed once
+
+
+def test_a_long_prompt_line_breaks_after_its_last_comma_that_fits(fw, st):
+    fw.mock('stock_paint_bg_trampoline', lambda *_: 0)
+    confirm = Confirm(fw, modern(fw, st), ['Replace Rock,Jazz,Blues,Soul,Folk,Funk?'])  # 32 characters fit; the only space is early
+    confirm.paint()
+    line, rest = confirm.lines[0], confirm.win.children[-1]
+    assert (confirm.ui.text(line), confirm.ui.text(rest)) == ('Replace Rock,Jazz,Blues,Soul,', 'Folk,Funk?')  # no character dropped
+    x, y, w, h = line.box
+    assert rest.box == (x, y + h, w, h)  # the next line, under it
 
 
 @pytest.mark.parametrize('light', [0, 1])
@@ -261,6 +272,30 @@ def test_classic_modern_frames_its_glass_toast_around_the_label(fw):
     assert label.box == (22, 145, 331, 24) and canvas.restored()
     assert canvas.px[187, 157] == rgba(0x191f29)
     assert canvas.px[187, 138] != canvas.px[187, 157] and (0, 138) not in canvas.px
+
+
+@pytest.mark.parametrize('blur', [False, True])
+def test_classic_modern_s_toast_without_glass_is_blurred_or_filled(fw, blur):
+    theme(fw, 3, BLUR_3_=b'5' if blur else b'0')  # Blur and Pop-up Blur
+    fw.mock('stock_paint_bg_trampoline', lambda *_: 0)
+    ui = Ui(fw)
+    win = ui.window('msginfo_dialog', kind='dialog')
+    label = ui.add('hscroll_label', win, (0, 140, 375, 30))
+    ui.set_text(label, 'Saved')
+    canvas = Canvas(fw)
+    bitmaps = Bitmaps(fw)
+    fb = screen_pixels(canvas)
+    paint_bg(fw, win, canvas)
+    box = (140, 138, 94, 39)  # the text and 22 px each side; the label's line and 15
+    if blur:
+        assert canvas.boxes == [] and len(bitmaps.made) == 1
+        assert tuple(bitmaps.made[0][0][:3]) == (94, 39, 94 * 4)
+        xs, ys, rights, bottoms = zip(*((x, y, x + w, y + h) for x, y, w, h in canvas.images))
+        assert (min(xs), min(ys), max(rights) - min(xs), max(bottoms) - min(ys)) == box
+    else:
+        assert canvas.boxes == [(box, 0xee2b2b2b, 12)]
+        assert canvas.images == [] and bitmaps.made == []
+    assert not any(fb) and canvas.restored()  # the blur only reads the screen
 
 
 def test_modern_keeps_stocks_toast(fw, ui, st, recs, mcl):
