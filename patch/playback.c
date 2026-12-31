@@ -2248,6 +2248,11 @@ static int resume_lookup(void *all, const char **paths, unsigned n, unsigned *ma
         void *rows = staged(directory, parent, &count);
         resume_rows(rows, all, paths, n, lookup, map);
         deque_destroy(rows);
+        if (count < 0) { /* it didn't open: its songs are there (card_present), not deleted */
+            free(folders);
+            free(lookup);
+            return RESTORE_CARD_ERROR;
+        }
     }
     free(folders);
     free(lookup);
