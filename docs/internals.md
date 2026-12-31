@@ -2844,6 +2844,13 @@ ponytail: older firmware ignores a checkpoint on a different track, so after a d
 
 Stock has two audio extension checks: folder enumeration at `0x5d8c5c` and recursive scanning at `0x5da9ac`. Both also feed playlist loading. `ringnav_audio_extension` accepts `.m4b` case-insensitively and otherwise calls the original `strstr` with its original format list. The builder asserts the original import load and call bytes before replacing each call; `audio_extension_calls` records both edits in the manifest and packaging audit. The installed TagLib already sends M4B to the MP4 constructor, and the decoder probes the original MP4 container. Neither needs a binary dispatch change. Cover extraction has a separate extension dispatcher in `libtag_c.so.2.0.1`, which stock recognizes as MP4 artwork only for M4A/MP4. `patch_m4b_cover` in `tools/build.py` checks the whole library hash and adds, from `tools/m4b_cover.S`, a case-insensitive M4B comparison that reaches the existing MP4 image extractor. Its 48-byte appended segment is read/execute only, uses relative branches and GP-relative data, and preserves the other formats. Now Playing retains stock’s external folder-cover fallback when embedded extraction fails; Coverflow retains its folder-image fallback. Files and paths are preserved. `test/m4b.py` executes the native metadata and cover dispatchers at two load addresses, while `test/patch.py` covers the patched checks, short-book persistence and shared resume/count exclusions.
 
+## SyncLink messages
+
+SyncLink's phone app reaches the Q2 through a server in `libWL.so` (Wi-Fi) or `libSL.so` (Bluetooth). A message is a 12-byte header, whose last word is the length of what follows, and that many bytes. `SYNCLINK_LIBRARIES` in `tools/build.py` changes two things in both:
+
+- A length of 1 MiB or more is refused before memory is taken for it: a request holds names and numbers. Wi-Fi and Bluetooth Classic close the connection, as for a read that fails, and Bluetooth LE drops the message.
+- A lost connection leaves the received messages in their list. Stock emptied it, but each message has an event of its own waiting, which then took one from the empty list. The messages reach demo in order now, the server's own "disconnected" last.
+
 ## Headset controls and volume
 
 **Headset Button Test** intercepts AVRCP key presses in `headset_command` before the repeat filter. The row in Bluetooth Options counts each press and shows the last key name and code. Selecting the row again or destroying it ends the test. If another window covers Bluetooth Options, the next key ends the test and goes through normal dispatch.

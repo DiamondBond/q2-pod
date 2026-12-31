@@ -7,6 +7,7 @@
   - With **Blur** on, Split Home no longer flickers when the status bar and the page use different colours.
   - A **DSF** song cut short by a stopped copy no longer crashes the player at its end.
   - An **SACD** image with more than 32 tracks plays its first 32, and one that ends before its contents is reported as unreadable. Both crashed the player.
+  - A damaged message to **SyncLink**, or a connection lost at the wrong moment, no longer crashes the Q2.
   - **Export Playlists** waits for writes to finish before showing the result.
   - The **AirPlay** receiver now runs under the card-app account with audio access.
   - If a folder cannot be read, the Q2 keeps the saved queue and favourites on the card for another try.

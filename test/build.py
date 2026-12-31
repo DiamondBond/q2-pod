@@ -712,6 +712,70 @@ def pressure_filter(module):
             assert read(dev) is None  # the remote's extra BTN_TOUCH release
             assert u.mem_read(dev+36, 4) == b'XXXX'
 
+def synclink_messages(raw, make, receive, revents, handle, state):
+    """SyncLink's server in its library, its socket stood in for (a Bluetooth LE write is an argument, and revents is 0): what a phone
+    sends in pieces of any size comes out as its messages, a length of 1 MiB or more is refused before memory is taken for it, and a
+    connection reset right after a message keeps that one before the server's own last."""
+    import struct, tempfile
+    from mips import HEAP, STUBS, helpers, player, stub_calls
+    with tempfile.NamedTemporaryFile() as library:
+        library.write(raw), library.flush()
+        listing = [line.split() for line in run('readelf', '-AW', library.name).splitlines()]
+    imports = {int(s[0], 16): s[-1].split('@')[0] for s in listing if 'UND' in s and re.fullmatch('[0-9a-f]{8}', s[0])}
+    u, left, cut, sizes, write = player(raw), [b''], [0], [0], HEAP + 0x1f00000
+    w, r, _, _, _, call = helpers(u)
+    def new(size, *_):
+        sizes.append(size)
+        return HEAP + 0x40000 * len(sizes)
+    def recv(_, p, n, *rest):
+        got, left[0] = left[0][:min(n, cut[0])], left[0][min(n, cut[0]):]
+        u.mem_write(p, got)
+        return len(got) or -1
+    def hook(node, at, *_):
+        before = r(at + 4)
+        w(node, at, before), w(before, node), w(at + 4, node)
+    def memset(p, c, n, _): u.mem_write(p, bytes([c]) * n); return p
+    def memcpy(p, q, n, _):
+        assert n <= 1 << 20, hex(n)
+        u.mem_write(p, bytes(u.mem_read(q, n)))
+        return p
+    answers = dict(_Znwj=new, _Znaj=new, recv=recv, memset=memset, memcpy=memcpy, _ZNSt8__detail15_List_node_base7_M_hookEPS0_=hook)
+    bound = {STUBS + 8 * i: answers.get(name, lambda *_: 0) for i, name in enumerate(imports.values())}
+    for place, stub in zip(imports, bound): w(place, stub)
+    stub_calls(u, bound, lambda at, *args: bound[at](*args) or 0)
+    if not revents: u.mem_write(0x83c4, struct.pack('<2I', 0x03e00008, 0))  # ble_server_run, which waits until a phone has gone, returns
+    def serve(sent, most, reset=False):
+        """The messages the server has at the end, None when it closes the connection, and the most memory it asked for at once."""
+        left[0], sizes[:], cut[0] = sent, [0], most
+        call(make, HEAP)
+        if reset:
+            if revents: u.mem_write(HEAP + revents, struct.pack('<H', 9))  # POLLIN and POLLERR in one poll
+            else: call(receive, HEAP, write, recv(0, write, most)), w(HEAP + 0x12c, 1)  # its thread, for this connection alone
+            w(HEAP + state, 15)  # connected, 16 when not
+            call(handle, HEAP)
+        while left[0] and not reset:
+            if revents: closed = call(receive, HEAP, 5)
+            else: closed = (n := recv(0, write, most)) and call(receive, HEAP, write, n)
+            if closed: return None, max(sizes)
+        kept, node = [], r(HEAP)
+        while node != HEAP and len(kept) < 4:
+            message = r(node + 8)
+            kept.append(bytes(u.mem_read(message, 12 + min(r(message + 8), 1 << 20))))
+            node = r(node)
+        return kept, max(sizes)
+    def message(body, size=None): return struct.pack('<3I', 0, 0x101, len(body) if size is None else size) + body
+    for body, pieces in (b'', (1, 5, 12, 64)), (b'x', (1, 12, 13, 64)), (bytes(range(256)) * 400, (1000, 1 << 20)):
+        for piece in pieces: assert serve(message(body) * 2, piece)[0] == [message(body)] * 2, (len(body), piece)
+    assert serve(message(b'', 0xfffff), 64) == ([], 0x10000b)
+    for size in 0x100000, 0x7fffffff, 0x80000000, 0xfffffff3, 0xfffffff4, 0xffffffff:
+        for piece in 12, 5:
+            kept, most = serve(message(b'', size) + (b'' if revents else message(b'next')), piece if revents else 12)
+            assert kept == (None if revents else [message(b'next')]) and most < 0x200, (hex(size), piece)
+    if not revents:  # a header in two writes
+        for size in 0x100000, 0xffffffff: assert serve(message(b'', size), 7) == ([], 0x18), hex(size)
+    first, last = serve(message(b''), 64, reset=True)[0]  # the server's own has a kind, 2, after a word that Bluetooth's leaves as it finds it
+    assert first == message(b'') and last[4:] == struct.pack('<2I', 2, 0)
+
 def aic_clocks(module):
     """Run the packaged aic_startup and aic_shutdown with the kernel clock calls recorded."""
     import struct
@@ -1695,7 +1759,8 @@ def validate_assets(directory):
     upper = next(n for n in walk(t9) if n[2].get('name') == 'upper')
     assert [n[2].get('style:normal:bg_image') for n in walk(upper) if n[2].get('name') == 'page:lower'] == ['keyboard_upper']
     patched_ui = set(UI_ASSETS)
-    assert set(changed) == {ui+p for p in patched_ui | set(STOCK_ROWS) | chinese} | {
+    from build import SYNCLINK_LIBRARIES
+    assert set(changed) == set(SYNCLINK_LIBRARIES) | {ui+p for p in patched_ui | set(STOCK_ROWS) | chinese} | {
         'release/assets/default/raw/styles/'+p for p in AUDIT['styles']} | {
         xx+n for n in SETTINGS_ICONS | QUIET_ICONS | STATUS_ICONS | ART_PLACEHOLDERS} | {'release/assets/default/raw/strings/en_US.bin', FONT, TAG_C, TAGLIB, DAC_CODEC, AIC, MSC, PTHRES, BLUEALSA_APLAY, 'usr/bin/shairport', *WEB} | {
         'usr/share/web/cgi-bin/%s.cgi' % n for n in ('create', 'delete', 'list', 'download', 'upload')} | {
@@ -1754,6 +1819,12 @@ def validate_assets(directory):
     assert changed[MSC] == dict(original_sha256=sha(old), sha256=sha(new))
     assert new == patch_msc_remove(old) and len(new) == len(old)
     msc_remove(new)
+    from build import SYNCLINK_LIBRARIES, patch_synclink
+    for path, servers in zip(SYNCLINK_LIBRARIES, (((0x1f20, 0x305c, 0x9e, 0x4428, 0x170),), ((0x1b970, 0x1d67c, 0xc6, 0x1de3c, 0x160), (0x185b4, 0x1af94, 0, 0x19518, 0x114)))):
+        old, new = read('stock.squashfs', path), read('rootfs.squashfs', path)
+        assert changed[path] == dict(original_sha256=sha(old), sha256=sha(new))
+        assert new == patch_synclink(old, path) and len(new) == len(old)
+        for server in servers: synclink_messages(new, *server)
     from build import SHAIRPORT, patch_airplay_items
     old, new = read('stock.squashfs', SHAIRPORT), read('rootfs.squashfs', SHAIRPORT)
     airplay_requests(old, new)

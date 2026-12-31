@@ -3319,6 +3319,48 @@ def patch_pthres(raw):
         struct.pack_into('<I', image, at, 0x26800000 | reg << 16 | ((24 - 0xbe0) & 0xffff))
     return bytes(image)
 
+# SyncLink's servers, over Wi-Fi (libWL.so) and Bluetooth (libSL.so): a message's 12-byte header gives the length of what follows, which
+# each takes memory for before it comes. 1 MiB or more is refused now: a request holds names and numbers. A lost connection also emptied the
+# list of messages, but not the list of events that each take one from it (docs/internals.md#synclink-messages).
+SYNCLINK_LIBRARIES = {
+    'usr/lib/libWL.so': ('c0cc848ab3121904f20dca7ba25d91a7103130be45a232385bff327c8ab99d30', (
+        (0x3230, 0xba320004, 0x8e220010),  # swr $s2, 0x4($s1) -> lw $v0, 0x10($s1): recvMsgFun, a header read whole: the length of what follows it
+        (0x3234, 0x8a220013, 0x3c030010),  # lwl $v0, 0x13($s1) -> lui $v1, 0x10
+        (0x3238, 0x9a220010, 0x0043182b),  # lwr $v0, 0x10($s1) -> sltu $v1, $v0, $v1
+        (0x323c, 0x2444000c, 0x1060ffee),  # addiu $a0, $v0, 0xc -> beqz $v1, 0x31f8: 1 MiB or more: stock's end for a lost connection
+        (0x3240, 0xaa240003, 0x2444000c),  # swl $a0, 0x3($s1) -> addiu $a0, $v0, 0xc
+        (0x3390, 0x8a220013, 0x1000ffa7),  # lwl $v0, 0x13($s1) -> b 0x3230: a header that came in one read: the same check
+        (0x4588, 0x0320f809, 0))),  # jalr $t9 -> nop: handleProbufMsgEv, a lost connection: clearSockMsgList left out
+    'usr/lib/libSL.so': ('abebb75dbe7dd9da27c1b658d0bcf23f92d6949f2de791216e7da064aeff1da4', (
+        (0x19670, 0x0320f809, 0),  # jalr $t9 -> nop: BleThreadFun, a lost connection: clearSockMsgList left out
+        (0x1b040, 0xba170004, 0x8e040010),  # swr $s7, 0x4($s0) -> lw $a0, 0x10($s0): recvBleMsg, a header read whole: the length
+        (0x1b044, 0x8a040013, 0x3c020010),  # lwl $a0, 0x13($s0) -> lui $v0, 0x10
+        (0x1b04c, 0x9a040010, 0x0082102b),  # lwr $a0, 0x10($s0) -> sltu $v0, $a0, $v0
+        (0x1b050, 0x2484000c, 0x104000b0),  # addiu $a0, $a0, 0xc -> beqz $v0, 0x1b314: the message is dropped
+        (0x1b054, 0xaa040003, 0x2484000c),  # swl $a0, 0x3($s0) -> addiu $a0, $a0, 0xc
+        (0x1b1c8, 0x8a24000b, 0x3c040010),  # lwl $a0, 0xb($s1) -> lui $a0, 0x10: a header at the start of a write: its length, read once
+        (0x1b1d8, 0x9a240008, 0x9a220008),  # lwr $a0, 0x8($s1) -> lwr $v0, 0x8($s1)
+        (0x1b1dc, 0x9a220008, 0x0044202b),  # lwr $v0, 0x8($s1) -> sltu $a0, $v0, $a0
+        (0x1b1e0, 0x8f998348, 0x10800087),  # lw $t9, -0x7cb8($gp)   -> beqz $a0, 0x1b400
+        (0x1b1e4, 0x2484000c, 0x8f998348),  # addiu $a0, $a0, 0xc -> lw $t9, -0x7cb8($gp)
+        (0x1b1e8, 0xaa040003, 0x2444000c),  # swl $a0, 0x3($s0) -> addiu $a0, $v0, 0xc
+        (0x1d850, 0xba320004, 0x8e220010),  # swr $s2, 0x4($s1) -> lw $v0, 0x10($s1): recvBlueMsg, as libWL.so's
+        (0x1d854, 0x8a220013, 0x3c030010),  # lwl $v0, 0x13($s1) -> lui $v1, 0x10
+        (0x1d858, 0x9a220010, 0x0043182b),  # lwr $v0, 0x10($s1) -> sltu $v1, $v0, $v1
+        (0x1d85c, 0x2444000c, 0x1060ffee),  # addiu $a0, $v0, 0xc -> beqz $v1, 0x1d818
+        (0x1d860, 0xaa240003, 0x2444000c),  # swl $a0, 0x3($s1) -> addiu $a0, $v0, 0xc
+        (0x1d9b0, 0x8a220013, 0x1000ffa7),  # lwl $v0, 0x13($s1) -> b 0x1d850
+        (0x1e054, 0x0320f809, 0))),  # jalr $t9 -> nop: handleRfcommEventEv
+}
+def patch_synclink(raw, path):
+    from ipod import patch_word
+    digest, words = SYNCLINK_LIBRARIES[path]
+    check(sha(raw) == digest, f'Unexpected {path}')
+    image = bytearray(raw)
+    for at, old, new in words:
+        patch_word(image, at, old, new, 'SyncLink message')
+    return bytes(image)
+
 def dac_no_boost(module):
     """Clear only +1dB_EN in both HP_OUT_CTL_1 entries, before the headphone drivers power up."""
     image = bytearray(module)
@@ -4938,6 +4980,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     p = p[:line.start(2)]+b'755'+p[line.end(2):]
     for path, fix, name in ((TAG_C, lambda d: zero_pdr(patch_m4b_cover(d), TAG_C), 'libtag_c.so.2.0.1'), (TAGLIB, patch_id3_frames, 'libtag.so.2.0.1'), (FONT, lambda d: cjk_default, 'default.ttf'),
                             (BLUEALSA_APLAY, patch_bt_receive, 'bluealsa-aplay'),
+                            *((p, lambda d, p=p: patch_synclink(d, p), p.rsplit('/', 1)[-1]) for p in SYNCLINK_LIBRARIES),
                             (AIC, patch_aic_clocks, 'soc_aic.ko'),
                             (MSC, patch_msc_remove, 'soc_msc.ko'),
                             (PTHRES, patch_pthres, 'pthres.so'),

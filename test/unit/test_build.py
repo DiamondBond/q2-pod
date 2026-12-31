@@ -438,6 +438,23 @@ def test_pressure_filter_requires_the_exact_stock_library(monkeypatch):
     assert struct.unpack_from('<I', patched, 0x968)[0] == 0x24040024  # allocate 36 bytes per reader
 
 
+@pytest.mark.parametrize('path', build.SYNCLINK_LIBRARIES)
+def test_a_synclink_library_is_the_known_one_and_only_its_words_change(monkeypatch, path):
+    words = build.SYNCLINK_LIBRARIES[path][1]
+    raw = program((1, 0, 0, 0, 0x20000, 0x20000, 5, 0x1000), size=0x20000)
+    expected = raw.copy()
+    for at, old, new in words:
+        struct.pack_into('<I', raw, at, old), struct.pack_into('<I', expected, at, new)
+    with pytest.raises(ValueError, match=f'^Unexpected {path}$'):
+        build.patch_synclink(bytes(raw), path)
+    monkeypatch.setitem(build.SYNCLINK_LIBRARIES, path, (build.sha(raw), words))
+    assert build.patch_synclink(bytes(raw), path) == bytes(expected)
+    raw[words[-1][0]] ^= 1
+    monkeypatch.setitem(build.SYNCLINK_LIBRARIES, path, (build.sha(raw), words))
+    with pytest.raises(ValueError):
+        build.patch_synclink(bytes(raw), path)
+
+
 def test_dac_boost_off_requires_both_stock_output_levels():
     module = bytearray(0x3000)
     for at in (0x2ee0, 0x2fe8):
