@@ -1333,6 +1333,43 @@ def test_the_song_opened_ahead_and_then_deleted_does_not_play(fw, player):
     assert player.mcl.preload == 0 and [c[1][0] for c in fw.calls('fw_send')] == [9]
 
 
+def test_a_song_opened_ahead_that_isnt_the_next_one_does_not_play(fw, player):
+    """Stock's change plays what is open, whatever comes next."""
+    album(player, 4)
+    player.mcl.preload, player.mcl.prepos, player.mcl.fd = 1, 3, 9
+    assert player.next(1) >= 0 and player.track(player.mcl.pos) == 2
+    assert not fw.calls('stock_next_trampoline') and player.mcl.preload == 0
+
+
+def test_previous_after_the_playing_last_row_is_deleted_is_the_song_before_it_under_repeat_all(player):
+    """The deleted row is in no history to walk forward to: Next after it goes on from the song before."""
+    album(player, 4)
+    assert player.set(1, REPEAT_ALL) == 1
+    player.run(3)  # 1, 2, 3, playing 4
+    delete(player, 3)
+    assert player.prev() == 0 and player.track(player.mcl.pos) == 3 and player.s.ahead == 0
+    assert player.prev() == 0 and player.track(player.mcl.pos) == 2
+    assert player.next(0) >= 0 and player.track(player.mcl.pos) == 3
+
+
+def test_previous_starts_the_only_song_of_a_shuffle_again_after_it_has_repeated(player):
+    player.load(player.albums(1))
+    assert player.set(1, REPEAT_ALL) == 1 and player.set(0, 1) == 1
+    assert player.prev() == 1  # its first play: nothing before it
+    assert player.next(1) >= 0
+    assert player.prev() == 0 and player.mcl.pos == 0
+
+
+def test_repeat_song_stops_once_its_song_the_last_row_is_deleted(fw, player):
+    """No row is left at its position to start again."""
+    album(player, 4)
+    player.run(3)
+    assert player.set(1, REPEAT_SONG) == 1
+    delete(player, 3)
+    started = len(fw.calls('mclStartPlayer'))
+    assert player.next(1) == -1 and fw.calls('mclStop') and len(fw.calls('mclStartPlayer')) == started
+
+
 def test_deleting_a_run_reads_each_survivor_once_for_the_map_and_once_for_grouping(fw, player):
     album(player, 12)
     player.run(2)
@@ -1713,6 +1750,13 @@ def test_remove_moves_whole_rows_once_and_pops_only_the_rejected_song(fw, player
     assert [C.string_at(r, O['REC_SIZE']) for r in queue] == before[:7] + before[8:] + [before[7]]
     assert sorted(args[1] for _, args in fw.calls('fw_deque_at')) == list(range(7, 50))
     assert player.deques[player.handle] == queue[:-1]
+
+
+@pytest.mark.parametrize('at', [2, 5])  # the playing row; one past the last
+def test_remove_refuses_the_playing_row_and_one_the_queue_does_not_have(fw, player, at):
+    rows = list(player.load(player.albums(5), 2))
+    assert fw.fn('playback_queue_remove', C.c_int, C.c_uint)(at) == 0
+    assert player.deques[player.handle] == rows and player.mcl.pos == 2
 
 
 @pytest.mark.parametrize('removed', [2, 3])
@@ -2194,6 +2238,27 @@ def test_back_needs_the_track_previous_landed_on(fw, player, mcl):
     fw.fn('ringnav_prev', C.c_int)()
     mcl.pos = 2
     assert fw.fn('playback_back', C.c_int)() == -1
+
+
+def test_back_needs_the_track_previous_left_to_be_in_the_queue_still(fw, player, mcl):
+    player.load([0] * 5, 4)
+    mcl.mode = 2
+    fw.mock('stock_prev_trampoline', lambda *_: setattr(mcl, 'pos', 1))
+    fw.fn('ringnav_prev', C.c_int)()
+    player.deques[player.handle].pop()
+    assert fw.fn('playback_back', C.c_int)() == -1
+
+
+def test_back_outlasts_a_pick_of_the_playing_track_and_no_other(fw, player, mcl):
+    fw.mock('stock_prev_trampoline', lambda *_: setattr(mcl, 'pos', 1))
+    for pick, left in ((1, 3), (2, -1)):
+        player.load([0] * 5, 3)
+        mcl.mode, mcl.type = 2, LIBRARY
+        fw.var('playback__back_to', C.c_int).value = 0
+        fw.var('playback__heard', C.c_uint).value = 0
+        fw.fn('ringnav_prev', C.c_int)()
+        player.start_queue(pick)
+        assert fw.fn('playback_back', C.c_int)() == left
 
 
 def test_back_is_stock_shuffles_only(fw, player, mcl):
@@ -2715,7 +2780,7 @@ def test_the_touch_threads_empty_events_are_not_queued(fw):
     (O['EVT_KEY_DOWN'], 0, True), (O['EVT_KEY_UP'], 0, True),  # a key, the screen off too
     (O['EVT_POINTER_FIRST'], 1, True), (O['EVT_POINTER_ABORT'], 1, True),  # a touch, the screen on
     (O['EVT_POINTER_FIRST'], 0, False),  # a touch on a dark screen
-    (0x200, 1, False)])  # what another thread queues for the UI
+    (0x200, 1, False), (0x20, 1, False)])  # what another thread queues for the UI, numbered past a touch and before
 def test_an_input_ends_the_loops_idle(fw, kind, lit, wakes):
     loop, wait = Loop(fw), fw.fn('loop_wait', None, C.c_uint)
     fw.var('g_backlight_status', C.c_ubyte).value = lit
@@ -3557,6 +3622,54 @@ def test_airplay_is_not_kept(saved):
     saved.fw.mock('airplayGetFlag', lambda *_: 2)
     saved.save()
     assert QUEUE_FILE not in saved.disk.files
+
+
+def another_list(saved, during=lambda: None):
+    """A song of another list picked from the playing queue, as player_start's pick loads it."""
+    fw = saved.fw
+    load = lambda q, at, kind, *_: saved.ringnav_load(q, at, kind)
+    fw.mock('mclGetPlayStatus', lambda *_: 2)
+    fw.mock('stock_load_trampoline', saved.stock_load)
+    fw.mock('stock_player_start_trampoline', load)
+    fw.fn('playback_pick_begin', None)()
+    during()
+    load(saved.deques.new(saved.albums(3, 4)), 2, LIBRARY)
+    fw.fn('playback_pick_end', None)()
+    return fw.fn('playback_restore_previous', C.c_int), fw.fn('playback_has_previous', C.c_int)
+
+
+def test_a_pick_over_airplay_keeps_no_way_back_to_the_queue_under_it(saved):
+    plain_queue(saved)
+    saved.fw.mock('airplayGetFlag', lambda *_: 2)
+    _, waits = another_list(saved)
+    assert not waits()
+
+
+@pytest.mark.parametrize('over', ['airplay', 'another player'])
+def test_restore_previous_queue_waits_for_this_players_own_queue(saved, over):
+    plain_queue(saved)
+    first = list(saved.deques[saved.handle])
+    back, waits = another_list(saved)
+    second = list(saved.deques[saved.handle])
+    if over == 'airplay':
+        saved.fw.mock('airplayGetFlag', lambda *_: 2)
+    else:
+        saved.mcl.type = 2  # DLNA
+    assert not back() and waits() and list(saved.deques[saved.handle]) == second
+    saved.fw.mock('airplayGetFlag', lambda *_: 0)
+    saved.mcl.type = LIBRARY
+    assert back() and not waits() and paths(saved.deques[saved.handle]) == paths(first)
+
+
+def test_the_way_back_to_a_shuffle_with_nothing_drawn_ahead_forces_no_song(saved):
+    """Under two songs left in stock's pool, it draws none until it refills it."""
+    plain_queue(saved)
+    n, pos = len(saved.deques[saved.handle]), saved.mcl.pos
+    saved.mcl.mode, saved.mcl.pool = 2, saved.deques.new([C.c_int(pos)])
+    saved.fw.mock('fw_deque_at', lambda q, i, *_: C.addressof(saved.deques[q][i]) if q == saved.mcl.pool else saved.deques[q][i])
+    back, waits = another_list(saved)
+    assert waits() and back() and len(saved.deques[saved.handle]) == n and saved.mcl.pos == pos
+    assert saved.fw.fn('shuffle_forced', C.c_int)() < 0
 
 
 def test_boots_empty_queue_keeps_the_last_snapshot(saved):
@@ -4868,6 +4981,13 @@ def test_repeat_song_moves_on_from_a_track_the_player_refused(saved, fw, mcl):
     assert start() == 1 and saved.next(1) >= 0 and mcl.pos == 2
 
 
+def test_play_one_song_stops_at_a_track_the_player_refused(saved, fw, mcl):
+    refusing(saved, 'room')
+    assert saved.set(1, ONE_SONG) == 1
+    assert fw.fn('playback_start_fits', C.c_int)() == 0 and saved.next(1) == -1
+    assert fw.calls('mclStop') and mcl.pos == 1
+
+
 def tables(saved):
     """Where advanced play's order, groups and ids are: a rebuild takes new ones while the old are held."""
     return (C.cast(saved.s.order, C.c_void_p).value, C.cast(saved.s.groups, C.c_void_p).value,
@@ -5239,6 +5359,33 @@ def test_another_key_asks_for_itself(held):
     assert held.changes() == [0]
 
 
+def test_a_previous_that_goes_to_another_song_under_advanced_play_never_asks(held, player):
+    player.load([player.song(b'/m/%d.m4b' % i) for i in range(3)], 0)
+    assert player.set(1, REPEAT_ALL) == 1
+    held.change(0)
+    assert held.changes() == [0]  # none before it: stock's
+    player.run(1)
+    held.change(0)
+    assert held.changes() == [0, 0] and not held.armed(0)
+
+
+def test_another_players_long_track_starts_over_without_asking(fw, held):
+    """A card app's stream or DLNA: no place of ours to lose."""
+    held.mcl.type = 2
+    fw.mock('stock_seek_start_trampoline', lambda *_: 1)
+    assert fw.fn('ringnav_seek_start', C.c_int)() == 1
+    assert len(fw.calls('stock_seek_start_trampoline')) == 1 and not held.armed(0)
+
+
+def test_a_change_after_the_playing_last_row_is_deleted_reads_no_row_past_the_end(fw, held, player):
+    """The position is then the queue's size: no song to look at for a podcast."""
+    rows = player.load([player.song(b'/m/%d.m4b' % i) for i in range(2)], 2)
+    reads = []
+    fw.mock('fw_deque_at', lambda q, i, *_: reads.append(i) or rows[min(i, 1)])
+    held.change(0)
+    assert held.changes() == [0] and 2 not in reads
+
+
 @pytest.mark.parametrize('sec, kind', [(29, LIBRARY), (3570, LIBRARY), (600, 2), (600, 0xf1)])
 def test_no_place_to_keep_never_asks(held, sec, kind):
     held.sec, held.mcl.type = sec, kind  # within RESUME_EDGE_S of an end; a DLNA or online queue
@@ -5256,6 +5403,7 @@ def test_no_place_to_keep_never_asks(held, sec, kind):
     (1, FOLDER, 3, 1, 1, -1, 1, True),    # never an M3U's
     (1, FOLDER, 2, 1, 0, 0, 0, True),     # Shuffle's Previous goes back to its last position: this track
     (1, FOLDER, 2, 1, 0, -1, 0, False),
+    (1, FOLDER, 3, 1, 0, 0, 0, False),    # Repeat All's has none: a sibling folder
 ])
 def test_what_restarts_outside_advanced_play(fw, held, player, tracks, kind, mode, skip, m3u, last, key, asks):
     player.load([player.song(b'/m/%d.m4b' % i) for i in range(tracks)], 0)
@@ -5390,6 +5538,14 @@ def test_the_playing_file_from_another_list_goes_back_to_its_place(fw, keeps, pl
     assert (keeps.st('rs_go').value, keeps.st('rs_go_key').value) == (600, 0x1234)
 
 
+def test_a_pick_after_the_playing_last_row_is_deleted_is_stocks(fw, keeps, player):
+    player.deques[player.handle].pop()
+    keeps.mcl.pos, reads = 2, []
+    fw.mock('fw_deque_at', lambda q, i, *_: reads.append(i) or keeps.rows[i])
+    player_start(fw)(player.handle, 1, LIBRARY, 0)
+    assert len(fw.calls('stock_player_start_trampoline')) == 1 and 2 not in reads
+
+
 @pytest.mark.parametrize('case', ['another file', 'another cue track', 'stopped', 'dlna', 'natural', 'grouping', 'no place',
                                   'past the list'])
 def test_a_pick_that_keeps_nothing_is_stocks(fw, keeps, player, case):
@@ -5457,12 +5613,13 @@ def test_an_albums_play_all_opens_now_playing_after_its_start(fw, keeps, player,
 
 
 @pytest.mark.parametrize('site, at, kept', [
-    ('view queue', 1, True), ('view queue', 2, False),
+    ('view queue', 1, True), ('view queue', 2, False), ('view queue, no place', 1, False),  # a short song starts over
     ('elsewhere', 1, False),  # the queue's delete, a DLNA or URL play: stock's start, even on the playing row
 ])
 def test_view_queues_row_of_the_playing_track_opens_now_playing(fw, keeps, player, stock_call, site, at, kept):
     keeps.status = 3
-    if site == 'view queue':
+    keeps.st('rs_long').value = site != 'view queue, no place'
+    if site != 'elsewhere':
         start = stock_call(VIEW_QUEUE_RET, 'ringnav_start_queue', C.c_int, C.c_int)
     else:
         start = fw.fn('ringnav_start_queue', C.c_int, C.c_int)
