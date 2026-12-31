@@ -86,6 +86,13 @@ def cases():
     body = body.replace(b'\xff', b'\xff\x00')  # whole-tag unsynchronisation, flag 0x80
     yield 'v2.3 unsynchronised', b'ID3\x03\x00\x80' + syncsafe(len(body)) + body, dict(title='Song', artist='Art\xffist', album='Album', cover=b'')
     yield 'v2.4 extended header', tag(4, [text(4, 'TIT2', 'Song'), text(4, 'TPE1', 'Art'), text(4, 'TALB', 'Album')], flags=0x40, ext=syncsafe(6) + b'\x01\x00'), dict(title='Song', artist='Art', album='Album', cover=b'')
+    part = frame(3, b'CHAP', b'c1\0' + bytes(16) + text(3, 'TIT2', 'Part'))
+    contents = frame(3, b'CTOC', b'toc\0\3\1c1\0' + text(3, 'TIT2', 'Parts'))
+    book = [text(3, 'TIT2', 'Song'), part, contents, text(3, 'TALB', 'Album'), pic(3)]
+    yield 'chapters', tag(3, book), dict(title='Song', artist='', album='Album', cover=IMG)
+    for fid, head in (b'CHAP', bytes(17)), (b'CTOC', b'\0\3\0'):  # each in the one before, 30,000 deep: the reader took a stack frame for each
+        deep = b''.join(fid + struct.pack('>I', n * (10 + len(head)) - 10) + b'\0\0' + head for n in range(30000, 0, -1))
+        yield f'{fid.decode()} in itself', tag(3, [text(3, 'TIT2', 'Song'), deep, text(3, 'TALB', 'Album')]), dict(title='Song', artist='', album='Album', cover=b'')
     yield 'frame past the tag', tag(4, [text(4, 'TIT2', 'Song'), b'TPE1' + syncsafe(900) + b'\0\0\0Art']), dict(title='Song', artist='', album='', cover=b'')
     yield 'data length indicator, size 4', tag(4, [text(4, 'TIT2', 'Song'), b'TRCK' + syncsafe(4) + b'\0\x01' + bytes(4), text(4, 'TPE1', 'Art')]), dict(title='Song', artist='Art', album='', cover=b'')
 

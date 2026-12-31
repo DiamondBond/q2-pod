@@ -2993,8 +2993,8 @@ TAGLIB = 'usr/lib/libtag.so.2.0.1'
 TAGLIB_SHA = 'bed4f26432393acfe8d11bb089e5c03f9532c872b26863a0e7547395a7fecb84'
 
 def patch_id3_frames(raw):
-    """TagLib's tag readers, seven words. ID3v2, three: a zero-size frame is kept and the tag goes on past it (stock returned at
-    the frame's size check, and again at its size-zero check). A v2.2 PIC converted to APIC keeps its payload size
+    """TagLib's tag readers, nine words. ID3v2, five: a zero-size frame is kept and the tag goes on past it (stock returned at
+    the frame's size check, and again at its size-zero check), and the frames inside a chapter aren't read. A v2.2 PIC converted to APIC keeps its payload size
     less 4, so its 10-byte v2.4 header plus that size is the 6-byte header plus payload on disk. APEv2, four: a tag
     over 30 MB is none, the size over which Shanling's TagLib skips an ID3v2 one, as it is read into RAM whole."""
     from ipod import patch_word
@@ -3006,6 +3006,11 @@ def patch_id3_frames(raw):
     # wraps its size, and the cursor still lands on the next frame.
     # In AttachedPictureFrameV22's constructor (0x704cc): move $a1, $v0, frameSize() into the APIC's setFrameSize
     patch_word(image, 0x705d4, 0x00402825, 0x2445fffc, 'ID3v2 converted PIC: size less 4, its v2.2 header is 6 bytes')
+    # ChapterFrame's and TableOfContentsFrame's parseFields read the frames inside by the call that read them, so a chapter in
+    # a chapter in a chapter took demo's stack to its end. Their return for too few bytes left is now always taken, as
+    # nothing asks TagLib for a chapter (chapters.c has ffmpeg's): bnez v0 is b.
+    patch_word(image, 0x83ff0, 0x1440ffa3, 0x1000ffa3, 'ID3v2 chapter: no frames inside')
+    patch_word(image, 0x87550, 0x1440ff70, 0x1000ff70, 'ID3v2 table of contents: no frames inside')
     # APE::Tag::read (0x9d344) goes on when Footer::size(), 32, is under the footer's tagSize, in $v0 here. Now when
     # tagSize - 33 is under 30 MB, unsigned: the call's lw, jalr, delay slot and sltu make room, as 32 is a constant.
     for at, old, new in ((0x9d440, 0x8f998f5c, 0x2442ffdf), (0x9d444, 0x0320f809, 0x3c0301e0),  # addiu v0,v0,-33; lui v1,0x1e0
