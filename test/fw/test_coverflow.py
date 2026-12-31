@@ -2588,6 +2588,22 @@ def test_a_picture_stock_s_finder_reads_is_checked_before_stock_reads_it(fw, hoo
     assert calls == ([] if refused else [(path, *[C.addressof(o) for o in outs])])
 
 
+def test_a_file_name_too_long_for_stock_s_finder_is_cut(fw):
+    """toolsGetExternCover copies the file name into 512 bytes of its stack: one that fits goes on as the same pointer,
+    a longer one, as a playlist's line can give, cut to fit in the same folder."""
+    got = []
+    fw.mock('stock_extern_cover_trampoline', lambda track, dst, w, h, *_: got.append((track, C.string_at(track), C.string_at(dst), w, h)) or 1)
+    find = fw.fn('ringnav_extern_cover', C.c_int, C.c_void_p, C.c_char_p, C.c_int, C.c_int)
+    for path, kept in ((b'/m/a.mp3', 1), (b'/m/' + b'a' * 511, 1), (b'/m/' + b'a' * 512, 0), (b'/' + b'd' * 600 + b'/' + b'a' * 700, 0),
+                       (b'a' * 600, 1)):  # no folder: stock copies no name
+        track = C.create_string_buffer(path)
+        assert find(track, b'/d', 60, 61) == 1
+        at, name, *rest = got.pop()
+        assert (at == C.addressof(track)) == kept and rest == [b'/d', 60, 61]
+        assert name == (path if kept else path[:path.rindex(b'/') + 512][:1023])
+        assert kept or len(name.split(b'/')[-1]) <= 511
+
+
 def finder(fw, card):
     """Stock's folder-image finder over /m: cover.jpg first, as it puts the cover and folder names first, then the
     folder's other picture, back.jpg; the first its probe (ringnav_picture_info, stock's body answering) passes is
