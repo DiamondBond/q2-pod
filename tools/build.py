@@ -128,6 +128,8 @@ HOOKS = {
     # Tag reads: a FLAC's "ALBUM ARTIST" when stock's libtag finds no ALBUMARTIST
     'toolsGetMusicInfo': (0x5dcb48, 'ringnav_music_info', 'music_info'),
     'toolsFixId3ErrorCode': (0x5dc900, 'ringnav_tag_text', 'tag_text'),
+    # Lyrics', CUE sheets' and DLNA's times (lyrics.c)
+    'toolsTimeConvert': (0x5d2d54, 'ringnav_time', None),
     'tools_fix_kana_combining_marks': (0x5cbdcc, 'ringnav_kana', None),
     # Embedded art: none from stock's TagLib for an .ogg whose comment header is over OGG_TAGS_MAX (coverflow_art.c)
     'toolsGetAlbumCover': (0x5db04c, 'ringnav_album_cover', 'album_cover'),
@@ -1149,6 +1151,8 @@ TAG_YEAR = (0x5dd020, 0x8f99f634)
 # The CUE sheet parser (the unnamed function after toolsFreeStSongInfo) ran each field through the same
 # toolsIconvConvert(field, "utf-8", "gbk"); its seven bal become jal ringnav_cue_text.
 CUE_TEXT = (0x5d72d8, 0x5d739c, 0x5d7454, 0x5d7510, 0x5d77d0, 0x5d7b8c, 0x5d7f14)
+# ... and its strrchr for the last ':' of an INDEX's time (jalr) becomes jal ringnav_cue_colon (lyrics.c)
+CUE_COLON = 0x5d8034
 # dialog_modal (0x6566cc) ends by queueing its dialog's close (0x65618c) with idle_add(close, dialog): a
 # bare pointer, so a dialog freed before that idle ran was read from freed memory. Its bal (the close in
 # its delay slot) becomes jal ringnav_dialog_close (system.c), which closes only a dialog still open.
@@ -3073,6 +3077,7 @@ def compile_payload(out):  # pragma: no mutate block
         '--undefined=ringnav_sort_numbers', '--undefined=ringnav_sort_copy', '--undefined=ringnav_sort_file', '--undefined=ringnav_listing_name',
         '--undefined=ringnav_listing_path', '--undefined=ringnav_listing_suffix', '--undefined=ringnav_playlist_row',
         '--undefined=ringnav_cover_name',
+        '--undefined=ringnav_cue_colon',
         '--undefined=ringnav_find_cue', '--undefined=ringnav_row_number', '--undefined=edit_caret_width',
         '--undefined=ringnav_name_150', '--undefined=ringnav_name_300',
         '--undefined=addon_m3u_at', *[f'--undefined={e}' for _, e, *_ in M3U_IO],
@@ -4626,6 +4631,7 @@ def patch_demo(raw_demo, ps, syms, lw):  # pragma: no mutate block
     patch_word(patched, COVER_NAME_CALL, 0x0320f809, jal(ps['ringnav_cover_name']), "a long cover task name stays in the thread's buffer")
     patch_word(patched, *TAG_YEAR, 0x02602825, 'year tag: TagLib file to a1')  # or a1,s3,zero
     patch_word(patched, TAG_YEAR[0] + 4, 0x0320f809, jal(ps['ringnav_tag_year']), 'year tag keeps a full date')
+    patch_word(patched, CUE_COLON, 0x0320f809, jal(ps['ringnav_cue_colon']), "a CUE time without a ':'")
     for address in CUE_TEXT:
         patch_word(patched, address, branch(0x04110000, address, syms['toolsIconvConvert']),
                    jal(ps['ringnav_cue_text']), 'CUE text read as UTF-8, GBK or Windows-1252')
