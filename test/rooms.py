@@ -681,6 +681,19 @@ def treble_tail(process, rate):
                 end = gain(soft, .48, .62)
                 assert np.all((-.15 < end) & (end < -.04)), (rate, end)
                 assert np.min(gain(soft, 0, .01)) > .10
+            # A steady backing can keep Auto near full lift even when
+            # the splash itself is already strong. Keep the softer hit.
+            # Also straddle each edge of the treble measurement.
+            for level, hz in ((.09, 1100), (.17, 1100), (.17, 3550), (.17, 18250)):
+                bed = .18*np.sin(2*np.pi*hz*t[:, None])
+                hit = bed + level*noise*env[:, None]
+                pair = np.stack([process(hit, rate, room, flags | (d << 9), check_fp=True)
+                                 for d in (0, 3)])
+                lift = gain(signal.sosfiltfilt(filt, pair, axis=1), 0, .01)
+                if level == .09:
+                    assert np.min(lift) > .4, (rate, lift)
+                else:
+                    assert np.max(abs(lift)) < .08, (rate, lift)
         if room in ROOMS:
             assert np.all((-.14 < early) & (early < -.05)), (room, rate, early)
             assert np.all((-.38 < middle) & (middle < -.25)), (room, rate, middle)
@@ -1053,6 +1066,19 @@ def mixed_delay(process, rate, room):
         return .025*y/y.std(axis=1, keepdims=True)
 
     lead, other = noise(1300, 3750)
+    # The same train of sharp clicks can hit or miss every sparse
+    # probe. Moving it by a few frames must not close the backing.
+    for lag in (0, 32):
+        gains = []
+        for start in range(768, 776):
+            x = np.column_stack((lead+.4*other, lead-.4*other))
+            x[start::1024, 0] += .2
+            x[start+lag::1024, 1] += .2
+            plain, auto = (process(x, rate, room, w, check_fp=True)[rate:] for w in (0, AUTO))
+            a, b = (np.linalg.norm(y[:, 0]-y[:, 1]) for y in (plain, auto))
+            gains.append(20*np.log10(b/a))
+        assert min(gains) > .1 and np.ptp(gains) < .02, (room, rate, lag, gains)
+
     copy = np.roll(lead, round(.003*rate))
     for lo, hi in ((475, 920), (6800, 8700)):
         mid, side = noise(lo, hi)
@@ -1107,6 +1133,17 @@ def mixed_delay(process, rate, room):
 
         ratio = voice_level(AUTO)/voice_level(0)
         assert abs(20*np.log10(ratio)) < .05, (rate, ratio)
+
+        # Faster modulation loses phase coherence between checks.
+        # Compare a moving double with independent backing at the
+        # same level under the same panned tone.
+        delay = (2+.2*np.sin(8*np.pi*i/rate))*rate/1000
+        for delayed in (True, False):
+            side = .35*(np.interp(i-delay, i, lead) if delayed else other)
+            x = np.column_stack((lead+side, lead-side))
+            x[:, 0] += .03*np.sin(2*np.pi*4687.5*i/rate)
+            gain = 20*np.log10(voice_level(AUTO)/voice_level(0))
+            assert abs(gain) < .05 if delayed else gain > .6, (rate, delayed, gain)
 
     # Changing the phase of a centred tone must not steer unrelated width.
     mid, side = noise(1300, 2350)

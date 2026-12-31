@@ -10,7 +10,7 @@
  * https://github.com/DiamondBond/libdse" */
 
 /* Modified for Spatial, Studio, adaptive Dynamics, quiet gaps, stereo placement,
- * long decay detection, the grouped delay search, smoother synthesis and
+ * long decay detection, the two-stage delay search, smoother synthesis and
  * a wider 44.1 kHz passband. Includes Spatial depth, gap and chord beat history
  * and treble protection for the shared attack detector. Band edges and
  * detector time constants follow the room rate. Track separated stereo
@@ -57,6 +57,7 @@ typedef struct {
     unsigned tick;
     int delay;
     float match, lag[ROOM_BANDS], delayed[ROOM_BANDS], pan[ROOM_BANDS];
+    float similarity[ROOM_BANDS], slope[ROOM_BANDS];
     float cross[COPY_LIMIT - COPY_FIRST][2];
 } copy_meter;
 typedef struct {
@@ -90,7 +91,11 @@ typedef struct {
 } spatial_stream;
 typedef struct spatial {
     bank room, early;
-    float right[WINDOW];
+    /* Both filtered channels fit in the angle workspace below. */
+    struct {
+        float sample;
+        const float *right;
+    } point[WINDOW / 4];
     unsigned direct, bass, body, top, lag_frames, width_end;
     unsigned short edges[ROOM_BANDS + 1];
     unsigned pan_hops, gap_hops;
@@ -106,9 +111,8 @@ typedef struct spatial {
     union {
         four angle[FREQ];
         struct {
-            float sample;
-            const float *right;
-        } point[WINDOW / 4];
+            float left[WINDOW], right[WINDOW];
+        };
     };
     const four *response;
     four contour[SHORT_BINS], presence[SHORT_BINS];
@@ -290,48 +294,92 @@ static inline float track_power(const spatial *x, float old, float sample, float
 /* In the mid/side check, compare two 1:2:1 averages four frames apart.
  * This rejects steady bass and softens the treble where half a sample
  * of delay after downsampling can hide a copy. Only the detector sees it. */
-static inline float lag_sample(const float *p, int sides) {
-    if (!sides) return p[0] - .90f * p[-2];
-    return (p[0] - p[-8]) + 2 * (p[-2] - p[-10]) + (p[-4] - p[-12]);
+static inline four lag_samples(const float *p, int sides) {
+    if (!sides) return LOAD(p) - .90f * LOAD(p - 2);
+    return (LOAD(p) - LOAD(p - 8)) + 2 * (LOAD(p - 2) - LOAD(p - 10)) +
+           (LOAD(p - 4) - LOAD(p - 12));
 }
 
-/* Search either sign of delay up to 5 ms. Split the original sample
- * budget between L/R and mid/side, still testing every whole-frame lag. */
-static float delay_score(spatial *x, const float *input, int sides, int step, float *zero) {
-    int lag = x->lag_frames;
-    int first = sides ? 6 : 1;
-    /* The fixed samples and the sliding ones see different parts of a
-     * transient. Anchor both width modes on the louder channel so a
-     * left/right swap at an onset gives the same delay score. */
-    int swap = !sides && x->power[FREQ][1] > x->power[FREQ][0];
-    float left = 0, maximum = 0;
-    int count = 0;
-    /* A fixed stride sees one phase of a tone at rate/8. Visit each
-     * phase once per group and vary the order between groups. */
+/* Filter both channels once. Overlap the last four frames to stay inside the window. */
+static inline __attribute__((always_inline)) void lag_filter(spatial *x, const float *input,
+                                                            int first, int sides) {
+    for (int i = first; i < WINDOW; i += 4) {
+        int at = i > WINDOW - 4 ? WINDOW - 4 : i;
+        const float *p = input + 2 * at;
+        four a = lag_samples(p, sides), b = lag_samples(p + 4, sides);
+#ifdef __mips_msa
+        four l = (four)__builtin_msa_pckev_w((words)b, (words)a);
+        four r = (four)__builtin_msa_pckod_w((words)b, (words)a);
+#else
+        four l = __builtin_shufflevector(a, b, 0, 2, 4, 6);
+        four r = __builtin_shufflevector(a, b, 1, 3, 5, 7);
+#endif
+        if (sides) {
+            four sum = l + r;
+            r -= l;
+            l = sum;
+        }
+        STORE(x->left + at, spatial_flush(l, spatial_floor));
+        STORE(x->right + at, spatial_flush(r, spatial_floor));
+    }
+}
+
+typedef struct {
+    float score;
+    int lag, negative;
+} lag_match;
+
+static const float lag_floor = .55f; /* start of the zero-delay taper */
+
+/* Recheck four neighbouring delays together. A single hit can otherwise
+ * swing the score depending on its position in a group of eight. */
+static lag_match lag_check(const float *fixed, const float *moving, int start, int end,
+                           int offset, int spacing, float *zero) {
+    four power = { 0 }, cross = { 0 };
+    float left = 0;
+    for (int i = start; i < end; i += spacing) {
+        float a = fixed[i];
+        four b = LOAD(moving + i + offset);
+        left += a * a;
+        power += b * b;
+        cross += a * b;
+    }
+    if (left < 1e-15f) return (lag_match){ 1, 0, 0 };
+    lag_match best = { 0 };
+    for (int j = 0; j < 4; ++j) {
+        float p = cross[j];
+        if (__builtin_fabsf(p) < 8e-16f) continue;
+        float score = p * p / (left * power[j] + 1e-30f);
+        int d = offset + j;
+        /* A centre matches L/R at zero delay, a hard pan matches mid/side. */
+        if (!d) *zero = smooth_level((score - lag_floor) / .24f);
+        if (score > best.score) best = (lag_match){ score, d, p < 0 };
+    }
+    return best;
+}
+
+/* Screen the remaining delays up to 5 ms either way. Lag zero
+ * marks an empty result, since we already checked lags -1 to 2. */
+static int lag_search(spatial *x, const float *fixed, const float *moving, int first, int step,
+                      float stop) {
+    int lag = x->lag_frames, count = 0;
+    float left = 0;
+    /* Vary the phase within each group of eight to cover steady tones. */
     for (int i = lag + first; i < WINDOW - lag; i += step) {
         int phase = step == 4 ? 0 : (count * (count + 1) / 2 ^ (count >> 3)) & 7;
         int at = i + phase < WINDOW - lag ? i + phase : i;
-        const float *p = input + 2 * at;
-        float a = lag_sample(p + swap, sides);
-        if (sides) a += lag_sample(p + 1, sides);
-        a = analysis_sample(a);
+        float a = fixed[at];
         x->point[count].sample = a;
-        x->point[count++].right = x->right + at;
+        x->point[count++].right = moving + at;
         left += a * a;
     }
-    if (left < 1e-15f) return 1;
-    for (int i = first; i < WINDOW; ++i) {
-        const float *p = input + 2 * i;
-        float b = lag_sample(p + 1 - swap, sides);
-        if (sides) b -= lag_sample(p, sides);
-        x->right[i] = analysis_sample(b);
-    }
-    /* Share each point across five vectors of delays. Test zero on its
-     * own so a centred source can finish immediately. At 44.1 and 48 kHz
-     * each side is exactly 11 or 12 groups. Keep the order within each
-     * dot product and stop at the same four-delay boundary as before. */
+    if (left < 1e-15f) return 0;
+    float maximum = lag_floor;
+    int best = 0;
+    /* Share each point across five vectors of delays. At 44.1 and
+     * 48 kHz each side is exactly 11 or 12 groups. */
     enum { GROUP = 5 };
-    for (int k = 0; k <= 2 * lag; k += k ? 4 * GROUP : 4) {
+    for (int k = 4; k <= 2 * lag; k += 4 * GROUP) {
         int d = k <= lag ? -k : k - lag - 3;
         int stride = k <= lag ? -4 : 4;
         four right[GROUP] = { 0 }, product[GROUP] = { 0 };
@@ -341,7 +389,6 @@ static float delay_score(spatial *x, const float *input, int sides, int step, fl
                 four b = LOAD(p + stride * g);
                 right[g] += b * b;
                 product[g] += b * x->point[i].sample;
-                if (!k) break;
             }
         }
 #ifdef __clang__
@@ -349,34 +396,64 @@ static float delay_score(spatial *x, const float *input, int sides, int step, fl
 #endif
         for (int g = 0; g < GROUP; ++g) {
             for (int j = 0; j < 4; ++j) {
-                /* Even the smallest denominator caps these scores at .64,
-                 * below either threshold. Avoid both tiny products. */
+                /* Below either match threshold. Skip both tiny products. */
                 float p = product[g][j];
                 if (__builtin_fabsf(p) < 8e-16f) continue;
-                float score = p * p / (left * right[g][j] + 1e-30f);
-                /* At zero delay a centre matches L/R and a hard pan matches
-                 * mid/side. Keep the match, but distinguish it from an echo. */
-                if (!k && !j) *zero = smooth_level((score - .55f) / .24f);
-                if (score > maximum) {
-                    maximum = score;
-                    if (sides)
-                        x->stream.copies.delay = 2 * (d + stride * g + j) + (p < 0);
+                float power = left * right[g][j] + 1e-30f;
+                /* Divide only when the candidate beats the current best. */
+                if (p * p > maximum * power) {
+                    int offset = d + stride * g + j;
+                    if (offset >= -1 && offset <= 2) continue;
+                    maximum = p * p / power;
+                    best = offset;
                 }
             }
-            if (maximum >= (sides ? .84f : .98f)) return 1;
-            if (!k) break;
+            if (maximum >= stop) return best;
         }
     }
+    return best;
+}
+
+static float delay_score(spatial *x, const float *input, int sides, int step, float *zero) {
+    int lag = x->lag_frames, first = sides ? 6 : 1;
+    /* Specialise the filter loops so MIPS keeps both channels in vectors. */
+    if (sides)
+        lag_filter(x, input, first, 1);
+    else
+        lag_filter(x, input, first, 0);
+    /* Anchor the search on the louder channel so swapping ears at
+     * an onset gives the same result. Check zero and its neighbours first. */
+    int swap = !sides && x->power[FREQ][1] > x->power[FREQ][0];
+    const float *fixed = swap ? x->right : x->left, *moving = swap ? x->left : x->right;
+    float stop = sides ? .84f : .98f;
+    /* Keep the startup grid until the first window fills. Then check
+     * the centre and the strongest candidate on every eligible frame. */
+    int spacing = step == 4 ? 4 : 1;
+    lag_match best = lag_check(fixed, moving, lag + first, WINDOW - lag, -1, spacing, zero);
+    if (best.score < stop) {
+        int peak = lag_search(x, fixed, moving, first, step, stop);
+        if (peak) {
+            int offset = peak - 1;
+            if (offset < -lag) offset = -lag;
+            if (offset > lag - 3) offset = lag - 3;
+            lag_match match = lag_check(fixed, moving, lag + first, WINDOW - lag, offset,
+                                        spacing, zero);
+            if (match.score > best.score) best = match;
+        }
+    }
+    if (sides) x->stream.copies.delay = 2 * best.lag + best.negative;
     /* A double between lags can peak below a whole-frame copy. */
-    return sides ? raised((maximum - .72f) / .12f) : raised((maximum - .76f) / .22f);
+    return sides ? raised((best.score - .72f) / .12f) : raised((best.score - .76f) / .22f);
 }
 
 /* A delayed mid in the sides rotates in phase across a band. Average
  * each bin in time before summing magnitudes, or the rotation can hide
  * a strong match. For M=L+R and S=L-R, the real and imaginary parts
  * of M S* are left minus right power and -2 Im(L R*). */
-static float band_copy(spatial *x, unsigned lo, unsigned hi, float ms, float relief, float *pan) {
-    *pan = 0;
+static float band_copy(spatial *x, unsigned j, float ms, float relief, float *motion) {
+    unsigned lo = x->edges[j], hi = x->edges[j + 1];
+    copy_meter *m = &x->stream.copies;
+    m->pan[j] = 0;
     if (lo < COPY_FIRST || hi > COPY_LIMIT) return ms;
     const double *a = x->power[lo], *z = x->power[hi];
     double power = (z[0] - a[0]) + (z[1] - a[1]), common = 2 * (z[2] - a[2]);
@@ -384,19 +461,38 @@ static float band_copy(spatial *x, unsigned lo, unsigned hi, float ms, float rel
     float mid = power + common, side = power - common;
     float norm = mid > 1e-15f && side > 1e-15f ? 1 / __builtin_sqrtf(mid * side) : 0;
     float coherence = 0, balance = 0, real = 0;
+    float similarity = 0, slope = 0, energy = 0, prev_re = 0, prev_im = 0;
     for (unsigned k = lo; k < hi; ++k) {
         const double *u = x->power[k], *v = x->power[k + 1];
-        float *c = x->stream.copies.cross[k - COPY_FIRST];
-        c[0] = follow_component(x, c[0], norm * (float)((v[0] - u[0]) - (v[1] - u[1])));
-        c[1] = follow_component(x, c[1], norm * (float)(2 * (u[3] - v[3])));
+        float *c = m->cross[k - COPY_FIRST];
+        float re = analysis_sample(norm * (float)((v[0] - u[0]) - (v[1] - u[1])));
+        float im = analysis_sample(norm * (float)(2 * (u[3] - v[3])));
+        /* A moving copy can lose phase coherence between windows.
+         * Within one window its magnitudes still match, and the phase
+         * turns the same way between neighbouring frequency bins. */
+        float p = re * re + im * im;
+        similarity += __builtin_sqrtf(p);
+        energy += p;
+        slope += prev_im * re - prev_re * im;
+        prev_re = re;
+        prev_im = im;
+        c[0] = follow_component(x, c[0], re);
+        c[1] = follow_component(x, c[1], im);
         coherence += __builtin_sqrtf(c[0] * c[0] + c[1] * c[1]);
         balance += __builtin_fabsf(c[0]);
         real += c[0];
     }
     /* Sum the magnitudes after averaging each line over time. Two
      * instruments panned apart can cancel in the signed band sum. */
-    *pan = smooth_level((balance - .26f) / .24f);
+    m->pan[j] = smooth_level((balance - .26f) / .24f);
+    m->similarity[j] = follow_component(x, m->similarity[j], similarity);
+    m->slope[j] = follow_component(x, m->slope[j], slope / (energy + 1e-12f));
     if (!norm) return ms;
+    if (hi - lo >= 4) {
+        float match = smooth_level((m->similarity[j] - .86f) / .04f) *
+                      smooth_level((__builtin_fabsf(m->slope[j]) - .09f) / .08f);
+        *motion = m->slope[j] < 0 ? -match : match;
+    }
     /* One pan keeps the same louder ear. Opposite pans alone can
      * alternate ears but have little energy out of phase. Require both
      * cues before a local match can withhold added width. */
@@ -408,7 +504,7 @@ static float band_copy(spatial *x, unsigned lo, unsigned hi, float ms, float rel
     return local > ms ? local : ms;
 }
 
-static void delayed_copy(spatial *x, const float *input, const unsigned short *edges, unsigned n) {
+static void delayed_copy(spatial *x, const float *input) {
     copy_meter *m = &x->stream.copies;
     if (!x->width) {
         if (m->tick) memset(m, 0, sizeof *m);
@@ -427,13 +523,24 @@ static void delayed_copy(spatial *x, const float *input, const unsigned short *e
     if (delay != m->delay) m->match = 0;
     m->match = follow_component(x, m->match, ms);
     float relief = ms * smooth_level((m->match - .65f) / .23f);
-    for (unsigned j = 0; j < n; ++j) {
-        float local = band_copy(x, edges[j], edges[j + 1], ms, relief, &m->pan[j]);
+    float motion[ROOM_BANDS] = { 0 };
+    for (unsigned j = 0; j < ROOM_BANDS; ++j) {
+        float local = band_copy(x, j, ms, relief, &motion[j]);
         m->lag[j] = lr > local ? lr : local;
         /* All matches limit new width. Only a delay needs fast release.
          * A strong centre in L/R can coexist with a quiet M/S double. */
         float a = lr * (1 - lr0), b = local * (1 - ms0);
         m->delayed[j] = a > b ? a : b;
+        /* Unrelated instruments can agree in one narrow band. A signed
+         * sum above three requires four neighbours with the same slope sign. */
+        if (j < 3 || !motion[j]) continue;
+        float sum = motion[j] + motion[j - 1] + motion[j - 2] + motion[j - 3];
+        float copy = smooth_level((__builtin_fabsf(sum) - 3) / .75f);
+        if (!copy) continue;
+        for (unsigned k = j - 3; k <= j; ++k) {
+            if (copy > m->lag[k]) m->lag[k] = copy;
+            if (copy > m->delayed[k]) m->delayed[k] = copy;
+        }
     }
 }
 

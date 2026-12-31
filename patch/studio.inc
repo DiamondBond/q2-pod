@@ -9,7 +9,7 @@
  * "Contains the Diamond Sound Engine (DSE) by Diamond Bond,
  * https://github.com/DiamondBond/libdse" */
 
-/* Modified for shared analysis, quiet gaps, treble attacks, reflections,
+/* Modified for shared analysis, quiet gaps, bright treble attacks, reflections,
  * stereo placement, Smart Width pan protection, close pitches and packed gain
  * and angle loads, Spatial depth, quiet treble decays and beats between
  * unequal or centred notes, including fast beats and repeated strikes.
@@ -299,10 +299,10 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
     /* About two auditory bands per interval. The first four FFT lines
      * share a detector. Interpolate between centres before synthesis. */
     const unsigned short *edges = x->edges;
-    enum { COUNT = ROOM_BANDS };
+    enum { TREBLE = 13, COUNT = ROOM_BANDS };
     spatial_stream *v = &x->stream;
     scene_state *s = &v->scene;
-    delayed_copy(x, in, edges, COUNT);
+    delayed_copy(x, in);
     if (!s->frames) s->room = 1;
     float total = x->power[FREQ][0] + x->power[FREQ][1];
     float lift_limit = .2f * x->dynamics;
@@ -378,6 +378,20 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
                 if (p > peaks[j]) peaks[j] = p;
             }
         }
+    }
+    float treble_lift = 1;
+    if (id == ROOM_SPATIAL && x->dynamics == DYNAMICS_AUTO) {
+        /* A low crest across the mix can hide a sharp treble hit.
+         * Exclude the strongest narrow peak so a repeated high note
+         * keeps its attack. Include the full peak at either boundary. */
+        const double *a = x->power[edges[TREBLE] - PAIR_RADIUS];
+        const double *z = x->power[edges[COUNT - 1] + PAIR_RADIUS];
+        float upper = (z[0] - a[0]) + (z[1] - a[1]);
+        float peak = 0;
+        for (unsigned j = TREBLE; j + 1 < COUNT; ++j)
+            if (peaks[j] > peak) peak = peaks[j];
+        float threshold = .00125f * WINDOW * WINDOW + .025f * total;
+        treble_lift = 1 - smooth_level((upper - peak - threshold) / threshold);
     }
     /* Wait for sustained notes but release on the first broad attack.
      * Only a persistent stereo split can change the width or reflections. */
@@ -554,7 +568,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         } else
             b->width_power = squared;
         float lift = 1 + lift_limit * onset_gain *
-                         (j < 4 ? 1.09f : j < 13 ? .94f : .66f - .26f * attack);
+                         (j < 4 ? 1.09f : j < TREBLE ? .94f : (.66f - .26f * attack) * treble_lift);
         /* Stabilise the pan correction and both uses of the projection
          * without withholding the attack of a note in another band. */
         if (v->separated > steady) steady = v->separated;
