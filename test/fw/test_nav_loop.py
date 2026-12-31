@@ -2424,6 +2424,63 @@ def test_a_touch_shows_the_selection_again_as_it_lifts(fw, stock_bytes, st, lit,
     assert st('touch_mode').value == (not relit)
 
 
+def test_a_touch_landing_before_the_selection_is_back_shows_it_as_it_lifts(fw, stock_bytes, st):
+    ui, _ = list_ui(fw)
+    keys = Input(fw, stock_bytes, ui)
+    hide = fw.fn('navigation__hide_outline', None)  # ringnav_touch's
+    keys(O['EVT_POINTER_FIRST'], 0), hide(), keys(O['EVT_POINTER_UP_BEFORE'] - 1, 0, 10)
+    assert ui.due('untouch') and st('touch_mode').value == 1
+    keys(O['EVT_POINTER_FIRST'], 0, 5), hide()
+    assert not ui.due('untouch')
+    keys(O['EVT_POINTER_UP_BEFORE'] - 1, 0, 10)
+    for t in ui.due('untouch'):
+        ui.fire(timer=t)
+    assert st('touch_mode').value == 0
+
+
+def warning(fw, stock_bytes):
+    """Input on a screen lit at 42; seconds(n) is stock's countdown at n and the UI pass after it,
+    panel() the levels set."""
+    keys = Input(fw, stock_bytes)
+    fw.var('g_lightness', C.c_ubyte).value = 42
+    left, poll = fw.var('fw_ctx_g_backlight_time', C.c_int), fw.fn('dim_poll', None)
+
+    def seconds(n):
+        left.value = n
+        poll()
+
+    return keys, seconds, lambda: [a[0] for _, a in fw.calls('toolSetBackLight')]
+
+
+def test_a_touch_on_a_screen_just_gone_dark_goes_to_stock(fw, stock_bytes):
+    keys, seconds, panel = warning(fw, stock_bytes)
+    seconds(2)
+    fw.var('g_backlight_status', C.c_ubyte).value = 0  # stock's timeout, before the next UI pass
+    keys(O['EVT_POINTER_FIRST'], 0), keys(O['EVT_POINTER_UP_BEFORE'] - 1, 0, 10)
+    assert keys.stock == [(O['EVT_POINTER_FIRST'], 0), (O['EVT_POINTER_UP_BEFORE'] - 1, 0)]
+    assert panel() == [1] and not fw.calls('reset_poweroptions_timer')
+
+
+def test_a_finger_down_before_the_warning_lifts_without_waking_the_panel(fw, stock_bytes):
+    keys, seconds, panel = warning(fw, stock_bytes)
+    seconds(10)
+    keys(O['EVT_POINTER_FIRST'], 0)
+    seconds(3)
+    keys(O['EVT_POINTER_UP_BEFORE'] - 1, 0, 10)
+    assert keys.stock == [(O['EVT_POINTER_FIRST'], 0), (O['EVT_POINTER_UP_BEFORE'] - 1, 0)]
+    assert panel() == [1] and not fw.calls('reset_poweroptions_timer')
+    seconds(15)  # stock's countdown starting over
+    assert panel() == [1, 43]
+
+
+def test_a_button_pressed_while_the_waking_finger_is_down_still_acts(fw, stock_bytes):
+    keys, seconds, panel = warning(fw, stock_bytes)
+    seconds(2)
+    keys(O['EVT_POINTER_FIRST'], 0), keys(DOWN, KEY_PLAY, 10), keys(UP, KEY_PLAY, 10)
+    keys(O['EVT_POINTER_UP_BEFORE'] - 1, 0, 10)
+    assert keys.stock == [(DOWN, KEY_PLAY), (UP, KEY_PLAY)] and panel() == [1, 43]
+
+
 def test_a_card_game_takes_its_keys_but_not_the_musics(fw, stock_bytes):
     keys = Input(fw, stock_bytes)
     fw.var('addon__gm', C.c_int).value = 78
