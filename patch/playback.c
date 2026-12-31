@@ -2273,26 +2273,38 @@ static int restore_rows(snapshot *h, int list, void *q, unsigned *map, const uns
                         const unsigned *rowids, const char **paths, unsigned limit, void *f,
                         unsigned char *p, unsigned left) {
     if (!limit) return 0;
-    unsigned kept = 0;
+    unsigned kept = 0, available = f ? 0 : left;
     unsigned char *batch = p;
     for (unsigned first = 0; first < h->n; first += limit) {
         unsigned count = h->n - first;
         if (count > limit) count = limit;
-        if (f) p = batch;
+        unsigned char *start = p;
         int by_id = 0;
         for (unsigned i = 0; i < count; ++i) {
             track_header id;
-            if (left < sizeof id || (f && fread(p, sizeof id, 1, f) != 1)) return 0;
+            if (left < sizeof id) return 0;
+            if (available < SNAP_TRACK_MAX && available < left) {
+                /* Keep this batch's paths and any partial record together. A full buffer
+                 * holds at least limit records, so this batch needs at most one refill. */
+                unsigned used = (unsigned)(p - start);
+                unsigned want = limit * SNAP_TRACK_MAX - used;
+                if (want > left) want = left;
+                memmove(batch, start, used + available);
+                for (unsigned j = 0; j < i; ++j) paths[j] -= start - batch;
+                p = batch + used;
+                if (fread(p + available, want - available, 1, f) != 1) return 0;
+                available = want;
+            }
             memcpy(&id, p, sizeof id);
             p += sizeof id;
             unsigned len = id.len;
-            if (len < 2 || len > SNAP_PATH_MAX || len > left - sizeof id ||
-                (f && fread(p, len, 1, f) != 1) || p[len - 1] ||
+            if (len < 2 || len > SNAP_PATH_MAX || len > left - sizeof id || p[len - 1] ||
                 strlen((const char *)p) != len - 1 || id.start > 0x7fffffff || id.end > 0x7fffffff)
                 return 0;
             paths[i] = (const char *)p;
             p += len;
             left -= sizeof id + len;
+            available -= sizeof id + len;
             if (rowids && (int)rowids[first + i] > 0) by_id = 1;
         }
         if (first + count == h->n && left) return 0;
@@ -2369,15 +2381,15 @@ static int restore_snapshot(void *out, remembered *back) {
         memcpy(buf, &raw, header_size);
         ((snapshot *)buf)->checksum = 0;
         ok = fread(buf + header_size, base + room - header_size, 1, f) == 1;
-        unsigned hash = hash_bytes(FNV_SEED, buf, base + room);
+        unsigned hash = ok ? hash_bytes(FNV_SEED, buf, base + room) : 0;
         for (unsigned at = base + room; ok && at < h.size; at += room) {
             unsigned len = h.size - at;
             if (len > room) len = room;
             ok = fread(buf + base, len, 1, f) == 1;
-            hash = hash_bytes(hash, buf + base, len);
+            if (ok) hash = hash_bytes(hash, buf + base, len);
         }
         unsigned char extra;
-        ok = ok && !fread(&extra, 1, 1, f) && hash == h.checksum;
+        ok = ok && !fread(&extra, 1, 1, f) && !ferror(f) && hash == h.checksum;
     } else
         ok = 0;
     if (ok && base + room < h.size)

@@ -3151,6 +3151,18 @@ def test_home_transfers_a_large_restored_queue_one_owned_row_at_a_time(fw, playe
     assert not rows.live()
 
 
+def queue_reads(saved):
+    reads = []
+
+    def read(out, size, count, f, *_):
+        if saved.disk.open[f][0] == QUEUE_FILE:
+            reads.append(size * count)
+        return saved.disk.fread(out, size, count, f)
+
+    saved.fw.mock('fw_fread', read)
+    return reads
+
+
 def test_a_snapshot_larger_than_the_path_buffer_is_read_and_written_in_pieces(fw, saved):
     song = saved.song(b'/m/' + b'x' * 1020)
     saved.load([song] * 999, 1)
@@ -3160,7 +3172,9 @@ def test_a_snapshot_larger_than_the_path_buffer_is_read_and_written_in_pieces(fw
     saved.save()
     body = saved.queue_file()
     assert len(body) > 999 * 1036
+    reads = queue_reads(saved)
     assert restore(saved) == 1 and saved.deques[saved.handle] == [song] * 1000
+    assert len(reads) <= 7  # two header reads, two passes of two chunks each, one EOF check
     saved.disk.fail_rename = True
     queue_insert(fw, saved, [song], 0)
     saved.save()
@@ -3168,6 +3182,31 @@ def test_a_snapshot_larger_than_the_path_buffer_is_read_and_written_in_pieces(fw
     assert QUEUE_FILE + '.tmp' not in saved.disk.files
     saved.disk.files[QUEUE_FILE] = body[:-1] + b'!'
     assert restore(saved) == -7 and not saved.disk.open
+
+
+def test_a_short_read_after_rewinding_discards_the_first_batch(fw, saved):
+    song = saved.song(b'/m/' + b'x' * 1020)
+    saved.load([song] * 1000, 1)
+    saved.mcl.type, saved.s.added = LIBRARY, 1
+    saved.deques[saved.library][:] = [song]
+    saved.checkpoint()
+    data = saved.queue_file()
+
+    def rewind(f, offset, whence, *_):
+        saved.disk.files[QUEUE_FILE] = data[:-1]
+        return saved.disk.fseek(f, offset, whence)
+
+    fw.mock('fw_fseek', rewind)
+    assert restore(saved) == -7
+    assert fw.calls('stock_dbquery_trampoline') and not saved.deques[saved.out] and not saved.disk.open
+
+
+def test_an_io_error_on_the_queue_eof_check_stops_before_lookup(fw, saved):
+    full_queue(saved)
+    saved.checkpoint()
+    fw.mock('fw_ferror', lambda *_: 1)
+    assert restore(saved) == -7
+    assert not fw.calls('stock_dbquery_trampoline') and not saved.disk.open
 
 
 def test_a_streamed_snapshot_checks_the_paths_again_before_replacing_the_file(fw, saved):
@@ -3226,7 +3265,9 @@ class TestSnapshotMemory(faults.NoRoom):
         assert saved.queue_file() == data and not saved.s.save_failed
         assert faults.failed(fw) == 1 and faults.held(fw) == held
         saved.deques[saved.library][:] = [short, long]
+        reads = queue_reads(saved)
         assert restore(saved) == n - 2 and saved.deques[saved.handle] == rows
+        assert len(reads) <= 3 + 9 + 16  # header and EOF, nine checksum chunks, at most one refill per batch
         assert faults.failed(fw) == 2 and not saved.disk.open
 
 
