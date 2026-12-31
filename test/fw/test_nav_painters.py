@@ -3512,7 +3512,9 @@ def test_a_quote_in_a_tag_or_path_is_doubled(fw, song_row):
     assert "songer='Guns N'' Roses'" in sql and "filename='It''s.flac'" in sql and "fileurl='/mnt/mmc/It''s.flac'" in sql
 
 
-@pytest.mark.parametrize('title, initial', [(b'abc', 'A'), (b'  zed', 'Z'), (b'9 Lives', '*'), (b'!Hey', '#'), (b'', 'N'), (b'(null)', 'N')])
+@pytest.mark.parametrize('title, initial', [
+    (b'abc', 'A'), (b'  zed', 'Z'), (b'9 Lives', '*'), (b'!Hey', '#'), (b'', 'N'), (b'(null)', 'N'), ('été'.encode(), '#'),
+    (b'@Home', '#')])
 def test_the_initial_is_the_titles_else_the_file_names(fw, song_row, title, initial):
     scan = Scan(fw, name=title)
     scan.refresh(song_row(b'name.flac', b'/mnt/mmc/name.flac'), b'songtable', 0)
@@ -3523,6 +3525,12 @@ def test_the_initial_is_the_titles_else_the_file_names(fw, song_row, title, init
 def test_a_file_without_readable_tags_keeps_the_old_ones(fw, song_row, readable, info):
     scan = Scan(fw, readable=readable, info=info)
     assert scan.refresh(song_row(b'a.flac', b'/mnt/mmc/a.flac'), b'songtable', 0) == 1 and not scan.sql
+
+
+def test_a_file_with_only_an_artist_is_tagged_and_updates_its_row(fw, song_row):
+    scan = Scan(fw, album=b'', name=b'')
+    assert scan.refresh(song_row(b'a.flac', b'/mnt/mmc/a.flac'), b'songtable', 0) == 1
+    assert "set album='',songer='Band'," in scan.sql[1] and len(fw.calls('taglib_file_tag')) == 1  # no second look
 
 
 def test_a_statement_that_wont_fit_is_never_run(fw, song_row):
@@ -3638,6 +3646,15 @@ def test_an_oversized_ogg_header_is_read_field_by_field(fw, a):
     assert not fw.calls('stock_music_info_trampoline')
 
 
+@pytest.mark.parametrize('tag, untagged', [(b'ARTIST=Band', 0), (b'COMPOSER=Writer', 1)])
+def test_an_oversized_ogg_header_with_only_an_artist_is_tagged(fw, tag, untagged):
+    Files(fw, {'/mnt/mmc/a.opus': opus(b'OpusTags' + comments(tag, BIG))})
+    fix_id3(fw)
+    info = (C.c_char * 0x698)()
+    assert fw.fn('ringnav_music_info', C.c_int, C.c_int, C.c_void_p, C.c_char_p)(1, info, b'/mnt/mmc/a.opus') == 1
+    assert fw.var('library_scan__untagged', C.c_int).value == untagged
+
+
 def test_a_small_ogg_header_is_taglibs(fw):
     Files(fw, {'/mnt/mmc/a.opus': opus(b'OpusTags' + comments(b'TITLE=Song'))})
     fw.mock('stock_music_info_trampoline', lambda *_: 1)
@@ -3683,8 +3700,11 @@ def card_info(out):
     return 1
 
 
-def id3_path(fw, path):
+def id3_path(fw, path, sheet=()):
+    """sheet: the tags a CUE sheet gave, each its place past ID3_ALBUM and its text."""
     id3 = (C.c_char * 0xa84)()
+    for at, text in sheet:
+        C.memmove(C.addressof(id3) + O['ID3_ALBUM'] + at, text + b'\0', len(text) + 1)
     fw.fn('ringnav_id3_path', C.c_void_p, C.c_void_p, C.c_char_p)(id3, path)
     return id3
 
@@ -3700,8 +3720,27 @@ def test_a_card_apps_song_takes_its_files_tags_as_it_starts(fw, playing):
     assert C.string_at(id3) == C.string_at(path)
 
 
-@pytest.mark.parametrize('case', ['album', 'folder', 'other', 'off card'])
-def test_a_song_that_has_its_tags_or_isnt_a_card_apps_is_left(fw, playing, low, mcl, case):
+def test_a_card_apps_song_with_an_empty_album_takes_its_files_tags(fw, playing, low):
+    """The file gives no title: this host's 8-byte read of the old one would take in the album's pointer."""
+    record, path = playing
+    struct.pack_into('<I', record, O['REC_ALBUM'], low(b''))
+    fw.mock('toolsGetMusicInfo', lambda a, out, *_: C.memmove(out + 0x100, b'Band\0', 5) and 1)
+    id3_path(fw, C.string_at(path))
+    assert C.string_at(struct.unpack_from('<Q', record, O['REC_ARTIST'])[0]) == b'Band'
+
+
+@pytest.mark.parametrize('disc, track', [(0, 4), (2, 0)])
+def test_a_card_apps_song_keeps_a_number_its_file_lacks(fw, playing, disc, track):
+    record, path = playing
+    struct.pack_into('<ii', record, O['REC_TRACK'], 9, 3)
+    numbers = struct.pack('<ii', disc, track)
+    fw.mock('toolsGetMusicInfo', lambda a, out, *_: card_info(out) and C.memmove(out + 0x684, numbers, 8) and 1)
+    id3_path(fw, C.string_at(path))
+    assert struct.unpack_from('<ii', record, O['REC_TRACK']) == (track or 9, disc or 3)
+
+
+@pytest.mark.parametrize('case', ['album', 'folder', 'other', 'off card', 'unreadable'])
+def test_a_song_that_has_its_tags_cant_be_read_or_isnt_a_card_apps_is_left(fw, playing, low, mcl, case):
     record, path = playing
     if case == 'album':
         struct.pack_into('<I', record, O['REC_ALBUM'], low(b'Record'))
@@ -3709,8 +3748,27 @@ def test_a_song_that_has_its_tags_or_isnt_a_card_apps_is_left(fw, playing, low, 
         mcl.type = 1  # stock parses a folder play's file itself
     elif case == 'off card':
         struct.pack_into('<I', record, O['REC_PATH'], low(b'/mnt/usb/a.flac'))
+    elif case == 'unreadable':
+        fw.mock('toolsGetMusicInfo', lambda a, out, *_: card_info(out) and 0)
     id3_path(fw, b'/mnt/usb/a.flac' if case == 'off card' else C.string_at(path) + (b'x' if case == 'other' else b''))
     assert struct.unpack_from('<I', record, O['REC_TITLE'])[0] == 0 and struct.unpack_from('<i', record, O['REC_TRACK'])[0] == 0
+
+
+@pytest.mark.parametrize('readable', [1, 0])
+@pytest.mark.parametrize('lacks', [0, 0x100, O['MUSIC_INFO_ALBUM_ARTIST']], ids=['album', 'artist', 'album artist'])
+def test_a_cue_track_takes_the_tag_its_sheet_lacks_from_a_readable_file(fw, playing, lacks, readable):
+    tags = {0: b' Record', 0x100: b' Band', O['MUSIC_INFO_ALBUM_ARTIST']: b' The Band'}
+
+    def info(a, out, *_):
+        for at, text in tags.items():
+            C.memmove(out + at, text + b'\0', len(text) + 1)
+        return readable
+    fw.mock('mclGetCueFlag', lambda *_: 1)
+    fw.mock('toolsGetMusicInfo', info)
+    fw.mock('toolsTrimLeft', lambda s, *_: Scan.trim(s, bytes.lstrip))
+    id3 = id3_path(fw, b'/mnt/mmc/a.flac', [(at, b'Sheet') for at in tags if at != lacks])
+    want = {at: b'Sheet' for at in tags} | {lacks: tags[lacks].lstrip() if readable else b''}
+    assert {at: C.string_at(C.addressof(id3) + O['ID3_ALBUM'] + at) for at in tags} == want
 
 
 # The paused seek, and Bluetooth's start on connect.
