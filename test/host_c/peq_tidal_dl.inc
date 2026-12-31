@@ -116,6 +116,8 @@ static void list(int total, int offset, int fail, int reopen) {
 static void headset_manual(void) {}
 static int card_space(const char *d) { return 1; }
 static int stream_cache(void) { return 2; }
+void stock_tidal_open_trampoline(void) {}
+int stock_tidal_collection_trampoline(void) { return 0; }
 int stock_tidal_trampoline(const char *u) { return 0; }
 int stock_tidaltrack_trampoline(void *a, void *b, void *c, void *d) { return 0; }
 static int __xstat(int v, const char *p, unsigned *st) {

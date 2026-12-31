@@ -20,6 +20,7 @@
   - When you switch **At a Glance** to the picture or large clock, the cover and title no longer flash over it when the song changes.
   - An online cover over 16 MB is not loaded. One sent over **DLNA** could fill the Q2's memory.
   - **At a Glance** now shows the Arabic unlock prompt with joined letters in the correct reading order.
+  - Opening a **Tidal** list while the one before it still loads no longer mixes their songs.
 - **2.1.5**:
   - **Diamond Sound Engine (DSE)**
     - In [**Playback → DSE**](https://diamondbond.github.io/q2-pod/guide/#dse), **Presets** replaces **Room**. Choose **Presets → Off** to use **Smart Width**, **Dynamics** and **Spectral Contrast** without a room. If you had **Room** set to **Off**, it stays off.
