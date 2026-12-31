@@ -3024,6 +3024,162 @@ def test_a_touch_that_began_on_another_page_holds_nothing(fw, ui, mcl, st):
     assert st.lyric_held == 0 and lyr.settle() == centre(7)
 
 
+def test_a_drag_that_swipes_to_another_page_before_lifting_holds_nothing(fw, ui, mcl, st):
+    theme(fw, st, CLASSIC)
+    lyr = Lyrics(fw, ui, mcl, st, sec=35)
+    at = lyr.settle()
+    lyr.pressed = 1
+    lyr.poll(1)
+    lyr.scroll(at + 70)  # the finger moved them
+    ui.ints[lyr.slide, b'value'] = 2  # and swiped on to the info page
+    lyr.poll(1)
+    lyr.pressed = 0
+    lyr.poll(1)
+    assert st.lyric_held == 0
+    ui.ints[lyr.slide, b'value'] = 1
+    lyr.sec = 75
+    assert lyr.settle() == centre(7)
+
+
+def test_lyrics_moved_with_nothing_holding_them_glide_back_to_the_playing_line(fw, ui, mcl, st):
+    theme(fw, st, CLASSIC)
+    lyr = Lyrics(fw, ui, mcl, st, sec=35)
+    lyr.settle()
+    lyr.scroll(0)  # as a relayout's clamp moves them
+    assert 0 < lyr.poll(1)[0] < centre(3)  # gliding, no jump
+    assert lyr.settle() == centre(3)
+
+
+def test_stocks_follow_leaves_the_pages_own_rows_alone(fw, ui, mcl, st):
+    theme(fw, st, CLASSIC)
+    lyr = Lyrics(fw, ui, mcl, st, sec=35)
+    home = lyr.settle()
+    scrolls = len(fw.calls('scroll_view_scroll_to'))
+    follow = fw.fn('ringnav_lyric_follow', C.c_int, C.c_void_p, C.c_int, C.c_int, C.c_int)
+    assert follow(lyr.lrc, 0, 60, 300) == 0
+    assert len(fw.calls('scroll_view_scroll_to')) == scrolls and st.lyric_glide == 0 and lyr.y() == home
+
+
+@pytest.mark.parametrize('where', ['shown', 'dark', 'covered', 'animating'])
+def test_stocks_follow_glides_stocks_rows_only_while_the_page_shows(fw, ui, mcl, st, where):
+    theme(fw, st, CLASSIC)
+    lyr = Lyrics(fw, ui, mcl, st, sec=35)
+    ui.widget(lyr.lrc, 'row12', 0, 0, 225, 20)  # stock rebuilt its rows: they are no longer the page's
+    lyr.poll(1)
+    if where == 'dark':
+        fw.var('g_backlight_status', C.c_ubyte).value = 0
+    elif where == 'covered':
+        ui.top = window(ui, 'volume_page')
+    elif where == 'animating':
+        lyr.animating = 1
+    before = len(fw.calls('scroll_view_scroll_to'))
+    follow = fw.fn('ringnav_lyric_follow', C.c_int, C.c_void_p, C.c_int, C.c_int, C.c_int)
+    follow(lyr.lrc, 0, 60, 300)
+    scrolls = [args[:4] for _, args in fw.calls('scroll_view_scroll_to')][before:]
+    if where == 'shown':
+        assert scrolls == [] and st.lyric_glide == 1 and lyr.settle() == 60
+    else:  # stock's own scroll
+        assert scrolls == [(lyr.lrc, 0, 60, 300)] and st.lyric_glide == 0
+
+
+def test_a_wheel_let_go_between_two_rows_settles_on_the_nearest_rows_top(fw, ui, mcl, st, wheel):
+    theme(fw, st, CLASSIC)
+    lyr = Lyrics(fw, ui, mcl, st, sec=35)
+    lyr.settle()
+    travel, held = wheel
+    tick = O['WHEEL_TICK_UNITS']
+    travel.value, held.value = -(O['LYRIC_PUSH_DETENTS'] * tick + tick // 2), 1  # past a push, and half a line more
+    lyr.poll(1)
+    at, tops = lyr.settle(), [ui.box(r)[1] for r in lyr.rows]
+    assert at not in tops and st.lyric_held == 1  # still held, the glide over, between two rows
+    held.value = 0
+    assert lyr.settle() == min(tops, key=lambda top: abs(top - at))
+
+
+@pytest.mark.parametrize('late, taken', [(0, 1), (1, 0)], ids=['together', 'apart'])
+def test_two_small_turns_take_the_lyrics_only_close_together(fw, ui, mcl, st, wheel, late, taken):
+    theme(fw, st, CLASSIC)
+    lyr = Lyrics(fw, ui, mcl, st, sec=35)
+    home = lyr.settle()
+    travel, held = wheel
+    turn = -(O['LYRIC_PUSH_DETENTS'] * O['WHEEL_TICK_UNITS'] * 2 // 3)  # two thirds of a push
+    travel.value, held.value = turn, 1
+    lyr.poll(1)
+    travel.value = turn
+    lyr.poll(1, ms=O['LYRIC_PUSH_MS'] + late)
+    at, nudged = lyr.settle(), home + O['BUMP_PX']
+    assert st.lyric_held == taken and (at > nudged if taken else at == nudged)
+
+
+def test_a_nudge_during_a_glide_nudges_from_where_the_glide_was_going(fw, ui, mcl, st, wheel):
+    theme(fw, st, CLASSIC)
+    lyr = Lyrics(fw, ui, mcl, st, sec=35)
+    lyr.settle()
+    lyr.sec = 75
+    assert lyr.poll(1)[0] < centre(7) and st.lyric_glide == 1  # still on the way
+    travel, held = wheel
+    travel.value, held.value = -(O['LYRIC_PUSH_DETENTS'] * O['WHEEL_TICK_UNITS'] // 3), 1
+    lyr.poll(1)
+    assert lyr.settle() == centre(7) + O['BUMP_PX'] and st.lyric_held == 0
+    held.value = 0
+    assert lyr.settle() == centre(7)
+
+
+def test_a_push_during_a_glide_goes_on_from_where_the_glide_was_going(fw, ui, mcl, st, wheel):
+    theme(fw, st, CLASSIC)
+    lyr = Lyrics(fw, ui, mcl, st, sec=35)
+    lyr.settle()
+    lyr.sec = 55
+    assert lyr.poll(1)[0] < centre(5) and st.lyric_glide == 1  # still on the way
+    travel, held = wheel
+    detents = O['LYRIC_PUSH_DETENTS']
+    travel.value, held.value = -detents * O['WHEEL_TICK_UNITS'], 1  # a push, no more
+    lyr.poll(1)
+    held.value = 0
+    assert lyr.settle() == centre(5) + detents * SLOT and st.lyric_held == 1
+
+
+def test_a_nudge_let_go_in_the_dark_starts_no_glide_and_is_home_once_lit(fw, ui, mcl, st, wheel):
+    theme(fw, st, CLASSIC)
+    lyr = Lyrics(fw, ui, mcl, st, sec=35)
+    home = lyr.settle()
+    travel, held = wheel
+    travel.value, held.value = -(O['LYRIC_PUSH_DETENTS'] * O['WHEEL_TICK_UNITS'] // 3), 1
+    lyr.poll(1)
+    nudged = lyr.settle()
+    assert nudged == home + O['BUMP_PX']
+    lit = fw.var('g_backlight_status', C.c_ubyte)
+    lit.value, held.value = 0, 0
+    assert lyr.poll(2) == [nudged] * 2 and st.lyric_glide == 0
+    lit.value = 1
+    assert lyr.settle() == home and st.lyric_held == 0
+
+
+def test_a_nudge_let_go_after_a_wheel_key_stays_on_the_keys_row(fw, ui, mcl, st, wheel):
+    theme(fw, st, CLASSIC)
+    lyr = Lyrics(fw, ui, mcl, st, sec=35)
+    home = lyr.settle()
+    travel, held = wheel
+    travel.value, held.value = -(O['LYRIC_PUSH_DETENTS'] * O['WHEEL_TICK_UNITS'] // 3), 1
+    lyr.poll(1)
+    nudged = lyr.settle()
+    assert nudged == home + O['BUMP_PX']
+    assert fw.fn('np_lyrics', C.c_int, C.c_uint)(KEY_NEXT) == 1  # a tick takes them, the nudge still held
+    held.value = 0
+    assert lyr.settle() == min(ui.box(r)[1] for r in lyr.rows if ui.box(r)[1] > nudged) and st.lyric_held == 1
+
+
+@pytest.mark.parametrize('missing', ['rows', 'lyrics'])
+def test_a_track_with_no_lyrics_leaves_the_wheel_to_the_volume(fw, ui, mcl, st, missing):
+    theme(fw, st, CLASSIC)
+    lyr = Lyrics(fw, ui, mcl, st, sec=35, lyrics=[] if missing == 'rows' else LINES)
+    if missing == 'lyrics':
+        fw.mock('mclGetLyricSize', lambda *_: 0)  # the player has none for this track
+    lyr.poll(1)
+    assert fw.var('wheel_raw', C.c_int).value == 0
+    assert fw.fn('np_lyrics', C.c_int, C.c_uint)(KEY_NEXT) == 0 and st.lyric_held == 0
+
+
 def test_a_swipe_away_and_back_keeps_the_hold_and_a_new_song_starts_at_the_top(fw, ui, mcl, st, wheel):
     theme(fw, st, CLASSIC)
     lyr = Lyrics(fw, ui, mcl, st, sec=35)
@@ -3119,6 +3275,17 @@ def test_centreds_tap_on_the_lyrics_takes_them_full_screen_and_back(fw, ui, mcl,
     assert ui.prop(lyr.col, b'style:normal:bg_color') == b'#00000000'
     restacks = [a[1] for _, a in fw.calls('widget_restack')]
     assert restacks == [len(ui.kids[lyr.win]), at]  # over all, then its own place again, under the bar
+
+
+def test_a_tap_on_the_lyrics_under_another_window_opens_no_full_screen(fw, ui, mcl, st):
+    theme(fw, st, CLASSIC)
+    lyr = Lyrics(fw, ui, mcl, st, sec=35)
+    ui.top = window(ui, 'volume_page')
+    tap_line(ui, lyr, 100)
+    assert st.np_full == 0
+    ui.top = lyr.win
+    tap_line(ui, lyr, 100)  # the same tap with the page in front
+    assert st.np_full
 
 
 @pytest.mark.parametrize('look', [MINIMAL, CLASSIC, MODERN, COMPACT])
@@ -4031,6 +4198,16 @@ def test_classic_full_keyboard_letters_keep_their_own_label_and_colour(fw, st, u
     kb, cand, row = keyboard(fw, ui)
     text, down, lighter, px = label(paint_key(fw, ui, row, letter, letter, w=28))
     assert (text, down > 0, lighter) == (letter, True, True) and px < 27
+
+
+@pytest.mark.parametrize('name, text, px', [('6', 'мно', 22), ('2', 'абвг', 18), ('3', 'деёжз', 16), ('7', 'pqrs', 27)])
+def test_classic_keys_of_four_or_five_cyrillic_letters_are_drawn_smaller(fw, st, ui, name, text, px):
+    """Cyrillic is drawn in the fallback face, four or five letters smaller than three so they fit; four Latin ones
+    keep a letter's size."""
+    theme(fw, st, CLASSIC)
+    kb, cand, row = keyboard(fw, ui)
+    drawn, _, _, size = label(paint_key(fw, ui, row, name, text, w=68, h=60))
+    assert (drawn, size) == (text, px)
 
 
 def test_a_pinyin_letter_key_paints_as_a_letter(fw, st, ui):
