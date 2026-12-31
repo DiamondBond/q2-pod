@@ -2580,6 +2580,7 @@ An AP's Transition Disable makes its network SAE only, with frame protection req
 
 - A request's body ends at 2,048,000 bytes, the size the library is set to but never compared with. The connection is closed.
 - An XML text with a `DOCTYPE` is refused: SOAP, DIDL-Lite and UPnP's events have none. A list of entities could take a thread's whole stack.
+- The text printed for each QPlay track, and for the reply that lists them, is freed. Stock kept every one.
 - Stock could copy past the closing quote of a JSON string with an incomplete Unicode escape. The reader now keeps the text after `\u`. It skips a complete `\u0000` as stock does. It rejects a trailing backslash.
 - Song metadata without an `<item>` is refused, and an item without a `<res>` has no length.
 - A QPlay track's field that is missing, or that is no text, is left empty. A number that is missing or out of range is what `strtol` gives.
@@ -2594,6 +2595,8 @@ Stock's `on_wm_idle_status` polls the DLNA receiver through `dmr_mainscheduling`
 An address can disappear after the lookup too. On disconnect, `dmrStopService` calls `libdmr.so`'s `stopRenderer`, which waits for the receiver thread to exit. That wait can outlast the [watchdog](#watchdog). A stall in stock's join shows the returns `0x511378`, `0x514df4` and `0x4f4b48` in order.
 
 Only the disconnect call (`0x514dec`) goes to `dlna_disconnect` in `patch/netservice.c`. Stock clears `dmr_serverflag` so playback stops sending notifications. Then `ringnav_dmr_poll` starts a worker to stop the receiver, retrying on the next poll if thread creation fails. It skips DLNA polls until the worker returns. Stock then checks the current link and the user's DLNA switch again. Turning DLNA off, Standby and power-off keep their own stop paths. If the receiver never exits, DLNA stays unavailable until restart.
+
+**Its messages.** Stock's receiver copies the address, metadata or queue name of each request and hands the copies to `dlnaRenderAddMessage` (`0x513670`). The queue makes copies of its own, and nobody freed the first. `ringnav_dmr_message` frees them once the message is queued. `ringnav_dmr_track` does the same for the nine texts of each track that `dmrActionGetTracksInfoQPlayQueue` lists (`0x513108`). A removal no longer copies the queue's name (`0x513e60`), as nothing read the copy.
 
 **QPlay's queue.** Stock checks where QPlay's InsertTracks and RemoveTracks point when the request comes, and changes the queue when a later poll takes the request, one a poll, after those before it. `dmr_mainscheduling`'s calls of `dmrRenderQplayQueueInsert` (`0x5155bc`) and `dmrRenderQplayQueueRemoveRange` (`0x515594`) go to `ringnav_qplay_insert` and `ringnav_qplay_remove` (`patch/netservice.c`), which check it against the queue as it is then: libcstl writes wherever the place leads.
 

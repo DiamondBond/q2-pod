@@ -55,6 +55,20 @@ void ringnav_qplay_remove(int start, int end) {
     if (start < end) dmrRenderQplayQueueRemoveRange(start, end);
 }
 
+/* A DLNA message (a kind, a number and two texts, 0 for none) and a listed QPlay track (nine texts,
+ * then numbers): the queue and the list keep copies of their own. The texts made for the call
+ * belonged to nobody after it, so a controller used up memory with every request. */
+extern void stock_dmr_message_trampoline(int kind, int number, char *first, char *second);
+void ringnav_dmr_message(int kind, int number, char *first, char *second) {
+    stock_dmr_message_trampoline(kind, number, first, second);
+    free(first);
+    free(second);
+}
+void ringnav_dmr_track(void *list, char **track) {
+    _deque_push_back(list, track);
+    for (int i = 0; i < 9; ++i) free(track[i]);
+}
+
 /* Automatic Uploads: [SCROBBLE] AUTO (scrobble_ui.c's scrobble_auto). The switch reads the file
  * after each write, so it shows what was saved. */
 static void auto_text(widget_t *label) {

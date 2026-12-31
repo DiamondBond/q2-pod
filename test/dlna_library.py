@@ -23,13 +23,18 @@ struct track { struct str text[9]; int hq, sq; };
 #define FN(at, ret, ...) ((ret (*)(__VA_ARGS__))(base + at))
 static struct { unsigned char *p; unsigned n; } made[256];
 static unsigned count;
+static int live;  // blocks cJSON has not freed
 static void *guarded(unsigned n) {  // cJSON's malloc, with bytes after the block that nothing may write
-    unsigned char *p = malloc(n + GUARD);
+    unsigned char *p = malloc(8 + n + GUARD) + 8;
+    ((unsigned *)p)[-2] = GUARD;  // not freed yet
     for (unsigned i = 0; i < n + GUARD; i++) p[i] = 0xa5;
     if (count < 256) made[count].p = p, made[count++].n = n;
+    live++;
     return p;
 }
-static void kept(void *p) { (void)p; }  // cJSON's free: a freed block's guard would be written by its next user
+static void kept(void *p) {  // cJSON's free: a freed block's guard would be written by its next user
+    if (p && ((unsigned *)p)[-2] == GUARD) ((unsigned *)p)[-2] = 0, live--;
+}
 static int whole(void) {
     for (unsigned i = 0; i < count; i++)
         for (unsigned k = 0; k < GUARD; k++)
@@ -61,7 +66,7 @@ int main(int argc, char **argv) {
         for (unsigned k = 0; k < n;) k += read(fd, p + k, n - k);
         p[n] = 0;
         struct str s = string(p, n);
-        count = 0;
+        count = live = 0;
         printf("\n=%c", head[0]);
         if (head[0] == 'J') {  // cJSON_Parse
             void **item = FN(0xecf44, void **, char *)(p);
@@ -72,8 +77,14 @@ int main(int argc, char **argv) {
             void *parser[2] = { &s, list };
             number(FN(0xf0e08, int, void *, int)(parser, 0));
             number(whole());
+            number(live);
+            struct str reply = string(malloc(1 << 16), 0), had = reply;
+            *(unsigned *)reply.s = (1 << 16) - 1;  // it has room already, which it keeps
+            number(FN(0xf1584, int, void *, void *)(list, &reply));  // the reply that lists them
+            number(live + (reply.p != had.p));
+            hex(reply.p, reply.n);
             for (struct track *t = list[0]; t < list[1]; t++)
-                for (int i = 1; i < 9; i++) hex(t->text[i].p, t->text[i].n);
+                for (int i = 0; i < 9; i++) hex(t->text[i].p, t->text[i].n);
         } else if (head[0] == 'I') {  // std::stoi
             number(FN(0xa1ff0, int, struct str *, unsigned *, int)(&s, 0, 10));
         } else if (head[0] == 'Q') {  // queryvalues_cb: the text is KEY or KEY=VALUE, the pairs a std::map
@@ -148,15 +159,31 @@ def cases():
         yield f'metadata {kind}, a container alone', kind, didl('<container id="1"><dc:title>x</dc:title></container>').encode(), none
         yield f'metadata {kind}, a DOCTYPE', kind, full.replace('?>', '?><!DOCTYPE a [<!ENTITY b "x">]>', 1).encode(), none
     track = {k: f'{k} é' for k in FIELDS} | {'trackURIs': ['http://192.0.2.1/a.flac', 'http://192.0.2.1/b.flac'], 'HQ': 1}
-    texts = lambda t: tuple(v[0] if isinstance(v := t.get(k, ''), list) else v if isinstance(v, str) else '' for k in FIELDS)
-    T = lambda name, *tracks: (f'tracks, {name}', 'T', json.dumps({'TracksMetaData': list(tracks)}).encode(), ('1', '1', *[x for t in tracks for x in texts(t)]))
+
+    def texts(t):
+        """Its fields: a list's first, and none for one that is missing or no text."""
+        values = [v[0] if isinstance(v, list) else v for v in (t.get(k) for k in FIELDS)]
+        return [v if isinstance(v, str) else '' for v in values]
+
+    def printed(x, tabs=1):
+        """JSON as the library prints it."""
+        if isinstance(x, list): return '[' + ', '.join(printed(v, tabs + 1) for v in x) + ']'
+        if not isinstance(x, dict): return json.dumps(x, ensure_ascii=False)
+        return '{\n' + ',\n'.join('\t'*tabs + f'"{k}":\t' + printed(v, tabs + 1) for k, v in x.items()) + ('\n' if x else '') + '\t'*(tabs - 1 if x else tabs - 2) + '}'
+
+    def reply(tracks):
+        """The reply that lists them: each track's texts, with one address."""
+        listed = [dict(zip(FIELDS, texts(t))) | {'HQ': False, 'SQ': False} for t in tracks]
+        return printed({'TracksMetaData': [t | {'trackURIs': [t['trackURIs']]} for t in listed]})
+
+    T = lambda name, *tracks: (f'tracks, {name}', 'T', json.dumps({'TracksMetaData': list(tracks)}).encode(),
+                               ('1', '1', '0', '1', '0', reply(tracks), *[x for t in tracks for x in (printed(t), *texts(t))]))
     yield T('two', track, track | {'title': '歌'})
     yield T('none')
     for k in FIELDS:
         yield T(f'no {k}', {a: v for a, v in track.items() if a != k}, track)
         for wrong in ([5],) if k == 'trackURIs' else (5, None, {}):
-            name, letter, text, want = T(f'{k} as {json.dumps(wrong)}', track | {k: wrong}, track)
-            yield name, letter, text, ('1', '1', *texts({**track, k: ''}), *texts(track))
+            yield T(f'{k} as {json.dumps(wrong)}', track | {k: wrong}, track)
 
 
 def driver(build, root, work):
@@ -192,7 +219,7 @@ def answers(exe, root, work, cs):
 
 def shown(kind, fields):
     """An answer's fields, its text from hex."""
-    numbers = {'J': 2, 'T': 2, 'Q': 2, 'B': 3}.get(kind, 1)
+    numbers = {'J': 2, 'T': 5, 'Q': 2, 'B': 3}.get(kind, 1)
     return *fields[:numbers], *[bytes.fromhex(f).decode('utf-8', 'replace') for f in fields[numbers:]]
 
 

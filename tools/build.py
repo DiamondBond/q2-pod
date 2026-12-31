@@ -160,6 +160,8 @@ HOOKS = {
     'systemset_netservice_page_init': (0x4cd60c, 'ringnav_netservice', 'netservice'),
     # Network Services: on link loss, join the DLNA receiver off the UI thread (netservice.c).
     'dmr_mainscheduling': (0x514bb4, 'ringnav_dmr_poll', 'dmr_poll'),
+    # Its messages: the queue copies both texts, so the sender's go (netservice.c)
+    'dlnaRenderAddMessage': (0x513670, 'ringnav_dmr_message', 'dmr_message'),
     # Lock screen (patch/lockscreen.c): the built-in wallpapers in the picture list, the Lock screen
     # page's Clock row and the built-ins' thumbnails, and the lock window's wallpaper and Large clock
     'get_screensaver_image': (0x509144, 'lockscreen_images', 'saverlist'),
@@ -1261,6 +1263,9 @@ CARD_UMOUNTS = (0x505e5c, 0x546b48)
 # dmr_mainscheduling's bal of dmrRenderQplayQueueInsert(start) and dmrRenderQplayQueueRemoveRange(start, end), as the UI thread takes a
 # QPlay request: netservice.c's, which check the place against the queue as it is then.
 QPLAY_INSERT, QPLAY_REMOVE = 0x5155bc, 0x515594
+# dmrActionGetTracksInfoQPlayQueue's _deque_push_back(list, track), a jalr: netservice.c's, which frees the track's texts, as the list has copies
+# of its own. And dmrActionRemoveQPlayQueue's copy of the queue's name, which nothing read: a branch goes past it.
+QPLAY_TRACK, QPLAY_NAME = 0x513108, 0x513e60
 # switch_wifitransport's toolsSystemd("thttpd -C /etc/thttpd.conf"), as the Wi-Fi transfer page opens, and its
 # system("killall -9 thttpd") as it closes: each jalr goes to system.c's ringnav_transfer_open or _close, the command
 # still in $a0 from the delay slot.
@@ -3090,6 +3095,7 @@ def compile_payload(out):  # pragma: no mutate block
         '--undefined=ringnav_baidu_poll', '--undefined=ringnav_tidal_poll', '--undefined=ringnav_tidal_url', '--undefined=addon_m3u_dir', '--undefined=ringnav_m3u_name', *[f'--undefined={e}' for e in sorted({e for e, *_ in ICONV_CMD_CALLS})], '--undefined=ringnav_playlist_add', f'--undefined={COVERINFO_CALL[2]}',
         '--undefined=ringnav_http_options',
         '--undefined=ringnav_qplay_insert', '--undefined=ringnav_qplay_remove',
+        '--undefined=ringnav_dmr_track',
         '--undefined=coverflow_player_cover', '--undefined=coverflow_grid_cover', '--undefined=coverflow_album_cover', '--undefined=coverflow_folder_cover', '--undefined=headset_bt_init',
         '--undefined=headset_status_register', '--undefined=headset_bt_autolink', '--undefined=headset_bt_service', '--undefined=headset_bt_receive', '--undefined=headset_pair_prompt', '--undefined=headset_pair_code', '--undefined=btmeta_refresh', '--undefined=ringnav_scan_subfolder', *[f'--undefined={guard[2]}' for guard in PNG_GUARDS],
         '--undefined=ringnav_transfer_open',
@@ -3330,6 +3336,22 @@ DLNA_REQUESTS = (
     # std::stoi: what strtol gives, where text without digits and a number out of range threw past every handler
     (0xa2228, 0x14620006, 0x10000006),  # bne $v1, $v0, 0xa2244 -> b 0xa2244
     (0xa229c, 0x10400006, 0x10000006),  # beqz $v0, 0xa22b8 -> b 0xa22b8
+    # QPlay's tracks, each printed as the track's first text, and the reply that lists them (0xf1584): the text cJSON printed goes straight into
+    # the string that keeps it, the track's made here and the caller's set, and is freed through cJSON's own free. Stock never freed it
+    (0xf1044, 0x00402025, 0x27c40078),  # move $a0, $v0 -> addiu $a0, $fp, 0x78
+    (0xf105c, 0x27c30060, 0x8f82801c),  # addiu $v1, $fp, 0x60 -> lw $v0, -0x7fe4($gp)
+    (0xf1060, 0x27c20078, 0x8c428e94),  # addiu $v0, $fp, 0x78 -> lw $v0, -0x716c($v0): cJSON_free
+    (0xf1064, 0x00602825, 0x8fc40054),  # move $a1, $v1 -> lw $a0, 0x54($fp)
+    (0xf1068, 0x00402025, 0),  # move $a0, $v0 -> nop
+    (0xf106c, 0x8f8287fc, 0),  # lw $v0, -0x7804($gp)   -> nop
+    (0xf1080, 0x27c20060, 0x10000005),  # addiu $v0, $fp, 0x60 -> b 0xf1098
+    (0xf1b5c, 0x00402025, 0x8fc4006c),  # move $a0, $v0 -> lw $a0, 0x6c($fp)
+    (0xf1b60, 0x8f82ba40, 0x8f82b99c),  # lw $v0, -0x45c0($gp)   -> lw $v0, -0x4664($gp)
+    (0xf1b74, 0x27c20034, 0x8f82801c),  # addiu $v0, $fp, 0x34 -> lw $v0, -0x7fe4($gp)
+    (0xf1b78, 0x00402825, 0x8c428e94),  # move $a1, $v0 -> lw $v0, -0x716c($v0)
+    (0xf1b7c, 0x8fc4006c, 0x02002025),  # lw $a0, 0x6c($fp) -> move $a0, $s0
+    (0xf1b80, 0x8f8287fc, 0),  # lw $v0, -0x7804($gp)   -> nop
+    (0xf1b94, 0x27c20034, 0x10000005),  # addiu $v0, $fp, 0x34 -> b 0xf1bac
     # QPlay's tracks: a field that is missing or is no text is left empty
     (0xf10dc, 0xafc20028, 0x00402025),  # sw $v0, 0x28($fp) -> move $a0, $v0
     (0xf10e4, 0x8fc40028, 0x10400014),  # lw $a0, 0x28($fp) -> beqz $v0, 0xf1138
@@ -4678,6 +4700,8 @@ def patch_demo(raw_demo, ps, syms, lw):  # pragma: no mutate block
                      lw['dmrStartService'], 0x0320f809, 0x02002025)
     for site, stock, name in ((QPLAY_INSERT, 'dmrRenderQplayQueueInsert', 'ringnav_qplay_insert'), (QPLAY_REMOVE, 'dmrRenderQplayQueueRemoveRange', 'ringnav_qplay_remove')):
         patch_word(patched, site, branch(0x04110000, site, syms[stock]), jal(ps[name]), "QPlay: a place in the queue as it is")
+    patch_word(patched, QPLAY_TRACK, 0x0320f809, jal(ps['ringnav_dmr_track']), "QPlay: a listed track's texts are freed")
+    patch_word(patched, QPLAY_NAME, 0x0320f809, 0x10000006, "QPlay: no copy of the queue's name")  # b 0x513e7c; its delay slot has the reply
     patch_word(patched, lost, branch(0x04110000, lost, syms['dmrStopService']), jal(ps['dlna_disconnect']),
                'DLNA disconnect waits for the receiver on a worker')
     for address in CARD_UMOUNTS:
