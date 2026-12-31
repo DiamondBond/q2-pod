@@ -3145,7 +3145,7 @@ SHAIRPORT = 'usr/bin/shairport'
 def patch_airplay_items(raw):
     """Stock's AirPlay receiver: no item of a sender's song information is longer than what was sent: tools/airplay_items.S."""
     check(sha(raw) == '9c8a98d65fd07467f5ded4c5a9b17146cd7299ad21c1a06137c6728eb960dc89', 'Unexpected AirPlay receiver')
-    start, end = 0x5044, 0x5090  # loaded at 0x400000
+    start, end = 0x5010, 0x5090  # loaded at 0x400000
     code = assemble('airplay_items', 0x400000+start, f'-DBASE={0x400000+start:#x}')[0]
     check(len(code) <= end-start, 'AirPlay item patch exceeds its slot')
     return raw[:start] + code.ljust(end-start, b'\0') + raw[end:]

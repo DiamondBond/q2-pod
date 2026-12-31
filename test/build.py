@@ -878,7 +878,10 @@ def airplay_items(program):
     assert run(*song, item(b'asal', b'')) == [b'Song', b'Arty', b'']  # it ends where the information does
     for size in (5, 1 << 24, 0x7fffffff, 0xfffffff8, 0xffffffff):
         assert run(*song, item(b'asal', b'Last', size)) == [b'Song', b'Arty'], size
-    assert run(*song, b'asal') == [b'Song', b'Arty']  # a header cut short
+    for n in range(1, 8):
+        assert run(*song, item(b'asal', b'')[:n]) == [b'Song', b'Arty']  # a header cut short
+    for n in range(1, 4):
+        assert run(item(b'minm', b'A'*n), song[1]) == [b'A'*n, b'Arty']  # next header unaligned
 
 def dac_filter(module):
     """Run V1.39's relocated dac_set_filter with I²C transfers and msleep recorded."""
