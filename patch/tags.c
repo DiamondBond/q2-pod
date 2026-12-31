@@ -319,8 +319,12 @@ int ringnav_db_quote(char *s, unsigned cap) {
  * genre's 150 (QUOTE_SIZES in tools/build.py). SyncLink's phone sends such names, of any length:
  * one with no room leaves the field empty, as ringnav_db_quote does. */
 static void name_copy(char *field, const char *name, unsigned cap) {
-    unsigned n = name ? strlen(name) : cap;
-    if (n < cap) memcpy(field, name, n + 1);
+    unsigned n = 0;
+    while (name && n < cap && name[n]) ++n;
+    if (name && n < cap)
+        memcpy(field, name, n + 1);
+    else
+        field[0] = 0;
 }
 void ringnav_name_300(char *field, const char *name) { name_copy(field, name, 300); }
 void ringnav_name_150(char *field, const char *name) { name_copy(field, name, 150); }

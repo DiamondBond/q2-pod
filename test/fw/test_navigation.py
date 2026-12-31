@@ -1071,7 +1071,7 @@ def test_stock_database_fields_double_quotes_in_place(fw, heap):
 def test_a_name_looked_up_never_leaves_its_field(fw, heap, cap):
     copy = fw.fn(f'ringnav_name_{cap}', None, C.c_void_p, C.c_char_p)
     for name, kept in ((b'', True), ('周杰倫 "Jay" \'s'.encode(), True), (b'a' * (cap - 1), True), (b'a' * cap, False), (b'a' * 5000, False), (None, False)):
-        field = heap.string(b'', cap)  # stock clears it, and one byte more is the next field's
+        field = heap.string(b'old name', cap)  # an invalid name must clear a reused field too
         copy(field, name)
         assert C.string_at(field) == (name if kept else b'')
         heap.free(field)
