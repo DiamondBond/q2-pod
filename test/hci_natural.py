@@ -77,6 +77,10 @@ def setup():
     (aud/'bigmeta.flac').write_bytes(a[:4] + bytes([a[4] & 0x7f]) + a[5:42] + bytes([0x81]) + (1 << 20).to_bytes(3, 'big') + bytes(1 << 20) + a[42:])
     (aud/'cutinfo.flac').write_bytes((aud/'a.flac').read_bytes()[:30])    # cut inside STREAMINFO
     c = (aud/'a.flac').read_bytes()
+    # a playlist with a song's name: one song beside it, no end mark; and a subtitle index, which names the file beside it
+    (aud/'hls.m4a').write_text('#EXTM3U\n#EXT-X-TARGETDURATION:0\n#EXTINF:0,\na.flac\n')
+    (aud/'idx.m4a').write_text('# VobSub index file, v7 (do not modify this line!)\nid: en, index: 0\ntimestamp: 00:00:01:000, filepos: 000000000\n')
+    (aud/'idx.sub').write_bytes(c[:4096])
     (aud/'cutblock.flac').write_bytes(c[:4] + bytes([c[4] & 0x7f]) + c[5:42])  # cut where the next metadata block's header should be
     wav('nextq', RATE, 8 * RATE, 4)
     subprocess.run(['flac', '-s', '-f', '-o', aud/'nextq.flac', aud/'nextq.wav'], check=True)
@@ -310,6 +314,24 @@ def eq_enable_no_stream():
     p.song('a.flac')
     p.run(1)
     check(p.frames() > 0, f'EQ enable, no stream: a song then plays, {p.frames()} frames')
+
+
+def damaged(name, never=()):
+    """A damaged or impossible song ends by itself, runs none of never, and the next one plays whole."""
+    p = Player()
+    reached, said = [], bytearray()
+    for at in never: p.e.watch_fn(at, lambda e: reached.append(1))
+    p.song(name)
+    def ended():
+        said.extend(b''.join(p.e.replies))
+        p.e.replies.clear()
+        p.e.send_cmd('{player-status\\request}')
+        return b'error' in said or b'exit' in said
+    check(p.until(ended, 5) and not reached, f'{name}: ends by itself: {bytes(said[-60:])} {reached[:1]}')
+    p.song('b.flac')
+    p.settled(SECONDS + 4)
+    check(bytes(p.pcm[-N * 4:]) == source('b'), f'{name}: the next song whole')
+    return p
 
 
 def next_whole(name, frame_bytes=0):
@@ -789,6 +811,8 @@ if __name__ == '__main__':
     iso_no_tracks()
     exit_apart()
     metadata_cut()
+    for name, other in ('hls.m4a', 'a.flac'), ('idx.m4a', 'idx.sub'):
+        check(not damaged(name).opened(other), f'{name}: {other} beside it never opened')
     music_info_no_stream()
     eq_enable_no_stream()
     next_whole('x.wma', 8)  # float stereo

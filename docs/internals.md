@@ -1704,6 +1704,12 @@ M4A, Ogg, WavPack, FLAC, WAV and WMA with the same 3 MB appended play exactly wh
 
 A DSF's header can't understate here: the same file with its sample count halved plays the same length, and a halved data chunk stops there. Stock's `0x42332c` calls the mute helper `0x43b774(1)` at position >= length - 1 for formats `0xc`, `0xe`, `0x10`, `0x11` with `0xb1229c` at 1, and relies on the store to end such a track, so `forced_eof_c` keeps stock's store whenever `0xb1229c` is 1. `test/hci_natural.py` lowers the length under a playing DSF to reach it.
 
+## File formats
+
+libavformat (FFmpeg 3.0, linked into hciplayer) knew 65 formats and tries all of them on a file's first bytes, whatever its name, so a file with a song's name could be opened as a game's sound, a subtitle list or a playlist. `FORMATS_OUT` in `tools/peq.py` leaves 45 out, by dropping their calls in `av_register_all` (`0x4cea40`). The 20 that stay are the songs' own (AAC in ADTS and LOAS, AC-3, AIFF, APE, ASF, DSF, DTS and DTS-HD, FLAC, DSDIFF, MP4, MP3, Ogg, S/PDIF, TAK, WAV and WavPack), and HLS with the MPEG-TS its parts come in.
+
+HLS is for an address only. Its playlist names more files, which libavformat opens by itself, so `lavf_check` (`0x4afdbc`) now asks `lavf_hls` (`patch/lavf_gapless.c`) whether the song's address begins with `http`. A playlist saved on the card under a song's name was opened too: it could send the player to any address, or, naming nothing it could open, keep it busy for ever. It is reported as unsupported now, like any other text.
+
 ## Music info between songs
 
 demo's status thread (`mclSyncPlayerStatus`) asks `{media-info\get-music-info}` about four times a second, on the player's command thread. That branch (`0x42c090`) checks `mpctx` (`0xafb270`), its demuxer (`+0x28`) and the length words, then reads `sh_audio` (`+0x2c`). When `sh_audio` is NULL stock's branch only skips the bitrate lookup and reads `sh_audio->0xd4` anyway (`0x42c0f4`): SIGSEGV, and demo restarts the player, so the song starts again from its top.

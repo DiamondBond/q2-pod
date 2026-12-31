@@ -40,6 +40,19 @@ MP3_FILL, DEMUX_FILL = 0x8a1250, 0x48cd34
 # The equalizer filter's descriptor (pinned: its strings, its flags and its open, af_equalizer's), and its open slot,
 # which becomes peq_open.
 EQ_DESC, EQ_OPEN_SLOT, EQ_OPEN = 0x895278, 0x89528c, 0x450614
+# av_register_all's calls for the file formats no song comes in: libavformat tries every one it has on a file, whatever its name
+# (docs/internals.md#file-formats).
+FORMATS_OUT = tuple((a, jal(0x4f3e28), 0) for a in (
+    0x4cea70, 0x4cea94, 0x4ceaa0, 0x4ceaac, 0x4ceab8, 0x4ceac4, 0x4cead0, 0x4ceadc,  # aa acm act adf adp ads adx afc
+    0x4ceaf4, 0x4ceb00, 0x4ceb24, 0x4ceb30, 0x4ceb48, 0x4ceb60, 0x4ceb6c, 0x4ceb78,  # amr apc apng aqtitle asf_o ast avr bin
+    0x4ceb84, 0x4ceb90, 0x4ceb9c, 0x4ceba8, 0x4cebb4, 0x4cebd8, 0x4cebf0, 0x4cec38,  # bit bfstm brstm boa concat data dss hevc
+    0x4cec5c, 0x4cec80, 0x4ceca4, 0x4cecb0, 0x4cecbc, 0x4cecc8, 0x4cecec, 0x4ced04,  # hnm ilbc lrc mlp mlv mmf mpeg mpegtsraw
+    0x4ced28, 0x4ced34, 0x4ced40, 0x4ced4c, 0x4ced64, 0x4ced70, 0x4ced7c, 0x4cedbc,  # paf redspark rm rtp rtsp sami sdr2 tedcaptions
+    0x4cedc8, 0x4cedd4, 0x4cedec, 0x4cee10, 0x4cee1c))  # vobsub voc wve xvag xwma
+# lavf_check's HLS branch: a playlist is opened by libavformat itself, which then fetches what it names. Only for a song from the web.
+HLS_WEB = ((0x4afdd0, 0x0c15ccc0, 'lavf_hls'),  # jal avformat_network_init, which lavf_hls calls
+           (0x4afdd4, 0x00000000, 0x8e440020),  # nop -> lw $a0, 0x20($s2), the stream
+           (0x4afdd8, 0x24020001, 0x0002f00a))  # li $v0, 1 -> movz $fp, $zero, $v0: not libavformat's file
 # lavcresample's descriptor open slot (af_info at 0x8a5b30; stock open 0x4ad610), which becomes rs_open: the
 # resampler Bluetooth's 48 kHz output appends keeps its state across a gapless change (docs/internals.md).
 RS_OPEN_SLOT, RS_OPEN = 0x8a5b44, 0x4ad610
@@ -378,6 +391,7 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
     j_hooks = (*PROBE_STOP, PRELOAD_PUBLISH, STOP_FILL, *PRELOAD_CLOSE, FLAC_GATE, SEEK_PACKET, SEEK_NOSYNC)
     run('ld.lld', '-m', 'elf32ltsmip', '--gc-sections', '-T', script, '-e', 'peq_open', '--undefined=mp3_seek', '--undefined=id3_gain',
         '--undefined=mp3_private_alloc', '--undefined=mp3_filter_entry', '--undefined=mp3_close', '--undefined=mp3_read', '--undefined=mp3_fill',
+        '--undefined=lavf_hls',
         '--undefined=hci_idle_wait', '--undefined=guarded_main', f'--defsym=stock_main_trampoline={MAIN:#x}',
         '--undefined=hci_pause_wait', '--undefined=hci_command', '--undefined=rs_open', '--undefined=ao_init', '--undefined=ao_uninit',
         *(f'--undefined={name}' for _, _, name in (*jal_hooks, *j_hooks)),
@@ -406,6 +420,8 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
     patch_word(data, SEEK_SLOT, STOCK_SEEK, ps['mp3_seek'], 'Audio demuxer seek slot')
     patch_word(data, RS_OPEN_SLOT, RS_OPEN, ps['rs_open'], 'Resampler open slot')
     patch_word(data, AO_INIT_SLOT, AO_INIT, ps['ao_init'], 'Output init slot')
+    for a, s, v in (*FORMATS_OUT, *HLS_WEB):
+        patch_word(data, a, s, jal(ps[v]) if isinstance(v, str) else v, 'a format no song needs')
     patch_word(data, AO_UNINIT_SLOT, AO_UNINIT, ps['ao_uninit'], 'Output uninit slot')
     patch_word(data, MP3_ALLOC, jal(0xadc620), jal(ps['mp3_private_alloc']), 'MP3 gapless private state')
     patch_word(data, MP3_FILTER, jal(0x44d840), jal(ps['mp3_filter_entry']), 'MP3 gapless PCM')
