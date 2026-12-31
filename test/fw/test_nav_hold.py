@@ -5201,6 +5201,32 @@ def test_a_stopped_long_track_started_again_goes_back_to_where_it_stopped(player
     assert player.seeks == [400]
 
 
+def start_again(player, sec):
+    """The player stopped, then the same track started once more, sec into it at the next poll."""
+    total, player.total, player.status = player.total, 0, 1
+    player.poll()
+    player.total, player.status = total, 2
+    player.poll(sec)
+
+
+@pytest.mark.parametrize('left', [EDGE + 1, EDGE, 1])
+def test_a_long_track_stopped_in_its_last_seconds_starts_again_from_its_start(player, recs, left):
+    """It was heard to its end, and keeps no place there; a second earlier is still a place to go back to."""
+    at = 3600 - left
+    player.play([recs(path=LONG)], total=3600)
+    player.poll(0), player.poll(1), player.poll(at)
+    start_again(player, 1)
+    assert player.seeks == ([at] if left > EDGE else [])
+    assert player.places() == ([(key_of(LONG), at)] if left > EDGE else [])
+
+
+def test_a_stopped_long_track_scrubbed_as_it_starts_again_stays_there(player, recs):
+    player.play([recs(path=LONG)])
+    player.poll(0), player.poll(1), player.poll(400)
+    start_again(player, 1500)  # scrubbed before the next poll
+    assert player.seeks == [] and player.places() == [(key_of(LONG), 1500)]  # its place now, not where it stopped
+
+
 def test_a_long_track_that_ends_its_queue_keeps_no_place(player, recs):
     """The queue's end stops the player at the track's last second, where its place is forgotten, as at a track
     change. The last minute's save, up to a minute short of the end, used to stay and start the track there after a
@@ -5407,6 +5433,18 @@ def test_a_books_chapter_keeps_the_books_place_past_its_first_seconds(player, re
     assert player.places() == [(key_of(BOOK), 600 + EDGE + 70)]
 
 
+@pytest.mark.parametrize('at', range(len(CHAPTERS)))  # the first has only a CUE end, the last only a start
+def test_a_books_chapter_stopped_and_started_again_plays_from_its_start(player, recs, at):
+    """docs/manual/guide.html: a chapter that you select plays from its start, and becomes your position after 30 seconds."""
+    player.play(book(recs), at=at, total=600)
+    player.poll(0), player.poll(1), player.poll(300)
+    place = [(key_of(BOOK), CHAPTERS[at][0] + 300)]
+    assert player.places() == place
+    start_again(player, 1)
+    player.poll(2)
+    assert player.seeks == [] and player.places() == place  # Resume still goes back to where it stopped
+
+
 def test_a_music_cue_image_is_left_alone(player, recs):
     player.play([recs(path='/mnt/mmc/Music/live.flac', cue=600, end=4800)], total=4200)
     player.poll(0), player.poll(1), player.poll(900), player.poll(900), player.poll(900)
@@ -5536,6 +5574,17 @@ def test_a_folder_row_s_song_scrobbles_the_file_s_own_tags(fw, player, recs):
                       (O['ID3_ALBUM'], b'Ram'), (O['ID3_ALBUM'] + O['MUSIC_INFO_ALBUM_ARTIST'], b'Various Artists')):
         C.memmove(C.addressof(info) + at, value + b'\0', len(value) + 1)
     player.play([recs(path='/mnt/mmc/c.flac')], total=200)
+    for s in range(0, 102):
+        player.poll(s)
+    assert player.card.files['/mnt/mmc/.q2/data/scrobbler.log'].decode().splitlines()[-1].startswith('Paul McCartney\tRam\tDear Boy\t')
+
+
+@pytest.mark.parametrize('title', [b'', b'(null)'])  # stock prints the title a file lacks as "(null)"
+def test_a_song_with_an_artist_but_no_title_scrobbles_its_file_s_name(fw, player, recs, title):
+    info, path = fw.var('fw_ctx_g_play_id3_info', C.c_char * 2716), '/mnt/mmc/Dear Boy.flac'
+    for at, value in ((0, path.encode()), (O['ID3_TITLE'], title), (O['ID3_ARTIST'], b'Paul McCartney'), (O['ID3_ALBUM'], b'Ram')):
+        C.memmove(C.addressof(info) + at, value + b'\0', len(value) + 1)
+    player.play([recs(name='Dear Boy.flac', path=path)], total=200)
     for s in range(0, 102):
         player.poll(s)
     assert player.card.files['/mnt/mmc/.q2/data/scrobbler.log'].decode().splitlines()[-1].startswith('Paul McCartney\tRam\tDear Boy\t')
