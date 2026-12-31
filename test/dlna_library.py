@@ -85,6 +85,15 @@ int main(int argc, char **argv) {
             number(FN(0x154318, int, void *, int, char *, char *)(request, 8, p, value));
             number(map[4]);
             if (map[4]) text(*(char **)(map[2] + 0x10)), text(*(char **)(map[2] + 0x28));
+        } else if (head[0] == 'H') {  // get_req_headers at the end of the headers, the text after them read already: the room left, whether the last argument has a value
+            unsigned request[0x200 / 4] = { 0 }, daemon[0x200 / 4] = { 0 }, last[0x40 / 4] = { 0 }, room = ((unsigned *)p)[0];
+            char *start = p + 8;
+            if (((unsigned *)p)[1]) last[4] = (unsigned)start, last[5] = 1;
+            request[0x18 / 4] = (unsigned)daemon, request[0x28 / 4] = request[0x48 / 4] = (unsigned)start, request[0x40 / 4] = (unsigned)last;
+            request[0xdc / 4] = (unsigned)start + 32, request[0xf8 / 4] = room, request[0xfc / 4] = n - 40;
+            int read = FN(0x1a0068, int, void *, int)(request, 0);
+            number(read && request[0x148 / 4] == 4 ? (char *)request[0xdc / 4] - start : -1);  // where the text is, from their start
+            hex((char *)request[0xdc / 4], request[0xfc / 4]);
         } else if (head[0] == 'B') {  // answer_to_connection: a part of a request's body after what came before it
             unsigned have = ((unsigned *)p)[0], add = ((unsigned *)p)[1], request[0x200 / 4] = { 0 };
             void *transaction = request;
@@ -138,6 +147,9 @@ def cases():
     yield 'query', 'Q', b'a=b c', ('1', '1', 'a', 'b c')
     yield 'query, an empty value', 'Q', b'a=', ('1', '1', 'a', '')
     yield 'query, no value', 'Q', b'a', ('1', '0')
+    for value in 1, 0:
+        for room in 4000, 1500, 100:
+            yield f'headers, {room} bytes left, value {value}', 'H', struct.pack('<2I', room, value) + bytes(32) + b'\r\nabc', ('34', 'abc')
     for text, n in ('200', 200), ('-1', -1), (' 7x', 7), ('', 0), ('x', 0), ('99999999999', 2**31 - 1): yield f'number {text!r}', 'I', text.encode(), (str(n),)
     song = ('Lied & Sång 歌', 'Künstler', 'Album', 'http://192.0.2.1/a.jpg')
     full, bare, none = didl(f'<item id="1">{TAGS}{RES}</item>'), didl(f'<item id="1">{TAGS}</item>'), ('-1', *[''] * 6)

@@ -2583,7 +2583,7 @@ An AP's Transition Disable makes its network SAE only, with frame protection req
 - Stock could copy past the closing quote of a JSON string with an incomplete Unicode escape. The reader now keeps the text after `\u`. It skips a complete `\u0000` as stock does. It rejects a trailing backslash.
 - Song metadata without an `<item>` is refused, and an item without a `<res>` has no length.
 - A QPlay track's field that is missing, or that is no text, is left empty. A number that is missing or out of range is what `strtol` gives.
-- A query argument without a `=` is skipped.
+- A query argument without a `=` is skipped, and what follows the headers stays where it was read. With under 1500 bytes left, stock moved it back over the last argument's value, or to address 0 without one.
 
 `test/dlna_library.py` gives each of these to the built library, with the well-formed ones beside them.
 
