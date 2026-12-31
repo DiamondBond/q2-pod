@@ -86,6 +86,23 @@ DAC_RELEASE = ((0x4391e0, 0x0c2b74c0, 'dac_ioctl'),   # end of init: jal ioctl
                (0x42b1c4, 0x0c10eddd, 'dac_unmute'),  # seek: jal 0x43b774, the unmute helper
                (0x43884c, 0x0c2b7104, 'dac_resume'),  # resume: jal snd_pcm_pause
                (0x43b47c, 0x0c2b7258, 'ao_write'))    # play: jal snd_pcm_writei; every write off Bluetooth looks for a dry PCM; an unpause writes these frames again
+# The vendor's DSD readers trusted a file's 64-bit sizes and its channel count, and gave the converter, which asserts, whatever
+# a cut file had left (docs/internals.md#dsd-lengths).
+DSD_LENGTHS = ((0x47c3ec, 0x14400003, 0x14400005),  # bnez $v0, 0x47c3fc -> bnez $v0, 0x47c404: DSF: fewer than 0 bytes left is the end
+               (0x479e74, 0x14400003, 0x14400005),  # bnez $v0, 0x479e84 -> bnez $v0, 0x479e8c: DFF: the same
+               (0x47c288, 0x0c119a31, 'dsd_convert'),  # jal 0x4668c4 -> jal
+               (0x479d14, 0x0c119a31, 'dsd_convert'),  # jal 0x4668c4 -> jal
+               (0x479460, 0x0c119a31, 'dsd_convert'),  # jal 0x4668c4 -> jal
+               (0x47ae2c, 0x0c1190bc, 'dff_skip'),  # jal 0x4642f0 -> jal
+               (0x47b36c, 0x0c1190bc, 'dff_skip'),  # jal 0x4642f0 -> jal
+               (0x47b548, 0x0c1190bc, 'dff_skip'),  # jal 0x4642f0 -> jal
+               (0x47b648, 0x0c1190bc, 'dff_skip'),  # jal 0x4642f0 -> jal
+               (0x47b6e4, 0x0c1190bc, 'dff_skip'),  # jal 0x4642f0 -> jal
+               (0x47b7a0, 0x0c1190bc, 'dff_skip'),  # jal 0x4642f0 -> jal
+               (0x47b87c, 0x0c1190bc, 'dff_skip'),  # jal 0x4642f0 -> jal
+               (0x507f98, 0x0c13900f, 'iff_size'),  # jal 0x4e403c -> jal: libavformat's DSDIFF reader, a chunk's size
+               (0x508ec4, 0x0c13900f, 'iff_size'),  # jal 0x4e403c -> jal: and of one inside PROP
+               (0x50885c, 0x0c13900f, 'iff_size'))  # jal 0x4e403c -> jal: and inside DIIN
 # The ISO check's failure exit stores the global stop: on the preload thread it doesn't (peq_player.c,
 # docs/internals.md#a-bad-file-next): (address, stock word, hook). The delay slot's lui stays, unused.
 PROBE_STOP = ((0x479100, 0xac6422b4, 'probe_stop_iso'),)  # sw $a0, 0x22b4($v1)
@@ -379,6 +396,7 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
     run('ld.lld', '-m', 'elf32ltsmip', '--gc-sections', '-T', script, '-e', 'peq_open', '--undefined=mp3_seek', '--undefined=id3_gain',
         '--undefined=mp3_private_alloc', '--undefined=mp3_filter_entry', '--undefined=mp3_close', '--undefined=mp3_read', '--undefined=mp3_fill',
         '--undefined=hci_idle_wait', '--undefined=guarded_main', f'--defsym=stock_main_trampoline={MAIN:#x}',
+        '--undefined=dsd_convert', '--undefined=dff_skip', '--undefined=iff_size',
         '--undefined=hci_pause_wait', '--undefined=hci_command', '--undefined=rs_open', '--undefined=ao_init', '--undefined=ao_uninit',
         *(f'--undefined={name}' for _, _, name in (*jal_hooks, *j_hooks)),
         *(f'--undefined={symbol}' for symbol in FLAC_EXPORTS if flac_fast_paths),
@@ -410,6 +428,8 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
     patch_word(data, MP3_ALLOC, jal(0xadc620), jal(ps['mp3_private_alloc']), 'MP3 gapless private state')
     patch_word(data, MP3_FILTER, jal(0x44d840), jal(ps['mp3_filter_entry']), 'MP3 gapless PCM')
     patch_word(data, MP3_CLOSE, 0x48c394, ps['mp3_close'], 'MP3 gapless cleanup')
+    for a, s, v in DSD_LENGTHS:
+        patch_word(data, a, s, jal(ps[v]) if isinstance(v, str) else v, 'DSD lengths')
     patch_word(data, MP3_READ, jal(DEMUX_READ), jal(ps['mp3_read']), 'MP3 last frame')
     patch_word(data, MP3_FILL, DEMUX_FILL, ps['mp3_fill'], 'MP3 tail tags')
     for address in ID3_CALLS:

@@ -2267,6 +2267,35 @@ int hci_stream_end(int type) {
     return *(volatile int *)(MPCTX + 0x14) || (type == 2 && stream_stopping());
 }
 
+/* The DSD readers' calls (tools/peq.py DSD_LENGTHS). The converter asserts on an empty packet and
+ * on one that isn't whole samples of every channel: a file cut short, and a DFF of 3, 5, 6 or 7
+ * channels, whose packets are 4096 bytes. Null is the end of the file to all three callers. */
+void *dsd_convert(void *state, const unsigned char *in, const void *from, unsigned size, void *out,
+                  unsigned *len) {
+    unsigned channels = in[5];
+    if (!from || !channels || channels > 8 || channels & (channels - 1)) return 0;
+    size &= -channels;
+    if (!size) return 0;
+    return ((void *(*)(void *, const unsigned char *, const void *, unsigned, void *,
+                       unsigned *))0x4668c4u)(state, in, from, size, out, len);
+}
+/* The DFF check goes from chunk to chunk by their sizes, and one under 0 led it back to where it
+ * had been, for ever. 0 is a bad file. */
+int dff_skip(void *demuxer, long long to) {
+    const char *s = AT(demuxer, 0x20, const char *);
+    long long now =
+        AT(s, 0x30, long long) - AT(s, 0x2c, unsigned) + AT(s, 0x28, unsigned); /* stream_tell */
+    return to >= now && ((int (*)(void *, long long))0x4642f0u)(demuxer, to);
+}
+/* libavformat's reader gets what that check refuses, and steps by the same sizes, inside a chunk by
+ * that one's: none is more than what's left of the file. */
+unsigned long long iff_size(void *io) {
+    unsigned long long n = ((unsigned long long (*)(void *))0x4e403cu)(io); /* avio_rb64 */
+    long long left = ((long long (*)(void *))0x4dfcdcu)(io) - /* avio_size, avio_tell */
+                     ((long long (*)(void *, long long, int))0x4df8ccu)(io, 0, 1);
+    return left >= 0 && n > (unsigned long long)left ? (unsigned long long)left : n;
+}
+
 /* A bad DSD file: the DSF and DFF checks (0x47ca34, 0x47a69c), past their magic, and the SACD ISO
  * check (0x478934) store the global stop, code 2, and the probe loop (0x4864e4) stops on it. On
  * the preload thread (0x42b930) that stops the song still playing, about 5 s before its end. There
