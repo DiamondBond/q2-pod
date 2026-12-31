@@ -1505,6 +1505,13 @@ def test_home_clock_and_wordmark_replace_one_another(fw):
     assert readings(view)['Time in Title'] == 'On' and writes(fw)[-1] == ('TIMETITLE', 1)
 
 
+def test_show_wordmark_leaves_a_clock_on_every_page_as_it_is(fw):
+    ui = Ui(fw)
+    page = appearance(fw, ui, 'Status Bar', TIMETITLE=b'1', SHOWQ2POD=b'0')
+    assert clicks_of(fw, ui, page, 'Show Wordmark', 2) == [('On', [('SHOWQ2POD', 1)]), ('Off', [('SHOWQ2POD', 0)])]
+    assert readings(page.view())['Time in Title'] == 'On'
+
+
 def test_accent_repaints_and_drops_the_cached_images(fw):
     ui = Ui(fw)
     page = appearance(fw, ui)
