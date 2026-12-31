@@ -1661,6 +1661,7 @@ int playback_queue_remove(unsigned at) {
     void *q = queue(), *pool = P(MCL_POOL, 0);
     unsigned size = q ? deque_size(q) : 0, pos = (unsigned)M(MCL_POS), k = 0;
     if (at >= size || at == pos) return 0;
+    heard_step(); /* a start since the last pass ends the way forward before the rows move */
     int forced = shuffle_forced(); /* the Shuffle button's Play Next, which moves with its row */
     close_preload();
     rotate_rows(q, at, 1, size - at - 1);

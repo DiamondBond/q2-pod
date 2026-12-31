@@ -1602,6 +1602,28 @@ def test_a_song_replayed_around_one_an_app_removes_is_gone_back_to_once(q2):
     assert q.now_playing()[0] == '2 of 6'  # its place before the replay
 
 
+def test_an_apps_jump_and_remove_in_one_request_leave_the_shuffle_button_no_song_to_return_to(q2):
+    """Previous lands on row 1 from row 2. The app jumps to 2 and removes 1 before a display update, so the song playing
+    is on row 1, where Previous landed: Next still goes on to another song."""
+    q = q2(*music_card())
+    q.update()
+    q.call('mclSetPlayMode', SHUFFLE)
+    q.pick(q.songs()[4], SONGS)
+    for row in (1, 2):
+        q.fw.fn('queue_force', None, C.c_int)(row)
+        q.call('mclNextSong', 1)
+    q.previous_key()
+    q.ui_pass()
+    first, _, playing = q.opened[:3]
+    q.call('player_start_queue', 2)
+    assert q.fw.fn('playback_queue_remove', C.c_int, C.c_uint)(1)
+    q.call('mclNextSong', 1)
+    assert q.opened[-2] == playing != q.opened[-1]
+    for path in playing, first:
+        q.previous_key()
+        assert q.opened[-1] == path
+
+
 @pytest.mark.parametrize('gapless', [0, 1])
 def test_songs_that_end_by_themselves_retrace_what_previous_went_back_over(q2, gapless):
     q = q2(*music_card())
