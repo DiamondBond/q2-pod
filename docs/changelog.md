@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.1.8**:
+  - With **Shuffle** or **Repeat** set in the hold menu, delete the queue's last song while it plays and **Previous** goes to the song before, instead of starting the same one again.
   - With **Blur** on, the background stays visible behind the cover as it flips from **Cover Flow** into Now Playing.
 - **2.1.7**:
   - With **Smart Width** on **Auto**, use **Playback → DSE → Auto Width Bias** to narrow or widen the sound as you listen. Studio and Spatial remember separate settings. Choose **0** for the original sound.
