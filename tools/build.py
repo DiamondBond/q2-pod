@@ -1127,6 +1127,16 @@ QUOTE_SIZES = {
           0x50e7c8, 0x50e904, 0x50ea5c, 0x50ea94),
     512: (0x50eb98, 0x50eca8, 0x50edb4, 0x50eec0, 0x50efcc),  # Search
 }
+# SyncLink's replies start at the row its phone asks for, compared with the list's size as signed: a row before the first
+# was read far outside the list. slt of the two becomes sltu, so it is past the end, and the reply has no rows.
+SYNCLINK_ROWS = {
+    0x0255102a: (0x5b3b58, 0x5b6abc, 0x5b6f18, 0x5b7374, 0x5b77d0, 0x5b7c2c, 0x5b8088, 0x5b84e4), 0x0296102a: (0x5b5530,),
+    0x0295102a: (0x5b58c8, 0x5b5d4c, 0x5b61d0, 0x5b6654), 0x0215102a: (0x5b8940, 0x5b9300, 0x5b9568, 0x5b97d0), 0x0213102a: (0x5b8ba8, 0x5b90e8),
+    0x0234102a: (0x5b8dc0, 0x5b9fa8), 0x02fe102a: (0x5ba3a4,), 0x0211102a: (0x5ba6b4, 0x5ba890), 0x0217102a: (0x5ba778,),
+}
+# responseBrowseFolder keeps its std::string constructor (0x5b14d0) in a stack slot (lw, addiu) for a row's name and path,
+# and it ends demo on none, which an artist's or an album's row has. The two words load netservice.c's ringnav_text.
+SYNCLINK_TEXT = ((0x5b5518, 0x8f82a6b8), (0x5b551c, 0x244214d0))
 # toolsGetMusicInfo's genre strcpy (dst info+0x200 at 0x5dced8, the 0x80-byte style field before
 # title at +0x280) becomes jal ringnav_genre_copy. Its delay slot still loads the joined genre into
 # a1; bounding this one copy covers both the library scan and the player's tag reads.
@@ -2820,6 +2830,7 @@ FUNCTIONS = {
  # Smart Wi-Fi (smart_wifi.c smart_poll): stock's Wi-Fi switch, a toggle of g_wififlag (its callers pass 1,
  # the background connect), the link and the queue's type
  'wifi_switch': ('int', 'int'),
+ 'synclink_string': ('void', 'void *, const char *'),
  'networkGetConnectStatus': ('int', 'void'),  # 0 no link (networkStop), above 0 connected
  'mclGetPlayType': ('int', 'void'),  # the queue's type: 2, 3, 0xf1 and 0xf2 stream (on_wm_timer_networkstatus)
  'dmrStopService': ('int', 'void'),  # netservice.c: the worker after a disconnect
@@ -2835,6 +2846,7 @@ PRIVATE_FUNCTIONS = {
     'localmusic_localclass_row_bind': HOOKS['localmusic_localclass_row_bind'][0],
     'localmusic_localclass_page_on_foreground': HOOKS['localmusic_localclass_page_on_foreground'][0],
     'text_edit_width': 0x664870,
+    'synclink_string': 0x5b14d0,  # std::string(const char *), responseBrowseFolder's (netservice.c ringnav_text)
     'tools_fix_kana_combining_marks': HOOKS['tools_fix_kana_combining_marks'][0],
     'library_name_cmp_pinyin': 0x5d0808,
     'library_name_cmp': 0x5d1120,
@@ -3056,6 +3068,7 @@ def compile_payload(out):  # pragma: no mutate block
         '--undefined=addon_m3u_at', *[f'--undefined={e}' for _, e, *_ in M3U_IO],
         '--undefined=ringnav_export',
         f'--undefined={WM_PAINT_LEAF[2]}', f'--undefined={QUEUE_LEAF[2]}', f'--undefined={FONT_GLYPH_LEAF[2]}', '--undefined=ringnav_glyph_added', '--undefined=ringnav_audio_extension', '--undefined=ringnav_record_sort', '--undefined=start_mute', '--undefined=start_sleep', '--undefined=lock_clock_format', '--undefined=ringnav_genre_copy', '--undefined=ringnav_lyric_save', '--undefined=ringnav_lyric_drop', '--undefined=ringnav_cover_copy','--undefined=ringnav_folder_rm','--undefined=ringnav_bootmode', '--undefined=lockscreen_access','--undefined=lockscreen_dark','--undefined=ringnav_ts_read',
+        '--undefined=ringnav_text',
         '--undefined=ringnav_baidu_poll', '--undefined=ringnav_tidal_poll', '--undefined=ringnav_tidal_url', '--undefined=addon_m3u_dir', '--undefined=ringnav_m3u_name', *[f'--undefined={e}' for e in sorted({e for e, *_ in ICONV_CMD_CALLS})], '--undefined=ringnav_playlist_add', f'--undefined={COVERINFO_CALL[2]}',
         '--undefined=ringnav_http_options',
         '--undefined=coverflow_player_cover', '--undefined=coverflow_grid_cover', '--undefined=coverflow_album_cover', '--undefined=coverflow_folder_cover', '--undefined=headset_bt_init',
@@ -4354,6 +4367,10 @@ def patch_demo(raw_demo, ps, syms, lw):  # pragma: no mutate block
     patch_word(patched, *KEY_ABORTED, 'A press the window changed under stays ended until its release')
     patch_word(patched, *KEY_EMITTED, 'A hold released inside its own dispatch leaves no mark')
     patch_word(patched, *STANDBY_WAKE, 'Standby resume stays dark')
+    for old, sites in SYNCLINK_ROWS.items():
+        for site in sites: patch_word(patched, site, old, old | 1, "SyncLink reply: the list's own rows")
+    text = ps['ringnav_text']  # lui $v0, addiu $v0
+    for site, value in zip(SYNCLINK_TEXT, (0x3c020000 | text + 0x8000 >> 16, 0x24420000 | text & 0xffff)): patch_word(patched, *site, value, 'SyncLink reply: a row without a name')
     patch_word(patched, *LOW_BATTERY, jal(ps['ringnav_low_battery']), 'save before the final battery warning')
     patch_word(patched, *SHUTDOWN_KEEP, 0x2c430001 + inc('SHUTDOWN_TIMES'), "a saved Auto-shutdown time past stock's four stays")
     patch_word(patched, *SHUTDOWN_ROWS, 0x24020002 + inc('SHUTDOWN_TIMES'), 'the Standby page lists every Auto-shutdown time')

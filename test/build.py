@@ -1987,6 +1987,13 @@ def validate_assets(directory):
         off = fileoff(stock, address)
         assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809
         assert struct.unpack_from('<I', demo, off)[0] == jal(payload_symbols['ringnav_card_umount'])
+    # SyncLink's replies compare the row asked for with the list's size unsigned, and make a row's texts with netservice.c's string.
+    from build import SYNCLINK_ROWS, SYNCLINK_TEXT
+    for old, sites in SYNCLINK_ROWS.items():
+        for off in (fileoff(stock, site) for site in sites):
+            assert (struct.unpack_from('<I', stock, off)[0], struct.unpack_from('<I', demo, off)[0]) == (old, old | 1)
+    hi, lo = (struct.unpack_from('<I', demo, fileoff(stock, a))[0] for a, _ in SYNCLINK_TEXT)
+    assert (hi >> 16, lo >> 16) == (0x3c02, 0x2442) and (hi << 16) + ((lo & 0xffff ^ 0x8000) - 0x8000) & 0xffffffff == payload_symbols['ringnav_text']
     # The transfer page's close (system, jalr $25, its killall of thttpd in $a0) is system.c's, which ends its uploads too.
     # Its open (toolsSystemd) is too, which starts thttpd as the card apps' user.
     from build import TRANSFER_CLOSE, TRANSFER_OPEN

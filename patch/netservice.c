@@ -58,6 +58,10 @@ static int auto_shown(void *label, event_t *event) {
     return 0;
 }
 
+/* SyncLink's browse reply makes a C++ string of each row's name and path. The rows it is asked for
+ * can be an artist list's, which have none: those read as empty, where the constructor throws. */
+void ringnav_text(void *string, const char *text) { synclink_string(string, text ? text : ""); }
+
 /* Stock's DLNA, AirPlay and Wi-Fi File Transfer, then Link Last.fm while .scrobble.ini has
  * Last.fm's API pair or the build has Q2 Pod's own (lastfm_link.c), and Automatic Uploads.
  * Private Session applies even without an account: the card log can be uploaded later.
