@@ -38,6 +38,23 @@ int ringnav_dmr_poll(void) {
     return action;
 }
 
+/* QPlay's InsertTracks and RemoveTracks, sent over DLNA: stock checks the place against the queue
+ * when the request comes, but changes the queue at a later poll, one request each, when those
+ * before it may have shortened it. dmr_mainscheduling's two calls come here, on the thread that
+ * alone changes it. An insert past its end adds nothing, a removal takes the tracks still there. */
+void ringnav_qplay_insert(int start) {
+    if (start >= 0 && start <= dmrRenderQplayQueueSize())
+        dmrRenderQplayQueueInsert(start);
+    else
+        dmrRenderClearQPlayList(); /* the tracks waiting to go in */
+}
+void ringnav_qplay_remove(int start, int end) {
+    int size = dmrRenderQplayQueueSize();
+    if (start < 0) start = 0; /* as stock's */
+    if (end > size) end = size;
+    if (start < end) dmrRenderQplayQueueRemoveRange(start, end);
+}
+
 /* Automatic Uploads: [SCROBBLE] AUTO (scrobble_ui.c's scrobble_auto). The switch reads the file
  * after each write, so it shows what was saved. */
 static void auto_text(widget_t *label) {

@@ -2057,6 +2057,12 @@ def validate_assets(directory):
         off = fileoff(stock, address)
         assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809
         assert struct.unpack_from('<I', demo, off)[0] == jal(payload_symbols[name])
+    # QPlay's insert and removal (bal, the place in $a0 from its delay slot) are netservice.c's, which check it against the queue.
+    from build import QPLAY_INSERT, QPLAY_REMOVE
+    for address, old, name in ((QPLAY_INSERT, 0x0411f184, 'ringnav_qplay_insert'), (QPLAY_REMOVE, 0x0411f10d, 'ringnav_qplay_remove')):
+        off = fileoff(stock, address)
+        assert struct.unpack_from('<2I', stock, off) == (old, 0x8fa4006c)
+        assert struct.unpack_from('<2I', demo, off) == (jal(payload_symbols[name]), 0x8fa4006c)
     # Standby's and USB storage's unmount of the card (system, jalr $25) is system.c's, which waits for it.
     for address in CARD_UMOUNTS:
         off = fileoff(stock, address)
