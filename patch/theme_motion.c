@@ -103,12 +103,12 @@ void theme_motion_pictures(unsigned *m, unsigned *play, int select2) {
 static widget_t *lit_top(void) {
     return g_backlight_status ? window_manager_get_top_window(window_manager()) : (void *)0;
 }
-/* top (lit_top's) Now Playing, still and on its art page, where playing.png
- * shows (theme_pictures_paint's test). st.np_win is nulled as it goes (np_gone), so st.np_slide is
- * read only once it is the top. */
+/* Now Playing's art stays visible directly under its volume band. Only follow st.np_slide
+ * while that window is live and the window manager is still. */
 static int on_art(widget_t *top) {
+    if (!top || !st.np_win) return 0;
     widget_t *wm = window_manager();
-    return top && (top == st.np_win || vol_band(wm)) && !window_manager_is_animating(wm) &&
+    return (top == st.np_win || top == vol_band(wm)) && !window_manager_is_animating(wm) &&
            card_playing_layout() && !(st.np_slide && widget_get_prop_int(st.np_slide, "value", 0));
 }
 static int tick(const void *unused);

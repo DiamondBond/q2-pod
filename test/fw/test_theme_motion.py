@@ -204,17 +204,25 @@ def test_the_timer_starts_on_the_art_page_while_playing(fw, card, st, world, cas
     assert len(np.timers()) == (case in ('playing', 'locked centred'))
 
 
-@pytest.mark.parametrize('under, steps', [('playing_page', 1), ('localmusic_page', 0)])
-def test_motion_runs_under_volume_only_on_now_playing(fw, card, st, world, under, steps):
+@pytest.mark.parametrize('case', ['art', 'covered', 'lyrics', 'dark', 'animating', 'paused'])
+def test_motion_runs_under_volume_only_on_now_playing(fw, card, st, world, case):
     np = Np(fw, card, st, world, HUBS)
     assert np.timers()
-    if under != 'playing_page':
-        world.window(under)
+    if case == 'covered':
+        world.window('localmusic_page')
+    elif case == 'lyrics':
+        world[np.slide].props['value'] = 1
+    elif case == 'dark':
+        g(fw, 'g_backlight_status', 0)
+    elif case == 'animating':
+        fw.mock('window_manager_is_animating', lambda *_: 1)
+    elif case == 'paused':
+        np.player.status = PAUSED
     world.window('volume_dialog', 'dialog')
     world.invalid.clear()
-    assert np.fire(80) == (8 if steps else 7)
-    assert len(world.invalid) == (2 if steps else 0)
-    assert all(w == np.win for w, _ in world.invalid)
+    assert np.fire(80) == (8 if case == 'art' else 7)
+    cells = [(np.win, (X0 + x, Y0 + 161, CELL, CELL)) for x in (118, 233)]
+    assert world.invalid == (cells if case == 'art' else [])
 
 
 @pytest.mark.parametrize('case', ['pause', 'dark', 'gone', 'page 1', 'another on top'])
