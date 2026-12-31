@@ -197,3 +197,30 @@ def test_bad_marks_sheet_leaves_minimal_s_controls_alone(fw, ui, mcl, st, card, 
     fw.fn('theme_pictures_on', None, C.c_int)(1)
     page = Page(fw, ui, mcl, st, MINIMAL)
     assert not pics.loads and not page.opacity.keys() & set(page.marks)
+
+
+def test_glass_centred_keeps_top_pills_with_custom_marks_sheet(fw, ui, mcl, st, card):
+    from test_glass import Canvas, cell_ink
+    from test_theme_pictures import picked
+    page = Page(fw, ui, mcl, st, THEMES[4], images=(None, 'play_order', 'play_fav'))
+    ui.widget(page.now.win, 'img_return', 0, 0, 60, 60)
+    picked(fw, card, {'marks.png': png(256, 32, 6)},
+           lines=(b'material glass', b'playing lock centred'))
+    fw.fn('card_theme_load', None)()
+    pics = Pictures(fw, card)
+    st.np_open_layout = 1
+    fw.fn('np_centred_open', None, C.c_void_p)(page.now.win)
+    assert fw.fn('card_theme_glass', C.c_int)() == 1
+    assert fw.fn('np_centred', C.c_int)() == 1
+    assert fw.fn('theme_pictures_has_marks', C.c_int)() == 1
+    assert fw.fn('theme_pictures_marks', C.c_void_p)()
+    canvas = Canvas(fw)
+    loads, draws = [], []
+    fw.mock('widget_load_image', lambda owner, name, bm, *_: (loads.append(C.string_at(name).decode()), 0)[1])
+    fw.mock('canvas_draw_image', lambda c, b, s, d, *_: draws.append(struct.unpack('<4i', C.string_at(d, 16))))
+    fw.fn('np_marks', None, C.c_void_p, C.c_void_p)(page.now.win, canvas.p)
+    assert not loads and len(draws) == 3
+    # Only top More (299..341, 255..285) and Return (9..51, 10..40) get glass pills.
+    assert cell_ink(canvas, 320, 270) is not None
+    assert cell_ink(canvas, 30, 25) is not None
+    assert max(l + w for l, _, w, _, c in canvas.fills if c >> 24) <= 341

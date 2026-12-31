@@ -92,14 +92,20 @@ void np_marks(widget_t *w, canvas_t *canvas) {
                         ? "play_more"
                         : "play_moredown";
         }
+        const char *key = widget_get_prop_str(m, "name", "");
+        int more = !tk_strcmp(key, "img_more"), centred = np_centred();
         unsigned *art = bitmap;
-        int glass = !sheet && card_theme_glass() && st.np_win && window_of(m) == st.np_win;
+        /* Keep native glass pills behind Centred's top Return/More even when a theme
+         * supplies marks.png for custom play mode and favourite sprites. */
+        int glass = card_theme_glass() && st.np_win && window_of(m) == st.np_win &&
+                    (!sheet || (more && centred));
         int sx = 0, state = 0;
         for (unsigned k = 0; k < sizeof glyphs / sizeof *glyphs; ++k)
             if (!tk_strcmp(image, glyphs[k][0])) {
                 if (sheet) {
                     art = sheet;
                     sx = (int)(k * sheet[1]);
+                    if (glass) state = glass_state(m, 0);
                 } else if (flat) {
                     /* Favourites, shuffle and repeat stay lit independently of a press. */
                     if (glass) state = glass_state(m, k == 2 || k >= 5);
@@ -116,8 +122,6 @@ void np_marks(widget_t *w, canvas_t *canvas) {
             dst[4] = { I(m, W_X) + (I(m, W_W) - bw) / 2, I(m, W_Y) + (I(m, W_H) - bh) / 2, bw, bh };
         rect_t box = { 0 };
         if (glass) {
-            const char *key = widget_get_prop_str(m, "name", "");
-            int more = !tk_strcmp(key, "img_more"), centred = np_centred();
             /* Centre the two flat glyphs on the same baseline. The stock
              * heart (and its rating overlay) sits 3 px below play mode. */
             int dy = centred && !tk_strcmp(key, "img_playmode") ? 3 : 0;
