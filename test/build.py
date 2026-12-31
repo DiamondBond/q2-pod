@@ -666,6 +666,40 @@ def library_queries(stock, demo):
         assert db.execute(count).fetchall() == [(3,)]
         assert 'Count' in [row[1] for row in db.execute('explain ' + count)]
 
+def deque_reads(module):
+    """Exercise both V1.39 and the packed library with non-contiguous blocks and every start offset."""
+    from mips import HEAP, STUBS, helpers, player, stub_calls
+    u = player(module)
+    w, _, _, _, cstr, call = helpers(u)
+    w(0x8c80c, STUBS)  # stock's strcmp
+    stub_calls(u, [STUBS], lambda _, a, b, *_args: int(cstr(a) != cstr(b)))
+    d, typ, slots = HEAP, HEAP + 0x200, HEAP + 0x400
+    blocks = [HEAP + n * 0x2000 for n in (4, 1, 5, 3, 2)]
+    w(slots, *blocks)
+    w(d + 0x100, typ)
+    def iterator(block, offset):
+        p = blocks[block]
+        return p + offset * width, p, p + 16 * width, slots + 4 * block, d, 2, 4
+    for name, width in ((b'stSongInfo', 88), (b'char', 1), (b'char*', 268), (b'char**', 4)):
+        w(typ, width)
+        u.mem_write(typ + 4, name + b'\0')
+        for first in range(17):
+            w(d + 0x114, *iterator(0, first))
+            for n in (0, 1, 16, 33, 64 - first):
+                block, offset = divmod(first + n, 16)
+                w(d + 0x130, *iterator(block, offset))
+                assert call(0x391f4, d) == n
+                if not offset and block:
+                    w(d + 0x130, *iterator(block - 1, 16))  # same end, one past the previous block
+                    assert call(0x391f4, d) == n
+                for i in range(n):
+                    block, row = divmod(first + i, 16)
+                    p = blocks[block] + row * width
+                    if name == b'char*':
+                        w(p + 0x108, p + 256)
+                        p += 256
+                    assert call(0x3ab04, d, i) == p
+
 def pressure_filter(module):
     """Two tslib readers in the same process. Stub malloc, parameter parsing and the raw sample count."""
     import struct
@@ -1760,12 +1794,12 @@ def validate_assets(directory):
     upper = next(n for n in walk(t9) if n[2].get('name') == 'upper')
     assert [n[2].get('style:normal:bg_image') for n in walk(upper) if n[2].get('name') == 'page:lower'] == ['keyboard_upper']
     patched_ui = set(UI_ASSETS)
-    from build import SYNCLINK_LIBRARIES
+    from build import CSTL, patch_deque, SYNCLINK_LIBRARIES
     assert set(changed) == set(SYNCLINK_LIBRARIES) | {ui+p for p in patched_ui | set(STOCK_ROWS) | chinese} | {
         'release/assets/default/raw/styles/'+p for p in AUDIT['styles']} | {
         xx+n for n in SETTINGS_ICONS | QUIET_ICONS | STATUS_ICONS | ART_PLACEHOLDERS} | {'release/assets/default/raw/strings/en_US.bin', FONT, TAG_C, TAGLIB, DAC_CODEC, AIC, MSC, PTHRES, BLUEALSA_APLAY, 'usr/bin/shairport', *WEB} | {
         'usr/share/web/cgi-bin/%s.cgi' % n for n in ('create', 'delete', 'list', 'download', 'upload')} | {
-        xx+n for n in STOCK_NAMED_ICONS} | {DLNA}
+        xx+n for n in STOCK_NAMED_ICONS} | {DLNA, CSTL}
     master = (ROOT/'assets/icons/default_album_home.png').read_bytes()
     for name, size in ART_PLACEHOLDERS.items():
         old, new = read('stock.squashfs', xx+name), read('rootfs.squashfs', xx+name)
@@ -1838,6 +1872,11 @@ def validate_assets(directory):
     airplay_setup(old, new)
     airplay_items(new)
     airplay_queries(old, new)
+    old, new = read('stock.squashfs', CSTL), read('rootfs.squashfs', CSTL)
+    assert changed[CSTL] == dict(original_sha256=sha(old), sha256=sha(new))
+    assert new == zero_pdr(patch_deque(old), CSTL) and len(new) == len(old)
+    deque_reads(old)
+    deque_reads(new)
     old, new = read('stock.squashfs', PTHRES), read('rootfs.squashfs', PTHRES)
     assert changed[PTHRES] == dict(original_sha256=sha(old), sha256=sha(new))
     assert new == patch_pthres(old) and len(new) == len(old)

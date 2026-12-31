@@ -428,6 +428,22 @@ def test_filter_page_keeps_the_four_keys_and_accepts_nos_at_boot():
         0x00122940, 0x24020005, 0x2e030005, 0x24020005, 0x2c440005]
 
 
+def test_deque_reads_fit_their_two_stock_functions(monkeypatch):
+    raw = b'x' * 0x40000
+    with pytest.raises(ValueError, match='Unexpected libcstl'):
+        build.patch_deque(raw)
+    monkeypatch.setattr(build, 'sha', lambda _: '91d6c02ceb93bea8eb1a7e980668223bdb89e8eadfb19ea15fb0b0ad73ae615a')
+    def assembled(src, base):
+        assert src == 'deque'
+        return size + at, {'deque_at': base + len(size)}
+    monkeypatch.setattr(build, 'assemble', assembled)
+    size, at = b's' * 144, b'a' * 184
+    assert build.patch_deque(raw) == raw[:0x391f4] + size + raw[0x39284:0x3ab04] + at + raw[0x3abbc:]
+    for size, at in ((b's' * 148, b'a' * 4), (b's' * 4, b'a' * 188), (b'', b'a' * 4)):
+        with pytest.raises(ValueError, match='Deque patch exceeds its slot'):
+            build.patch_deque(raw)
+
+
 def test_pressure_filter_requires_the_exact_stock_library(monkeypatch):
     raw = bytes(0x1000)
     with pytest.raises(ValueError, match='Unexpected tslib pressure filter'):

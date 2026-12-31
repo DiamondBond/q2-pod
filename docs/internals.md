@@ -553,6 +553,10 @@ The sort never changes the deque's size, so its block map stays in place. The fi
 
 ## Library song lists
 
+V1.39's `libcstl.so.2.2.0` passes two seven-word iterators through its generic iterator routines for each list size or row lookup. `patch_deque` checks the entire library's hash and fits two leaf functions from `tools/deque.S` into their original slots. Both read the live block map, so pushes and removals need no bookkeeping.
+
+`deque_size` (`0x391f4`) counts 16 elements per map slot between the two iterators, then adds the signed difference of their offsets in elements. `deque_at` (`0x3ab04`) splits the index into blocks and a remainder. Adding the remainder to the first iterator can cross one more block, including when the list starts just past a spare block. Only the exact type name `char*` returns the string's data pointer at offset `0x108`. All other types return the element address. As in stock, callers supply a live index.
+
 V1.39 builds each SQLite row on the stack, then `_deque_push_back` copies its 88-byte `stSongInfo` into the list. The copy at `0x5ca0ec` allocates each string separately, even when two fields use the same column. The eight callbacks from `0x509ed8` through `0x50ab70` borrow the column pointers until the push returns (`ROW_STRINGS` in `tools/build.py`). This saves eight allocations and frees for a fully tagged song. The callbacks keep their own column checks, numeric fields and filters. Only the temporary row skips `toolsFreeStSongInfo`.
 
 `patch_library_rows` checks each instruction from the row clear through the release call’s delay slot. The callbacks load each distinct text column once and clear only the words they leave unused, including padding after the song’s flag byte. In the two album queries an absent filter and a missing artist enter the row setup one instruction apart. The build checks both sets of branches and starts the replacement where they meet.

@@ -2,6 +2,7 @@
 
 - **2.1.7**:
   - With **Smart Width** on **Auto**, use **Playback → DSE → Auto Width Bias** to narrow or widen the sound as you listen. Studio and Spatial remember separate settings. Choose **0** for the original sound.
+  - Browsing the library and stepping through large queues take less work per song.
   - **Smart Width** keeps the backing steadier under sharp hits and moving echoes. In **Spatial**, **Dynamics Auto** adds less treble to already bright hits.
   - **Bluetooth** stays on when the connection drops just as the other device starts to play.
   - A damaged request to **DLNA** no longer closes the player's screens.

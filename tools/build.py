@@ -3397,6 +3397,20 @@ def assemble(src, base, *defines):
         run('llvm-objcopy', '-O', 'binary', '-j', '.text', d/'s.elf', d/'s.bin')
         return (d/'s.bin').read_bytes(), symbols(d/'s.elf')
 
+CSTL = 'usr/lib/libcstl.so.2.2.0'
+
+def patch_deque(raw):
+    """V1.39's deque_size and deque_at, each a leaf in its original slot."""
+    check(sha(raw) == '91d6c02ceb93bea8eb1a7e980668223bdb89e8eadfb19ea15fb0b0ad73ae615a',
+          'Unexpected libcstl')
+    code, syms = assemble('deque', 0x10000)
+    split = syms['deque_at'] - 0x10000
+    image = bytearray(raw)
+    for start, end, body in ((0x391f4, 0x39284, code[:split]), (0x3ab04, 0x3abbc, code[split:])):
+        check(0 < len(body) <= end-start, 'Deque patch exceeds its slot')
+        image[start:end] = body.ljust(end-start, b'\0')
+    return bytes(image)
+
 def patch_pthres(raw):
     """V1.39 tslib: keep the last point and press in each reader, so a screen tap can't release the wheel."""
     check(sha(raw) == 'ff1d42f0f25ce1b0ea17d4bad93c21f00a765e85e6877207b02837c9b6692055',
@@ -5081,6 +5095,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
                             *((p, lambda d, p=p: patch_synclink(d, p), p.rsplit('/', 1)[-1]) for p in SYNCLINK_LIBRARIES),
                             (AIC, patch_aic_clocks, 'soc_aic.ko'),
                             (MSC, patch_msc_remove, 'soc_msc.ko'),
+                            (CSTL, lambda d: zero_pdr(patch_deque(d), CSTL), 'libcstl.so.2.2.0'),
                             (PTHRES, patch_pthres, 'pthres.so'),
                             (DLNA, patch_dlna, 'libdmr.so'),
                             (SHAIRPORT, lambda d: zero_pdr(patch_airplay_items(d), SHAIRPORT), 'shairport'),
