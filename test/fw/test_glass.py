@@ -268,6 +268,93 @@ def test_split_native_cover_repaints_cue_captions_without_reloading_the_same_ima
     assert inks == [rgba(0xffffff), 0, rgba(0x98989d), 0]  # restore the canvas after each line
 
 
+def number_pixels(bitmaps, image):
+    """Each of image's pixels given its own place as its colour, y << 9 | x, so a copied one says where it came from."""
+    pixels, line = bitmaps.data[image]
+    width, height = (C.c_uint * 2).from_address(image)
+    for y in range(height):
+        (C.c_uint * width).from_address(C.addressof(pixels) + y * line)[:] = [y << 9 | x for x in range(width)]
+
+
+@pytest.mark.parametrize('blur', [b'blur off', b'blur on'])
+@pytest.mark.parametrize('light', [0, 1])
+def test_split_glass_home_rounds_the_art_from_beside_it_and_rims_it(fw, card, mcl, light, blur):
+    lines = GLASS + (blur,) + ((b'color bg #f2f4fa', b'color text #12151c') if light else ())
+    picked(fw, card, {}, lines=lines, HOME=0, ROUNDED=1, LIGHT=light)
+    s = cover.HomeSongs(fw, mcl, cover.ALBUM, INDEX['compact'])
+    s.play(0)
+    s.write(cover.JPEG)
+    s.paint()
+    blurred = blur == b'blur on'
+    assert bool(s.home.blur) == blurred
+    if blurred:
+        number_pixels(s.bitmaps, s.home.blur)
+    x, y = cover.rect(s.h.art)[:2]  # the art's widget: the whole panel over the blur, else the square alone
+    y += 320 - fw.fn('client_h', C.c_int)()
+    canvas = Canvas(fw)
+    struct.pack_into('<ii', canvas.raw, 0, x, y)
+    fw.fn('coverflow_home__home_paint', None, C.c_void_p)(canvas.p)
+    left, top = 217 - x, 66 - y  # the 128 px square's place on the screen, in the canvas's coordinates
+    rim = 0x4e6078 if light else 0xffffff
+    assert cell_ink(canvas, left + 64, top) == rgba(rim, 0x75 if light else 0x44)
+    paper = fw.fn('flat_page', C.c_uint)()
+    corners = set()
+    for i, j, w, h, c in canvas.fills:
+        if w != 1 or h != 1 or rgb_of(c) == rim:
+            continue
+        assert 0 <= min(i - left, left + 127 - i) < 10 and 0 <= min(j - top, top + 127 - j) < 10
+        right = i >= left + 64
+        corners.add((right, j >= top + 64))
+        if not blurred:
+            assert rgb_of(c) == paper
+            continue
+        row, column = rgb_of(c) >> 9, rgb_of(c) & 511
+        # The frame has this art baked in, so the columns beside it are taken, in step with the dither.
+        assert row == y + j and 1 <= (column - 344 if right else 217 - column) <= 4 and (column - x - i) % 4 == 0
+    assert len(corners) == 4 and canvas.fill == 0xff123456
+
+
+def centred_glass_cover(fw, card, mcl, scratch, *lines):
+    """Centred Now Playing under glass with rounded art, a red cover read (np_centred_cover): (now, ui, bitmaps)."""
+    state, ui = State(fw, scratch), Ui(fw)
+    picked(fw, card, {}, lines=GLASS + lines, NPCENTRED=1, ROUNDED=1)
+    now = Now(fw, ui, mcl, state)
+    bitmaps = Bitmaps(fw, {'cover': (16, 16, cover.rgba(16, 16, lambda x, y: (180, 20, 50, 255)))})
+    ui.set_str(now.cover, b'image', b'cover')
+    fw.fn('np_centred_cover', None)()
+    return now, ui, bitmaps
+
+
+def test_without_a_blur_glass_rounds_now_playings_art_in_the_covers_ground(fw, card, mcl, scratch):
+    now, _, _ = centred_glass_cover(fw, card, mcl, scratch)
+    ground = fw.fn('np_ground', C.c_uint)()
+    assert ground and not fw.fn('playing_blur', C.c_void_p)()
+    canvas = Canvas(fw)
+    fw.fn('navigation__paint_cover', None, C.c_void_p, C.c_void_p)(now.cover, canvas.p)
+    assert {c & 0xffffff for *_, c in canvas.fills} == {ground & 0xffffff}
+    assert rgb_of(ground) != fw.fn('flat_page', C.c_uint)()
+
+
+def test_glass_rounds_now_playings_art_with_the_blurs_own_pixels(fw, card, mcl, scratch):
+    card.files['/proc/meminfo'] = b'MemAvailable: 64000 kB\n'
+    now, ui, bitmaps = centred_glass_cover(fw, card, mcl, scratch, b'blur on')
+    blur = fw.fn('playing_blur', C.c_void_p)()
+    assert blur
+    number_pixels(bitmaps, blur)
+    side, paper = ui.box(now.cover)[2], fw.fn('flat_page', C.c_uint)()
+    paint = fw.fn('navigation__paint_cover', None, C.c_void_p, C.c_void_p)
+    for left, top in [(83, 12), (300, 12)]:  # at rest, then midway through a swipe: the right side past the frame
+        canvas = Canvas(fw)
+        struct.pack_into('<ii', canvas.raw, 0, left, top)
+        paint(now.cover, canvas.p)
+        corners = set()
+        for x, y, w, h, c in canvas.fills:
+            assert w == h == 1 and min(x, side - 1 - x) < 13 and min(y, side - 1 - y) < 13  # corners only, no rim
+            assert rgb_of(c) == ((top + y) << 9 | (left + x) if left + x < 375 else paper)
+            corners.add((x < 13, y < 13))
+        assert len(corners) == 4 and canvas.fill == 0xff123456
+
+
 @pytest.mark.parametrize('paired', [False, True])
 def test_cover_flow_keeps_the_theme_inks_through_the_style_hook(fw, card, st, paired):
     card.files[PAIR] = theme_file(b'name Day', b'base compact', b'pair pictures', b'color bg #ffffff',
@@ -761,6 +848,31 @@ def test_volume_press_follows_the_visible_hit_and_keeps_the_hidden_switch_value(
     assert face() == rest
 
 
+def test_a_finger_lifted_elsewhere_does_not_repaint_the_resting_volume_switch(fw, card):
+    from test_nav_playing import SliderPage
+    picked(fw, card, {}, lines=GLASS)
+    ui = Ui(fw)
+    fw.mock('widget_get_prop_bool', lambda w, key, default, *_: ui.ints.get((w, C.string_at(key)), default))
+    fw.var('g_backlight_status', C.c_ubyte).value = 1
+    page = SliderPage(fw, ui, 'bootvol_page')
+    ui.top = page.win
+    ui.set_str(page.switch, b'image', b'switch_on')
+    ui.set_str(page.switch, b'state_for_style', b'disable')  # hidden toolbar
+    hit = page.hit(ui)
+
+    def repaints(target, kind):
+        event = C.create_string_buffer(0x40)
+        struct.pack_into('<i', event, O['EVENT_TYPE'], kind)
+        ui.dirty.clear()
+        ui.emit(target, kind, C.addressof(event))
+        return ui.invalidated().count(hit)
+
+    up = O['EVT_POINTER_UP_BEFORE']
+    assert repaints(page.win, up) == 0  # no press on it
+    assert repaints(hit, O['EVT_POINTER_DOWN']) == 1
+    assert [repaints(page.win, up), repaints(page.win, up)] == [1, 0]
+
+
 @pytest.mark.parametrize('reduced', [0, 1])
 def test_ampm_press_and_abort_use_the_image_and_leave_the_wheel_selector_alone(fw, card, reduced):
     import test_nav_loop as loop
@@ -926,6 +1038,17 @@ def test_classic_transitions_move_the_selection_directly_even_on_glass(fw, card,
     assert not rows.ours()
 
 
+# From 48 px of selection the box keeps clear of the scroll indicator, so a 64 px row's differs in width too.
+@pytest.mark.parametrize('height, box', [(44, (6, 97, 369, 139)), (64, (6, 97, 363, 159))])
+def test_the_glass_selection_lands_at_once_on_a_row_of_another_size(fw, card, st, height, box):
+    rows = Rows(fw, card, st, GLASS, ROUNDED=1)
+    button = rows.rows[2]
+    button.move(20, 0, 335, height)
+    button.parent.move(0, 96, 375, height)
+    assert highlight(rows, 2) == box
+    assert not rows.ours()
+
+
 @pytest.mark.parametrize('reduced, failures', [(0, 0), (1, 0), (0, 1), (0, 2)])
 def test_press_compresses_the_surface_and_clears_the_whole_row_on_release(fw, card, st, reduced, failures):
     rows = Rows(fw, card, st, GLASS, ROUNDED=1, REDUCEMOTION=reduced)
@@ -1033,6 +1156,16 @@ def test_playing_pulses_only_the_head_and_pause_stops_it(fw, card, st, world, ce
     assert np.fire(80) == 7 and frame() == dark and len(np.timers()) == 1
 
 
+@pytest.mark.parametrize('light', [0, 1])
+def test_the_thumbs_ring_is_the_accent_on_paper_and_white_in_the_dark(fw, card, st, world, light):
+    lines = GLASS + ((b'color bg #f2f4fa', b'color text #12151c') if light else ())
+    np = Np(fw, card, st, world, lines, files={}, first=False, LIGHT=light)
+    slider = world.add(np.win, 'slider_play', 'slider', box=(18, 240, 338, 30), value=50, max=100)
+    st('np_slider', C.c_void_p).value = slider
+    fw.fn('paint_scrubber', None, C.c_void_p, C.c_void_p)(slider, np.canvas.p)
+    assert rgb_of(cell_ink(np.canvas, 169, 9)) == (0x3988ff if light else 0xffffff)  # the top of the 12 px head
+
+
 @pytest.mark.parametrize('case', ['dark', 'covered', 'hidden', 'lyrics', 'reduce', 'gone'])
 def test_no_playback_timer_under_another_page_or_while_hidden(fw, card, st, world, case):
     np = Np(fw, card, st, world, GLASS, files={}, first=False)
@@ -1057,6 +1190,24 @@ def test_no_playback_timer_under_another_page_or_while_hidden(fw, card, st, worl
     world.invalid.clear()
     assert np.fire(80) == 7
     assert len(world.invalid) == (case == 'reduce')
+
+
+@pytest.mark.parametrize('case', ['scrubbing', 'covered'])
+def test_the_head_starts_no_pulse_under_a_scrub_or_another_window(fw, card, st, world, case):
+    np = Np(fw, card, st, world, GLASS, files={}, first=False)
+    slider = world.add(np.win, 'slider_play', 'slider', box=(18, 240, 338, 30), value=50, max=100)
+    st('np_slider', C.c_void_p).value = slider
+    paint = fw.fn('paint_scrubber', None, C.c_void_p, C.c_void_p)
+    if case == 'scrubbing':
+        st('scrub').value = 1
+    else:
+        world.window('volume_dialog')
+    paint(slider, np.canvas.p)
+    assert np.canvas.fills and not np.timers()
+    st('scrub').value = 0
+    world.top = np.win
+    paint(slider, np.canvas.p)
+    assert len(np.timers()) == 1
 
 
 @pytest.mark.parametrize('scrubbing', [0, 1])
@@ -1358,6 +1509,21 @@ def test_a_press_that_moved_or_lost_its_page_does_not_animate_on_release(fw, car
     assert not contact(surface) and not rows.ours()
 
 
+def test_reducing_motion_during_a_release_repaints_the_contact_once_and_ends_it(fw, card, st):
+    rows = Rows(fw, card, st, GLASS)
+    surface = rows.rows[1].addr
+    box = (C.c_int * 4)(0, 48, 375, 48)
+    pressure = fw.fn('glass_pressure', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_int)
+    contact = fw.fn('glass_contact', C.c_int, C.c_void_p)
+    assert [pressure(surface, rows.canvas.p, box, down) for down in (1, 0)] == [256, 256]
+    assert contact(surface)
+    switch(fw, 1)
+    rows.invalid.clear()
+    assert rows.fire(20) == 7
+    assert rows.invalid == [(rows.win.addr, (0, 74, 375, 48))]
+    assert not contact(surface)
+
+
 def test_glass_volume_replaces_only_quick_settings_brightness_card(fw, card, st, world):
     from test_nav_paint import volume, vol_paint
     picked(fw, card, {}, lines=GLASS + (b'panel modern',))
@@ -1388,3 +1554,16 @@ def test_glass_chevrons_follow_the_lit_row_and_return_the_canvas(fw, card, st, h
         assert ink[mid] >> 24 == alpha and ink[mid - 6] >> 24 == alpha // 2
     assert ink[selected] == rgba(0xf3efe6)
     assert canvas.fill == lists.LCD_FILL and canvas.clips[-1] == canvas.clip
+
+
+def test_a_glass_accent_with_no_selected_ink_lights_its_chevron_white(fw, card, st):
+    import test_nav_lists as lists
+    picked(fw, card, {}, lines=(b'material glass', b'accent #3988FF'), HOME=1)
+    page = lists.Page(lists.Ui(fw), lists.titles(3), name='playlist_page')
+    st('sel_w', C.c_void_p).value = page.view.at
+    st('sel_row').value = 1
+    canvas = lists.Canvas(fw)
+    lists.chevrons(fw, page, canvas)
+    assert not fw.fn('sel_text', C.c_uint, C.c_void_p)(fw.fn('scheme', C.c_void_p)())  # the scheme names none
+    mid = lists.ROW_H + lists.ROW_H // 2
+    assert [c for c, _, y, w, _ in canvas.fills if w == 2 and y == mid] == [rgba(0xffffff)]
