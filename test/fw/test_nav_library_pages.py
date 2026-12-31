@@ -3008,7 +3008,8 @@ def test_the_cache_row_steps_to_the_next_size_and_keeps_it(fw, ui, saved, after,
     assert ui.captions(page)[0].endswith(shown) and [C.string_at(c[1][0]).decode() for c in fw.calls('fw_mkdir')] == [TIDAL_DIR]
 
 
-@pytest.mark.parametrize('failed, toasts', [(None, []), ('.cache-size', ['Could not save setting'])])
+@pytest.mark.parametrize('failed, toasts', [(None, []), ('.cache-size.tmp', ['Could not save setting']),
+                                            ('.cache-size', ['Size active. Press to retry save'])])
 def test_a_cache_size_is_synced_under_its_own_name(fw, ui, failed, toasts):
     """On FAT the rename alone can leave that name empty on a card pulled soon after. Empty reads as 2 GB, which
     the next saved song trims the downloads to."""
@@ -3020,7 +3021,20 @@ def test_a_cache_size_is_synced_under_its_own_name(fw, ui, failed, toasts):
     fw.mock('fw_fileno', lambda f, *_: f)
     fw.mock('fw_fsync', fsync)
     ui.click(page, 0)
-    assert synced == ['.cache-size.tmp', '.cache-size'] and ui.toasts == toasts
+    assert ui.toasts == toasts
+    if failed == '.cache-size.tmp':
+        assert synced == ['.cache-size.tmp'] and ui.captions(page)[0] == 'Tidal Cache: 2 GB'
+        return
+    assert synced == ['.cache-size.tmp', '.cache-size'] and ui.captions(page)[0] == 'Tidal Cache: 4 GB'
+    if failed:
+        ui.click(page, 0)  # still failing
+        assert ui.toasts == toasts * 2
+        failed = None
+        ui.click(page, 0)
+        assert synced[2:] == ['.cache-size', '.cache-size'] and ui.toasts[-1] == 'Saved'
+        assert ui.captions(page)[0] == 'Tidal Cache: 4 GB'
+        ui.click(page, 0)
+        assert ui.captions(page)[0] == 'Tidal Cache: 8 GB'
 
 
 def test_a_cache_size_that_cannot_be_kept_says_so(fw, ui):

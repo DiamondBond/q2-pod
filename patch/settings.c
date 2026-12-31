@@ -31,6 +31,7 @@ static struct {
     airpods_t airpods;
     widget_t *button_test;
     unsigned presses;
+    int sc_retry; /* 1 + the cache size installed but still waiting for its final sync */
 } sg __attribute__((section(".scratch")));
 
 /***************************************************************************************************
@@ -2421,11 +2422,25 @@ static int sc_click(void *ctx, event_t *event) {
         toast(tr("Streaming stopped"));
         return 0;
     }
-    char s[8];
-    int n = tk_snprintf(s, sizeof s, "%uM", 512u << (stream_cache() + 1) % 5);
-    mkdir(TIDAL_DIR, 0755);
-    if (!blob_io(SC_FILE, SC_FILE ".tmp", s, (unsigned)n, 1) || !sync_file(SC_FILE))
-        toast(tr("Could not save setting"));
+    int size = stream_cache(), retry = sg.sc_retry == size + 1;
+    if (!retry) {
+        char s[8];
+        size = (size + 1) % 5;
+        int n = tk_snprintf(s, sizeof s, "%uM", 512u << size);
+        mkdir(TIDAL_DIR, 0755);
+        if (!blob_io(SC_FILE, SC_FILE ".tmp", s, (unsigned)n, 1)) {
+            sg.sc_retry = 0;
+            toast(tr("Could not save setting"));
+            sc_text();
+            return 0;
+        }
+    }
+    /* The rename has already changed the live size. Retry only the sync on the next press. */
+    sg.sc_retry = sync_file(SC_FILE) ? 0 : size + 1;
+    if (sg.sc_retry)
+        toast(tr("Size active. Press to retry save"));
+    else if (retry)
+        toast(tr("Saved"));
     sc_text();
     return 0;
 }
@@ -2433,6 +2448,7 @@ static int sc_click(void *ctx, event_t *event) {
 int stream_config(void *ctx, event_t *event) {
     if (st.sc_page || !(st.sc_page = page_open("streamconf_page", page_closed, page_keyup)))
         return 0;
+    sg.sc_retry = 0;
     int n = SVC_FIXED + st.svc_n;
     widget_t *view = page_list(st.sc_page, st.sc_page, 0, tr("Configuration"), 3 + n, 48);
     st.sc_row = page_row_detail(view, 0, "", 0, sc_click), sc_text();

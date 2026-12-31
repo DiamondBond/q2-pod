@@ -1067,6 +1067,18 @@ def test_a_size_the_row_steps_through_deletes_nothing(fw):
     assert trim(fw, card) == ['b']
 
 
+def test_a_size_changed_just_after_stat_is_not_used_with_the_old_date(fw):
+    card = Card(fw, {CACHE_SIZE: b'8192M', cached('a'): b''})
+    card.sizes[cached('a')] = 800 * MB
+    def stat(v, path, st, *_):
+        r = card.stat(v, path, st)
+        if C.string_at(path).decode() == CACHE_SIZE:
+            card.files[CACHE_SIZE], card.ages[CACHE_SIZE] = b'512M', card.now
+        return r
+    fw.mock('fw___xstat', stat)
+    assert trim(fw, card) == ['a']
+
+
 def test_trim_goes_oldest_first_until_the_rest_fit(fw):
     card = Card(fw, {CACHE_SIZE: b'512'})
     for name, mb, age in ('a', 300, 50), ('b', 150, 10), ('c', 100, 30), ('d', 120, 20):

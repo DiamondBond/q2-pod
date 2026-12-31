@@ -131,10 +131,11 @@ static int unfinished(const char *name) {
 #define TIDAL_CAP_S 10
 static void trim(void) {
     unsigned st[36];
+    /* Read first: a rename between the two checks must not pair an old date with a new size. */
+    unsigned long long cap = (unsigned long long)(512u << stream_cache()) << 20;
     if (!__xstat(3, TIDAL_DIR "/.cache-size", st) &&
         (unsigned)time((void *)0) - st[16] < TIDAL_CAP_S)
         return;
-    unsigned long long cap = (unsigned long long)(512u << stream_cache()) << 20;
     for (;;) {
         unsigned long long total = 0;
         long oldest = 0;
