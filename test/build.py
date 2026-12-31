@@ -828,6 +828,34 @@ def msc_remove(module):
     assert run(False, (-1, -1, 12, -1)) == [('gpio_free', 12)]  # MSC2, the card's: its power pin
     assert run(False, (1, 2, 3, 4)) == [('gpio_free', n) for n in (1, 2, 3, 4)]
 
+def airplay_machine(program, answers):
+    """The packaged AirPlay receiver, ready to run a part of: its registers and memory, and run(start, *stops), the address it came to.
+
+    answers: {a call, by its place from gp or its own address: its stand-in, given a0 to a3}.
+    """
+    from unicorn import UC_HOOK_CODE, mips_const
+    from mips import player, stub_calls, word, STACK
+    u, gp, sp = player(program), 0x432250, STACK-0x1000
+    for i, (place, answer) in enumerate(answers.items()):
+        at = place if place > 0 else 0x2800000 + 8*i
+        if place < 0:
+            word(u, gp+place, at)
+        stub_calls(u, [at], lambda _, *args, answer=answer: answer(*args))
+    def reg(name, value=None):
+        which = getattr(mips_const, 'UC_MIPS_REG_' + name)
+        return u.reg_read(which) if value is None else u.reg_write(which, value & 0xffffffff)
+    for slot in (0x10, 0x18, 0x20):  # where its functions keep gp
+        word(u, sp+slot, gp)
+    def run(start, *stops):
+        reg('GP', gp), reg('SP', sp)
+        hooks = [u.hook_add(UC_HOOK_CODE, lambda u, *_: u.emu_stop(), None, at, at) for at in stops]
+        u.emu_start(start, 0, count=200000)
+        for hook in hooks:
+            u.hook_del(hook)
+        assert reg('PC') in stops, hex(reg('PC'))
+        return reg('PC')
+    return u, reg, run
+
 def airplay_items(program):
     """Run the packaged AirPlay receiver's loop over a sender's song information, its calls stood in for."""
     import struct
@@ -1135,6 +1163,41 @@ def check_codec_record(stock, daemon):
     assert now(125)[0][1] == b'01:00:01:' + bytes(range(1, 124)).hex().encode()
     for length in (0, 1, 126, 150, 255):  # what loading refuses, and no byte more
         assert now(length) == ((b'05', b'01:00:01:'), 10), length
+
+def airplay_queries(stock, program):
+    """The receiver's name server, run on a packet: the questions it answers are stock's, and it reads nothing outside the packet's block."""
+    import struct
+    from unicorn import UC_HOOK_MEM_READ
+    from mips import HEAP, STACK, word
+    packet, block = HEAP+0x2000, struct.unpack_from('<H', program, 0xe7d8)[0]
+    def answered(image, sent):
+        """Whether a packet is answered, and the furthest places read around it."""
+        def strncmp(a, b, n, *_):
+            return bytes(u.mem_read(a, n)).split(b'\0')[0] != bytes(u.mem_read(b, n)).split(b'\0')[0]
+        u, reg, run = airplay_machine(image, {-0x7d18: strncmp, 0x407b90: lambda *_: 0})
+        u.mem_write(packet, sent.ljust(0x600, b'\0'))
+        name, server, sp = HEAP+0x100, HEAP+0x200, STACK-0x1000
+        u.mem_write(name, b'0123456789AB@Q2\0')
+        word(u, server+0xc, packet), word(u, server+0x20, name)
+        for slot in 0xb0, 0xb8, 0xc0, 0xc4:  # the pages of its texts
+            word(u, sp+slot, 0x410000)
+        reg('S0', server), reg('S7', sp+0x20)
+        seen = [packet]
+        u.hook_add(UC_HOOK_MEM_READ, lambda *a: seen.append(a[2]), None, HEAP+0x1000, HEAP+0x100000)
+        return run(0x40e2a8, 0x40e104, 0x40e108, 0x40e3d8) == 0x40e3d8, min(seen)-packet, max(seen)-packet
+    def query(*names, flags=0, count=None):
+        ask = b''.join(b''.join(bytes([len(p)]) + p for p in n.split(b'.')) + b'\0' + struct.pack('>2H', 12, 1) for n in names)
+        return struct.pack('>6H', 0, flags, len(names) if count is None else count, 0, 0, 0) + ask
+    raop, other, mine = b'_raop._tcp.local', b'_services._dns-sd._udp.local', b'0123456789AB@Q2._raop._tcp.local'
+    packets = [query(raop), query(other), query(mine), query(other, raop), query(other, mine), query(b'printer.local', other), query(),
+               query(raop, flags=0x8400), query(b'someone else\'s Mac._raop._tcp.local'), query(*[other]*40), query(*[other]*40, raop),
+               query(other) + b'\xc0\x0c' + struct.pack('>2H', 12, 1)]
+    for sent in packets:
+        assert answered(program, sent)[0] == answered(stock, sent)[0], sent
+    assert [answered(program, sent)[0] for sent in packets[:4]] == [True, False, True, True]
+    for sent in (query(count=0xffff), query(other, count=0xffff), *(query(count=0xffff) + bytes([n])*0x5f4 for n in (1, 0x3f, 0x7f, 0x80, 0xbf, 0xff))):
+        found, first, last = answered(program, sent)
+        assert not found and first >= 0 and last < block-0x2c
 
 def check_avrcp(daemon):
     """The packaged handlers with one live player and a receiver."""
@@ -1518,6 +1581,7 @@ def validate_assets(directory):
     assert changed[SHAIRPORT] == dict(original_sha256=sha(old), sha256=sha(new))
     assert new == zero_pdr(patch_airplay_items(old), SHAIRPORT) and len(new) == len(old)
     airplay_items(new)
+    airplay_queries(old, new)
     old, new = read('stock.squashfs', PTHRES), read('rootfs.squashfs', PTHRES)
     assert changed[PTHRES] == dict(original_sha256=sha(old), sha256=sha(new))
     assert new == patch_pthres(old) and len(new) == len(old)

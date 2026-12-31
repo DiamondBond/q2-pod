@@ -1281,6 +1281,15 @@ AIRPLAY_ART_WORDS = ((0x5bd2e8, 0x24e7f8fc), (0x5bd2f0, 0x24c68638), (0x530278, 
 # remove_file snprintfs rm -rf "<folder>" for system(). Its jalr snprintf becomes jal ringnav_folder_rm
 # (folder_delete.c), which single-quotes the path. The delay slot, addiu $a2,$a2,0x7cd8 (the format at 0x787cd8), is pinned.
 FOLDER_RM_CALL, FOLDER_RM_FMT = 0x503af0, (0x503af4, 0x24c67cd8)
+# The AirPlay receiver's own name server walks as many questions as a packet says it has, wherever that led (docs/internals.md#airplay).
+AIRPLAY_QUERIES = ((0x40e300, 0x82960000, 0x92960000),  # lb $s6, 0x0($s4) -> lbu $s6, 0($s4): a part's length is 0 to 255
+                   (0x40e338, 0x80420000, 0x90420000),  # lb $v0, 0x0($v0) -> lbu $v0, 0($v0)
+                   (0x40e4f0, 0x16b1ff83, 0x12b1ff04),  # bne $s5, $s1, 0x40e300 -> beq $s5, $s1, 0x40e104: the last question
+                   (0x40e4f8, 0x8f9980ac, 0x8e02000c),  # lw $t9, -0x7f54($gp) -> lw $v0, 0xc($s0)
+                   (0x40e4fc, 0x00003025, 0x02821023),  # move $a2, $zero -> subu $v0, $s4, $v0
+                   (0x40e500, 0x8fa500c0, 0x2c420600),  # lw $a1, 0xc0($sp) -> sltiu $v0, $v0, 0x600: and none starts past the 0x600 bytes a packet can have
+                   (0x40e504, 0x0411e5a2, 0x1440ff7e),  # bal 0x407b90 -> bnez $v0, 0x40e300
+                   (0x40e7d8, 0x2404062c, 0x24040a2c))  # addiu $a0, $zero, 0x62c -> addiu $a0, $zero, 0xa2c: malloc(0x62c), the packet last in it: room for a question that starts at its end
 # The encoder thread's ts_read call (jalr $t9) becomes jal ringnav_ts_read, which makes the wheel's
 # ticks from the samples (playback.c wheel_sample).
 WHEEL_TS_READ = (0x63c9fc, 0x0320f809)
@@ -3204,12 +3213,21 @@ def patch_dac_filter(raw):
 
 SHAIRPORT = 'usr/bin/shairport'
 
+def airplay_words(raw, words, purpose):
+    """The AirPlay receiver with these instructions, (address, stock's, new), changed."""
+    from ipod import patch_word
+    image = bytearray(raw)
+    for at, old, new in words:
+        patch_word(image, at, old, new, purpose)
+    return bytes(image)
+
 def patch_airplay_items(raw):
     """Stock's AirPlay receiver: no item of a sender's song information is longer than what was sent: tools/airplay_items.S."""
     check(sha(raw) == '9c8a98d65fd07467f5ded4c5a9b17146cd7299ad21c1a06137c6728eb960dc89', 'Unexpected AirPlay receiver')
     start, end = 0x5010, 0x5090  # loaded at 0x400000
     code = assemble('airplay_items', 0x400000+start, f'-DBASE={0x400000+start:#x}')[0]
     check(len(code) <= end-start, 'AirPlay item patch exceeds its slot')
+    raw = airplay_words(raw, AIRPLAY_QUERIES, 'AirPlay name query')
     return raw[:start] + code.ljust(end-start, b'\0') + raw[end:]
 
 def patch_msc_remove(raw):
