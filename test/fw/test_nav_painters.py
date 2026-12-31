@@ -2368,6 +2368,103 @@ def test_bluetooth_options_and_listening_mode_that_closed_are_forgotten(fw, st):
     assert options_view.value is None and button.value is None
 
 
+def airpods_bluetooth_page(fw):
+    """The Bluetooth page with AirPods linked and their worker running, Options not yet opened."""
+    from test_headset import Player, flags, hs
+    ui, win, view, _, build = settings_page(fw, MINIMAL, 'bluetooth_page', 'scroll_view_bluetooth', 7)
+    fw.mock('stock_btrows_trampoline', build)
+    fw.mock('stock_display_trampoline', lambda *_: 0)
+    flags(fw)
+    player, state = Player(fw), hs(fw)
+    state.running = state.linked = state.airpods = 1
+    return ui, win, view, player, state
+
+
+@pytest.mark.parametrize('packet, text', [
+    ('04 00 04 00 04 00 01 02 01 64 02 01', 'L -  R 100%  Case -'),
+    ('04 00 04 00 04 00 01 08 01 11 02 01', 'L -  R -  Case 17%'),
+])
+def test_any_one_reported_part_brings_the_battery_row(fw, packet, text):
+    """The right bud or the case alone is enough, and with no listening mode reported there is no mode row."""
+    from test_headset import parse, poll
+    ui, win, view, player, _ = airpods_bluetooth_page(fw)
+    choices = bluetooth_options(fw, ui, win, view)
+    before = len(choices.children)
+    parse(fw, bytes.fromhex(packet))
+    poll(fw, player)
+    assert len(choices.children) == before + 1
+    assert ui.text(label_of(choices.children[0])) == text
+
+
+def test_options_open_with_the_rows_of_an_airpods_report_that_came_before(fw):
+    from test_headset import BATTERY, mode_packet, parse, poll
+    ui, win, view, player, _ = airpods_bluetooth_page(fw)
+    parse(fw, BATTERY), parse(fw, mode_packet(2))
+    poll(fw, player)
+    rows = bluetooth_options(fw, ui, win, view).children[:2]
+    assert [ui.text(label_of(r)) for r in rows] == ['AirPods · Noise Cancellation', 'L 99%  R 100%  Case 17%']
+    assert all(r.visible for r in rows)
+
+
+def test_options_have_no_headset_rows_while_the_q2_receives_a_phone(fw):
+    """They come once the receiver has ended."""
+    from test_headset import flags
+    ui, win, view, _, _ = airpods_bluetooth_page(fw)
+    flags(fw, receiving=1)
+    choices = bluetooth_options(fw, ui, win, view)
+    names = lambda: [r.name for r in choices.children if r.name]
+    titles = lambda: [ui.text(label_of(r)) for r in choices.children if not r.name]
+    prefs = ['Resume on Connect', 'Control Device Volume', 'Receive Audio', 'Auto Reconnect']
+    assert names() == ['s2'] and titles() == prefs
+    flags(fw)
+    fw.fn('bt_options_poll', None)()
+    assert names() == ['s2', 's3'] and titles() == prefs + ['Headset Button Test']
+
+
+def test_airpods_leaving_under_a_dialog_leave_the_listening_page_to_its_next_pick(fw):
+    """Nothing goes back while the dialog covers the page. A pick after they return, before they report a mode, only goes back."""
+    from test_headset import flags, mode_packet, parse, poll
+    ui, win, view, player, state = airpods_bluetooth_page(fw)
+    choices = bluetooth_options(fw, ui, win, view)
+    parse(fw, mode_packet(2))
+    poll(fw, player)
+    listening = ui.window('display_page')
+    modes = ui.add('scroll_view', listening, name='scroll_view_display')
+    fw.mock('navigator_to', lambda *_: fw.fn('ringnav_display', C.c_int, C.c_void_p, C.c_void_p)(listening.addr, None))
+    click(ui, choices.children[0])
+    ui.window('statusbar_dialog', kind='dialog')
+    flags(fw, link=0)
+    poll(fw, player)
+    assert not fw.calls('navigator_back')  # it would close the dialog, not the page
+    flags(fw)
+    poll(fw, player)
+    state.worker_generation = state.generation  # the new link's worker, which could now send a mode
+    ui.top = listening
+    click(ui, modes.children[1])
+    assert state.request == 0 and len(fw.calls('navigator_back')) == 1
+
+
+def test_options_covered_as_airpods_connect_get_their_rows_once_in_front_again(fw):
+    """Opened with no headset linked, the list is left alone while another page covers it."""
+    from test_headset import BATTERY, flags, parse, poll
+    ui, win, view, player, state = airpods_bluetooth_page(fw)
+    flags(fw, link=0)
+    state.linked = 0
+    choices = bluetooth_options(fw, ui, win, view)
+    options = ui.top
+    ui.window('about_page')
+    flags(fw)
+    poll(fw, player)
+    state.worker_generation = state.generation  # as the new link's worker does
+    before = list(choices.children)
+    parse(fw, BATTERY)
+    poll(fw, player)
+    assert choices.children == before
+    ui.top = options
+    poll(fw, player)
+    assert ui.text(label_of(choices.children[0])) == 'L 99%  R 100%  Case 17%'
+
+
 @pytest.mark.parametrize('way, sent', [(1, 1), (0, 0)])
 def test_device_volume_off_gives_stock_its_gain_back_at_once(fw, way, sent):
     ui, win, view, settings, build = settings_page(fw, MINIMAL, 'bluetooth_page', 'scroll_view_bluetooth', 5, BTVOLLINK=b'1')
