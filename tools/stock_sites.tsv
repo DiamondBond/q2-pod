@@ -510,6 +510,33 @@ demo	0x545bd0	0x4	updatemusic_page_bind_widget	the load of $25 for the only call
 demo	0x545de4	0x4	updatemusic_page_bind_widget	the load of $25 for the only call to widget_move_resize, after "list_view"; patch/ipod.json navbar_resize_calls (a page's list keeps its asset's box: stock's resize for its navigation bar switch does nothing)
 demo	0x5464dc	0x4	usbmode_exit	`addiu $5, $5, -0x4208, forming "ntfs-3g %s /mnt/mmc"`, the delay slot of 1st of 2 calls to sprintf, after "touch  /tmp/mmc_add"; tools/build.py CARD_MOUNT_FMT, CARD_MOUNT_REF
 demo	0x546b48	0x4	usbmode_page_init	2nd of 3 calls to system, after "rm /tmp/mmc_add -f"; tools/build.py CARD_UMOUNTS
+demo	0x5b3b58	0x4	responseGetPlayQueue	`slt $2, $18, $21`, before the only call to deque_at; tools/build.py SYNCLINK_ROWS
+demo	0x5b5518	0x4	responseBrowseFolder	`lw $2, GOT[sub_5b0000]`; tools/build.py SYNCLINK_TEXT
+demo	0x5b551c	0x4	responseBrowseFolder	`addiu $2, $2, 0x14d0` (1st of 2 such); tools/build.py SYNCLINK_TEXT
+demo	0x5b5530	0x4	responseBrowseFolder	`slt $2, $20, $22`, before the only call to deque_at; tools/build.py SYNCLINK_ROWS
+demo	0x5b58c8	0x4	responseGetAllSong	`slt $2, $20, $21`, before the only call to deque_at, after "Unknown Artist"; tools/build.py SYNCLINK_ROWS
+demo	0x5b5d4c	0x4	responseGetAllHr	`slt $2, $20, $21`, before the only call to deque_at, after "Unknown Artist"; tools/build.py SYNCLINK_ROWS
+demo	0x5b61d0	0x4	responseGetAllFav	`slt $2, $20, $21`, before the only call to deque_at, after "Unknown Artist"; tools/build.py SYNCLINK_ROWS
+demo	0x5b6654	0x4	responseGetRecentPlay	`slt $2, $20, $21`, before the only call to deque_at, after "Unknown Artist"; tools/build.py SYNCLINK_ROWS
+demo	0x5b6abc	0x4	responseGetAlbumSong	`slt $2, $18, $21`, before the only call to deque_at; tools/build.py SYNCLINK_ROWS
+demo	0x5b6f18	0x4	responseGetArtistSongList	`slt $2, $18, $21`, before the only call to deque_at; tools/build.py SYNCLINK_ROWS
+demo	0x5b7374	0x4	responseGetArtistAlbumSongList	`slt $2, $18, $21`, before the only call to deque_at; tools/build.py SYNCLINK_ROWS
+demo	0x5b77d0	0x4	responseGetComposerSongList	`slt $2, $18, $21`, before the only call to deque_at; tools/build.py SYNCLINK_ROWS
+demo	0x5b7c2c	0x4	responseGetComposerAlbumSongList	`slt $2, $18, $21`, before the only call to deque_at; tools/build.py SYNCLINK_ROWS
+demo	0x5b8088	0x4	responseGetGenreAlbumSongList	`slt $2, $18, $21`, before the only call to deque_at; tools/build.py SYNCLINK_ROWS
+demo	0x5b84e4	0x4	responseGetPlaylistSong	`slt $2, $18, $21`, before the only call to deque_at; tools/build.py SYNCLINK_ROWS
+demo	0x5b8940	0x4	responseGetAlbumList	`slt $2, $16, $21`, before the only call to deque_at; tools/build.py SYNCLINK_ROWS
+demo	0x5b8ba8	0x4	responseGetArtistList	`slt $2, $16, $19`, before the only call to deque_at; tools/build.py SYNCLINK_ROWS
+demo	0x5b8dc0	0x4	responseGetComposerList	`slt $2, $17, $20`, before the only call to deque_at; tools/build.py SYNCLINK_ROWS
+demo	0x5b90e8	0x4	responseGetGenreList	`slt $2, $16, $19`, before the only call to deque_at; tools/build.py SYNCLINK_ROWS
+demo	0x5b9300	0x4	responseGetArtistAlbumList	`slt $2, $16, $21`, before the only call to deque_at; tools/build.py SYNCLINK_ROWS
+demo	0x5b9568	0x4	responseGetComposerAlbumList	`slt $2, $16, $21`, before the only call to deque_at; tools/build.py SYNCLINK_ROWS
+demo	0x5b97d0	0x4	responseGetGenreAlbumList	`slt $2, $16, $21`, before the only call to deque_at; tools/build.py SYNCLINK_ROWS
+demo	0x5b9fa8	0x4	responseGetPlaylistList	`slt $2, $17, $20`, before the only call to deque_at; tools/build.py SYNCLINK_ROWS
+demo	0x5ba3a4	0x4	responseSearchSong	`slt $2, $23, $fp`, before 1st of 4 calls to deque_at, after "Unknown Artist"; tools/build.py SYNCLINK_ROWS
+demo	0x5ba6b4	0x4	responseSearchSong	`slt $2, $16, $17` (1st of 2 such), before 2nd of 4 calls to deque_at, after "Unknown Comp."; tools/build.py SYNCLINK_ROWS
+demo	0x5ba778	0x4	responseSearchSong	`slt $2, $16, $23`, before 3rd of 4 calls to deque_at, after "Unknown Comp."; tools/build.py SYNCLINK_ROWS
+demo	0x5ba890	0x4	responseSearchSong	`slt $2, $16, $17` (2nd of 2 such), before 4th of 4 calls to deque_at, after "Unknown Comp."; tools/build.py SYNCLINK_ROWS
 demo	0x5bd2e8	0x4	airplaySetArtcoverInfo	`addiu $7, $7, -0x704, forming "/tmp/dirairplay"`, before the only call to snprintf; tools/build.py AIRPLAY_ART_WORDS
 demo	0x5bd2f0	0x4	airplaySetArtcoverInfo	`addiu $6, $6, -0x79c8, forming "%s/%s"`, the delay slot of the only call to snprintf, after "/tmp/dirairplay"; tools/build.py AIRPLAY_ART_WORDS
 demo	0x5bd754	0x4	airplay_read_metadata	`lw $25, GOT[airplaySetArtcoverInfo]` (26th of 26 such), after "artwork="; tools/build.py HOOKS

@@ -894,6 +894,14 @@ def test_a_card_app_s_streaming_row_is_held_for_the_link_and_its_library_row_is_
     assert (q2.toasts, len(q2.timers), q2.switched) == (([WAIT], 1, ['off', 'on']) if held else ([], 0, ['off']))
 
 
+def test_a_synclink_row_without_a_name_reads_as_an_empty_one(fw):
+    made: list = []
+    fw.mock('synclink_string', lambda string, text, *_: made.append((string, C.string_at(text))) or 0)
+    text = fw.fn('ringnav_text', None, C.c_void_p, C.c_char_p)
+    for value in ('周杰倫'.encode(), b'', None): text(0x1234, value)
+    assert made == [(0x1234, '周杰倫'.encode()), (0x1234, b''), (0x1234, b'')]
+
+
 def test_a_row_with_the_radio_as_the_user_left_it_is_not_held(q2):
     fn, runs = q2.action()
     assert q2.hold(fn, 5, None) == 0 and q2.toasts == [] and q2.timers == [] and q2.switched == []

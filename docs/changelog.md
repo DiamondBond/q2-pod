@@ -19,6 +19,7 @@
   - Stepping **Tidal Cache** past a smaller size no longer deletes downloads when a song is saved at that moment.
   - An online cover over 16 MB is not loaded. One sent over **DLNA** could fill the Q2's memory.
   - Opening a **Tidal** list while the one before it still loads no longer mixes their songs.
+  - A **SyncLink** app that asks for rows outside a list gets none. It could crash the Q2.
   - In glass themes, **Quick Settings** leaves the page visible around its corners. **Return** and **More** on Centred Now Playing sit farther inside the bezel.
   - Now Playing artwork keeps moving while you adjust the volume. Centred themes can use `playing icons slide` to move the heart, play mode and track labels with the artwork.
 - **2.1.6**:
