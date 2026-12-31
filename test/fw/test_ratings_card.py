@@ -1254,6 +1254,29 @@ def test_a_favourite_whose_add_left_no_row_keeps_the_card_s_copy(fw, st):
     assert lib.card.files[RC_MINE] == fnv_mine(lib.copy(), theirs)
 
 
+def test_a_favourite_whose_folder_did_not_open_keeps_the_card_s_copy(fw, st):
+    """The song is there but its folder's listing fails (stock's -1: a read error, no memory): that isn't "no such song",
+    so the read isn't finished and the card's copy keeps the favourite; the next pass adds it and writes."""
+    theirs = RC_HEADER + b'song\t5\t/mnt/mmc/A/x.flac\t\n'
+    lib = Library(fw, {RC_FILE: theirs})
+    lib.file(b'/mnt/mmc/A/x.flac')
+    fw.mock('toolsLoadDirectory', lambda path, *_: -1)
+    assert lib.run() and not lib.adds and not lib.myfav
+    assert lib.copy() == theirs and RC_MINE not in lib.card.files
+    fw.mock('toolsLoadDirectory', lib.listing)
+    fw.fn('ratings_copy_due', None)()
+    assert lib.run() and [f[1] for f in lib.myfav] == [b'/mnt/mmc/A/x.flac'] and lib.copy() == theirs + rc_end(theirs)
+    assert lib.card.files[RC_MINE] == fnv_mine(lib.copy(), theirs)
+
+
+def test_a_favourite_whose_folder_opens_empty_is_dealt_with(fw, st):
+    theirs = RC_HEADER + b'song\t5\t/mnt/mmc/A/x.flac\t\n'
+    lib = Library(fw, {RC_FILE: theirs})
+    lib.file(b'/mnt/mmc/A/x.flac')
+    fw.mock('toolsLoadDirectory', lambda path, *_: 0)
+    assert lib.run() and not lib.adds and lib.card.files[RC_MINE] == fnv_mine(lib.copy(), theirs)
+
+
 def test_a_pass_starts_only_on_a_quiet_poll(fw, st):
     """The start reads the whole card file, so it waits for a second without input, as the pages do; it stays due,
     and the next check starts it."""

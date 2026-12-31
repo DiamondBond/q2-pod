@@ -1204,7 +1204,7 @@ static int rc_fav(char *path, int cue) {
             r = x;
     }
     int in = r && pl_add_one(1, r, 0xf00a, 0) && checkFavExist(r);
-    rc.behind |= r && !in;
+    rc.behind |= n < 0 || (r && !in); /* a folder that didn't open says nothing of the song */
     deque_destroy(t);
     return 2 + in;
 }
