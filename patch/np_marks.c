@@ -80,9 +80,7 @@ static void inset_return(widget_t *win) {
     if (!np_centred() || (!glass && !widget_get_prop_int(win, "_np_inset", 0))) return;
     widget_t *back = widget_lookup(win, "img_return", 1);
     if (!back) return;
-    /* A custom More stays centred on its original target, without a glass face. */
-    int inset = glass && !(theme_pictures_has_marks() && theme_pictures_marks());
-    int x = (glass ? 6 : 0) + (inset ? GLASS_CENT_DX : 0), y = -5 + (inset ? GLASS_CENT_DY : 0);
+    int x = glass ? 6 + GLASS_CENT_DX : 0, y = -5 + (glass ? GLASS_CENT_DY : 0);
     widget_set_prop_int(back, "style:normal:x_offset", x);
     widget_set_prop_int(back, "style:pressed:x_offset", x);
     widget_set_prop_int(back, "style:normal:y_offset", y);
@@ -152,13 +150,18 @@ void np_marks(widget_t *w, canvas_t *canvas) {
                         : "play_moredown";
         }
         unsigned *art = bitmap;
-        int glass = !sheet && card_theme_glass() && st.np_win && window_of(m) == st.np_win;
+        int glass = card_theme_glass() && st.np_win && window_of(m) == st.np_win;
+        const char *key = glass ? widget_get_prop_str(m, "name", "") : "";
+        int more = glass && !tk_strcmp(key, "img_more"), centred = glass && np_centred();
+        /* With marks.png only Centred's top pair keeps its glass faces. */
+        if (sheet && !(more && centred)) glass = 0;
         int sx = 0, state = 0;
         for (unsigned k = 0; k < sizeof glyphs / sizeof *glyphs; ++k)
             if (!tk_strcmp(image, glyphs[k][0])) {
                 if (sheet) {
                     art = sheet;
                     sx = (int)(k * sheet[1]);
+                    if (glass) state = glass_state(m, 0);
                 } else if (flat) {
                     /* Favourites, shuffle and repeat stay lit independently of a press. */
                     if (glass) state = glass_state(m, k == 2 || k >= 5);
@@ -181,8 +184,6 @@ void np_marks(widget_t *w, canvas_t *canvas) {
         }
         rect_t box = { 0 };
         if (glass) {
-            const char *key = widget_get_prop_str(m, "name", "");
-            int more = !tk_strcmp(key, "img_more"), centred = np_centred();
             /* Centre the two flat glyphs on the same baseline. The stock
              * heart (and its rating overlay) sits 3 px below play mode. */
             if (more && centred) dx -= GLASS_CENT_DX;

@@ -176,16 +176,10 @@ static void bind_motion(void) {
     theme_motion_pictures(pic[PIC_MOTION], pic[PIC_PLAYING], pic[PIC_SELECT] && pic[PIC_SELECT2]);
 }
 void theme_pictures_pair(int other) {
-    int had_marks = pictures()[PIC_MARKS] != 0;
     if (tp.other != other) theme_cover_clear();
     tp.paired = 1;
     tp.other = other;
-    if (tp.on == 2) {
-        bind_motion();
-        /* Auto can switch between a glass More button and a custom glyph. */
-        if (had_marks != (pictures()[PIC_MARKS] != 0) && card_theme_glass() && np_centred())
-            np_marks_page(st.np_win);
-    }
+    if (tp.on == 2) bind_motion();
 }
 /* Picture k, every one read at the first ask (w loading them); 0 none. */
 static void *tp_pic(widget_t *w, int k) {

@@ -34,7 +34,7 @@
   - Changing a **DLNA** queue from QQ Music while the Q2 is still working on the last change no longer crashes it.
   - Opening a **Tidal** list while the one before it still loads no longer mixes their songs.
   - A **SyncLink** app that asks for rows outside a list gets none. It could crash the Q2.
-  - In glass themes, **Quick Settings** leaves the page visible around its corners. **Return** and **More** on Centred Now Playing sit farther inside the bezel.
+  - In glass themes, **Quick Settings** leaves the page visible around its corners. **Return** and **More** on Centred Now Playing sit farther inside the bezel and keep their glass backgrounds even with custom icons.
   - Now Playing artwork keeps moving while you adjust the volume. Centred themes can use `playing icons slide` to move the heart, play mode and track labels with the artwork.
 - **2.1.6**:
   - Opening large song lists and updating the library use less CPU time, especially for songs without CUE sheets.

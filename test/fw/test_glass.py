@@ -1242,9 +1242,9 @@ def test_centred_return_follows_its_glyph_and_disabled_more_is_muted(fw, card, s
         assert world[back].props[f'style:{state}:y_offset'] == -5
 
 
-@pytest.mark.parametrize('width', [83, 96])
+@pytest.mark.parametrize('width, left, right, top', [(83, 30, 302, 0), (96, 37, 296, 30)])
 @pytest.mark.parametrize('first', [0, 1])
-def test_centred_return_follows_the_half_with_custom_marks(fw, card, st, world, width, first):
+def test_centred_top_buttons_stay_in_place_across_custom_marks(fw, card, st, world, width, left, right, top, first):
     card.files[PAIR + '.marks.png'] = png(256, 32, 6)
     np = Np(fw, card, st, world, GLASS + (b'playing lock centred',), files={}, first=False)
     pair = fw.fn('theme_pictures_pair', None, C.c_int)
@@ -1259,15 +1259,34 @@ def test_centred_return_follows_the_half_with_custom_marks(fw, card, st, world, 
         pair(half)
         canvas = Canvas(fw)
         paint_bg(fw, view, canvas)
-        dx, dy = (6, -5) if half else (16, 0)
+        assert bounds(canvas) == (left, 24, right + 42, 54)
+        inside_bezel([r[:4] for r in canvas.fills], top)
         for state in ('normal', 'pressed'):
-            assert world[back].props[f'style:{state}:x_offset'] == dx
-            assert world[back].props[f'style:{state}:y_offset'] == dy
-        x, y, w, h = canvas.arts[0][1]
-        assert x + w // 2 == 375 - width + width // 2 - (0 if half else 10)
-        assert y + h // 2 == 39 + dy
+            assert world[back].props[f'style:{state}:x_offset'] == 16
+            assert world[back].props[f'style:{state}:y_offset'] == 0
+        assert canvas.arts[0][1] == ((right + 5, 23, 32, 32) if half else (right + 11, 34, 20, 10))
         assert world.at(back) == (0, 9, width, 60) and world.at(more) == (375 - width, 4, width, 60)
     assert np.pics.loads == ['file://' + PAIR + '.marks.png']
+
+
+@pytest.mark.parametrize('style, cell', [('normal', 0), ('pressed', 1), ('disable', 0)])
+def test_centred_custom_marks_keep_only_the_top_glass_faces(fw, card, st, world, style, cell):
+    np = Np(fw, card, st, world, GLASS + (b'playing lock centred',), files={'marks.png': png(256, 32, 6)}, first=False)
+    view = world.add(np.win, 'view_buttons')
+    world.add(view, 'img_return', 'image', (0, 9, 83, 60))
+    world.add(view, 'img_more', 'image', (292, 4, 83, 60), state_for_style=style)
+    world.add(view, 'img_playmode', 'image', (292, 165, 83, 60), image='play_order')
+    world.add(view, 'img_fav', 'image', (0, 168, 83, 60), image='play_fav')
+    fw.fn('np_centred_open', None, C.c_void_p)(np.win)
+    fw.fn('np_marks_page', None, C.c_void_p)(np.win)
+    paint_bg(fw, view, np.canvas)
+    assert np.pics.draws == [(0, (cell * 32, 0, 32, 32), (307, 23, 32, 32)),
+                             (0, (128, 0, 32, 32), (317, 179, 32, 32)),
+                             (0, (64, 0, 32, 32), (25, 182, 32, 32))]
+    assert bounds(np.canvas) == (30, 24, 342 if style == 'pressed' else 344, 54)
+    assert cell_ink(np.canvas, 51, 39)
+    assert (cell_ink(np.canvas, 323, 39) == rgba(0x2c2c2e, 0x58)) == (style == 'disable')
+    assert np.canvas.fill == 0xff123456
 
 
 @pytest.mark.parametrize('name, image, dy', [('img_playmode', 'play_order', 3), ('img_fav', 'play_unfav', 0)])
