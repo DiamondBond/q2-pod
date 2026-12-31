@@ -1231,6 +1231,15 @@ def test_an_accepted_match_a_failing_card_can_t_take_leaves_the_song_s_own_lyric
     assert save(fw, b'song.lrc') == (1, ':') and disk.files == kept and not disk.open
 
 
+def test_an_accepted_match_refused_the_name_beside_the_song_goes_where_stock_puts_it(fw, mcl, records):
+    Queue(fw, mcl, [records.song(b'/m/song.flac')])
+    kept = {'/tmp/oslyric_1': b'lyrics', '/m/song.lrc': b'timed by hand'}
+    disk = Disk(fw, {**kept, '/mnt/mmc/.downpic/song.lrc': b'previous'})
+    fw.mock('fw_rename', lambda old, new, *_: -1 if C.string_at(new) == b'/m/song.lrc' else disk.rename(old, new))
+    assert save(fw, b'song.lrc') == (1, ':')
+    assert disk.files == {**kept, '/mnt/mmc/.downpic/song.lrc': b'lyrics'} and not disk.open
+
+
 def test_an_accepted_match_for_another_queued_song_goes_beside_it(fw, mcl, records):
     Queue(fw, mcl, [records.song(b'/m/a.flac'), records.song(b'/m/b.flac'), records.song(b'/m/c.flac')], pos=0)
     disk = Disk(fw, {'/tmp/oslyric_1': b'lyrics'})
@@ -1248,6 +1257,14 @@ def test_what_isnt_a_queued_song_of_its_own_goes_where_stock_puts_it(fw, mcl, re
     disk = Disk(fw, {'/tmp/oslyric_1': b'lyrics', '/mnt/mmc/.downpic/song.lrc': b'stock'})
     assert save(fw, b'song.lrc') == (1, ':')
     assert disk.files == {'/tmp/oslyric_1': b'lyrics', '/mnt/mmc/.downpic/song.lrc': b'lyrics'}
+
+
+def test_a_queued_song_too_deep_for_lyrics_beside_it_has_them_where_stock_puts_them(fw, mcl, records):
+    deep = b'/m/' + b'/'.join([b'x' * 200] * 3) + b'/song.flac'  # each name fits FAT's 255, the whole path outgrows lrc[]
+    Queue(fw, mcl, [records.song(deep)])
+    disk = Disk(fw, {'/tmp/oslyric_1': b'lyrics'})
+    assert save(fw, b'song.lrc') == (1, ':')
+    assert disk.files == {'/tmp/oslyric_1': b'lyrics', '/mnt/mmc/.downpic/song.lrc': b'lyrics'} and not disk.open
 
 
 @pytest.mark.hostile('onlinematch.c:ringnav_lyric_save')
