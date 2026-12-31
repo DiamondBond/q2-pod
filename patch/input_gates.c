@@ -353,6 +353,18 @@ void vol_step(unsigned key) {
     device_set_volume(value, 1);
     write_int_config(value, "PLAYSET", "VOLUME");
 }
+/* SyncLink's volume (responseSetVolume): stock ignores a level over the maximum in the same
+ * message, and held it to no other, so a phone could pass Max Volume. As DLNA's and the wheel's, it
+ * stops there. A level outside 0 to 100 leaves the volume as it is; stock kept its low byte. */
+extern int stock_synclink_volume_trampoline(void *);
+int ringnav_synclink_volume(void *request) {
+    int value = I(request, 0x10);
+    if (value < 0 || value > 100)
+        I(request, 0xc) = -1, I(request, 0x10) = 0; /* over its own maximum */
+    else if (value > g_maxvolume && value <= I(request, 0xc))
+        I(request, 0x10) = g_maxvolume;
+    return stock_synclink_volume_trampoline(request);
+}
 /* check_to_poweroption counts the screen's seconds down to zero. Follow that timer so a
  * page keeping the display awake (or a wheel turn) also cancels the warning. Only the
  * panel changes, never the saved brightness. Stock restores it on waking from dark. */
