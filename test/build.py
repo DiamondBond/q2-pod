@@ -1573,6 +1573,9 @@ def validate_assets(directory):
     from peq import LAVF_PRIV, MOV_EDITS
     gates += [fileoff(old, a) for a, _, _ in (LAVF_PRIV, MOV_EDITS)]
     assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in (LAVF_PRIV, MOV_EDITS)] == [LAVF_PRIV[2], MOV_EDITS[2]]
+    from peq import DSD_LENGTHS
+    gates += [fileoff(old, a) for a, _, _ in DSD_LENGTHS]
+    assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in DSD_LENGTHS] == [jal(ps[v]) if isinstance(v, str) else v for _, _, v in DSD_LENGTHS]
     differ = [i for i in range(0x3e40, 0x485250) if old[i] != new[i]]
     assert set(differ) <= {*range(off, off+4), *(i for g in gates for i in range(g, g+4))} and not any(new[off:off+4])
     assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in words] == [p for _, _, p in words]

@@ -1714,6 +1714,14 @@ A natural change stores the demuxer about 7,200 instructions before `sh_audio`, 
 
 `ponytail:` get-music-info's fix closes the NULL only. Its checks aren't under a lock, so a stream freed just after them is still read.
 
+## DSD lengths
+
+DSF, DFF and SACD ISO are read by the vendor's own code (`0x47c040`, `0x479b84`, `0x478934`), which trusted the file. `DSD_LENGTHS` in `tools/peq.py` and three functions in `patch/peq_player.c` now check three things:
+
+- **A data size under 0** (it has 64 bits) passed as a length, and the DSF reader filled its 8 KB on the stack with as much of the file as the low half said. It is the end of the file now.
+- **A packet of no whole samples.** The DSD converter (`0x4668c4`) asserts on one, which ended the player: a DSF cut short by a stopped copy, or a DFF of 3, 5, 6 or 7 channels at its first packet. `dsd_convert` drops the odd bytes, and ends such a DFF, which never played.
+- **A DFF chunk of a size under 0** sent the check back to a chunk it had read, for ever. `dff_skip` only goes forward. A file the check refuses goes to libavformat's own DSDIFF reader, which did the same, and at the end of a file kept reading a chunk said to go on: `iff_size` gives it no size over what is left of the file.
+
 ## A bad file next
 
 With Gapless on, `set-gapless` starts the preload thread (`0x42b930`) about 6 s before the song ends. When the next file opens but no demuxer takes it, the demuxer list reaches the DSF check (`0x47ca34`). For a header that fails past the DSD magic (or DSD512 while `0xb122a4` is clear) it stores the global stop, code 2, and pass 2's loop (`0x4864e4`) reads it and gives up before lavf; a file without the magic (random bytes, a 0-byte `.flac`, an `.m4a` with no moov) goes on to lavf, which refuses it in turn. The DFF check (`0x47a69c`: an unknown rate, or DSD512) and the SACD ISO check (`0x478934`) store it too. On the main thread that's right. On the preload thread it stopped the song still playing, about 5 s early: the main loop read the flag as its own stop (`0x42352c`), closed the PCM and touched `/tmp/notsupport`.

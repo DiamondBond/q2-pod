@@ -122,6 +122,16 @@ def setup():
         (aud/name).write_bytes(ck(b'FRM8', b'DSD ' + ck(b'FVER', struct.pack('>I', 0x01050000)) + ck(b'PROP', prop) +
                                   ck(b'DSD ', random.Random(4).randbytes(4096 * 2 * 690))))
     dff('rate.dff', 44100)  # a rate no DSD has: the DFF check stores the stop
+    # a DSF cut short, at a block's end and inside one; one whose data size is below 0 but for its low half; a DFF of 6 channels; a chunk leading back to itself, and in two others that say they go on past the end
+    whole = (aud/'whole.dsf').read_bytes()
+    (aud/'cut.dsf').write_bytes(whole[:92 + 8192 * 3])
+    (aud/'odd.dsf').write_bytes(whole[:92 + 8192 * 2 + 4097])
+    (aud/'below.dsf').write_bytes(whole[:84] + struct.pack('<Q', 0xffffffff0001000c) + whole[92:92 + 0x12000])
+    dff('six.dff', 2822400)
+    six = (aud/'six.dff').read_bytes()
+    (aud/'six.dff').write_bytes(six.replace(b'CHNL' + struct.pack('>QH', 10, 2) + b'SLFTSRGT', b'CHNL' + struct.pack('>QH', 10, 6) + b'SLFTSRGT'))
+    for name, outer in ('back', b''), ('prop', b'PROP' + struct.pack('>q', 1 << 40) + b'SND '), ('diin', b'DIIN' + struct.pack('>q', 1 << 40)):
+        (aud/f'{name}.dff').write_bytes(b'FRM8' + bytes(8) + b'DSD ' + outer + b'JUNK' + struct.pack('>q', -12) + bytes(100))
 
 
 class Player:
@@ -310,6 +320,24 @@ def eq_enable_no_stream():
     p.song('a.flac')
     p.run(1)
     check(p.frames() > 0, f'EQ enable, no stream: a song then plays, {p.frames()} frames')
+
+
+def damaged(name, never=()):
+    """A damaged or impossible song ends by itself, runs none of never, and the next one plays whole."""
+    p = Player()
+    reached, said = [], bytearray()
+    for at in never: p.e.watch_fn(at, lambda e: reached.append(1))
+    p.song(name)
+    def ended():
+        said.extend(b''.join(p.e.replies))
+        p.e.replies.clear()
+        p.e.send_cmd('{player-status\\request}')
+        return b'error' in said or b'exit' in said
+    check(p.until(ended, 5) and not reached, f'{name}: ends by itself: {bytes(said[-60:])} {reached[:1]}')
+    p.song('b.flac')
+    p.settled(SECONDS + 4)
+    check(bytes(p.pcm[-N * 4:]) == source('b'), f'{name}: the next song whole')
+    return p
 
 
 def next_whole(name, frame_bytes=0):
@@ -814,6 +842,8 @@ if __name__ == '__main__':
     understated_mp3('x.mp3')
     past_the_count()
     dsd()
+    for name in 'cut.dsf', 'odd.dsf', 'below.dsf', 'six.dff', 'back.dff', 'prop.dff', 'diin.dff':
+        damaged(name)
     for case in SEEKS:
         seek_flac(*case)
     seek_flac('s44m', 44100, 215 * 4096 + 3000, 4096)
