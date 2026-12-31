@@ -37,6 +37,8 @@ class Card(Files):
         fw.mock('fw_closedir', lambda d, *_: self.dirs.pop(d) and 0)
         fw.mock('fw___xstat', self.stat)
         fw.mock('fw_statfs', self.statfs)
+        self.now = 1000  # past every age a test gives
+        fw.mock('fw_time', lambda *_: self.now)
         fw.mock('fw_access', lambda path, *_: 0 if C.string_at(path).decode() in self.files else -1)
         fw.mock('fw_fputs', lambda s, f, *_: self.open[f].__setitem__(2, self.open[f][2] + C.string_at(s)))
 
@@ -1051,6 +1053,18 @@ def test_the_cap_is_streaming_configurations_and_2_gb_otherwise(fw, setting, cap
     assert trim(fw, card) == names  # exactly the cap: kept
     card.files[cached('g')], card.sizes[cached('g')], card.ages[cached('g')] = b'', 1, parts + 1
     assert trim(fw, card) == names[1:] + ['g']  # a byte over: the oldest goes
+
+
+def test_a_size_the_row_steps_through_deletes_nothing(fw):
+    """Each press saves its size, 512 MB between 8 GB and 1: a song saved just then trims at the next one."""
+    card = Card(fw, {CACHE_SIZE: b'512', cached('a'): b'', cached('b'): b''})
+    card.sizes.update({cached('a'): 400 * MB, cached('b'): 400 * MB})
+    card.ages.update({cached('a'): 1, cached('b'): 2, CACHE_SIZE: card.now - 9})
+    assert trim(fw, card) == ['a', 'b']
+    card.now += 1
+    assert trim(fw, card) == ['b']
+    card.files[cached('a')], card.ages[CACHE_SIZE] = b'', card.now + 3600  # saved before the clock was set back: not just now
+    assert trim(fw, card) == ['b']
 
 
 def test_trim_goes_oldest_first_until_the_rest_fit(fw):

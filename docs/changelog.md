@@ -11,6 +11,7 @@
   - Leaving **Wi-Fi Transfer** on the Q2 stops uploads still in progress.
   - In **EQ → Advanced → Presets → Save editor preset**, save **Studio**, **Spatial** or **Presets Off** with each EQ. **Keep current** leaves the DSE preset alone. The editor and shortcut now call Realistic Surround **DSE**.
   - Under **Lock Screen → At a Glance**, **Slider** is now **Style**. Choose **Glass** for a translucent slider, larger clock and song text, and a soft shade behind the clock over a picture. **Flat** stays the default. **Off** is now **No Slider**. Your saved choice carries over.
+  - Stepping **Tidal Cache** past a smaller size no longer deletes downloads when a song is saved at that moment.
   - When you switch **At a Glance** to the picture or large clock, the cover and title no longer flash over it when the song changes.
   - **At a Glance** now shows the Arabic unlock prompt with joined letters in the correct reading order.
 - **2.1.5**:
