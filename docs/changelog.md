@@ -4,6 +4,7 @@
   - **Smart Width** keeps the backing steadier under sharp hits and moving echoes. In **Spatial**, **Dynamics Auto** adds less treble to already bright hits.
   - **Bluetooth** stays on when the connection drops just as the other device starts to play.
   - Pressing **Return** from an album's songs keeps the album names and covers in place as the list or grid slides back. The album you opened stays selected, including on an artist's page.
+  - A very long time in an **.lrc** or **CUE** file, or in lyrics found online, no longer crashes the Q2.
   - With **Blur** on, Split Home no longer flickers when the status bar and the page use different colours.
   - A **DSF** song cut short by a stopped copy no longer crashes the player at its end.
   - An **SACD** image with more than 32 tracks plays its first 32, and one that ends before its contents is reported as unreadable. Both crashed the player.

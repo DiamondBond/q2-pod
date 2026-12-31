@@ -1626,3 +1626,25 @@ def test_a_card_apps_streamed_song_shows_the_lyrics_its_app_left_for_this_queue(
     record, name = loader.playing(b'https://x/b.flac', queue=queue), C.create_string_buffer(tidal_id, 32)
     struct.pack_into('<Q', record, O['REC_TIDAL_ID'], C.addressof(name))
     assert loader.load() == bool(lines) and loader.list == lines
+
+
+# toolsTimeConvert's place: the emulator compares it with stock's own on every time here that fits stock's 20 bytes.
+TIMES = [('00:00', 0), ('03:21.55', 201), ('1:02:03', 3723), ('01:02:03.999', 3723), ('59', 59), ('12.5', 12), ('', 0), ('.5', 0), (':', 0), (':07', 7), ('7:', 420),
+         ('1:2:3:4', 7384), ('99:59.99', 5999), ('ar:Artist', 0), ('00:01:02.123456789', 62), ('1a2', 1), ('0x10', 0), ('-5', 0), ('1.2:3', 60), ('01:0２.5', 60)]
+
+
+@pytest.mark.parametrize('text, seconds', TIMES)
+def test_a_time_is_read_as_stock_reads_it(fw, text, seconds):
+    assert fw.fn('ringnav_time', C.c_int, C.c_char_p)(text.encode()) == seconds
+
+
+@pytest.mark.parametrize('text', [b'2x and then a long note about how the chorus goes', b'1' * 18, b'0' * 5000 + b':01', b':' * 5000])
+def test_a_time_of_any_length_takes_no_room(fw, text):
+    fw.fn('ringnav_time', C.c_int, C.c_char_p)(text)
+    assert not fw.calls()
+
+
+@pytest.mark.parametrize('time, at', [(b'00:01:02', 5), (b'01:02', 2), (b'0102', 0), (b'', 0)])
+def test_a_cue_time_without_a_colon_has_a_place_to_write(fw, time, at):
+    buf = C.create_string_buffer(time, 16)
+    assert fw.fn('ringnav_cue_colon', C.c_void_p, C.c_void_p, C.c_int)(C.addressof(buf), ord(':')) - C.addressof(buf) == at

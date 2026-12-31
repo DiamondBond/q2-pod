@@ -589,6 +589,7 @@ demo	0x5d77d0	0x4	tools_parse_cue_file	5th of 7 calls to toolsIconvConvert, afte
 demo	0x5d7b8c	0x4	tools_parse_cue_file	6th of 7 calls to toolsIconvConvert, after "read file error"; tools/build.py CUE_TEXT
 demo	0x5d7e34	0x4	tools_parse_cue_file	`sw $2, 0x1420($sp)`, the delay slot of 10th of 10 calls to strcpy, after "utf-8"; patch/library_scan.c song_key
 demo	0x5d7f14	0x4	tools_parse_cue_file	7th of 7 calls to toolsIconvConvert, after "utf-8"; tools/build.py CUE_TEXT
+demo	0x5d8034	0x4	tools_parse_cue_file	the only call to strrchr, after "utf-8"; tools/build.py CUE_COLON
 demo	0x5d8908	0xac	toolsLoadDirectory	the load of $25 for 1st of 15 calls to strlen, after "char *"; tools/build.py LISTING_SUFFIXES
 demo	0x5d89fc	0x10	toolsLoadDirectory	`lw $2, GOT[a page]` (3rd of 6 such), before 2nd of 2 calls to readdir, after "%s/%s"; tools/build.py CUE_MATCHES
 demo	0x5d8a0c	0x4	toolsLoadDirectory	the load of $25 for 2nd of 2 calls to readdir, after "%s/%s"; tools/build.py patch_listing_strings

@@ -1732,6 +1732,11 @@ def validate_assets(directory):
     for address, word, patched in DROP_CACHES:
         off = fileoff(stock, address)
         assert struct.unpack_from('<I', stock, off)[0] == word and struct.unpack_from('<I', demo, off)[0] == patched
+    # The CUE parser's search for a time's last ':' (strrchr, jalr $25) is lyrics.c's, which always finds a place.
+    from build import CUE_COLON
+    off = fileoff(stock, CUE_COLON)
+    assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809
+    assert struct.unpack_from('<I', demo, off)[0] == jal(payload_symbols['ringnav_cue_colon'])
     # The stream threads' idle polls (usleep, jalr $25) park in tidal.c instead, which is the only way out of them.
     for address, name in STREAM_POLL_CALLS:
         off = fileoff(stock, address)

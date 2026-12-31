@@ -9,6 +9,28 @@
 #include "stock.h"
 #include "xiph.h"
 
+/* A time, h:mm:ss, m:ss or s, as whole seconds, what follows a '.' left out: an .lrc line's, a CUE
+ * sheet's INDEX and DLNA's duration. In place of toolsTimeConvert, which copied the text into 20
+ * bytes of its stack and each number into 5, however long they were. */
+int ringnav_time(const char *s) {
+    unsigned time = 0;
+    int colons = 0;
+    for (const char *p = s; *p; ++p) colons += *p == ':';
+    for (;; ++s, --colons) {
+        unsigned n = 0;
+        for (; *s >= '0' && *s <= '9'; ++s) n = n * 10 + (unsigned)(*s - '0');
+        time += colons == 2 ? n * 3600 : colons == 1 ? n * 60 : colons ? 0 : n;
+        if (!*s || *s == '.') return (int)time;
+    }
+}
+
+/* The ':' of an INDEX's m:ss:ff that the CUE parser makes a '.': with none, stock's strrchr gave it
+ * no place to write to. Such a time is no time, 0. */
+char *ringnav_cue_colon(char *time, int colon) {
+    char *at = strrchr(time, colon);
+    return at ? at : time;
+}
+
 /* Lyrics from tags: stock reads a local track's lyrics only from a .lrc beside it. Without one,
  * the track's LYRICS tag (else UNSYNCEDLYRICS) fills stock's list. A tag in LRC form, a
  * "[mm:ss.xx]" stamp before each line (q2-deezer's, and most taggers' for synced lyrics), gives
