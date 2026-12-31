@@ -382,10 +382,12 @@ for name in LISTS: m.tap(m.row_button(name))
 assert m.marks==[1,1,1] and m.rows()[0]=='Deselect All'
 m.tap(m.row_button('Deselect All')); assert m.marks==[0,0,0] and m.rows()[0]=='Select All'; passed()
 
-# Export in select mode reaches stock's handler, marked: exportPlayList's first argument 0 and the marks kept.
+# Export in select mode reaches stock's handler, marked: exportPlayList's first argument 0 and the marks kept. The card has
+# the lists before stock goes on (ringnav_export).
 m=ClassicPlaylistMachine(); m.rebuild(); m.tap(m.row_button(EDIT)); m.stack_rows(); m.tap(m.row_button('List 1'))
 m.tap(m.row_button('Export 1 Playlist'))
 assert m.confirms and m.exports==[(0,[0,1,0])] and not m.deletes
+assert [m.text(c[1]) if c[1] else c[0] for c in m.calls if c[0] in ('exportPlayList','system@GLIBC_2.0')][-2:]==['exportPlayList','sync']
 # A dialog's close is stock's mode's end: its foreground handler rebuilds, and the rows follow.
 m.answer=0; assert m.call(address=m.REBUILD_DONE,args=(m.top,0,0,0),gap=0,clear=False)==0; m.stack_rows()
 assert m.navbar()==0 and m.rows()==[NEW,EDIT]+LISTS+[IMPORT] and m.bar()=='Playlists'

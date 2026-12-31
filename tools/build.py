@@ -977,6 +977,7 @@ M3U_IO = (('fclose', 'addon_m3u_close', 0x5d9d34, 0x5d9fa0, 0x5d9e8c),
           ('fopen', 'addon_m3u_open', 0x5d9ee8),
           ('system', 'addon_m3u_convert', 0x5d9dd0, 0x5d9f40),
           ('fseek', 'addon_m3u_seek', 0x5d9f70), ('feof', 'addon_m3u_end', 0x5d9e78))
+EXPORT_CALL = 0x4b5e94  # localmusic_playlist_export_on_click's exportPlayList (jalr, its last argument in the delay slot)
 M3U_NAME_CALL = 0x51bd14  # saveExternM3uFile's snprintf(path, 0x100, "%s/%s.m3u", folder, the playlist's name)
 # toolsParseM3u8Format converts a UTF-16 file (either byte order: one call) and a GB18030 one for system() with
 # sprintf(cmd, one of ICONV_FORMATS, path, "/tmp/tmploadm3u.txt"); mcl_parse_lrc_file a .lrc, out "/tmp/templyric", with
@@ -2222,6 +2223,7 @@ def patch_timezones(demo):
 FUNCTIONS = {
  '_create_vector': ('void *', 'const char *'),
  'vector_init': ('void', 'void *'),
+ 'exportPlayList': ('int', 'int, void *, void *'),
  '_vector_push_back': ('void', 'void *, ...'),
  'sqlite3_open': ('int', 'const char *, void **'),
  'sqlite3_close': ('int', 'void *'),
@@ -2854,6 +2856,7 @@ def compile_payload(out):  # pragma: no mutate block
         '--undefined=ringnav_listing_path', '--undefined=ringnav_listing_suffix', '--undefined=ringnav_playlist_row',
         '--undefined=ringnav_find_cue', '--undefined=ringnav_row_number', '--undefined=edit_caret_width',
         '--undefined=addon_m3u_at', *[f'--undefined={e}' for _, e, *_ in M3U_IO],
+        '--undefined=ringnav_export',
         f'--undefined={WM_PAINT_LEAF[2]}', f'--undefined={QUEUE_LEAF[2]}', f'--undefined={FONT_GLYPH_LEAF[2]}', '--undefined=ringnav_glyph_added', '--undefined=ringnav_audio_extension', '--undefined=ringnav_record_sort', '--undefined=start_mute', '--undefined=start_sleep', '--undefined=lock_clock_format', '--undefined=ringnav_genre_copy', '--undefined=ringnav_lyric_save', '--undefined=ringnav_lyric_drop', '--undefined=ringnav_cover_copy','--undefined=ringnav_folder_rm','--undefined=ringnav_bootmode', '--undefined=lockscreen_access','--undefined=lockscreen_dark','--undefined=ringnav_ts_read',
         '--undefined=ringnav_baidu_poll', '--undefined=ringnav_tidal_poll', '--undefined=ringnav_tidal_url', '--undefined=addon_m3u_dir', '--undefined=ringnav_m3u_name', *[f'--undefined={e}' for e in sorted({e for e, *_ in ICONV_CMD_CALLS})], '--undefined=ringnav_playlist_add', f'--undefined={COVERINFO_CALL[2]}',
         '--undefined=coverflow_player_cover', '--undefined=coverflow_grid_cover', '--undefined=coverflow_album_cover', '--undefined=coverflow_folder_cover', '--undefined=headset_bt_init',
@@ -4287,6 +4290,8 @@ def patch_demo(raw_demo, ps, syms, lw):  # pragma: no mutate block
           'playlist import: expected toolsGetDirectoryM3u8 call')
     patch_word(patched, M3U_DIR_CALL, 0x0320f809, jal(ps['addon_m3u_dir']), "card apps import only their own playlists")
     patch_m3u_import(patched, lw, ps)
+    check(word(raw_demo, EXPORT_CALL - 0x24) == lw['exportPlayList'], 'playlist export: expected exportPlayList')
+    patch_word(patched, EXPORT_CALL, 0x0320f809, jal(ps['ringnav_export']), 'exported playlists are on the card when it says so')
     check(word(raw_demo, M3U_NAME_CALL-4) == lw['snprintf'], 'playlist export: expected the path snprintf')
     patch_word(patched, M3U_NAME_CALL, 0x0320f809, jal(ps['ringnav_m3u_name']), "an exported playlist's file name is one FAT takes")
     check(all(raw_demo.count(b'\0' + f + b'\0') == 1 for f in ICONV_FORMATS) and

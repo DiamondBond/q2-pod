@@ -4,6 +4,7 @@
   - Pressing **Return** from an album's songs keeps the album names and covers in place as the list or grid slides back. The album you opened stays selected, including on an artist's page.
   - Opening large song lists and updating the library use less CPU time, especially for songs without CUE sheets.
   - Scanning song durations uses less memory. If memory runs low, opening Long Songs again retries missing lengths.
+  - **Export Playlists** says it worked once the files are on the card. Before, a card pulled soon after could hold empty ones.
   - Saving a large queue takes fewer passes through the list. Both saving and restoring can finish with less free memory.
   - With **Wheel Typing**, turning to the next key keeps the text cursor in place. The cursor appears to the left of the last letter you type in Arabic or Persian.
   - After five seconds on pause, the Q2 suspends Bluetooth audio and keeps your headphones connected. Play starts a fresh stream. Short pauses and track changes keep the stream open. AAC uses the same timing as 2.1.3.

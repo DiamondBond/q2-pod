@@ -86,6 +86,14 @@ def test_an_exported_playlist_s_file_name_is_one_fat_takes(fw):
         assert out.value == b'/mnt/mmc/_explaylist_data/' + file + b'.m3u'
 
 
+def test_an_export_is_on_the_card_before_it_is_said_to_be(fw):
+    log = []
+    fw.mock('exportPlayList', lambda *a: log.append(a[:3]) or -2)
+    fw.mock('fw_system', lambda cmd, *_: log.append(C.string_at(cmd)) or 0)
+    assert fw.fn('ringnav_export', C.c_int, C.c_int, C.c_void_p, C.c_void_p)(1, 0x10, 0x20) == -2  # stock's own result
+    assert log == [(1, 0x10, 0x20), b'sync']
+
+
 def test_quad(fw):
     quad = fw.fn('playlist_art__quad', C.c_uint, C.c_uint, C.c_uint)
     cells = {k: [quad(k, i) for i in range(4)] for k in (1, 2, 3, 4)}

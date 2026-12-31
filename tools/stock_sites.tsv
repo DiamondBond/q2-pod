@@ -167,6 +167,7 @@ demo	0x4b58b8	0x4	playlist_rebuild	`addiu $5, $8, 0x414, forming "s_scrlabel_whi
 demo	0x4b5958	0x4	playlist_rebuild	`addiu $7, $zero, 0x32` (2nd of 2 such), before 2nd of 2 calls to image_create, after "s_scrlabel_white24l"; tools/ipod.py patch_code
 demo	0x4b59e4	0x4	playlist_rebuild	`addiu $5, $8, 0x414`, the delay slot of 6th of 7 calls to widget_use_style, after "playlist_export"; tools/ipod.py patch_code
 demo	0x4b5ab8	0x4	localmusic_playlist_page_reload	`bnez $2, +98 words`, before 1st of 2 calls to widget_get_prop_int, after "scroll_view"; tools/build.py FOCUS_RESTORE
+demo	0x4b5e94	0x4	localmusic_playlist_export_on_click	the only call to exportPlayList, after "dialog/confirminfo_dialog"; tools/build.py EXPORT_CALL
 demo	0x4b6194	0x4	localmusic_playlist_page_init	`addiu $5, $zero, 0x114`, before 3rd of 3 calls to widget_on; patch/playlists.c pl_dress
 demo	0x4b67f8	0x4	localmusic_playlistsmore_page_init	`sw $17, 0xe50($2)`, the delay slot of the only call to widget_foreach; patch/offsets.inc PL_RENAME_ROW
 demo	0x4b7bb4	0x4	playset_bootvol_page_init	`addiu $7, $zero, 0x6e`, before the only call to hscroll_label_create, after "view_navbar"; patch/ipod.json immediates Search's rows: the second line's box, which holds the row's font (toolbar switch pages: the title spans to the switch)
