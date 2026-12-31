@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Native check of the actual Xing parser, including seek bounds and CRC frames, the ID3v2 TXXX decoder,
+"""Native check of the actual Xing parser, including seek bounds and CRC, mono and low-rate frames, the ID3v2 TXXX decoder,
 id3_gain's walk of a tag's frames, a FLAC's comments, mp3_seek's place and time, forced_eof_c's end of a song and mixer_volume's curve."""
 from pathlib import Path
 import subprocess
@@ -128,6 +128,27 @@ static void seek_check(unsigned char *h, unsigned n, double length) { /* h: a fr
         hr_mp3_seek = 0;
     }
 }
+/* The table's place and the length, for every kind of frame: mono's side info is shorter than stereo's, and MPEG-2's and
+ * 2.5's than MPEG-1's, with half the samples a frame. A CRC may push the table two bytes on. */
+static void kinds_check(void) {
+    static const struct { unsigned char version, mode; unsigned at, samples, hz[3]; } kinds[] = {
+        { 0xfb, 0x00, 36, 1152, { 44100, 48000, 32000 } }, { 0xfb, 0xc0, 21, 1152, { 44100, 48000, 32000 } }, /* MPEG-1: stereo, mono */
+        { 0xf3, 0x00, 21, 576, { 22050, 24000, 16000 } }, { 0xf3, 0xc0, 13, 576, { 22050, 24000, 16000 } }, /* MPEG-2 */
+        { 0xe3, 0x00, 21, 576, { 11025, 12000, 8000 } }, { 0xe3, 0xc0, 13, 576, { 11025, 12000, 8000 } } }; /* MPEG-2.5 */
+    for (unsigned k = 0; k < sizeof kinds / sizeof *kinds; k++)
+        for (int rate = 0; rate < 3; rate++)
+            for (int crc = 0; crc < 3; crc++) { /* none, LAME's (the table stays) and other encoders' (it moves) */
+                unsigned char h[192] = { 0xff, kinds[k].version - (crc > 0), 0x90 | (rate << 2), kinds[k].mode };
+                unsigned at = kinds[k].at + (crc == 2 ? 2 : 0);
+                double length = 4096. * kinds[k].samples / kinds[k].hz[rate];
+                memcpy(h + at, "Xing\0\0\0\7\0\0\x10", 11); /* 4096 frames */
+                for (int i = 0; i < 100; i++) h[at + 16 + i] = i * 2;
+                song(h, sizeof h, 0);
+                assert(seek_to(10, 1) == 10 && sought.flags == 3 && fabs(sought.to - 10 / length * 200 / 256) < 1e-6);
+                song(h, sizeof h, 0);
+                assert(fabs(seek_to(1e6f, 1) - length) < 1e-9 && sought.to == 1); /* no further than its end */
+            }
+}
 /* A song counted at 10 s (383 frames), the player at pos seconds, junk with a false sync in it at the file's cursor or,
  * when real, frames. */
 static int ends(int pos, int real, long long left, const char *header) {
@@ -185,6 +206,7 @@ int main(void) {
     assert(mp3_toc(h, sizeof h, length / 2, &frac, &length));
     double half = frac;
     seek_check(h, sizeof h, length);
+    kinds_check();
     end_check();
     volume_check();
     memmove(h + 38, h + 36, 116);
@@ -277,4 +299,4 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(['cc', '-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-fsanitize=undefined', '-fno-sanitize-recover=undefined',
                     str(src), '-lm', '-o', str(exe)], check=True)
     subprocess.run([str(exe)], check=True)
-print('Xing seek bounds, nonfinite input, CRC and truncated headers; TXXX encodings; the ID3v2 frame walk; seeks, early ends and Balance: OK')
+print('Xing seek bounds, nonfinite input, CRC, mono and truncated headers; TXXX encodings; the ID3v2 frame walk; seeks, early ends and Balance: OK')
