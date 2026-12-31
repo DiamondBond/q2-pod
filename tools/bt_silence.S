@@ -41,8 +41,12 @@ fill:
     addiu $8, $zero, -1
     beq   $3, $8, 2f          /* our timeout 0 */
     nop
-    jal   0x42ff50            /* Drain's: wake its waiter, block again, as stock */
+    jal   0x430670            /* Drain's: wake its waiter, block again, as stock. Under its mutex, */
+    addiu $4, $17, 0x60       /* or a waiter not there yet would miss it */
+    jal   0x42ff50
     addiu $4, $17, 0x78
+    jal   0x430380
+    addiu $4, $17, 0x60
     sw    $30, 0x30($18)
 2:  lui   $8, %hi(quiet)
     lw    $9, %lo(quiet)($8)

@@ -913,6 +913,13 @@ hciplayer	0x5b86e8	0x4	flac_decode_frame	`lui $6, 0x8f` (15th of 24 such), befor
 hciplayer	0x5b9114	0x4	flac_decode_frame	`b -651 words` (47th of 53 such), before 18th of 21 calls to av_log; patch/peq_player.c flac_last, tools/peq.py FLAC_GATE
 bluealsa	0x403efc	0x4	sub_403920	`sh $5, 0x1580($2)`, after "v1.3"; tools/build.py BT_SINK_DEFAULT
 bluealsa	0x40647c	0x4	sub_4060c0	`bgtz $2, +22 words` (1st of 2 such), before 3rd of 4 calls to __errno_location, after "PCM poll and read error: %s"; tools/build.py BT_PCM_CALLERS
+bluealsa	0x40cae0	0x4	sub_40ca9c	the only call to pthread_cond_wait; tools/build.py BT_SUSPEND_SITES
+bluealsa	0x40cae8	0x4	sub_40ca9c	the only call to pthread_mutex_unlock; tools/bt_suspend.S 11
+bluealsa	0x40cf64	0x4	sub_40cf10	the only call to pthread_mutex_unlock; tools/build.py BT_SUSPEND_SITES
+bluealsa	0x40cf6c	0x4	sub_40cf10	`move $4, $18` (1st of 2 such), before the only call to sub_40b8f0; tools/bt_suspend.S 12
+bluealsa	0x40db58	0x4	sub_40d294	the only call to pthread_cond_wait, after "Couldn't filter %s capabilities: %s"; tools/build.py BT_SUSPEND_SITES
+bluealsa	0x40db60	0x4	sub_40d294	`lw $20, 0x34($22)` (2nd of 2 such), before 2nd of 3 calls to pthread_mutex_unlock, after "Couldn't filter %s capabilities: %s"; tools/bt_suspend.S 15
+bluealsa	0x40dcf8	0x4	sub_40d294	5th of 7 calls to g_dbus_error_quark, after "HFP audio codec not selected"; tools/bt_suspend.S 16
 bluealsa	0x41463c	0x4	sub_4145b0	`lw $6, 0x30($18)`, before the only call to poll; tools/bt_silence.S, tools/build.py BT_SILENCE_SITES
 bluealsa	0x414644	0x4	sub_4145b0	`addiu $4, $sp, 0x18`, before the only call to poll; tools/bt_silence.S 1
 bluealsa	0x414664	0x4	sub_4145b0	`move $5, $zero` (2nd of 6 such), before 2nd of 4 calls to pthread_setcancelstate; tools/bt_silence.S 1, tools/build.py BT_SILENCE_SITES

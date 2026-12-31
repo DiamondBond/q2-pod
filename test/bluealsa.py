@@ -111,8 +111,11 @@ def silence_machine(raw):
             word(u, u.reg_read(UC_MIPS_REG_A1), log.pop('next'))
         elif address == 0x41412c:  # io_pcm_read
             u.reg_write(UC_MIPS_REG_V0, log['got'])
-        elif address == 0x42ff50:  # pthread_cond_signal: Drain's waiter woken
-            log['drained'] = True
+        elif address == 0x42ff50:  # pthread_cond_signal: Drain's waiter woken, under the mutex it waits with
+            log['drained'] = log.get('held')
+        elif address in (0x430670, 0x430380):
+            assert u.reg_read(UC_MIPS_REG_A0) == pcm + 0x60
+            log['held'] = address == 0x430670
         elif address == 0x42fee0:  # clock_gettime: asrsync_init
             log['asrs'] = True
         elif address not in (0x430aa0, 0x40c780):  # setcancelstate, pcm active
@@ -130,6 +133,7 @@ def silence_machine(raw):
                                 (UC_MIPS_REG_A2, buffer), (UC_MIPS_REG_A3, samples), (UC_MIPS_REG_RA, stop)):
             u.reg_write(register, value)
         u.emu_start(0x4145b0, stop, count=20000)
+        assert not log.get('held')
         log['timeout_after'] = signed(read(u, io + 0x30))
         log['zeroed'] = bytes(u.mem_read(buffer, 2048)).index(b'\xff')
         return signed(u.reg_read(UC_MIPS_REG_V0))
@@ -268,6 +272,86 @@ def check_pause(stock, patched):
         assert pause_flow(patched, long_pause, profile) == ['OK', 'OK']
     assert pause_flow(patched, 'idle') == ['stop']
     print('Bluetooth pause: short, expired, delayed Idle, retries and reverse channel passed.')
+
+
+def transport(raw, state, fd=10):
+    """An A2DP source's transport, its encoder in this state: the machine, and what the calls of names below were given."""
+    t, u, calls = 0x1000000, machine(raw, 0x1000000), []
+    for offset, value in ((28, 1), (64, fd), (80, t), (80 + 52, state), (80 + 56, 99), (80 + 64, -1), (208, t), (208 + 64, -1), (448, t), (452, t + 80)):
+        word(u, t + offset, value)
+    word(u, 0x4415ec, 77)  # config.main_thread
+    u.reg_write(UC_MIPS_REG_SP, t + 0xc000)
+    names = {0x430670: 'lock', 0x430380: 'unlock', 0x42ff50: 'signal', 0x4307e0: 'wait', 0x4301d0: 'sleep', 0x40b718: 'sync', 0x40b8f0: 'unref', 0x40c5e8: 'release'}
+    return t, u, calls, names
+
+
+def draining(raw, state):
+    """Drain of a PCM whose encoder is in this state: the calls it makes."""
+    t, u, calls, names = transport(raw, state)
+    stub_calls(u, names, lambda at, a, b, *_: calls.append((names[at], a - t) if names[at] != 'sleep' else 'sleep') or 0)
+    assert call(u, 0x40ca9c, t + 448, sp=t + 0xc000, done=t + 0xf000, count=1000) == 0
+    return calls
+
+
+def ending(raw, thread):
+    """The end of a transport's thread: the calls it makes, each with the thread's state then."""
+    t, u, calls, names = transport(raw, 2)
+    word(u, t + thread + 52, 2)
+    stub_calls(u, names, lambda at, a, b, *_: calls.append((names[at], a - t, read(u, t + thread + 52))) or 0)
+    call(u, 0x40cf10, t + thread, sp=t + 0xc000, done=t + 0xf000, count=1000)
+    return calls
+
+
+def opening(raw, *states, fd=10):
+    """Open's wait for the encoder, whose state each wait moves on: whether it goes on to play, how often it waited and whether it let the socket go (None: it
+    waits for ever)."""
+    t, u, calls, names = transport(raw, states[0], fd)
+    states, sp, waits, held, ended = list(states[1:]), t + 0xc000, [0], [0], []
+    def stub(at, a, b, *_):
+        name = names[at]
+        if name in ('lock', 'unlock'):
+            assert a == t + 80 + 28 and held[0] == (name == 'unlock')
+            held[0] = name == 'lock'
+        elif name in ('wait', 'sleep'):
+            assert held[0] == (name == 'wait') and (name == 'wait' or a == 10000)
+            waits[0] += 1
+            if states: word(u, t + 80 + 52, states.pop(0))
+            elif name == 'wait': u.emu_stop()
+        else:
+            assert (name, a, held[0]) == ('release', t, 0)
+        calls.append(name)
+        return 0
+    stub_calls(u, names, stub)
+    def out(u, address, size, _):
+        ended.append(address == 0x40db84)
+        u.emu_stop()
+    for address in 0x40db84, 0x40dcf8: u.hook_add(UC_HOOK_CODE, out, None, address, address)
+    for register, value in ((UC_MIPS_REG_S0, sp + 32), (UC_MIPS_REG_S6, t + 80), (UC_MIPS_REG_S7, t + 80 + 28)):
+        u.reg_write(register, value)
+    u.emu_start(0x40db3c, 0, count=200000)
+    if not ended: return None
+    assert not held[0] and (u.reg_read(UC_MIPS_REG_S0), u.reg_read(UC_MIPS_REG_SP)) == (sp + 32, sp)
+    return ended[0], waits[0], 'release' in calls
+
+
+def check_waits(stock, patched):
+    """Drain and Open end once no encoder is left to end them, and wait for one that runs as stock does."""
+    drain, encoder, decoder = 448 + 0x60, 80, 208
+    waited = [('lock', drain), ('sync', encoder), ('wait', 448 + 0x78), ('unlock', drain), 'sleep']
+    assert draining(stock, 2) == draining(patched, 2) == draining(stock, 0) == waited
+    assert draining(patched, 0) == [c for c in waited if c[0] != 'wait']
+    for thread in encoder, decoder:
+        end = [('lock', thread + 28, 2), ('signal', thread + 0x50, 0), ('unlock', thread + 28, 0), ('unref', 0, 0)]
+        assert ending(stock, thread) == end
+        woken = [('lock', drain, 0), ('signal', 448 + 0x78, 0), ('unlock', drain, 0)] if thread == encoder else []
+        assert ending(patched, thread) == end[:3] + woken + end[3:]
+    for states in (2,), (1, 2), (0, 1, 2), (0,) * 100 + (1,) * 100 + (2,):  # a start of 2 s
+        assert opening(stock, *states) == opening(patched, *states) == (True, len(states) - 1, False)
+    for states, waits in ((1, 0), 1), ((0, 1, 1, 0), 3), ((0,), 2500), ((1,), 2500):  # a failed set-up, and an encoder that never comes
+        assert opening(stock, *states) is None and opening(patched, *states) == (False, waits, True)
+    assert opening(stock, 0, fd=-1) is None and opening(patched, 0, fd=-1) == (False, 0, True)
+    assert opening(stock, 3) == opening(patched, 3) == (False, 0, False)
+    print('Bluetooth Drain and Open: neither waits for an encoder that ended or never came.')
 
 
 def aac_packets(raw):
@@ -442,6 +526,7 @@ def check(directory):
         assert check_drop(patched, 4096, caller), f'DROP retained partial PCM for {caller[0]:x}'
     check_silence(stock, patched)
     check_pause(stock, patched)
+    check_waits(stock, patched)
     packets = aac_packets(patched)
     assert packets == aac_packets(stock), 'AAC resume must keep both stock RTP offsets'
     # The minute-long gap crosses the sequence wrap. Its first frame takes two

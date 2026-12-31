@@ -1410,6 +1410,11 @@ Pause leaves the PCM open. Once the [skip silence](#bluetooth-aac) runs out, an 
 
 Resume marks the PCM active before acquiring the transport. A short pause reuses the socket. If the manager has started stopping the encoder, acquisition waits for it to finish. BlueZ’s Active event starts the fresh encoder. The PCM controller also dispatches that event, so it cannot wait for the new worker. A late Idle from the old transport must not cancel the new worker. If Release failed and left an active socket with no worker, Resume or a new Open restarts the encoder on that socket.
 
+`bluealsa` waited without a limit in two places, with nobody left to end the wait, and then played nothing until Bluetooth was turned off and on. `tools/bt_suspend.S` ends both:
+
+- **Drain** at the end of a song waits until the encoder has sent what is left. An encoder that ended with the link never said so. Drain no longer waits for one that has ended (`drain_wait`), and one that ends wakes a Drain that waits already (`ended`).
+- **Open** waits until the encoder runs. If its set-up failed, or the link went first, it never did. `open_wait` looks every 10 ms and answers with an error once the set-up has failed or there is no connection to start it on, or after 25 s. The caller waits no longer than that.
+
 ## Bluetooth stream setup
 
 Stock's `bluetoothd` is BlueZ 5.66. When the other side opens the connection (a car from its own Bluetooth menu, or as it starts), `avdtp_new` sets `stream_setup` and `dc_timeout = DISCONNECT_TIMEOUT` and arms the session's timer. If no stream has been set up when the timer runs out, `disconnect_timeout` sets one up from the Q2's side (`sink_setup_stream`: Discover, then SetConfiguration). Upstream's `DISCONNECT_TIMEOUT` is 1 second; stock's build has 30, in all four places that store it (`session + 0x458`). A receiver that sets up the stream itself never waits for the timer. One that connects and leaves the stream to the player (a Tesla) left the Q2 playing to nothing for those 30 seconds: a capture has 30.06 s from the connection to the Q2's Discover.

@@ -742,7 +742,9 @@ BT_SILENCE_SITES = ((0x41463c, 0x8e460030, 'j', 'timeout'), (0x414664, 0x0000282
 BT_SUSPEND = 0x450600
 BT_SUSPEND_SITES = ((0x40df54, 0x0c103290, 'arm'), (0x40bf78, 0x1622ffe6, 'idle'),
                     (0x40df40, 0x0c10329b, 'wake'), (0x40df00, 0x0c1032a7, 'drain'),
-                    (0x40ce3c, 0x0c10c0e0, 'reuse'), (0x40cee0, 0x08103161, 'state_idle'))
+                    (0x40ce3c, 0x0c10c0e0, 'reuse'), (0x40cee0, 0x08103161, 'state_idle'),
+                    # Drain's and Open's waits for an encoder, and the end of one
+                    (0x40cae0, 0x0c10c1f8, 'drain_wait'), (0x40cf64, 0x0c10c0e0, 'ended'), (0x40db58, 0x0c10c1f8, 'open_wait'))
 # platform_init's crash watchdog forks pgrep every 2 s; 10 s is still quick to reboot a dead UI.
 WATCHDOG = 'usr/bin/checkappprocess.sh'
 DAC_CODEC = 'module_driver/codec_cs43131.ko'
