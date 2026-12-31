@@ -1011,7 +1011,7 @@ def airplay_frames(stock, program):
         out, sent, length = malloc(4*size), malloc(len(packet)+8), malloc(4)
         u.mem_write(sent, packet.ljust(len(packet)+8, b'\0'))
         call(0x40af7c, alac, sent, out, length)
-        clean = all(bytes(u.mem_read(p+n, room)) == b'\xa5'*room for p, n in blocks)
+        clean = all(bytes(u.mem_read(at, room)) == b'\xa5'*room for p, n in blocks for at in (p-room, p+n))
         return bytes(u.mem_read(out, 4*size)), r(length), clean
     def packet(channels, count=None, sent=size):
         """An uncompressed packet of a sound that climbs, with its own number of samples or without."""
@@ -1019,15 +1019,16 @@ def airplay_frames(stock, program):
         bits += ''.join(f'{(i*7+c*1000) & 0xffff:016b}' for i in range(sent) for c in range(channels))
         return int(bits.ljust(-len(bits) % 8 + len(bits), '0'), 2).to_bytes((len(bits)+7)//8, 'big')
     for channels in 1, 2:
-        full = decode(stock, packet(channels))
-        assert full[1:] == (4*size, True) and full[0][:4] == struct.pack('<2h', 0, 1000*(channels-1)) or channels == 1
+        full = b''.join(struct.pack('<2h', i*7, i*7+1000 if channels == 2 else 0) for i in range(size))
+        # Stock writes mono into the left channel only. The reused right channel must go quiet too.
+        original = full if channels == 2 else b''.join(struct.pack('<h', i*7) + b'\xa5\xa5' for i in range(size))
         for count in None, size:
-            assert decode(program, packet(channels, count)) == full == decode(stock, packet(channels, count))
-        for count in 0, 1, 100, size-1:  # a short one: its samples, then the frame's room as it was
-            frame, length, clean = decode(program, packet(channels, count))
-            assert frame[:4*count] == full[0][:4*count] and frame[4*count:] == b'\xa5'*4*(size-count) and length == 4*size and clean
+            assert decode(stock, packet(channels, count)) == (original, 4*size, True)
+            assert decode(program, packet(channels, count)) == (full, 4*size, True)
+        for count in 0, 1, 100, size-1:
+            assert decode(program, packet(channels, count, count)) == (full[:4*count].ljust(4*size, b'\0'), 4*size, True)
         for count in size+1, 2*size, 4096:
-            assert decode(program, packet(channels, count, count)) == (b'\xa5'*4*size, 4*size, True), count
+            assert decode(program, packet(channels, count, count)) == (bytes(4*size), 4*size, True), count
 
 def dac_loader(stock, installed):
     """Run S11's codec script with insmod reporting the module and its arguments."""

@@ -1286,7 +1286,24 @@ FOLDER_RM_CALL, FOLDER_RM_FMT = 0x503af0, (0x503af4, 0x24c67cd8)
 WHEEL_TS_READ = (0x63c9fc, 0x0320f809)
 # alac_decode_frame in the AirPlay receiver: a packet can carry its own number of samples. Stock decoded that many into buffers made for
 # one frame, and any other number than the frame's ended it (docs/internals.md#airplay).
-AIRPLAY_FRAMES = ((0x40baa8, 0x8fc40010, 0x0222202b),  # lw $a0, 0x10($fp) -> sltu $a0, $s1, $v0: stereo: more samples than the frame has?
+# player_put_packet marks the buffer ready even after a short or skipped packet. Clear the negotiated
+# frame before the channel split. The store in the branch-likely slot only runs inside the frame.
+# The first readbits call is local and uses no $t9, leaving its two setup words for the split.
+AIRPLAY_FRAMES = ((0x40af90, 0x00e06025, 0x90ab0000),  # lbu $t3, 0($a1)
+                  (0x40afc8, 0xac800004, 0x8c91002c),  # lw $s1, 44($a0)
+                  (0x40afd0, 0x8c91002c, 0x70511002),  # mul $v0, $v0, $s1
+                  (0x40afd4, 0x90ab0000, 0x000b5942),  # srl $t3, $t3, 5
+                  (0x40afdc, 0x70511002, 0x00c21821),  # addu $v1, $a2, $v0
+                  (0x40afe0, 0xac850004, 0xace20000),  # sw $v0, 0($a3)
+                  (0x40afe4, 0x000b5942, 0x2463fffc),  # addiu $v1, $v1, -4
+                  (0x40afe8, 0x116000a5, 0x0066102b),  # sltu $v0, $v1, $a2
+                  (0x40afec, 0xace20000, 0x5040fffd),  # beqzl $v0, 0x40afe4
+                  (0x40aff0, 0x24020001, 0xac600000),  # sw $zero, 0($v1)
+                  (0x40aff4, 0x15620096, 0x116000a2),  # beqz $t3, 0x40b280
+                  (0x40aff8, 0x00000000, 0xac850004),  # sw $a1, 4($a0)
+                  (0x40affc, 0x8f998020, 0x15620094),  # bne $t3, $v0, 0x40b250 ($v0 is 1 on loop exit)
+                  (0x40b000, 0x2739a6e0, 0),  # nop
+                  (0x40baa8, 0x8fc40010, 0x0222202b),  # lw $a0, 0x10($fp) -> sltu $a0, $s1, $v0: stereo: more samples than the frame has?
                   (0x40baac, 0x00408825, 0x1480fde8),  # move $s1, $v0 -> bnez $a0, 0x40b250: then the packet is left out
                   (0x40bab4, 0x70822002, 0x00408825),  # mul $a0, $a0, $v0 -> move $s1, $v0
                   (0x40bab8, 0xad840000, 0),  # sw $a0, 0x0($t4) -> nop: the frame keeps its size for player_play's assert
