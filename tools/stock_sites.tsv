@@ -513,6 +513,7 @@ demo	0x546b48	0x4	usbmode_page_init	2nd of 3 calls to system, after "rm /tmp/mmc
 demo	0x5bd2e8	0x4	airplaySetArtcoverInfo	`addiu $7, $7, -0x704, forming "/tmp/dirairplay"`, before the only call to snprintf; tools/build.py AIRPLAY_ART_WORDS
 demo	0x5bd2f0	0x4	airplaySetArtcoverInfo	`addiu $6, $6, -0x79c8, forming "%s/%s"`, the delay slot of the only call to snprintf, after "/tmp/dirairplay"; tools/build.py AIRPLAY_ART_WORDS
 demo	0x5bd754	0x4	airplay_read_metadata	`lw $25, GOT[airplaySetArtcoverInfo]` (26th of 26 such), after "artwork="; tools/build.py HOOKS
+demo	0x5bd8d8	0x4	airplayStartService	the only call to toolsSystemd, after "shairport -a defaultshairport -o alsa -M %s -d"; tools/build.py AIRPLAY_START
 demo	0x5beb90	0x4	mcl_open_preload	`addiu $6, $zero, 0x600`, before 1st of 2 calls to memset; tools/build.py build
 demo	0x5bf73c	0x4	mclSyncPlayerStatus	2nd of 2 calls to usleep, after "no-playing-status"; tools/build.py DARK_POLLS
 demo	0x5bfcb0	0x4	mcl_parse_lrc_file	`addiu $6, $zero, 0x600` (1st of 5 such), before 5th of 15 calls to memset, after "/tmp/.downpic/%s"; tools/build.py ICONV_WORDS

@@ -8,6 +8,7 @@
   - A **DSF** song cut short by a stopped copy no longer crashes the player at its end.
   - An **SACD** image with more than 32 tracks plays its first 32, and one that ends before its contents is reported as unreadable. Both crashed the player.
   - **Export Playlists** waits for writes to finish before showing the result.
+  - **AirPlay**'s receiver no longer runs as root. It can't read your saved passwords or change the system.
   - If a folder cannot be read, the Q2 keeps the saved queue and favourites on the card for another try.
   - Songs with very long file names can use the folder's cover without interrupting playback.
   - Two songs joined in one **FLAC** file no longer stop the player where they meet. The first plays, then the queue goes on.
