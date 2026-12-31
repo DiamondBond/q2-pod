@@ -212,6 +212,23 @@ WMA_SIZES = ((0x481ffc, 0x24040008, 0x8ae3002b),  # addiu $a0, $zero, 0x8 -> lwl
              (0x62ee64, 0x8e040000, 0x1000ffba),  # lw $a0, 0x0($s0) -> b 0x62ed50
              (0x62ee68, 0x0c185861, 0),  # jal 0x616184 -> nop
              (0x62f164, 0x00c01025, 0x24c20007))  # move $v0, $a2 -> addiu $v0, $a2, 7: WMA Pro: a frame's size with the bits before it, which its copy asserts
+# Tables and samples a song's own numbers ask for, held to what its format can use or the packet has (docs/internals.md#song-tables).
+SONG_TABLES = ((0x597324, 0x0440006b, 0x00021bc2),  # bltz $v0, 0x5974d4 -> srl $v1, $v0, 15: build_table: a sub-table at a place its 16-bit slot can't hold is a bad table (FFmpeg's fix of 2019)
+               (0x597328, 0x00000000, 0x14600058),  # nop -> bnez $v1, 0x59748c
+               (0x61df5c, 0x3c150001, 0x34158000),  # lui $s5, 0x1 -> ori $s5, $zero, 0x8000: Vorbis: 32768 entries in a codebook at most, as each is a 16-bit number in that table
+               (0x4cf9ec, 0x3c020800, 0x3c020008),  # lui $v0, 0x800 -> lui $v0, 8: APE: fewer than 524288 frames
+               (0x4cfa10, 0x3c0203ff, 0x8e020050),  # lui $v0, 0x3ff -> lw $v0, 0x50($s0): and fewer than 2097152 places in the seek table and samples in the last frame
+               (0x4cfa14, 0x3442ffff, 0x00471025),  # ori $v0, $v0, 0xffff -> or $v0, $v0, $a3
+               (0x4cfa18, 0x0082102b, 0x00021542),  # sltu $v0, $a0, $v0 -> srl $v0, $v0, 21
+               (0x4cfa1c, 0x1040021f, 0x1440021f),  # beqz $v0, 0x4d029c -> bnez $v0, 0x4d029c
+               (0x626a1c, 0x8fc202b0, 0x8fa40084),  # lw $v0, 0x2b0($fp) -> lw $a0, 0x84($sp): WavPack: a first block of more channels than the packet has ends the packet
+               (0x626a20, 0x30420008, 0x8c820048),  # andi $v0, $v0, 0x8 -> lw $v0, 0x48($a0)
+               (0x626a24, 0x1040f703, 0x1440f703),  # beqz $v0, 0x624634 -> bnez $v0, 0x624634
+               (0x60dc30, 0x8c880060, 0x10600113),  # lw $t0, 0x60($a0) -> beqz $v1, 0x60e080: TAK: a sample that starts past the packet's end is an error
+               (0x60dcd0, 0x14a0ffd7, 0x8c880060),  # bnez $a1, 0x60dc30 -> lw $t0, 0x60($a0)
+               (0x60dcd4, 0x00000000, 0x8c830064),  # nop -> lw $v1, 0x64($a0)
+               (0x60dcd8, 0x1000ffe2, 0x1000ffd5),  # b 0x60dc64 -> b 0x60dc30
+               (0x60dcdc, 0x00005025, 0x0103182a))  # move $t2, $zero -> slt $v1, $t0, $v1
 # FFmpeg 3.0's side data at a packet's end, and MPEG-TS's object descriptors: sizes and counts a file gives (docs/internals.md#song-packets).
 PACKET_SIZES = ((0x595740, 0x0062182b, 0x0062182a),  # sltu $v1, $v1, $v0 -> slt: av_packet_split_side_data, a place before the packet's start is outside it
                 (0x6177b8, 0x10e00083, 0x18e00083),  # beqz $a3, 0x6179c8 -> blez: avcodec_decode_audio4, samples to skip: none below 0
@@ -562,6 +579,8 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
     patch_word(data, MP3_ALLOC, jal(0xadc620), jal(ps['mp3_private_alloc']), 'MP3 gapless private state')
     patch_word(data, MP3_FILTER, jal(0x44d840), jal(ps['mp3_filter_entry']), 'MP3 gapless PCM')
     patch_word(data, MP3_CLOSE, 0x48c394, ps['mp3_close'], 'MP3 gapless cleanup')
+    for a, s, v in SONG_TABLES:
+        patch_word(data, a, s, v, 'a song table of a possible size')
     patch_word(data, MP3_READ, jal(DEMUX_READ), jal(ps['mp3_read']), 'MP3 last frame')
     patch_word(data, MP3_FILL, DEMUX_FILL, ps['mp3_fill'], 'MP3 tail tags')
     for address in ID3_CALLS:

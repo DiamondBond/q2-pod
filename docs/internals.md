@@ -1992,6 +1992,15 @@ FFmpeg 3.0 keeps what a reader says about a packet, such as the samples to skip,
 
 An MPEG-TS stream's program map can carry a list of up to 16 object descriptors, which `pmt_cb` (`0x5285d4`) reads into an array on its stack. A second list went after the first with room for 16 more. The first that has any is the only one read now.
 
+## Song tables
+
+Four more of FFmpeg 3.0's readers made tables, or read samples, as a song's own numbers said. `SONG_TABLES` in `tools/peq.py` holds them to what the format can use:
+
+- **Ogg Vorbis**: a decoding table keeps a sub-table's place and an entry's number in 16 bits with a sign. A codebook too large for that is refused; stock read from before the table.
+- **APE**: fewer than 524,288 frames (30 hours at 44.1 kHz), and fewer than 2,097,152 places in the seek table and samples in the last frame. The largest frame has 1,179,648.
+- **WavPack**: a packet whose first block has more channels than the packet is an error. Stock went on to the next block and lost the buffer it had just made.
+- **TAK**: a sample that starts past the packet's end is an error. Stock read on through memory.
+
 ## Mono Audio
 
 Starting DSE from Off or resuming it after Crossfeed saves Mono Audio and Night Listening as Off. This applies to presets too. Changing rooms, reconnecting headphones and restarting the player leave both settings as the listener last set them.

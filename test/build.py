@@ -2212,6 +2212,11 @@ def validate_assets(directory):
     from peq import LAVF_PRIV, MOV_EDITS
     gates += [fileoff(old, a) for a, _, _ in (LAVF_PRIV, MOV_EDITS)]
     assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in (LAVF_PRIV, MOV_EDITS)] == [LAVF_PRIV[2], MOV_EDITS[2]]
+    from peq import SONG_TABLES
+    gates += [fileoff(old, a) for a, _, _ in SONG_TABLES]
+    assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in SONG_TABLES] == [v for _, _, v in SONG_TABLES]
+    from player_streams import check_song_tables
+    check_song_tables(old, new)
     from peq import ADDRESSES, WEB_REPLIES, DECODERS_OUT, FORMATS_OUT, OLD_READERS, HLS_WEB, DSD_LENGTHS, SACD_OPEN, FLAC_COMMENTS, FLAC_JOINED, OGG_HEADERS, WMA_SIZES, PACKET_SIZES
     from player_streams import check_streams, check_registrations, check_flac_parser, check_dsd, check_packets
     for a, original_word, value in (*ADDRESSES, *WEB_REPLIES, *DECODERS_OUT, *FORMATS_OUT, *OLD_READERS, *HLS_WEB, *DSD_LENGTHS, *SACD_OPEN,
