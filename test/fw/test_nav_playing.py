@@ -2141,6 +2141,41 @@ def test_a_seek_the_player_never_reaches_gives_up_after_a_while_playing(fw, ui, 
     assert runs > 1 and runs * period == NAV['SETTLE_PLAY_MS'] and len(fw.calls('playing_timer_start')) == 1
 
 
+@pytest.mark.parametrize('made', [2, 3], ids=['seek while playing', 'seek while paused'])
+@pytest.mark.parametrize('change', ['another track', 'stopped'])
+def test_another_track_or_a_stop_mid_wait_hands_the_bar_back_at_once(fw, ui, mcl, st, made, change):
+    theme(fw, st, CLASSIC)
+    now = Now(fw, ui, mcl, st, status=made)
+    scrub(now)
+    ui.now += 300
+    now.key(KEY_NEXT)
+    press(now, ui.now + 1000)
+    settle, = ui.due('settle_poll')
+    assert ui.run(settle) == RET_REPEAT and fw.calls('playing_timer_start') == []
+    if change == 'stopped':
+        now.status = 1
+    else:
+        mcl.pos = 5
+    assert ui.run(settle) == 0 and len(fw.calls('playing_timer_start')) == 1 and st.settle_timer == 0
+
+
+@pytest.mark.parametrize('off', [-2, 2], ids=['short of it', 'past it'])
+def test_a_paused_player_whose_second_moves_hands_the_bar_back_only_at_the_target(fw, ui, mcl, st, off):
+    theme(fw, st, CLASSIC)
+    now = Now(fw, ui, mcl, st, status=3)
+    scrub(now)
+    ui.now += 300
+    now.key(KEY_NEXT)
+    press(now, ui.now + 1000)
+    to = now.sec + O['SCRUB_STEP']
+    settle, = ui.due('settle_poll')
+    assert ui.run(settle) == RET_REPEAT
+    now.sec = to + off  # moved, but not to the target
+    assert ui.run(settle) == RET_REPEAT and fw.calls('playing_timer_start') == []
+    now.sec = to  # there, without Play
+    assert ui.run(settle) == 0 and len(fw.calls('playing_timer_start')) == 1 and st.settle_timer == 0
+
+
 def test_reopening_the_page_mid_wait_shows_the_target_again(fw, ui, mcl, st):
     theme(fw, st, CLASSIC)
     now = Now(fw, ui, mcl, st, status=3)
