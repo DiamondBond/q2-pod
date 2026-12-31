@@ -380,3 +380,27 @@ def test_a_list_without_covers_opens_no_cover_flow(fw, msg):
     before = len(fw.calls('fw__create_deque'))
     p.answer(msg=msg, rows=rows_of(0, 3))
     assert len(fw.calls('fw__create_deque')) == before
+
+
+def test_a_reply_that_only_starts_with_the_word_covers_is_a_list(fw):
+    covers = Covers(fw)
+    covers.p.answer(msg=b'coversheet', rows=rows_of(0, 3))
+    assert not covers.cf.page and covers.p.top.covers == 0 and covers.p.top.n == 3
+
+
+def test_a_press_on_covers_whose_next_page_is_loading_sends_nothing(fw):
+    p = Page(fw)
+    p.answer(cursor=b'c0', rows=rows_of(0, ADDON_ROWS))
+    p.click(ADDON_ROWS)
+    p.answer(msg=b'covers', cursor=b'c1', rows=rows_of(0, ADDON_ROWS))
+    assert p.pg.paging
+    assert fw.fn('addon_cover_press', C.c_int, C.c_int)(2) == 1 and not p.pg.go  # the covers stay
+
+
+@pytest.mark.parametrize('w, h, shown', [(160, 160, 1), (161, 160, 0), (160, 161, 0)])
+def test_a_cover_picture_past_the_covers_own_size_is_not_drawn(fw, w, h, shown):
+    p = Page(fw)
+    p.answer(msg=b'covers', rows=[item(0, ctx=b'c')])
+    p.world.files[art_path(b'op0', b'c')] = jpeg(w, h)
+    url = C.create_string_buffer(128)
+    assert bool(fw.fn('addon_cover_art', C.c_int, C.c_uint, C.c_char_p)(0, url)) == bool(shown)

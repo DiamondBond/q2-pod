@@ -493,6 +493,13 @@ def test_stop_0_keeps_a_slow_start_to_its_waiting_page(fw):
     assert p.top.slow == 0 and p.drawn == 0 and p.top.state == K_WAIT
 
 
+def test_stop_0_keeps_a_slow_load_that_turns_out_to_be_a_start_to_its_waiting_page(fw):
+    p = Page(fw, NOSTOP)
+    p.world.ms += 3001
+    p.answer(fail=SPOT_NOSOCK, raw=b'')
+    assert p.top.state == K_WAIT and p.top.slow == 0 and p.drawn == 0
+
+
 @pytest.mark.parametrize('leave', [lambda p: p.click(1), lambda p: p.back()], ids=['cancel', 'return'])
 def test_cancel_gives_the_same_result_as_return(fw, leave):
     p = Page(fw, NOSTOP)
@@ -917,6 +924,23 @@ def test_an_action_on_a_live_level_whose_rows_keep_their_shape_writes_them_in_pl
     p.answer()
     p.answer(msg=b'refresh', rows=[row_of(b'a', b'One', b'-', kind=b'action'), row_of(b'b', b'Two', b'Selected', kind=b'action')])
     assert len(fw.calls('list_item_create')) == drawn and p.cell(1, 3) == b'Selected' and p.cell(0, 3) == b'-'
+
+
+@pytest.mark.parametrize('hidden', ['screen off', 'a page over it'])
+def test_a_live_level_nobody_sees_is_not_asked_again_until_it_shows(fw, hidden):
+    p = live(fw, [item(0)])
+    asked, lit = p.req.id, fw.var('g_backlight_status', C.c_ubyte)
+    if hidden == 'screen off':
+        lit.value = 0
+    else:
+        fw.mock('window_manager_get_top_window', lambda *_: p.view)
+    p.world.ms += 60000
+    p.tick()
+    assert p.req.id == asked
+    lit.value = 1
+    fw.mock('window_manager_get_top_window', lambda *_: p.page)
+    p.tick()
+    assert p.req.id != asked and p.request().endswith(b'\tmenu\n')
 
 
 def test_a_press_while_a_live_level_is_asked_again_takes_its_place(fw):
@@ -1894,6 +1918,21 @@ def test_a_field_row_sends_its_text_and_takes_the_reply_in_the_levels_place(fw):
     assert b'Username:' in texts and not [t for t in texts if SECRET in t]  # nothing on screen holds it
 
 
+def test_a_field_whose_row_a_shorter_list_no_longer_has_sends_nothing(fw):
+    """The list came back shorter while the box was open: its row's old text must not name what is sent."""
+    p = Page(fw)
+    p.answer(rows=[item(0, b'info'), USER, PASSWORD])
+    box = edit_box(fw)
+    p.click(2)
+    assert p.pg.edit == box
+    asked = p.req.id
+    p.top.n = 2
+    fw.mock('widget_get_text_utf8', lambda w, out, n, *_: C.memmove(out, SECRET + b'\0', len(SECRET) + 1) and 0)
+    fw.fn('addon__searched', C.c_int, C.c_void_p, C.c_void_p)(None, None)
+    fw.fn('addon__go', C.c_int, C.c_void_p)(None)
+    assert p.req.id == asked and p.pg.term == b'' and p.pg.view
+
+
 def letters(fw):
     """The boxes marked to keep the letters with a Chinese pack (language.c reads the mark)."""
     return [a[0] for _, a in fw.calls('widget_set_prop_int') if C.string_at(a[1]) == b'_ringnav_letters' and a[2] == 1]
@@ -2720,10 +2759,13 @@ def test_a_page_that_cant_open_leaves_nothing_behind(fw):
     (JOB_INSTALL, 3, True, False),  # an update's files being moved into place
     (JOB_INSTALL, 1, False, False),  # a download for a stopped app: launch() would be refused, a dead page
     (JOB_INSTALL, 1, True, True),   # a download: the old app still runs, its page works
+    (JOB_INSTALL, 1, None, False),  # a download for an app that has just ended by itself
 ])
 def test_a_page_the_app_store_is_replacing_waits_for_it(fw, job, stage, running, opens):
     p = Page(fw, opens=False)
-    ap(fw).a[0].launched = int(running)
+    ap(fw).a[0].launched = running is not False
+    if running is None:
+        del p.world.files[b'/tmp/q2-foo']
     shelf(fw, b'me/foo')
     sh = fw.var('netupdate__sh', Sh)
     sh.running, sh.job, sh.app, sh.stage = 1, job, 0, stage
