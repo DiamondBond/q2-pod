@@ -496,6 +496,18 @@ def test_a_twelve_hour_drag_keeps_the_hours_half(fw, keys, classic):
     assert index(top, 'tselector_hour') == 20 and field(top) == 3
 
 
+@pytest.mark.parametrize('start, to', [(21, 14), (9, 2)])  # PM, AM
+def test_a_twelve_hour_drag_inside_its_half_stays_where_it_landed(fw, keys, classic, start, to):
+    ui = Ui(fw)
+    fw.mock('stock_manualtime_trampoline', lambda *_: 0)
+    top, _ = open_time(fw, ui, at=(4, 2, 4, start, 5))
+    hour = top.find(b'tselector_hour')
+    hour.int(SELECTOR_INDEX, to)
+    ui.emit(hour, EVT_VALUE_CHANGED)
+    assert index(top, 'tselector_hour') == to and field(top) == 3
+    assert not fw.calls('text_selector_set_selected_index')  # a write during the selector's own drag would fight the finger
+
+
 @pytest.mark.parametrize('name, to', [('tselector_day', 5), ('tselector_min', 40), ('tselector_month', 0)])
 def test_a_drag_of_another_field_leaves_the_hour(fw, keys, classic, name, to):
     ui = Ui(fw)
@@ -525,6 +537,16 @@ def test_a_swipe_alone_changes_no_field(fw, keys, classic):
     top.ints[b'_edit_field'] = 1
     ui.emit(top.find(b'slide_view'), EVT_VALUE_CHANGED)
     assert field(top) == 1
+
+
+def test_minimal_leaves_stocks_set_date_and_time_page_alone(fw):
+    Config(fw, THEME=b'0')
+    ui = Ui(fw)
+    fw.mock('stock_manualtime_trampoline', lambda *_: 7)
+    top = time_window(ui)
+    title = top.add(W(ui, 'view', 'view_navbar')).add(W(ui, 'label', 'title'))
+    assert fw.fn('ringnav_manualtime', C.c_int, C.c_void_p, C.c_void_p)(top.p, None) == 7  # what stock's init returned
+    assert ui.handlers == [] and title.utf8 is None  # no selector followed, no date for a title
 
 
 def test_the_page_closing_forgets_it(fw, keys, classic, st):
