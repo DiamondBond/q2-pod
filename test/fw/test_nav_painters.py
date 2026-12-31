@@ -2613,7 +2613,8 @@ def test_playback_group_opens_stocks_page_again_and_keeps_stock_button_ids(fw, g
                                      (power, False, 'Studio')]:
             click(ui, choice)
             assert value(ui, power) == ('On' if on else 'Off') and value(ui, room) == selected
-            assert value(ui, width) == value(ui, smart) == 'Auto'
+            assert value(ui, width) == '0' and value(ui, smart) == 'Auto'
+            assert ui.text(label_of(width)) == 'Auto Width Bias'
             assert value(ui, dynamics) == ('Off' if selected == 'Studio' else 'Auto')
             assert contrast.visible and value(ui, contrast) == ('Off' if selected == 'Studio' else 'Full range')
         assert settings.written == [('DSEXROOM', 3), ('SURROUND', 1), ('STEREOWIDTH', 21), ('DSEFDSP', 155),
@@ -2666,7 +2667,7 @@ def test_panel_dse_hold_restores_the_original_width_row(fw, group):
         ui.fire(child, EVT_DESTROY)
     ui.top = win
     ui.fire(win, O['EVT_WINDOW_FOREGROUND'])
-    assert value(ui, width) == 'Auto'
+    assert row(ui, view, 'Auto Width Bias') is width and value(ui, width) == '0'
     if group == 'PLAY_DSE':
         assert value(ui, row(ui, view, 'Presets')) == 'Spatial'
         assert value(ui, row(ui, view, 'Smart Width')) == 'Auto'

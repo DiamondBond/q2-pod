@@ -414,7 +414,8 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
     if (id >= ROOM_LIMIT || (id && (setting & ((1 << WIDTH_SHIFT) - 1)) != FEED_SURROUND))
         setting = 0;
     d->selection = room_id(setting);
-    d->contrast = (unsigned)setting >> CONTRAST_SHIFT;
+    d->contrast = ((unsigned)setting >> CONTRAST_SHIFT) & CONTRAST_MASK;
+    int bias = bias_points((unsigned)setting >> BIAS_SHIFT);
     setting &= (1 << ROOM_SHIFT) - 1;
     int level = setting & ((1 << WIDTH_SHIFT) - 1), width = (setting >> WIDTH_SHIFT) & WIDTH_MASK;
     int dynamics = setting >> DYNAMICS_SHIFT;
@@ -423,8 +424,8 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
         width = level = dynamics = 0;
     int fade = d->started ? d->feed.rate / 50 : 0;
     stereo_history *h = &d->history;
-    /* Spatial can add another 20 points in the midrange inside studio_split. */
-    int percent = width == WIDTH_AUTO ? 130 : width ? width_percent(width - 1) : 100;
+    /* At half scale a point of bias moves the reference by one percentage point. */
+    int percent = width == WIDTH_AUTO ? 130 + 2 * bias : width ? width_percent(width - 1) : 100;
     int smart = (setting & WIDTH_SMART) && percent > 100 ? width : 0;
     if (smart) width = 0;
     int room = level == FEED_SURROUND;
@@ -443,6 +444,7 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
         /* A new room's defaults must not lift the old signal during a slow read. */
         width = d->width.choice;
         smart = h->smart.choice;
+        extra = h->smart.to;
         dynamics = h->dynamics.choice;
     } else if (controls) {
         smart = dynamics = 0;
@@ -472,9 +474,9 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
         slide(&d->width, width, __builtin_fabsf(mix), fade);
         slide(&d->cross, width, mix, fade);
     }
-    if (smart != h->smart.choice) {
+    if (smart != h->smart.choice || extra != h->smart.to) {
         slide(&h->smart, smart, extra, fade);
-        /* Manual 130% and Auto have the same nominal ceiling. */
+        /* Manual and Auto can have the same nominal ceiling. */
         if (!h->smart.left && h->auto_width != (smart == WIDTH_AUTO)) {
             h->smart.left = fade;
             h->smart.step = 0;

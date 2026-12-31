@@ -1403,6 +1403,7 @@ def test_a_sound_backup_with_a_value_no_row_offers_is_refused_whole(saved, key, 
 @pytest.mark.parametrize('line', [b'LOCKSLIDER=4', b'MONO=4', b'MONO=3\nMONO=3', b'MONO=', b'MONO=3x', b'MONO=-1', b'MONO=3 3', b'MONO=99999999993',
                                   b'BLUR_0_=16', b'BLUR_4_slate=-1', b'BLUR_4_slate=3\nblur_4_SLATE = 0',
                                   b'DYNAMICS=4', b'XFADESMOOTH=2', b'DSEXROOM=8', b'DSEDIRECT=168', b'DSECONTRAST=3',
+                                  b'DSESTBIAS=21', b'DSEFBIAS=-1', b'DSEDIRBIAS=22', b'WIDTHBIAS=21',
                                   b'CFCARDS=2', b'DSE1DSP=126', b'DSEXDSP=126', b'DSESPDSP=126', b'DSEFDSP=168', b'DSESTDSP=168'])
 def test_a_setting_repeated_or_out_of_range_exports_nothing(saved, line):
     q, said = saved
@@ -1630,6 +1631,7 @@ def test_keyboard_and_channel_settings_are_portable_and_older_backups_clear_them
                                              (b'SURROUND', b'0', b'1'), (b'KBFULL', b'0', b'1'), (b'KBWHEEL', b'0', b'1'),
                                              (b'TITLEENDS', b'0', b'1'), (b'KBLAYOUT', None, b'0'),
                                              (b'XFADESMOOTH', b'0', b'1'), (b'DSEXROOM', b'1', b'0'),
+                                             (b'DSEFBIAS', b'0', b'1'),
                                              (b'CFCARDS', b'1', b'0'), (b'BLUR_4_slate', None, b'0'),
                                              (b'LOCKSLIDER', b'2', b'3')])
 def test_replacing_a_backup_warns_only_when_a_new_effect_needs_newer_firmware(saved, key, plain, new):

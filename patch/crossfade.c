@@ -12,7 +12,7 @@
  * the bar's clock shows one (hour_text); the wheel steps NS_TICK minutes and a drag lands on a
  * quarter hour. Light Mode's page (DISPLAY_LIGHT) has the same two rows for Light Mode's Auto
  * (XFADE_AUTO + 2 and + 3). DSE and Channels open the same Stereo Width slider
- * (XFADE_WIDTH), from 50% to 150% in 5% steps.
+ * (XFADE_WIDTH), from 50% to 150% in 5% steps or -10 to +10 in Auto.
  * Mono Audio's row lives here too (mono_sync). Crossfade fades only with
  * stock's Gapless on, so turning it on turns Gapless on and, while it is on, Gapless's row stays on
  * (gapless_on, gapless_click, xfade_boot). */
@@ -289,7 +289,7 @@ void crossfeed_sync(void) {
     }
     int smart = pod_value(POD_WIDTH_MODE);
     if (smart == SMART_AUTO)
-        level |= (WIDTH_AUTO << WIDTH_SHIFT) | WIDTH_SMART;
+        level |= (WIDTH_AUTO << WIDTH_SHIFT) | WIDTH_SMART | (width_bias() << BIAS_SHIFT);
     else {
         if (width != WIDTH_NORMAL) level |= (width + 1) << WIDTH_SHIFT;
         if (width_percent(width) > 100 && smart) level |= WIDTH_SMART;
@@ -382,11 +382,21 @@ void xfade_boot(void) {
 /* The slider's value: the sensitivity; Resume's minutes, RS_MIN - 5 for Off; Night Shift's steps
  * below NS_COOL, on or off; an Auto's time; or 0 for Off, else the length. */
 static int value(void) {
-    if (xf.ctx == XFADE_WIDTH) return width_step(pod_value(POD_WIDTH));
+    if (xf.ctx == XFADE_WIDTH)
+        return pod_value(POD_WIDTH_MODE) == SMART_AUTO ? BIAS_MAX + bias_points(width_bias())
+                                                       : width_step(pod_value(POD_WIDTH));
     if (xf.ctx >= XFADE_AUTO) return auto_time(xf.ctx - XFADE_AUTO);
     if (xf.ctx == XFADE_NIGHT) return (NS_COOL - night_kelvin()) / NS_STEP;
     if (xf.ctx == XFADE_RESUME) return resume_min() ? resume_min() : RS_MIN - 5;
     return xf.ctx != XFADE_LENGTH ? wheel_pct() : xf.on ? xf.seconds : 0;
+}
+_Static_assert(BIAS_STEPS == WIDTH_STEPS, "both width sliders share the same range");
+static void preview_width(int step) {
+    if (pod_value(POD_WIDTH_MODE) == SMART_AUTO) {
+        int points = step - BIAS_MAX;
+        width_preview(points < 0 ? BIAS_MAX - points : points);
+    } else
+        width_preview(width_id(step));
 }
 /* a tick or +/-, by xf.ctx */
 static const int steps[] = { 1, 10, 5, 1, NS_TICK, NS_TICK, NS_TICK, NS_TICK, 1 };
@@ -419,7 +429,7 @@ void xfade_save(void) {
     if (xf.ctx == XFADE_WIDTH) {
         if (value() != xf.was[0]) {
             if (!width_save()) {
-                width_preview(width_id(xf.was[0]));
+                preview_width(xf.was[0]);
                 toast(tr("Could not save setting"));
             } else
                 xf.was[0] = value();
@@ -456,7 +466,7 @@ static void refresh(void) {
     char t[32];
     const char *shown = t; /* a number, or a word translated */
     if (xf.ctx == XFADE_WIDTH)
-        tk_snprintf(t, sizeof t, "%d%%", width_percent(pod_value(POD_WIDTH)));
+        width_text(t, sizeof t);
     else if (xf.ctx >= XFADE_AUTO)
         hour_text(t, sizeof t, value());
     else if (xf.ctx == XFADE_WHEEL)
@@ -486,7 +496,7 @@ static void take(int n) {
     if (xf.ctx == XFADE_WIDTH) {
         n = n < 0 ? 0 : n >= WIDTH_STEPS ? WIDTH_STEPS - 1 : n;
         if (n == value()) return;
-        width_preview(width_id(n));
+        preview_width(n);
     } else if (xf.ctx >= XFADE_AUTO) { /* shown at once in Auto, saved as the rest (xfade_save) */
         int top = value() > NS_DAY - NS_TICK ? value() : NS_DAY - NS_TICK; /* a later one, kept */
         n = n < 0 ? 0 : n > top ? top : n;
@@ -553,10 +563,6 @@ int xfade_open(void *ctx, event_t *event) {
     settings();
     if (xf.page) return 0;
     widget_t *wm = window_manager(), *below = window_manager_get_top_window(wm);
-    if (mode == XFADE_WIDTH && pod_value(POD_WIDTH_MODE) == SMART_AUTO) {
-        width_auto_notice(below);
-        return 0;
-    }
     navigator_to("playset/bootvol_page");
     widget_t *page = window_manager_get_top_window(wm);
     if (page == below) return 0;
@@ -584,7 +590,7 @@ int xfade_open(void *ctx, event_t *event) {
     widget_on(xf.slider, EVT_VALUE_CHANGING, slid, 0);
     widget_on(xf.slider, EVT_VALUE_CHANGED, slid, 0);
     widget_on(page, EVT_DESTROY, gone, page);
-    widget_set_text_utf8(title, mode == XFADE_WIDTH    ? tr("Stereo Width")
+    widget_set_text_utf8(title, mode == XFADE_WIDTH    ? width_title()
                                 : mode >= XFADE_AUTO   ? tr(at_title[(mode - XFADE_AUTO) & 1])
                                 : mode == XFADE_NIGHT  ? tr("Night Shift")
                                 : mode == XFADE_RESUME ? tr("Resume Songs")

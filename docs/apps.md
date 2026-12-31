@@ -118,7 +118,7 @@ dsp width=115 smart=on dynamics=low crossfeed=medium surround=off
 | Key | Accepted values |
 | --- | --- |
 | `width` | `50` to `150` in steps of 5. Normal stereo is `100`. |
-| `smart` | `off`, `on`, `auto`. On uses `width` above 100%. Auto chooses its own limit from 100% to 130%, reaching up to 150% in Spatial’s midrange. In Auto, `width` reads and sets the manual percentage for later. |
+| `smart` | `off`, `on`, `auto`. On uses `width` above 100%. Auto follows the music and uses the listener’s Auto Width Bias for the active mix. In Auto, `width` reads and sets the manual percentage for later. |
 | `dynamics` | `off`, `auto`, `low`, `high` |
 | `crossfeed` | `off`, `low`, `medium`, `high`. The level is remembered while Surround plays. |
 | `surround` | `off`, `on`, `paused`. Paused requires a nonzero Crossfeed level. |
@@ -129,7 +129,7 @@ All modes share `width` and `smart`. First activation defaults to Spatial with `
 
 Send changes when the listener confirms them in your app. Saving a change rewrites the Q2’s settings file. Changes persist across restarts and apply across outputs, even with EQ per Output enabled. The reply describes the controls. Playback still follows the [output and bypass rules](internals.md#crossfeed), and an app playing its own preview handles its own processing.
 
-An error is one line, `<seq> error <reason>`. An unknown key, duplicate key, invalid value or extra line rejects the whole request. While the Stereo Width slider is open, reads show the live preview and requests that set `width`, select `smart=auto`, change the active room or switch Surround in or out are rejected. A storage error can leave some changes in place. Send a fresh `dsp get` to check before retrying.
+An error is one line, `<seq> error <reason>`. An unknown key, duplicate key, invalid value or extra line rejects the whole request. While either width slider is open, the player rejects requests that set `width`, select or leave `smart=auto`, change the active room or switch Surround in or out. Reads show the manual width preview. In Auto the reported percentage remains the saved manual width. A storage error can leave some changes in place. Send a fresh `dsp get` to check before retrying.
 
 ## Audio ownership
 

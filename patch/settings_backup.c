@@ -103,7 +103,8 @@ enum {
     STUDIO_SLOTS = THEME_SLOTS + ROOM_STUDIO + 1,
     CONTRAST_SLOTS = STUDIO_SLOTS + 1,
     CONTRAST_DEV_SLOTS = CONTRAST_SLOTS + 2,
-    SLOTS = CONTRAST_DEV_SLOTS + 1
+    DIRECT_SLOTS = CONTRAST_DEV_SLOTS + 1,
+    SLOTS = DIRECT_SLOTS + ROOM_LIMIT + 1 - ROOM_SPATIAL
 };
 /* Each table an export was made with: a new key goes at the end, as a layout of its own. */
 enum {
@@ -126,6 +127,7 @@ enum {
     LAYOUT_CONTRAST,
     LAYOUT_CONTRAST_DEV,
     LAYOUT_DIRECT,
+    LAYOUT_BIAS,
     LAYOUTS
 };
 static const unsigned char layouts[LAYOUTS] = { [LAYOUT_OLD] = OLD_SLOTS,
@@ -146,7 +148,8 @@ static const unsigned char layouts[LAYOUTS] = { [LAYOUT_OLD] = OLD_SLOTS,
                                                 [LAYOUT_STUDIO] = STUDIO_SLOTS,
                                                 [LAYOUT_CONTRAST] = CONTRAST_SLOTS,
                                                 [LAYOUT_CONTRAST_DEV] = CONTRAST_DEV_SLOTS,
-                                                [LAYOUT_DIRECT] = SLOTS };
+                                                [LAYOUT_DIRECT] = DIRECT_SLOTS,
+                                                [LAYOUT_BIAS] = SLOTS };
 /* Night Listening's reader ignores the final two bytes. Keep its checksum and put "rm" or
  * "RM" there so an older Q2 can still restore every setting it knows. */
 enum { MOTION_OFF = 0x6d72, MOTION_ON = 0x4d52 };
@@ -205,6 +208,8 @@ static void options(option *keys, unsigned *sum) {
     keys[n++] = (option){ "DSEPHASE", POD, 4 };
     keys[n++] = (option){ "DSEDEPTH", POD, 21 };
     keys[n++] = (option){ room_mix_keys[ROOM_DIRECT], POD, ROOM_MIX_COUNT };
+    for (int i = ROOM_SPATIAL; i <= ROOM_LIMIT; ++i)
+        keys[n++] = (option){ width_bias_keys[i], POD, BIAS_STEPS };
     unsigned h = FNV_SEED;
     for (int i = 0; i < n; ++i) {
         h = fnv(h, (const unsigned char *)headers[keys[i].section]);
@@ -433,7 +438,8 @@ static int load_backup(backup *b, const option *keys, const unsigned *sum) {
     if (n >= THEME_SLOTS && n < SLOTS) {
         unsigned rooms = n >= ROOM_SLOTS ? n - THEME_SLOTS : 2;
         if (rooms > ROOM_STUDIO + 1) rooms = ROOM_STUDIO + 1;
-        if (b->value[n] > BLUR_MAX || b->value[DSP_SLOTS + 1] > rooms) return 0;
+        if (b->value[n] > BLUR_MAX || (n < DIRECT_SLOTS && b->value[DSP_SLOTS + 1] > rooms))
+            return 0;
         memmove(&b->themes, b->value + n, bytes - 8 - 2 * n);
     }
     if (b->themes > BLUR_MAX) return 0;
@@ -522,6 +528,8 @@ static void settings_file(backup *b, int restore) {
         if (b->value[STUDIO_SLOTS]) layout = LAYOUT_CONTRAST;
         if (b->value[DSP_SLOTS + 1] > ROOM_STUDIO + 1 || b->value[CONTRAST_DEV_SLOTS])
             layout = LAYOUT_DIRECT;
+        for (int i = DIRECT_SLOTS; i < SLOTS; ++i)
+            if (b->value[i] > 1) layout = LAYOUT_BIAS;
         if (ok && !missing) {
             int glass = 0; /* Older firmware accepts only the first three styles. */
             for (unsigned i = 0; i < sizeof portable; ++i)

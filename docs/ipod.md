@@ -383,7 +383,7 @@ you can assign one action. **DSP Panel** opens a pop-up above your current scree
 control or turn the wheel and press Centre. The wheel starts on **EQ** at the top and moves
 clockwise to **Smart Width**, **Dynamics** and **DSE**. With EQ selected, press Centre to switch
 EQ off or on. Hold Centre or touch and hold **EQ** to pick a preset. Do the same on
-**Smart Width** to set the Stereo Width. Tap **DSE** to resume your selection or switch between
+**Smart Width** to adjust Auto Width Bias in Auto or Stereo Width otherwise. Tap **DSE** to resume your selection or switch between
 **Studio** and **Spatial**. If **Presets** is **Off**, the tile reads **On** while DSE is active.
 Tap it for **Studio**. Switch DSE off in **Playback → DSE**. Press Return or
 Centre + Return, tap × or tap outside to close the panel. It also closes after five idle seconds.

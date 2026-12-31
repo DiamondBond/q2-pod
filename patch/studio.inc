@@ -344,14 +344,18 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
      * In Spatial's midrange, also try the recent mix through both guards.
      * Ignore small differences and ease the backing in faster when the
      * two estimates are far apart. Keep the slow meter for bass and treble. */
-    float bias = 0, recover = 0;
+    float bias = 0, recover = 0, centre_limit = x->width;
     if (x->automatic && id == ROOM_SPATIAL) {
         width_meter now = { v->meter.share, v->meter.share };
         float recent = width_scale(&now, 1, .28f);
         float extra = unit((recent - strength - .05f) / .95f);
         float mid = strength + extra;
-        /* Midrange still reaches 130% at half scale and 150% at full. */
+        /* Keep the centre check at 130%. Above half scale, taper a positive
+         * bias back to the original 150% midrange ceiling at full scale. */
+        centre_limit = 30 * .01f;
         bias = x->width * extra + .20f * mid * (2 - mid);
+        if (x->width > centre_limit && mid > .5f)
+            bias -= (x->width - centre_limit) * (2 * mid - 1);
         recover = .15f * smooth_level(2 * extra);
     }
     float treble = 1.f / x->top;
@@ -527,8 +531,8 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         /* A strong centre elsewhere can hide a wide band. Reserve the
          * part above 130% for bands with a clear centre of their own. */
         float limit = spread + bias * guard;
-        if (bias && limit > x->width)
-            limit = x->width + (limit - x->width) * smooth_level((common - .50f) / .20f);
+        if (limit > centre_limit)
+            limit = centre_limit + (limit - centre_limit) * smooth_level((common - .50f) / .20f);
         float lag = v->copies.lag[j], delayed = v->copies.delayed[j];
         /* A moving double can disappear between checks. Withhold the
          * pan discount for about a quarter second after a strong band matches. */

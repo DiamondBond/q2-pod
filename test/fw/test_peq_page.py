@@ -3056,6 +3056,21 @@ def test_app_dsp_does_not_overwrite_the_open_width_slider(fw):
     assert ask(fw, p.card, b'c\ndsp set width=125').startswith(b'c ok\ndsp width=125 ')
 
 
+def test_bias_preview_keeps_auto_and_its_room_while_an_app_changes_dynamics(fw):
+    from test_misc import xf
+    p, shared = dsp_page(fw, SURROUND=1, DSEXROOM=4, WIDTHMODE=2, STEREOWIDTH=6)
+    fw.fn('pod_settings', None)()
+    xf(fw).page, xf(fw).ctx = p.page, 8
+    fw.fn('width_preview', None, C.c_int)(15)
+    before = shared['/tmp/q2crossfeed']
+    for edit in (b'smart=off', b'smart=on', b'width=105', b'surround=off'):
+        assert ask(fw, p.card, b'a\ndsp set ' + edit).startswith(b'a error ')
+    assert not p.config and shared['/tmp/q2crossfeed'] == before
+    assert ask(fw, p.card, b'b\ndsp set dynamics=high').startswith(b'b ok\ndsp width=110 smart=auto dynamics=high ')
+    assert shared['/tmp/q2crossfeed'] >> 16 == 15
+    assert fw.fn('width_save', C.c_int)() and p.config[-1] == ('Q2POD', 'DSESTBIAS', 15)
+
+
 def test_dynamics_during_a_width_preview_preserves_the_room_default(fw):
     from test_misc import xf
     p, _ = dsp_page(fw, SURROUND=1)  # Studio active, first width save missing

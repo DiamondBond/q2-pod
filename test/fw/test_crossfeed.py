@@ -437,7 +437,8 @@ def test_a_refused_room_change_keeps_the_live_mix_and_a_retry_updates_the_same_w
 
 def test_the_room_follows_surround_through_a_crossfeed_pause_without_losing_the_choice(fw):
     ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset',
-                                              CROSSFEED=b'3', SURROUND=b'1', DSEXROOM=b'0', STEREOWIDTH=b'17', WIDTHMODE=b'1')
+                                              CROSSFEED=b'3', SURROUND=b'1', DSEXROOM=b'0', STEREOWIDTH=b'17', WIDTHMODE=b'1',
+                                              DSEFBIAS=b'5', DSESTBIAS=b'13', WIDTHBIAS=b'1')
     playset(fw, ui, view)
     shared = Shared(fw)
     fw.mock('mclGetOutputWay', lambda *_: BLUETOOTH)
@@ -449,18 +450,20 @@ def test_the_room_follows_surround_through_a_crossfeed_pause_without_losing_the_
     assert value(ui, room) == 'Studio' and contrast.visible
     click(ui, room)
     mapped = shared.files['/tmp/q2crossfeed']
-    assert value(ui, room) == 'Spatial' and mapped.value == SPATIAL
-    assert value(ui, row(ui, view, 'Stereo Width')) == 'Auto'
+    assert value(ui, room) == 'Spatial' and mapped.value == SPATIAL | (5 << 16)
+    assert value(ui, row(ui, view, 'Auto Width Bias')) == '+5'
     step = fw.fn('channel_step', C.c_int, C.c_int)
     assert step(POD['POD_CROSSFEED'])
     assert value(ui, power) == 'Paused' and value(ui, room) == 'Spatial'
-    assert contrast.visible and mapped.value == AUTO_WIDTH | 3
+    assert contrast.visible and mapped.value == AUTO_WIDTH | 3 | (1 << 16)
+    assert value(ui, row(ui, view, 'Auto Width Bias')) == '+1'
     assert step(POD['POD_CROSSFEED'])
-    assert value(ui, room) == 'Spatial' and contrast.visible and mapped.value == SPATIAL
+    assert value(ui, room) == 'Spatial' and contrast.visible and mapped.value == SPATIAL | (5 << 16)
     assert settings.written == [('DSEFDSP', 164), ('DSEXROOM', 3), ('WIDTHMODE', 2), ('SURROUND', 2), ('CROSSFEED', 0)]
-    assert value(ui, row(ui, view, 'Smart Width')) == value(ui, row(ui, view, 'Stereo Width')) == 'Auto'
-    click(ui, row(ui, view, 'Stereo Width'))
-    assert not fw.calls('navigator_to') and mix(fw) == (17, 2, 3)
+    assert value(ui, row(ui, view, 'Smart Width')) == 'Auto'
+    assert value(ui, row(ui, view, 'Auto Width Bias')) == '+5'
+    click(ui, row(ui, view, 'Auto Width Bias'))
+    assert fw.calls('navigator_to') and mix(fw) == (17, 2, 3)
     click(ui, row(ui, view, 'Smart Width'))
     assert value(ui, row(ui, view, 'Stereo Width')) == '115%'
     click(ui, row(ui, view, 'Dynamics'))
@@ -472,11 +475,11 @@ def test_the_room_follows_surround_through_a_crossfeed_pause_without_losing_the_
     click(ui, room)
     assert value(ui, room) == 'Off' and value(ui, contrast) == 'Presence only' and mapped.value == 18 << 3
     click(ui, room)
-    assert value(ui, room) == 'Studio' and mapped.value == AUTO_WIDTH
+    assert value(ui, room) == 'Studio' and mapped.value == AUTO_WIDTH | (1 << 16)
     assert value(ui, contrast) == 'Off'
     click(ui, power)
-    assert value(ui, power) == 'On' and mapped.value == STUDIO
-    assert value(ui, row(ui, view, 'Stereo Width')) == 'Auto'
+    assert value(ui, power) == 'On' and mapped.value == STUDIO | (13 << 16)
+    assert value(ui, row(ui, view, 'Auto Width Bias')) == '-3'
     assert value(ui, row(ui, view, 'Dynamics')) == 'Off'
 
 

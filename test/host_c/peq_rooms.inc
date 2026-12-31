@@ -1118,6 +1118,37 @@ static void live_controls(int id) {
     stop();
 }
 
+/* Moving Auto's reference keeps the same room, detector and control bits.
+ * Outside a room the same Auto choice must still start a new 20 ms slide. */
+static void live_bias(void) {
+    int automatic = WIDTH_SMART | (WIDTH_AUTO << WIDTH_SHIFT);
+    for (int id = ROOM_SPATIAL; id < ROOM_LIMIT; ++id) {
+        int base = mode(id) | automatic | (DYNAMICS_AUTO << DYNAMICS_SHIFT) |
+                   (SPECTRAL_PRESENCE << CONTRAST_SHIFT);
+        track(48000, base | (10 << BIAS_SHIFT));
+        struct surround *s = d->room;
+        assert(s && s->key == room_key(48000, id));
+        int ids[] = {10, 20, 0};
+        float widths[] = {.50f, .10f, .30f};
+        for (int i = 0; i < 3; ++i) {
+            *feed = base | (ids[i] << BIAS_SHIFT);
+            assert(play(1024, .2f) == 1024 && d->room == s && !d->dip && !d->request);
+            spatial *x = s->spatial;
+            assert(x->automatic && fabsf(x->width - widths[i]) < 1e-6f);
+            assert(x->response == x->presence && x->dynamics == DYNAMICS_AUTO);
+        }
+        stop();
+    }
+    track(48000, automatic);
+    assert(play(1024, .2f) == 1024);
+    *feed = automatic | (10 << BIAS_SHIFT);
+    assert(play(480, .2f) == 480 && fabsf(d->history.smart.mix - .40f) < 1e-6f);
+    *feed = automatic | (20 << BIAS_SHIFT);
+    assert(play(480, .2f) == 480 && fabsf(d->history.smart.mix - .25f) < 1e-6f);
+    assert(play(480, .2f) == 480 && fabsf(d->history.smart.mix - .10f) < 1e-6f);
+    stop();
+}
+
 /* A running room must hear the whole slide from plain width to neutral
  * or Smart Width. Compare with the matrix applied separately upstream. */
 static void room_width_slide(int hz, int id, int from, int to) {
@@ -1874,6 +1905,7 @@ int main(void) {
     }
     stacked_shelves();
     width_reads();
+    live_bias();
     for (int id = ROOM_SPATIAL; id < ROOM_LIMIT; ++id) {
         live_controls(id);
         room_width_slide(44100, id, 1 << WIDTH_SHIFT, 0);
@@ -1918,6 +1950,8 @@ int main(void) {
     int bad[] = {2 | ROOM_SPATIAL << ROOM_SHIFT, 2 | (1 << CONTRAST_SHIFT),
                  mode(0) | (1 << CONTRAST_SHIFT),
                  mode(ROOM_STUDIO) | (SPECTRAL_MODES << CONTRAST_SHIFT),
+                 mode(ROOM_STUDIO) | (1 << BIAS_SHIFT) | WIDTH_SMART | (18 << WIDTH_SHIFT),
+                 mode(ROOM_SPATIAL) | (BIAS_STEPS << BIAS_SHIFT) | WIDTH_SMART | (WIDTH_AUTO << WIDTH_SHIFT),
                  mode(ROOM_STUDIO) | (1 << 28)};
     for (unsigned i = 0; i < sizeof bad / sizeof *bad; ++i) {
         track(48000, bad[i]);

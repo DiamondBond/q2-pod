@@ -125,7 +125,8 @@ static const char *dsp_request(char *body, unsigned len, peq_preset *p) {
     if (p->surround == SURROUND_PAUSED + 1 &&
         !(p->crossfeed ? p->crossfeed - 1 : pod_value(POD_CROSSFEED)))
         return bad;
-    if ((p->width || p->width_mode == SMART_AUTO + 1) && width_editing())
+    if (width_editing() && (p->width || p->width_mode == SMART_AUTO + 1 ||
+                            (p->width_mode && pod_value(POD_WIDTH_MODE) == SMART_AUTO)))
         return "The Q2 is editing Stereo Width";
     /* The settings save separately. Even a partial save updates the player and panel. */
     const char *error = eq_preset_output(p);

@@ -227,7 +227,8 @@ unsigned long long now_ms_on(int clock);
 #define SWAP_FILE PEQ_ROOT "/tmp/q2swap"
 /* The headphone effect in bits 0..2, width ID plus one in 3..7 (zero at 100%, 31 for Auto),
  * Smart widening in bit 8 and Dynamics in 9..10. Only an active room sets
- * the room ID in 11..13 and the Spectral Contrast range in 14..15. */
+ * the room ID in 11..13 and the Spectral Contrast range in 14..15.
+ * Auto alone uses bits 16..20 for its bias. Zero keeps the original word. */
 enum { SPECTRAL_OFF, SPECTRAL_FULL, SPECTRAL_PRESENCE, SPECTRAL_MODES };
 enum {
     FEED_SURROUND = 4,
@@ -241,6 +242,10 @@ enum {
     ROOM_SHIFT = 11,
     ROOM_MASK = 7,
     CONTRAST_SHIFT = 14,
+    CONTRAST_MASK = 3,
+    BIAS_SHIFT = 16,
+    BIAS_MAX = 10,
+    BIAS_STEPS = 2 * BIAS_MAX + 1,
     /* Keep DSEXROOM, backup slots and the player word in step. IDs 0–2
      * belong to retired rooms and must never be reused. */
     ROOM_SPATIAL = 3,
@@ -248,8 +253,14 @@ enum {
     ROOM_DIRECT,
     ROOM_LIMIT
 };
+/* 1..10 add points at half scale, 11..20 subtract them. */
+static inline int bias_points(int id) { return id > BIAS_MAX ? BIAS_MAX - id : id; }
 static inline unsigned room_id(unsigned word) {
-    unsigned id = (word >> ROOM_SHIFT) & ROOM_MASK, contrast = word >> CONTRAST_SHIFT;
+    unsigned id = (word >> ROOM_SHIFT) & ROOM_MASK;
+    unsigned contrast = (word >> CONTRAST_SHIFT) & CONTRAST_MASK, bias = word >> BIAS_SHIFT;
+    if (bias && (bias >= BIAS_STEPS || !(word & WIDTH_SMART) ||
+                 ((word >> WIDTH_SHIFT) & WIDTH_MASK) != WIDTH_AUTO))
+        return ROOM_LIMIT;
     if (contrast && (id < ROOM_SPATIAL || contrast >= SPECTRAL_MODES)) return ROOM_LIMIT;
     return id;
 }
@@ -830,6 +841,7 @@ enum { WIDTH_NORMAL = 5, WIDTH_STEPS = 21, SURROUND_ON = 1, SURROUND_PAUSED = 2 
 enum { SMART_OFF, SMART_ON, SMART_AUTO, SMART_MODES };
 enum { ROOM_MIX_COUNT = WIDTH_STEPS * 2 * DYNAMICS_LEVELS };
 extern const char *const room_mix_keys[ROOM_LIMIT];
+extern const char *const width_bias_keys[ROOM_LIMIT + 1];
 static inline int width_step(int id) { return id < 11 ? 2 * id : 2 * (id - 11) + 1; }
 static inline int width_id(int step) { return step / 2 + (step % 2 ? 11 : 0); }
 static inline int width_percent(int id) { return 50 + 5 * width_step(id); }
@@ -837,8 +849,10 @@ static inline int width_percent(int id) { return 50 + 5 * width_step(id); }
 static inline int surround_active(int level, int mode) {
     return mode == SURROUND_ON || (mode == SURROUND_PAUSED && !level);
 }
-void width_preview(int step);
-void width_auto_notice(widget_t *top);
+int width_bias(void);
+void width_preview(int id);
+void width_text(char *text, unsigned size);
+const char *width_title(void);
 int width_save(void);
 int width_editing(void); /* crossfade.c: the slider owns the width until it closes */
 void show_smooth_crossfade(int on);

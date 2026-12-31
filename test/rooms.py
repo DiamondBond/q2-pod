@@ -1215,7 +1215,21 @@ def auto_width(process, rate):
             for y in (wide, auto):
                 assert np.max(abs(y[part]-dry[part])) < 1e-6, (room, i)
         mono = pair(mid, 0)
-        assert np.array_equal(process(mono, rate, room, AUTO), process(mono, rate, room)), room
+        centre = process(mono, rate, room)
+        assert np.array_equal(process(mono, rate, room, AUTO), centre), room
+        # Move the reference either way without widening the centre or
+        # exceeding Spatial's 150% ceiling when the detector opens fully.
+        for code, direction in ((20, -1), (10, 1)):
+            flags = AUTO | (code << 16)
+            assert np.array_equal(process(mono, rate, room, flags), centre), room
+            biased = process(x[:3*n], rate, room, flags, check_fp=True)
+            assert np.max(abs((biased-dry[:3*n]).sum(axis=1))) < 1e-6
+            for i in (0, 2):
+                part = slice((i+1)*n-rate//2, (i+1)*n)
+                limit = 100 + 50*np.linalg.norm(biased[part]-dry[part])/np.linalg.norm(wide[part]-dry[part])
+                assert limit <= 150.1, (room, code, limit)
+                if i == 2:
+                    assert 3 < direction*(limit-width_limit(part)) < 13, (room, code, limit)
 
     # A low-mid centre can make the mix narrow overall. Don't spend
     # the full 150% on a locally wide backing in the vocal range.
@@ -1405,6 +1419,11 @@ def check(process, old=None):
                 plain = process(narrow, rate, room, setting & ~AUTO)
                 limited = process(narrow, rate, room, setting)
                 assert np.max(abs(limited-plain)) > 1e-4, (rate, room, setting)
+                assert true_peak_db(limited) <= -.99, (rate, room, setting)
+            for code in (10, 20):
+                setting = both_auto | (code << 16)
+                limited = process(narrow, rate, room, setting)
+                assert np.array_equal(limited, process(narrow, rate, room, setting, block=1024))
                 assert true_peak_db(limited) <= -.99, (rate, room, setting)
             if old and name == 'studio':
                 # Compare 150% bit for bit where the new guard is open.

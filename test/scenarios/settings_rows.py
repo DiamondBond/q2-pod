@@ -34,7 +34,7 @@ m,rows,texts,icons,click=settings_page('audioset','scroll_view_playset',stock_ro
 both_auto=(31<<3)|(1<<8)|(3<<9)
 assert row_text(m,rows[0])=='DSE: Off' and row_text(m,rows[1])=='Presets: Spatial'
 assert click(0)==[(3,'Q2POD','DSEXROOM'),(1,'Q2POD','SURROUND'),(21,'Q2POD','STEREOWIDTH'),(155,'Q2POD','DSEFDSP'),(2,'Q2POD','WIDTHMODE')]
-assert [row_text(m,r) for r in rows[2:5]]==['Stereo Width: Auto','Smart Width: Auto','Dynamics: Auto']
+assert [row_text(m,r) for r in rows[2:5]]==['Auto Width Bias: 0','Smart Width: Auto','Dynamics: Auto']
 assert m.get(m.flag)==both_auto|4|(3<<11)|full
 auto_width=(31<<3)|(1<<8)
 studio_preset=auto_width|4|(4<<11)
@@ -74,7 +74,7 @@ assert click(5)==[(2,'Q2POD','DSECONTRAST')] and row_text(m,rows[5])=='Spectral 
 assert m.get(m.flag)==studio|presence
 assert click(5)==[(0,'Q2POD','DSECONTRAST')] and row_text(m,rows[5])=='Spectral Contrast: Off' and m.get(m.flag)==studio
 assert click(1)==[(155,'Q2POD','DSEFDSP'),(3,'Q2POD','DSEXROOM'),(2,'Q2POD','WIDTHMODE'),(1,'Q2POD','DSECONTRAST')]
-assert [row_text(m,r) for r in rows[1:]]==['Presets: Spatial','Stereo Width: Auto','Smart Width: Auto','Dynamics: Auto','Spectral Contrast: Full range']
+assert [row_text(m,r) for r in rows[1:]]==['Presets: Spatial','Auto Width Bias: 0','Smart Width: Auto','Dynamics: Auto','Spectral Contrast: Full range']
 for name,word in [('Off',direct),('Studio',studio_preset),('Spatial',spatial_preset)]*2:
     m.updates.clear()
     assert click(1) and row_text(m,rows[0])=='DSE: On' and row_text(m,rows[1])=='Presets: '+name
@@ -167,10 +167,10 @@ assert [row_text(m,rows[i]) for i in (0,1,5)]==['DSE: On','Presets: Studio','Spe
 m.refuse=False
 # Opening Channels shares DSE's width. Crossfeed pauses DSE and restores ordinary Dynamics.
 m,rows,texts,_,click=settings_page('audioset','scroll_view_playset',stock_rows=13,sub=PLAY_CHANNELS,cls=lambda:m)
-assert texts()[1]=='Crossfeed: Paused' and row_text(m,rows[2])=='Stereo Width: Auto'
+assert texts()[1]=='Crossfeed: Paused' and row_text(m,rows[2])=='Auto Width Bias: 0'
 assert click(1)==[(2,'Q2POD','SURROUND')] and m.get(m.flag)==ordinary|2
 m,rows,texts,_,click=settings_page('audioset','scroll_view_playset',stock_rows=13,sub=PLAY_DSE,cls=lambda:m)
-assert row_text(m,rows[0])=='DSE: Paused' and row_text(m,rows[2])=='Stereo Width: Auto'
+assert row_text(m,rows[0])=='DSE: Paused' and row_text(m,rows[2])=='Auto Width Bias: 0'
 m.updates.clear()
 assert click(1)==[(3,'Q2POD','DSEXROOM'),(1,'Q2POD','DSECONTRAST')] and row_text(m,rows[1])=='Presets: Spatial'
 assert click(1)==[(7,'Q2POD','DSEXROOM')] and row_text(m,rows[1])=='Presets: Off'
@@ -179,7 +179,7 @@ assert click(5)==[(1,'Q2POD','DSECONTRAST')]
 assert row_text(m,rows[0])=='DSE: Paused' and m.get(m.flag)==ordinary|2 and not m.updates
 assert click(0)==[(1,'Q2POD','SURROUND')] and m.updates==[studio_preset|full]
 assert click(0)==[(0,'Q2POD','SURROUND')] and m.get(m.flag)==ordinary|2 and row_text(m,rows[0])=='DSE: Off'
-assert row_text(m,rows[2])=='Stereo Width: Auto' and m.get(m.flag)==(31<<3)|(1<<8)|(2<<9)|2
+assert row_text(m,rows[2])=='Auto Width Bias: 0' and m.get(m.flag)==(31<<3)|(1<<8)|(2<<9)|2
 assert click(3)==[(0,'Q2POD','WIDTHMODE')] and row_text(m,rows[3])=='Smart Width: Off'
 assert row_text(m,rows[2])=='Stereo Width: 140%'
 assert click(4)==[(0,'Q2POD','DYNAMICS')] and m.get(m.flag)==(10<<3)|2
@@ -271,6 +271,21 @@ for room in ('4','3','7'):
         assert click(2)==[] and m.nodes[m.title]['text']=='Stereo Width' and m.nodes[m.vol]['text']==f'{start}%'
         assert turn()==[] and row_text(m,rows[2])==f'Stereo Width: {start+5}%'
         assert press(m.top,O['EVT_DESTROY'])==[(saved,'Q2POD','STEREOWIDTH')]
+passed()
+# Auto reuses the slider without changing the percentage or the other room.
+for room,sub,key,word in [('4',PLAY_DSE,'DSESTBIAS',studio_preset),('3',PLAY_CHANNELS,'DSEFBIAS',spatial_preset)]:
+    cfg={'SURROUND':'1','DSEXROOM':room,'WIDTHMODE':'2','STEREOWIDTH':'9','DSECONTRAST':str(int(room=='3')),
+         'DSESTDSP':'21','DSEFDSP':'147',key:'11'}
+    m,rows,texts,_,click=settings_page('audioset','scroll_view_playset',cfg,stock_rows=13,sub=sub,cls=RoomMachine)
+    m.stack=[m.top]; m.nodes[m.wm]=dict(type='window_manager',name='',children=m.stack,visible=1)
+    assert row_text(m,rows[2])=='Auto Width Bias: -1'
+    assert click(2)==[] and m.nodes[m.title]['text']=='Auto Width Bias' and m.nodes[m.vol]['text']=='-1'
+    assert turn()==[] and m.get(m.flag)==word and m.nodes[m.vol]['text']=='0'
+    assert press(m.add)==[] and m.get(m.flag)==word|(1<<16) and row_text(m,rows[2])=='Auto Width Bias: +1'
+    m.nodes[m.slider]['value']=0
+    assert press(m.slider,O['EVT_VALUE_CHANGED'])==[] and m.get(m.flag)==word|(20<<16)
+    assert turn(O['KEY_PREV'])==[] and m.nodes[m.vol]['text']=='-10'
+    assert press(m.top,O['EVT_DESTROY'])==[(20,'Q2POD',key)]
 passed()
 # Resume Songs' row opens the same page: no switch, Off below 20, then 20-120 min in fives, live, saved
 # as the page closes; Centre goes back.

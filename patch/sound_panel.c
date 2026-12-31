@@ -95,17 +95,13 @@ static void refresh(void) {
     int automatic = width == SMART_AUTO;
     show(WIDTH, smart_width_name(width), automatic || (width && percent > 100));
     show(DYNAMICS, dynamics_name(level), level);
-    char foot[48];
-    tk_snprintf(foot, sizeof foot, tr("Hold · %d%%"), percent);
-    widget_set_text_utf8(panel.percent, automatic ? "" : foot);
-    /* Auto has no percentage hint, so its two lines sit level with DSE. */
-    int top = automatic ? TWO_LINE_TOP : THREE_LINE_TOP;
-    for (int k = 0; k < 2; ++k) {
-        widget_t *label = widget_get_child(panel.button[WIDTH], k);
-        int y = top + k * VALUE_OFFSET;
-        if (label && I(label, W_Y) != y)
-            widget_move_resize(label, I(label, W_X), y, I(label, W_W), I(label, W_H));
-    }
+    char foot[48], bias[16];
+    if (automatic) {
+        width_text(bias, sizeof bias);
+        tk_snprintf(foot, sizeof foot, tr("Hold · Bias %s"), bias);
+    } else
+        tk_snprintf(foot, sizeof foot, tr("Hold · %d%%"), percent);
+    widget_set_text_utf8(panel.percent, foot);
     widget_invalidate_force(panel.dialog, 0);
 }
 
@@ -172,10 +168,6 @@ void sound_panel_paint(widget_t *w, canvas_t *canvas) {
 
 /* The slider page may already be in use behind the panel: then this says busy. */
 static void width_slider(const char *busy) {
-    if (pod_value(POD_WIDTH_MODE) == SMART_AUTO) {
-        width_auto_notice(panel.dialog);
-        return;
-    }
     xfade_open((void *)XFADE_WIDTH, 0);
     if (front()) shortcut_notice(panel.dialog, busy);
 }

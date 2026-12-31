@@ -72,21 +72,24 @@ def test_restored_spatial_dynamics_off_survives_both_preset_changes(saved, contr
         q.close()
 
 
-def test_auto_dynamics_and_width_survive_backup_together(saved):
+@pytest.mark.parametrize('bias', [b'', b'DSEFBIAS=10\nDSESTBIAS=11\nDSEDIRBIAS=20\nWIDTHBIAS=1\n'])
+def test_auto_dynamics_and_width_survive_backup_together(saved, bias):
     q, _ = saved
     files = q.flash.files
     settings = (b'SURROUND=1\nDSEXROOM=3\nSTEREOWIDTH=21\nWIDTHMODE=2\nDYNAMICS=3\n'
-                b'DSEFDSP=155\nDSEDIRECT=164\nDSESTDSP=167\n')
+                b'DSEFDSP=155\nDSEDIRECT=164\nDSESTDSP=167\n') + bias
     files[CONFIG] = PREFS.replace(b'[IPOD]', settings + b'[IPOD]')
     q.tap('Export Settings')
-    files[CONFIG] = PREFS
+    files[CONFIG] = PREFS.replace(b'[IPOD]', b'DSEFBIAS=8\nWIDTHBIAS=2\n[IPOD]')
     q.tap('Import Settings')
     assert set(settings.splitlines()) <= set(files[CONFIG].splitlines())
     try:
         boot_imported(q)
         assert mix(q.fw) == (8, 2, 3)
+        assert q.fw.fn('width_bias', C.c_int)() == (10 if bias else 0)
         assert q.fw.fn('channel_step', C.c_int, C.c_int)(POD['POD_SURROUND'])
         assert mix(q.fw) == (17, 2, 3)
+        assert q.fw.fn('width_bias', C.c_int)() == (1 if bias else 0)
     finally:
         q.close()
 

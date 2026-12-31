@@ -331,6 +331,11 @@ static int first_dse __attribute__((section(".scratch")));
 static int contrast __attribute__((section(".scratch")));
 /* The last slot keeps ordinary Dynamics while DSE is playing. */
 static int mixes[ROOM_LIMIT + 1] __attribute__((section(".scratch")));
+static int biases[ROOM_LIMIT + 1] __attribute__((section(".scratch")));
+const char *const width_bias_keys[ROOM_LIMIT + 1] = { [ROOM_SPATIAL] = "DSEFBIAS",
+                                                      [ROOM_STUDIO] = "DSESTBIAS",
+                                                      [ROOM_DIRECT] = "DSEDIRBIAS",
+                                                      [ROOM_LIMIT] = "WIDTHBIAS" };
 /* Keep the old keys in the backup checksum, in their original order. */
 const char *const room_mix_keys[ROOM_LIMIT] = { "DSE1DSP",
                                                 "DSEXDSP",
@@ -521,6 +526,8 @@ void pod_settings(void) {
                           i == POD_HIDE_HIRES || i == POD_HIDE_LONG);
     for (int i = ROOM_SPATIAL; i < ROOM_LIMIT; ++i)
         mixes[i] = config_value("Q2POD", room_mix_keys[i], ROOM_MIX_COUNT, -1);
+    for (int i = ROOM_SPATIAL; i <= ROOM_LIMIT; ++i)
+        biases[i] = config_value("Q2POD", width_bias_keys[i], BIAS_STEPS, 0);
     /* Older players can have a Studio mix but no room key. Save the new
      * Spatial default on first activation so a restart is unambiguous. */
     first_dse =
@@ -561,9 +568,26 @@ int ringnav_eq_output_toggle(void) {
     return 1;
 }
 
-/* Preview each width step and write once on close. */
-void width_preview(int step) {
-    stereo_width = step;
+int width_bias(void) { return biases[active_room()]; }
+
+const char *width_title(void) {
+    return pod_value(POD_WIDTH_MODE) == SMART_AUTO ? tr("Auto Width Bias") : tr("Stereo Width");
+}
+
+void width_text(char *text, unsigned size) {
+    if (width_mode == SMART_AUTO) {
+        int points = bias_points(width_bias());
+        tk_snprintf(text, size, points > 0 ? "+%d" : "%d", points);
+    } else
+        tk_snprintf(text, size, "%d%%", width_percent(stereo_width));
+}
+
+/* Preview each width step and write once on close. Auto keeps the manual ID intact. */
+void width_preview(int id) {
+    if (width_mode == SMART_AUTO)
+        biases[active_room()] = id;
+    else
+        stereo_width = id;
     pod_text(POD_WIDTH);
     crossfeed_sync();
 }
@@ -597,7 +621,11 @@ static int save_mix(int room, int value) {
     return 1;
 }
 
-int width_save(void) { return save_channel(POD_WIDTH, stereo_width); }
+int width_save(void) {
+    if (width_mode == SMART_AUTO)
+        return !write_int_config(width_bias(), "Q2POD", width_bias_keys[active_room()]);
+    return save_channel(POD_WIDTH, stereo_width);
+}
 
 /* Preset fields use zero for Keep current. Resolve them against the destination room. */
 typedef struct {
@@ -615,7 +643,9 @@ static int headphones(int level, int mode, int room, mix_edit edit) {
     int speakers = preset && room != ROOM_DIRECT;
     if (speakers && !edit.smart) edit.smart = SMART_AUTO + 1;
     int editing = width_editing();
-    if (editing && (preset || from != to || edit.width || edit.smart == SMART_AUTO + 1)) return 0;
+    if (editing && (preset || from != to || edit.width || edit.smart == SMART_AUTO + 1 ||
+                    (edit.smart && width_mode == SMART_AUTO)))
+        return 0;
     int width = edit.width ? edit.width - 1 : saved_width;
     if (from != to || preset) {
         /* An older backup may have the percentage only in its selected mix. */
@@ -680,8 +710,8 @@ static int headphones(int level, int mode, int room, mix_edit edit) {
         }
         if (!editing && (saved_width == WIDTH_BY_ROOM || saved_width < 0)) {
             stereo_width = saved_width < 0 ? mix % WIDTH_STEPS : room_width(now, saved_width);
-            pod_text(POD_WIDTH);
         }
+        pod_text(POD_WIDTH);
         pod_text(POD_DYNAMICS);
     }
     /* Compare a preset's Dynamics with the restored level outside the room. */
@@ -872,10 +902,9 @@ void pod_text(int i) {
         return;
     }
     if (i == POD_WIDTH) {
-        int percent = width_percent(stereo_width);
         char text[16];
-        tk_snprintf(text, sizeof text, "%d%%", percent);
-        value_row(sg.pod_label[i], tr(name), width_mode == SMART_AUTO ? tr("Auto") : text, 80);
+        width_text(text, sizeof text);
+        value_row(sg.pod_label[i], width_title(), text, 80);
         return;
     }
     if (i == POD_WIDTH_MODE) {
@@ -960,7 +989,7 @@ int channel_step(int i) {
     return headphones(level, mode, -1, edit);
 }
 
-void width_auto_notice(widget_t *top) {
+static void width_auto_notice(widget_t *top) {
     char text[128];
     tk_snprintf(text, sizeof text, "%s → %s: %s", tr("DSE"), tr("Smart Width"), tr("Auto"));
     shortcut_notice(top, text);

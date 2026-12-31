@@ -238,16 +238,16 @@ def test_a_glass_tile_has_quick_settings_edges(fw, card, st):  # noqa: F811
     assert len(tile.px) > 134 * 75 and {at: drawn[at] for at in tile.px} == tile.px
 
 
-def test_auto_compares_with_off_and_keeps_the_manual_slider_closed(fw):
+def test_auto_compares_with_off_and_opens_the_bias_slider(fw):
     p = Panel(fw, STEREOWIDTH=4, WIDTHMODE=2)
-    assert p.labels(1) == ['Smart Width', 'Auto']
+    assert p.labels(1) == ['Smart Width', 'Auto', 'Hold · Bias 0']
     p.click(1)
     assert p.labels(1) == ['Smart Width', 'Off', 'Hold · 90%']
     p.click(1)
-    assert p.labels(1) == ['Smart Width', 'Auto']
+    assert p.labels(1) == ['Smart Width', 'Auto', 'Hold · Bias 0']
     p.touch(1)
     p.poll(O['RATE_HOLD_MS'])
-    assert p.routes == [b'dialog/sortselect_dialog'] and pod_value(fw, 'POD_WIDTH') == 4
+    assert p.routes[-1] == b'playset/bootvol_page' and pod_value(fw, 'POD_WIDTH') == 4
 
 
 @pytest.mark.parametrize('saved, spatial, studio', [({}, 130, 115), ({'STEREOWIDTH': 6}, 110, 110)])
@@ -281,23 +281,23 @@ def test_dynamics_off_from_an_app_survives_panel_room_changes_and_resume(fw):
 def test_auto_compares_at_the_room_default_until_a_percentage_is_saved(fw):
     p = Panel(fw)
     p.click(3)
-    assert [p.labels(i) for i in (1, 2, 3)] == [['Smart Width', 'Auto'], ['Dynamics', 'Auto'], ['DSE', 'Spatial']]
-    assert p.label_rows(1) == p.label_rows(3) == p.label_rows(2)
+    assert [p.labels(i) for i in (1, 2, 3)] == [['Smart Width', 'Auto', 'Hold · Bias 0'], ['Dynamics', 'Auto'], ['DSE', 'Spatial']]
+    assert p.label_rows(1) == p.label_rows(0)
     p.click(3)
-    assert p.labels(3) == ['DSE', 'Studio'] and p.labels(1) == ['Smart Width', 'Auto']
-    assert p.label_rows(1) == p.label_rows(3)
+    assert p.labels(3) == ['DSE', 'Studio'] and p.labels(1) == ['Smart Width', 'Auto', 'Hold · Bias 0']
+    assert p.label_rows(1) == p.label_rows(0)
     p.click(1)
     assert p.labels(1) == ['Smart Width', 'Off', 'Hold · 115%']
     assert p.label_rows(1) == p.label_rows(0)
     p.click(3)
-    assert p.labels(3) == ['DSE', 'Spatial'] and p.labels(1) == ['Smart Width', 'Auto']
+    assert p.labels(3) == ['DSE', 'Spatial'] and p.labels(1) == ['Smart Width', 'Auto', 'Hold · Bias 0']
     p.click(1)
     assert p.labels(1) == ['Smart Width', 'Off', 'Hold · 130%']
     p.click(1)
-    assert p.labels(1) == ['Smart Width', 'Auto']
-    assert p.label_rows(1) == p.label_rows(3)
+    assert p.labels(1) == ['Smart Width', 'Auto', 'Hold · Bias 0']
+    assert p.label_rows(1) == p.label_rows(0)
     p.click(3)
-    assert p.labels(3) == ['DSE', 'Studio'] and p.labels(1) == ['Smart Width', 'Auto']
+    assert p.labels(3) == ['DSE', 'Studio'] and p.labels(1) == ['Smart Width', 'Auto', 'Hold · Bias 0']
     # Explicitly choosing even the current percentage should pin it across rooms.
     assert ask(fw, p.card, b'a\ndsp set width=115').startswith(b'a ok\ndsp width=115 smart=auto ')
     p.click(3)
@@ -336,18 +336,15 @@ def test_panel_taps_keep_width_and_offer_the_slider_only_when_needed(fw):
 
 
 @pytest.mark.parametrize('theme', [CLASSIC, MINIMAL, MODERN])
-def test_smart_width_centres_auto_and_keeps_room_for_the_percentage(fw, theme):
-    p = Panel(fw, THEME=theme, WIDTHMODE=2, STEREOWIDTH=6)
-    assert p.label_rows(1) == p.label_rows(3) == [17, 35]
+def test_smart_width_only_shows_bias_in_auto(fw, theme):
+    p = Panel(fw, THEME=theme, WIDTHMODE=2, STEREOWIDTH=6, WIDTHBIAS=20)
+    assert p.labels(1)[2] == 'Hold · Bias -10'
     for seq, mode in enumerate(('on', 'off', 'auto')):
         reply = ask(fw, p.card, f'{seq}\ndsp set smart={mode}'.encode())
         assert reply.startswith(f'{seq} ok\ndsp width=110 smart={mode} '.encode())
         assert p.labels(1)[1] == mode.title()
-        if mode == 'auto':
-            assert p.label_rows(1) == p.label_rows(3)
-        else:
-            assert p.labels(1)[2] == 'Hold · 110%'
-            assert p.label_rows(1) == p.label_rows(0) == [9, 27, 49]
+        assert p.labels(1)[2] == ('Hold · Bias -10' if mode == 'auto' else 'Hold · 110%')
+        assert p.label_rows(1) == p.label_rows(0) == [9, 27, 49]
 
 
 def test_panel_follows_a_running_apps_dsp_change(fw):
@@ -532,9 +529,13 @@ def test_refused_dse_open_leaves_the_panel_ready_for_a_press_or_another_hold(fw,
 
 
 @pytest.mark.parametrize('how', ['centre', 'touch'])
-def test_holding_smart_width_sets_the_width_and_the_panel_shows_it_on_return(fw, how):
+@pytest.mark.parametrize('mode, start, saved, labels', [
+    (1, '110%', (b'STEREOWIDTH', 17), ['Smart Width', 'On', 'Hold · 115%']),
+    (2, '0', (b'DSEFBIAS', 1), ['Smart Width', 'Auto', 'Hold · Bias +1']),
+])
+def test_holding_smart_width_sets_the_width_and_the_panel_shows_it_on_return(fw, how, mode, start, saved, labels):
     from test_misc import xf
-    p = Panel(fw, STEREOWIDTH=6, WIDTHMODE=1)
+    p = Panel(fw, STEREOWIDTH=6, WIDTHMODE=mode, SURROUND=1, DSEXROOM=3)
 
     def slider(path, *_):
         p.open(path)
@@ -552,14 +553,14 @@ def test_holding_smart_width_sets_the_width_and_the_panel_shows_it_on_return(fw,
         p.poll(O['RATE_HOLD_MS'])
         p.pressed = 0
     page = p.top
-    assert page.name == 'bootvol_page' and xf(fw).page == page.addr and p.text(page.child('label_vol')) == '110%'
+    assert page.name == 'bootvol_page' and xf(fw).page == page.addr and p.text(page.child('label_vol')) == start
     assert fw.fn('xfade_key', C.c_int, C.c_void_p, C.c_uint)(page.addr, O['KEY_NEXT'])
     p.card.files['/mnt/data/config.ini'] = b''
     p.fire(page, O['EVT_DESTROY'])
-    assert [(C.string_at(a[2]), a[0]) for _, a in fw.calls('write_int_config')] == [(b'STEREOWIDTH', 17)]  # 115%
+    assert [(C.string_at(a[2]), a[0]) for _, a in fw.calls('write_int_config')] == [saved]
     p.top = p.dialog
     p.fire(p.dialog, O['EVT_WINDOW_FOREGROUND'])
-    assert p.labels(1) == ['Smart Width', 'On', 'Hold · 115%'] and len(p.dialog.children) == 3  # no notice
+    assert p.labels(1) == labels and len(p.dialog.children) == 3  # no notice
 
 
 def test_holding_smart_width_says_so_when_a_slider_is_already_open(fw):
@@ -841,7 +842,7 @@ def test_surround_tile_cycles_both_rooms_and_only_announces_crossfeed_changes(fw
         if i == 0:  # Resuming keeps the saved controls.
             assert p.labels(1)[1:] == ['On', 'Hold · 110%'] and p.labels(2)[1] == 'Low'
         else:
-            assert p.labels(1)[1:] == ['Auto'] and p.labels(2)[1] == ('Off' if name == 'Studio' else 'Auto')
+            assert p.labels(1)[1:] == ['Auto', 'Hold · Bias 0'] and p.labels(2)[1] == ('Off' if name == 'Studio' else 'Auto')
             assert pod_value(fw, 'POD_CONTRAST') == (name == 'Spatial')
         assert pod_value(fw, 'POD_WIDTH') == 6
         assert pod_value(fw, 'POD_ROOM') == (3 if name == 'Spatial' else 4)
