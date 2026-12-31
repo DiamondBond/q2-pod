@@ -1334,6 +1334,49 @@ def check_codec_record(stock, daemon):
     for length in (0, 1, 126, 150, 255):  # what loading refuses, and no byte more
         assert now(length) == ((b'05', b'01:00:01:'), 10), length
 
+def airplay_queries(stock, program):
+    """The receiver answers complete questions as stock does, using only the bytes received this time."""
+    import struct
+    from unicorn import UC_HOOK_MEM_READ
+    from mips import HEAP, STACK, word
+    packet = HEAP+0x2000
+    def answered(image, sent, previous=b''):
+        """The bytes past a short datagram can still hold the previous question."""
+        def strncmp(a, b, n, *_):
+            assert packet <= a and a+n <= packet+len(sent)
+            return bytes(u.mem_read(a, n)).split(b'\0')[0] != bytes(u.mem_read(b, n)).split(b'\0')[0]
+        u, reg, run = airplay_machine(image, {-0x7d18: strncmp, 0x407b90: lambda *_: 0})
+        u.mem_write(packet, previous.ljust(0x600, b'\0'))
+        u.mem_write(packet, sent)
+        name, server, sp = HEAP+0x100, HEAP+0x200, STACK-0x1000
+        u.mem_write(name, b'0123456789AB@Q2\0')
+        word(u, server+0xc, packet), word(u, server+0x20, name)
+        for slot in 0xb0, 0xb8, 0xc0, 0xc4:  # the pages of its texts
+            word(u, sp+slot, 0x410000)
+        reg('S0', server), reg('S7', sp+0x20), reg('V0', len(sent))
+        def check_read(u, access, address, size, *_):
+            assert packet <= address and address+size <= packet+len(sent), (address-packet, size, len(sent))
+        u.hook_add(UC_HOOK_MEM_READ, check_read, None, HEAP+0x1000, HEAP+0x100000)
+        return run(0x40e298, 0x40e104, 0x40e108, 0x40e3d8) == 0x40e3d8
+    def query(*names, flags=0, count=None):
+        ask = b''.join(b''.join(bytes([len(p)]) + p for p in n.split(b'.')) + b'\0' + struct.pack('>2H', 12, 1) for n in names)
+        return struct.pack('>6H', 0, flags, len(names) if count is None else count, 0, 0, 0) + ask
+    raop, other, mine = b'_raop._tcp.local', b'_services._dns-sd._udp.local', b'0123456789AB@Q2._raop._tcp.local'
+    packets = [query(raop), query(other), query(mine), query(other, raop), query(other, mine), query(b'printer.local', other), query(),
+               query(raop, flags=0x8400), query(b'someone else\'s Mac._raop._tcp.local'), query(*[other]*40), query(*[other]*40, raop),
+               query(other) + b'\xc0\x0c' + struct.pack('>2H', 12, 1)]
+    for sent in packets:
+        assert answered(program, sent) == answered(stock, sent), sent
+    assert [answered(program, sent) for sent in packets[:4]] == [True, False, True, True]
+    pointer = b'\xc0\x0c' + struct.pack('>2H', 12, 1)
+    for sent in query(raop), query(other, mine), query(other, count=2) + b'\x05_raop' + pointer:
+        assert answered(program, sent)
+        for n in range(len(sent)):
+            assert not answered(program, sent[:n], sent), n
+    assert answered(program, query(other, count=3) + pointer + query(raop)[12:])
+    for sent in (query(count=0xffff), query(other, count=0xffff), *(query(count=0xffff) + bytes([n])*0x5f4 for n in (1, 0x3f, 0x7f, 0x80, 0xbf, 0xff))):
+        assert not answered(program, sent)
+
 def check_avrcp(daemon):
     """The packaged handlers with one live player and a receiver."""
     import struct
@@ -1719,6 +1762,7 @@ def validate_assets(directory):
     assert new == zero_pdr(patch_airplay_items(old), SHAIRPORT) and len(new) == len(old)
     airplay_setup(old, new)
     airplay_items(new)
+    airplay_queries(old, new)
     old, new = read('stock.squashfs', PTHRES), read('rootfs.squashfs', PTHRES)
     assert changed[PTHRES] == dict(original_sha256=sha(old), sha256=sha(new))
     assert new == patch_pthres(old) and len(new) == len(old)
