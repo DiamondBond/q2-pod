@@ -576,6 +576,7 @@ demo	0x5c5bb8	0x4	networkStop	`lw $3, 0x5d14($2)`, before the only call to pthre
 demo	0x5c5bbc	0x4	networkStop	`addiu $2, $zero, 0x2`, before the only call to pthread_mutex_lock; tools/build.py NET_TYPE_READS
 demo	0x5c5c5c	0x4	networkStop	`lw $gp, 0x10($sp)` (7th of 7 such), after "down"; patch/app_store.c paint_strip
 demo	0x5c66ec	0x4	networkGetConnectName	the only call to sub_5c51fc; patch/wifi_name.c, tools/build.py WIFI_NAME_CALLS
+demo	0x5c716c	0x4	networkGetWifiResult	3rd of 3 calls to fgets, after "/tmp/scan_result"; tools/build.py WIFI_ROW_CALL
 demo	0x5c72ac	0x4	networkGetWifiResult	1st of 2 calls to a pointer, after "/tmp/scan_result"; patch/wifi_name.c, tools/build.py WIFI_NAME_CALLS
 demo	0x5c72d4	0x4	networkGetWifiResult	`sb $zero, 0x103($2)`, after "/tmp/scan_result"; patch/wifi_name.c wifi_name_scan
 demo	0x5c8a60	0x4	networkGetSsidList	1st of 6 calls to strchr, after "ssid=""; patch/wifi_name.c, tools/build.py WIFI_NAME_CALLS

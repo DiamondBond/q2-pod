@@ -813,6 +813,8 @@ SHUFFLE_FILL = ((0x5c0b58, 0x0222102b, 0x00409825),  # move s3,v0
 # same arguments.
 WIFI_NAME_CALLS = ((0x5c72ac, 0x0320f809, 'wifi_name_scan'), (0x5c66ec, 0x0411fac3, 'wifi_name_scan'),
                    (0x5c8a60, 0x0320f809, 'wifi_name_close'), (0x5c8bd4, 0x0320f809, 'wifi_name_close'))
+# ... and networkGetWifiResult's fgets of a scan row, whose columns it copies to its stack at any length (jalr)
+WIFI_ROW_CALL = (0x5c716c, 0x0320f809, 'wifi_scan_row')
 # Hold Return: only on_wm_keylong_fun's final Home call (bal) changes; all stock gates and its release
 # guard precede it. It becomes jal compact_now_playing (docs/ipod.md#hold-return).
 HOLD_RETURN = (0x4f305c, 0x04111201)
@@ -3093,6 +3095,7 @@ def compile_payload(out):  # pragma: no mutate block
         '--undefined=ringnav_transfer_open',
         '--undefined=ringnav_airplay_start',
         *[f'--undefined={name}' for *_, name in WIFI_NAME_CALLS],
+        f'--undefined={WIFI_ROW_CALL[2]}',
         *nav,out/'trampoline.o',*extra,'-o',out/'patch.elf')
     run('llvm-objcopy','-O','binary','-R','.data',out/'patch.elf',out/'patch.bin')
     run('llvm-objcopy','-O','binary','-j','.data',out/'patch.elf',out/'patch.data')
@@ -4494,6 +4497,7 @@ def patch_demo(raw_demo, ps, syms, lw):  # pragma: no mutate block
         patch_word(patched, *entry, 'read the queue size once when filling the shuffle pool')
     for address, old, name in WIFI_NAME_CALLS:
         patch_word(patched, address, old, jal(ps[name]), 'Wi-Fi names: escapes and quotes')
+    patch_word(patched, *WIFI_ROW_CALL[:2], jal(ps[WIFI_ROW_CALL[2]]), 'Wi-Fi scan: a row that fits')
     patch_word(patched, *HOLD_RETURN, jal(ps['compact_now_playing']),
                'long Return destination after stock input gates')
     patch_word(patched, *KEY_ABORTED, 'A press the window changed under stays ended until its release')

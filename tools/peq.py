@@ -291,6 +291,7 @@ LIBC = {
     'sin': ('double', 'double'), 'log': ('double', 'double'),
     'fopen': ('void *', 'const char *, const char *'),
     'fread': ('unsigned', 'void *, unsigned, unsigned, void *'),
+    'fgets': ('char *', 'char *, int, void *'),
     'fwrite': ('unsigned', 'const void *, unsigned, unsigned, void *'),
     'fclose': ('int', 'void *'), 'ferror': ('int', 'void *'), 'feof': ('int', 'void *'),
     'fflush': ('int', 'void *'), 'fileno': ('int', 'void *'), 'fsync': ('int', 'int'),
