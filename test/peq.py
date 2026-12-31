@@ -2201,6 +2201,8 @@ def tidal_check(tmp):
 #include <string.h>
 #define TIDAL_DIR "/cache"
 #define tk_snprintf snprintf
+#define TIDAL_CAP_S 10
+static unsigned time(void *t) { return 1 + TIDAL_CAP_S; } /* the size was chosen that long ago */
 struct dirent { char d_name[16]; };
 static int fail, left, cursor, attempts, choice = 2;
 static int stream_cache(void) { return choice; } /* 512 << choice MB */

@@ -125,14 +125,20 @@ static int unfinished(const char *name) {
  * songs could have made room; a song further down the list already on the card but older than that
  * can go for the run's own downloads, and is saved again when the run reaches it; and each press
  * over a full cache goes one more song over the cap, which the next played song's trim takes back.
+ * A cap chosen under TIDAL_CAP_S ago waits for the next song: Streaming Configuration's row saves
+ * each size it steps through, 512 MB on the way from 8 GB to 1.
  */
+#define TIDAL_CAP_S 10
 static void trim(void) {
+    unsigned st[36];
+    if (!__xstat(3, TIDAL_DIR "/.cache-size", st) &&
+        (unsigned)time((void *)0) - st[16] < TIDAL_CAP_S)
+        return;
     unsigned long long cap = (unsigned long long)(512u << stream_cache()) << 20;
     for (;;) {
         unsigned long long total = 0;
         long oldest = 0;
         char victim[300] = "", path[300];
-        unsigned st[36];
         void *d = opendir(TIDAL_DIR);
         for (struct dirent *e; d && (e = readdir(d));) {
             if (e->d_name[0] == '.' || unfinished(e->d_name)) continue;
