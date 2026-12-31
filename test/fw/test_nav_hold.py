@@ -3300,6 +3300,19 @@ def test_a_range_can_be_cancelled_and_a_changed_first_song_drops_it(hold, recs, 
     assert hold.menu()[-1] == 'Start Selection'
 
 
+def test_a_shorter_folder_ending_before_the_marked_song_drops_the_range(hold, recs, ui, fw):
+    """Another folder can reuse the page and its list: one that ends before the marked song starts with no selection."""
+    C.memmove(C.addressof(fw.var('fw_ctx_g_folder_path', C.c_char)), b'/mnt/mmc/Music\0', 15)
+    hold.songs_page('folder_page', [song(recs, i) for i in range(3)], sel=2, cls=1)
+    hold.choose('Start Selection')
+    C.memmove(C.addressof(fw.var('fw_ctx_g_folder_path', C.c_char)), b'/mnt/mmc/Jazz\0', 14)
+    hold.deques[fw.var('fw_ctx_p_deque_showlist', C.c_uint).value].pop()
+    ui.kids(hold.list).pop()
+    fw.fn('ringnav_select', None, C.c_void_p, C.c_int, C.c_int)(hold.list, 0, 2)
+    hold.hold()
+    assert hold.menu()[-1] == 'Start Selection'
+
+
 @pytest.mark.parametrize('moved', ['row', 'page'])
 def test_no_selection_starts_on_a_changed_row_or_under_another_window(hold, recs, ui, fw, moved):
     hold.songs_page('allmusic_page', [song(recs, i) for i in range(3)], sel=1)
