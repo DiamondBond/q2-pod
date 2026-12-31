@@ -824,6 +824,58 @@ def msc_remove(module):
     assert run(False, (-1, -1, 12, -1)) == [('gpio_free', 12)]  # MSC2, the card's: its power pin
     assert run(False, (1, 2, 3, 4)) == [('gpio_free', n) for n in (1, 2, 3, 4)]
 
+def airplay_items(program):
+    """Run the packaged AirPlay receiver's loop over a sender's song information, its calls stood in for."""
+    import struct
+    from unicorn import Uc, UC_ARCH_MIPS, UC_MODE_MIPS32, UC_HOOK_CODE
+    from unicorn.mips_const import UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_PC, UC_MIPS_REG_RA, UC_MIPS_REG_S5, UC_MIPS_REG_SP, UC_MIPS_REG_V0
+
+    text, data, message, frame, got, heap, calls = 0x400000, 0x500000, 0x501000, 0x502000, 0x510000, 0x520000, 0x5f0000
+    u = Uc(UC_ARCH_MIPS, UC_MODE_MIPS32)
+    u.mem_map(text, 0x20000)
+    u.mem_write(text, program[:0x19850])
+    u.mem_map(data, 0x100000)
+    u.mem_write(frame+0x10, struct.pack('<I', got))  # the saved gp
+    libc = {-0x7c44: 'malloc', -0x7c88: 'strncpy', -0x7d08: 'free'}
+    for i, slot in enumerate(libc):
+        u.mem_write(got+slot, struct.pack('<I', calls+16*i))
+    names = {**{calls+16*i: name for i, name in enumerate(libc.values())}, 0x407b90: 'debug', 0x408a90: 'metadata_set'}
+    reg, kept, end, done = u.reg_read, [], [0], 0x408cb0  # metadata_write, after the loop
+    def call(cpu, address, size, ctx):
+        a0, a1, a2 = reg(UC_MIPS_REG_A0), reg(UC_MIPS_REG_A1), reg(UC_MIPS_REG_A2)
+        name, result = names[address], 0
+        if name == 'malloc':
+            result = heap if a0 <= 0x10000 else 0
+        elif name == 'strncpy':
+            assert a1+a2 <= end[0], 'read past what was sent'
+            cpu.mem_write(a0, bytes(cpu.mem_read(a1, a2)))
+            result = a0
+        elif name == 'metadata_set':
+            kept.append(bytes(cpu.mem_read(a1, 64)).split(b'\0')[0])
+        cpu.reg_write(UC_MIPS_REG_V0, result)
+        cpu.reg_write(UC_MIPS_REG_PC, reg(UC_MIPS_REG_RA))
+    for at in names:
+        u.hook_add(UC_HOOK_CODE, call, begin=at, end=at)
+    def run(*items):
+        sent = b''.join(items)
+        sent = b'mlit' + struct.pack('>I', len(sent)) + sent
+        kept.clear()
+        u.mem_write(data, sent)
+        end[0] = data + len(sent)
+        u.mem_write(message+0x84, struct.pack('<II', len(sent), data))
+        u.reg_write(UC_MIPS_REG_S5, message)
+        u.reg_write(UC_MIPS_REG_SP, frame)
+        u.emu_start(text+0x4fc0, done, count=4000)
+        assert reg(UC_MIPS_REG_PC) == done
+        return kept[:]
+    item = lambda name, value, size=None: name + struct.pack('>I', len(value) if size is None else size) + value
+    song = item(b'minm', b'Song'), item(b'asar', b'Arty')
+    assert run(*song) == [b'Song', b'Arty']
+    assert run(*song, item(b'asal', b'')) == [b'Song', b'Arty', b'']  # it ends where the information does
+    for size in (5, 1 << 24, 0x7fffffff, 0xfffffff8, 0xffffffff):
+        assert run(*song, item(b'asal', b'Last', size)) == [b'Song', b'Arty'], size
+    assert run(*song, b'asal') == [b'Song', b'Arty']  # a header cut short
+
 def dac_filter(module):
     """Run V1.39's relocated dac_set_filter with I²C transfers and msleep recorded."""
     import struct
@@ -1115,7 +1167,7 @@ def validate_assets(directory):
     # hciplayer's, patched, too.
     from build import zero_pdr, DAC_CODEC, patch_dac_filter, AIC, patch_aic_clocks, MSC, patch_msc_remove, PTHRES, patch_pthres
     from build import BLUEALSA_APLAY, patch_bt_receive
-    for rel in ('usr/bin/shairport', 'release/bin/libawtk.so', 'usr/lib/libasound.so.2.0.0'):
+    for rel in ('release/bin/libawtk.so', 'usr/lib/libasound.so.2.0.0'):
         old = read('stock.squashfs', rel)
         assert read('rootfs.squashfs', rel) == zero_pdr(old, rel) != old, rel
     # The rebuilt third-party components (tools/thirdparty.py, docs/third-party.md): every file it installs is the
@@ -1155,7 +1207,7 @@ def validate_assets(directory):
     patched_ui = set(UI_ASSETS)
     assert set(changed) == {ui+p for p in patched_ui | set(STOCK_ROWS) | chinese} | {
         'release/assets/default/raw/styles/'+p for p in AUDIT['styles']} | {
-        xx+n for n in SETTINGS_ICONS | QUIET_ICONS | STATUS_ICONS | ART_PLACEHOLDERS} | {'release/assets/default/raw/strings/en_US.bin', FONT, TAG_C, TAGLIB, DAC_CODEC, AIC, MSC, PTHRES, BLUEALSA_APLAY, *WEB} | {
+        xx+n for n in SETTINGS_ICONS | QUIET_ICONS | STATUS_ICONS | ART_PLACEHOLDERS} | {'release/assets/default/raw/strings/en_US.bin', FONT, TAG_C, TAGLIB, DAC_CODEC, AIC, MSC, PTHRES, BLUEALSA_APLAY, 'usr/bin/shairport', *WEB} | {
         'usr/share/web/cgi-bin/%s.cgi' % n for n in ('create', 'delete', 'list', 'download', 'upload')} | {
         xx+n for n in STOCK_NAMED_ICONS}
     master = (ROOT/'assets/icons/default_album_home.png').read_bytes()
@@ -1212,6 +1264,11 @@ def validate_assets(directory):
     assert changed[MSC] == dict(original_sha256=sha(old), sha256=sha(new))
     assert new == patch_msc_remove(old) and len(new) == len(old)
     msc_remove(new)
+    from build import SHAIRPORT, patch_airplay_items
+    old, new = read('stock.squashfs', SHAIRPORT), read('rootfs.squashfs', SHAIRPORT)
+    assert changed[SHAIRPORT] == dict(original_sha256=sha(old), sha256=sha(new))
+    assert new == zero_pdr(patch_airplay_items(old), SHAIRPORT) and len(new) == len(old)
+    airplay_items(new)
     old, new = read('stock.squashfs', PTHRES), read('rootfs.squashfs', PTHRES)
     assert changed[PTHRES] == dict(original_sha256=sha(old), sha256=sha(new))
     assert new == patch_pthres(old) and len(new) == len(old)

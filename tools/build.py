@@ -3075,6 +3075,16 @@ def patch_dac_filter(raw):
     image[0x6a3c:0x6a6c] = struct.pack('<4I', 0x38, 0x1205, 0x40, 0x1206).ljust(48, b'\0')
     return bytes(image)
 
+SHAIRPORT = 'usr/bin/shairport'
+
+def patch_airplay_items(raw):
+    """Stock's AirPlay receiver: no item of a sender's song information is longer than what was sent: tools/airplay_items.S."""
+    check(sha(raw) == '9c8a98d65fd07467f5ded4c5a9b17146cd7299ad21c1a06137c6728eb960dc89', 'Unexpected AirPlay receiver')
+    start, end = 0x5044, 0x5090  # loaded at 0x400000
+    code = assemble('airplay_items', 0x400000+start, f'-DBASE={0x400000+start:#x}')[0]
+    check(len(code) <= end-start, 'AirPlay item patch exceeds its slot')
+    return raw[:start] + code.ljust(end-start, b'\0') + raw[end:]
+
 def patch_msc_remove(raw):
     """V1.39's SD and SDIO slots: one unbound leaves the driver's list before it is freed, so it can be bound again."""
     check(sha(raw) == 'f251ccd853ca737cfb36c23ddf787fe6209e9545ce2e7bfdd33f8fa8ece30faf',
@@ -4625,6 +4635,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
                             (AIC, patch_aic_clocks, 'soc_aic.ko'),
                             (MSC, patch_msc_remove, 'soc_msc.ko'),
                             (PTHRES, patch_pthres, 'pthres.so'),
+                            (SHAIRPORT, lambda d: zero_pdr(patch_airplay_items(d), SHAIRPORT), 'shairport'),
                             *((p, lambda d, p=p: patch_web(p, d), p.rsplit('/', 1)[-1]) for p in WEB)):
         original = cat(path)
         data = fix(original)

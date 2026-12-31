@@ -465,6 +465,21 @@ def test_dac_filter_refuses_an_unknown_module_or_a_function_that_would_not_fit(m
     assert struct.unpack_from('<4I', patched, 0x6a3c) == (0x38, 0x1205, 0x40, 0x1206)
 
 
+def test_airplay_items_requires_the_stock_receiver_and_fits_in_its_loop(monkeypatch):
+    raw = b'\xff' * 0x6000
+    with pytest.raises(ValueError, match='Unexpected AirPlay receiver'):
+        build.patch_airplay_items(raw)
+    monkeypatch.setattr(build, 'sha', lambda _: '9c8a98d65fd07467f5ded4c5a9b17146cd7299ad21c1a06137c6728eb960dc89')
+    monkeypatch.setattr(build, 'assemble', lambda *a: (bytes(0x50), {}))
+    with pytest.raises(ValueError, match='AirPlay item patch exceeds its slot'):
+        build.patch_airplay_items(raw)
+    monkeypatch.setattr(build, 'assemble', lambda *a: (repr(a).encode().ljust(0x4c), {}))
+    code = repr(('airplay_items', 0x405044, '-DBASE=0x405044')).encode().ljust(0x4c)
+    assert build.patch_airplay_items(raw) == b'\xff' * 0x5044 + code + b'\xff' * (0x6000 - 0x5090)
+    monkeypatch.setattr(build, 'assemble', lambda *_: (b'code', {}))
+    assert build.patch_airplay_items(raw)[0x5043:0x5091] == b'\xffcode' + bytes(0x48) + b'\xff'
+
+
 def test_msc_remove_requires_the_stock_module_and_fits_before_the_irq_path(monkeypatch):
     raw = b'\xff' * 0xa000
     with pytest.raises(ValueError, match='Unexpected SD slot module'):
