@@ -1876,6 +1876,17 @@ def test_the_dlna_library_is_the_known_one_and_only_its_words_change(monkeypatch
     assert build.patch_dlna(bytes(raw)) == bytes(expected)
 
 
+def test_the_bluetooth_library_is_the_known_one_and_only_its_device_list_changes(monkeypatch):
+    raw = program((1, 0, 0, 0, 0x20000, 0x20000, 5, 0x1000), size=0x20000)
+    expected = raw.copy()
+    for at, old, new in build.DEVICE_LIST:
+        struct.pack_into('<I', raw, at, old), struct.pack_into('<I', expected, at, new)
+    with pytest.raises(ValueError, match='^Unexpected Bluetooth control library$'):
+        build.patch_device_list(bytes(raw))
+    monkeypatch.setattr(build, 'BTCTL_SHA', build.sha(raw))
+    assert build.patch_device_list(bytes(raw)) == bytes(expected)
+
+
 def test_patch_id3_frames_changes_only_the_two_empty_frame_checks_the_pic_size_the_chapters_and_the_ape_tag_s(monkeypatch):
     raw = program((1, 0x1000, 0x50000, 0x50000, 0x4f000, 0x4f000, 5, 0x1000), size=0x50000)
     # The nine instructions in the file, at a different offset from their loaded addresses.
