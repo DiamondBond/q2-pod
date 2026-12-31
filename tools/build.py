@@ -551,6 +551,13 @@ BT_KEEPALIVE = (b'bluealsa -c LDAC', b"grep -qx BTRECEIVE=0 /mnt/data/config.ini
 # the other side opens. BlueZ's timeout is 1 s and stock's build has 30, so a car that leaves the stream to the Q2
 # was silent for 30 s. Back to 1, here only; see docs/internals.md, Bluetooth stream setup.
 BLUETOOTHD = 'usr/bin/bluetoothd'
+# store_remote_sep writes a headphone's codec record as text into 256 bytes on its stack: 9 characters, then two for each byte of a
+# record of up to 253. One too long is stored without its bytes, as one of none is (docs/internals.md#bluetooth-codec-records).
+CODEC_RECORD = ((0x16e18, 0x8f858038, 0x92510001),  # lw $a1, -0x7fc8($gp) -> lbu $s1, 1($s2): the record's length
+                (0x16e24, 0x24a5cc20, 0x26c5cc20),  # addiu $a1, $a1, -0x33e0 -> addiu $a1, $s6, -0x33e0
+                (0x16e28, 0x24020002, 0x2622fffd),  # addiu $v0, $zero, 0x2 -> addiu $v0, $s1, -3
+                (0x16e2c, 0x92430001, 0x2c42007b),  # lbu $v1, 0x1($s2) -> sltiu $v0, $v0, 123: 1 to 123 bytes of it
+                (0x16e30, 0x10620011, 0x10400011))  # beq $v1, $v0, 0x16e78 -> beqz $v0, 0x16e78
 # sw $v1, 0x45c($s0); li $v1, 30 or 1; ...; bal avdtp_connect_cb; sw $v1, 0x458($s0)
 BT_GRACE = tuple(bytes.fromhex(f'5c0403ae {li} 25300002 180002ae 25202002 0c82998f d4393927 b2fe1104 580403ae')
                  for li in ('1e000324', '01000324'))
@@ -2902,6 +2909,7 @@ def check_rootfs_size(size, stock_size):
 
 def patch_avrcp(out, daemon):
     """V1.39 Now Playing attributes and playback position subscriptions."""
+    from ipod import patch_word
     start, end = 0x3bf74, 0x3c260
     check(sha(daemon) == '75282531b4c8f7ad5bfaa41a50b5ed0ab0b4c0974136df13b456300f2a2da6ee',
           'Unexpected bluetoothd for GetItemAttributes')
@@ -2915,6 +2923,8 @@ def patch_avrcp(out, daemon):
     check(0 < len(code) <= end - start, 'GetItemAttributes outgrew its handler')
     data = bytearray(daemon)
     data[start:start + len(code)] = code
+    for at, old, new in CODEC_RECORD:
+        patch_word(data, at, old, new, 'the stored codec record')
     def jump(pc, dest, op=0x10000000):
         return op | (((dest - pc - 4) // 4) & 0xffff)
     # Debug logging uses a3, the incoming length. Save it in the free word

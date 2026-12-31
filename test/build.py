@@ -980,6 +980,47 @@ def dac_loader(stock, installed):
 dac_line = b'insmod codec_cs43131.ko a=1 b=2\n'  # stock's own script, in the ZIP, is asked below
 dac_loader(dac_line, dac_line.replace(*DAC_HOOK))
 
+def check_codec_record(stock, daemon):
+    """store_remote_sep, run: a headphone's codec record of any length stays inside its text's 256 bytes."""
+    from unicorn import UC_HOOK_CODE, mips_const
+    from unicorn.mips_const import UC_MIPS_REG_PC, UC_MIPS_REG_RA, UC_MIPS_REG_SP, UC_MIPS_REG_V0
+    from mips import player, helpers
+    used = [getattr(mips_const, 'UC_MIPS_REG_' + n) for n in 'V1 A0 A1 A2 A3 T0 T1 T2 T3 T4 T5 T6 T7 T8 T9 GP'.split()]  # what a call may leave anything in
+    def record(image):
+        u = player(image)
+        w, r, arg, _, cstr, call = helpers(u)
+        w(0x1379c0, 0x2800000), w(0x1378b4, 0x2800004)  # sprintf, g_key_file_set_string
+        service, stored, text = 0x3000000, [], []
+        def stub(u, pc, size, _):
+            result = {0x21510: service, 0x21500: 5, 0x21508: 1, 0x21518: 1}.get(pc)  # its codec, seid, type, delay reporting
+            if pc == 0x2800000:
+                values = [arg(2), arg(3), r(u.reg_read(UC_MIPS_REG_SP) + 16)]
+                form = cstr(arg(1)).decode().replace('hh', '')
+                out = form % tuple(v & 255 for v in values[:form.count('%')])
+                text.append((arg(0), len(out)))
+                u.mem_write(arg(0), out.encode() + b'\0')
+                result = len(out)
+            elif pc == 0x2800004:
+                stored.append((cstr(arg(2)), cstr(arg(3))))
+                result = 0
+            if result is not None:
+                u.reg_write(UC_MIPS_REG_V0, result)
+                u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
+                for reg in used: u.reg_write(reg, 0x5a5a5a5a)
+        u.hook_add(UC_HOOK_CODE, stub)
+        def run(length):
+            stored.clear(), text.clear()
+            u.mem_write(service, bytes([7, length, 0]) + bytes(range(253)))
+            call(0x16d54, 0x3000400, 0x3000800)
+            return stored[0], max(at + n + 1 for at, n in text[1:]) - text[1][0]  # after the endpoint's number, its value piece by piece
+        return run
+    was, now = record(stock), record(daemon)
+    for length in range(2, 126):
+        assert now(length) == was(length) and now(length)[1] <= 256, length
+    assert now(125)[0][1] == b'01:00:01:' + bytes(range(1, 124)).hex().encode()
+    for length in (0, 1, 126, 150, 255):  # what loading refuses, and no byte more
+        assert now(length) == ((b'05', b'01:00:01:'), 10), length
+
 def check_avrcp(daemon):
     """The packaged handlers with one live player and a receiver."""
     import struct
@@ -1392,6 +1433,7 @@ def validate_assets(directory):
               for image in ('stock.squashfs', 'rootfs.squashfs')]
     assert raised == [['squashfs-root/bin/busybox'], []], raised
     assert demo[fileoff(demo, CARD_MOUNT_FMT):][:20] == CARD_MOUNT_LINE[1]
+    check_codec_record(read('stock.squashfs', BLUETOOTHD), read('rootfs.squashfs', BLUETOOTHD))
     assert read('rootfs.squashfs', BLUEALSA2) == read('stock.squashfs', BLUEALSA2).replace(*BT_KEEPALIVE)  # keep-alive 5 s, Receive Audio
     daemon = read('stock.squashfs', BLUETOOTHD)  # a connection the other side opens: 30 s to 1 s
     from build import patch_avrcp
