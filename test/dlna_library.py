@@ -36,6 +36,11 @@ static int whole(void) {
             if (made[i].p[made[i].n + k] != 0xa5) return 0;
     return 1;
 }
+static int linked(void **item) {  // each of its items knows the one before it, as cJSON's own calls need
+    for (void **i = item[2]; i; i = i[0])
+        if ((i[0] && ((void **)i[0])[1] != i) || !linked(i)) return 0;
+    return 1;
+}
 static void number(int n) { printf(",%d", n); }
 static void hex(const char *s, unsigned n) {
     printf(",");
@@ -65,7 +70,7 @@ int main(int argc, char **argv) {
         printf("\n=%c", head[0]);
         if (head[0] == 'J') {  // cJSON_Parse
             void **item = FN(0xecf44, void **, char *)(p);
-            number(item != 0), number(whole());
+            number(item != 0), number(whole() && (!item || linked(item)));
             if (item) text(item[4] ? item[4] : "none");
         } else if (head[0] == 'T') {  // a QPlay track list
             struct track *list[3] = { 0 };  // a std::vector
@@ -76,6 +81,11 @@ int main(int argc, char **argv) {
                 for (int i = 1; i < 9; i++) hex(t->text[i].p, t->text[i].n);
         } else if (head[0] == 'I') {  // std::stoi
             number(FN(0xa1ff0, int, struct str *, unsigned *, int)(&s, 0, 10));
+        } else if (head[0] == 'N') {  // UPnPDirContent::parse of a DIDL-Lite text: the items it holds, -1 for no XML
+            unsigned content[16] = { 0 };
+            FN(0xaaca4, void, void *)(content);
+            int read = FN(0x1100c8, int, void *, struct str *, int)(content, &s, 0);
+            number(read ? (int)(content[4] - content[3]) / 172 : -1);
         } else if (head[0] == 'Q') {  // queryvalues_cb: the text is KEY or KEY=VALUE, the pairs a std::map
             unsigned request[0x100 / 4] = { 0 }, *map = request + 0xd4 / 4;
             char *value = 0;
@@ -132,6 +142,11 @@ def cases():
     yield J('an escape at the end', r'\u"' + 'b' * 5000, '')
     yield J('half a pair, then an escape at the end', r'\ud83d\u"' + 'b' * 5000, '')
     yield 'JSON, a backslash last', 'J', b'"abc\\', ('0', '1')
+    for opened, closed in ('[', ']'), ('{"a":', '}'), ('[{"a":', '}]'), ('[1,', ']'), ('{"a":1,"b":', '}'):
+        n = 16 if closed == '}]' else 32
+        yield f'JSON, {opened} to 32 levels', 'J', (opened*n + '1' + closed*n).encode(), ('1', '1', 'none')
+        yield f'JSON, {opened} to 33 levels', 'J', ('[' + opened*n + '1' + closed*n + ']').encode(), ('0', '1')
+    yield 'JSON, 2000 lists beside one another', 'J', ('[' + ','.join(['[[]]']*2000) + ']').encode(), ('1', '1', 'none')
     yield 'body of the most', 'B', struct.pack('<2I', 2047990, 10), ('1', '10', '0')
     yield 'body a byte over', 'B', struct.pack('<2I', 2047990, 11), ('0', '0', '11')
     yield 'body, first part', 'B', struct.pack('<2I', 0, 100), ('1', '100', '0')
@@ -147,6 +162,14 @@ def cases():
         yield f'metadata {kind}, empty', kind, didl('').encode(), none
         yield f'metadata {kind}, a container alone', kind, didl('<container id="1"><dc:title>x</dc:title></container>').encode(), none
         yield f'metadata {kind}, a DOCTYPE', kind, full.replace('?>', '?><!DOCTYPE a [<!ENTITY b "x">]>', 1).encode(), none
+    item, fields = '<item id="1"><dc:title>x</dc:title>', '<desc><a><b>c</b></a></desc>'
+    for name, inside, n in (('one', item + fields + '</item>', 1), ('three in a container', '<container id="2">' + (item + '</item>')*3 + '</container>', 3),
+                            ('two', (item + '</item>')*2, 2), ('20 in one another', item*20 + '</item>'*20, 7)):
+        yield f'items, {name}', 'N', didl(inside).encode(), (str(n),)
+    yield 'XML, 100 levels', 'N', b'<a>'*100 + b'</a>'*100, ('0',)
+    yield 'XML, 101 levels', 'N', b'<a>'*101 + b'</a>'*101, ('-1',)
+    for size, want in (262143, ('1', *song, '', '')), (262144, none):
+        yield f'metadata of {size} bytes', '0', full.replace('</DIDL-Lite>', ' '*(size - len(full.encode())) + '</DIDL-Lite>').encode(), want
     track = {k: f'{k} é' for k in FIELDS} | {'trackURIs': ['http://192.0.2.1/a.flac', 'http://192.0.2.1/b.flac'], 'HQ': 1}
     texts = lambda t: tuple(v[0] if isinstance(v := t.get(k, ''), list) else v if isinstance(v, str) else '' for k in FIELDS)
     T = lambda name, *tracks: (f'tracks, {name}', 'T', json.dumps({'TracksMetaData': list(tracks)}).encode(), ('1', '1', *[x for t in tracks for x in texts(t)]))

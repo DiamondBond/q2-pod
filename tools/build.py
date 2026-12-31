@@ -3307,6 +3307,45 @@ DLNA_REQUESTS = (
     (0xec34c, 0x24420004, 0x24820003),  # addiu $v0, $a0, 3
     (0xec408, 0x8fc20018, 0x10800002),  # beqz $a0, 0xec414 (second half of a surrogate pair)
     (0xec40c, 0x24420006, 0x24820003),  # addiu $v0, $a0, 3
+    # cJSON: arrays and objects in one another go to 32 levels, as in demo's own replies (JSON_DEPTH), where each took more of the thread's
+    # stack. An item's level is in the unused word at its end (+0x24): parse_value compares it, a first child and the ones after it get theirs
+    (0xed2d4, 0x2402005b, 0x8fc40020),  # addiu $v0, $zero, 0x5b -> lw $a0, 0x20($fp)
+    (0xed2d8, 0x1462000b, 0x8c820024),  # bne $v1, $v0, 0xed308 -> lw $v0, 0x24($a0)
+    (0xed2dc, 0x00000000, 0x2c420020),  # nop -> sltiu $v0, $v0, 32
+    (0xed2e0, 0x8fc50024, 0x10400018),  # lw $a1, 0x24($fp) -> beqz $v0, 0xed344
+    (0xed2e4, 0x8fc40020, 0x2402005b),  # lw $a0, 0x20($fp) -> addiu $v0, $zero, 0x5b
+    (0xed2e8, 0x8f82a3c0, 0x14620007),  # lw $v0, -0x5c40($gp)   -> bne $v1, $v0, 0xed308
+    (0xed2ec, 0x2442d780, 0x8f99a3c0),  # addiu $v0, $v0, -0x2880   -> lw $t9, -0x5c40($gp)
+    (0xed2f0, 0x0040c825, 0x2739d780),  # move $t9, $v0 -> addiu $t9, $t9, -0x2880
+    (0xed2f8, 0x00000000, 0x8fc50024),  # nop -> lw $a1, 0x24($fp)
+    (0xed848, 0x8fc20028, 0x8fc30028),  # lw $v0, 0x28($fp) -> lw $v1, 0x28($fp)
+    (0xed84c, 0x8fc30018, 0x10400005),  # lw $v1, 0x18($fp) -> beqz $v0, 0xed864
+    (0xed850, 0xac430008, 0xac620008),  # sw $v1, 0x8($v0) -> sw $v0, 8($v1)
+    (0xed854, 0x8fc20028, 0x8c630024),  # lw $v0, 0x28($fp) -> lw $v1, 0x24($v1)
+    (0xed858, 0x8c420008, 0x24630001),  # lw $v0, 0x8($v0) -> addiu $v1, $v1, 1
+    (0xed860, 0x00000000, 0xac430024),  # nop -> sw $v1, 0x24($v0)
+    (0xed940, 0x8fc2001c, 0xac620004),  # lw $v0, 0x1c($fp) -> sw $v0, 4($v1)
+    (0xed944, 0x8fc30018, 0xafc30018),  # lw $v1, 0x18($fp) -> sw $v1, 0x18($fp)
+    (0xed948, 0xac430004, 0x8fc20028),  # sw $v1, 0x4($v0) -> lw $v0, 0x28($fp)
+    (0xed94c, 0x8fc2001c, 0x8c420024),  # lw $v0, 0x1c($fp) -> lw $v0, 0x24($v0)
+    (0xed950, 0xafc20018, 0x24420001),  # sw $v0, 0x18($fp) -> addiu $v0, $v0, 1
+    (0xed954, 0x8fc2002c, 0xac620024),  # lw $v0, 0x2c($fp) -> sw $v0, 0x24($v1)
+    (0xed958, 0x24420001, 0x8fc4002c),  # addiu $v0, $v0, 0x1 -> lw $a0, 0x2c($fp)
+    (0xed95c, 0x00402025, 0x24840001),  # move $a0, $v0 -> addiu $a0, $a0, 1
+    (0xee224, 0x8fc20028, 0x8fc30028),  # lw $v0, 0x28($fp) -> lw $v1, 0x28($fp)
+    (0xee228, 0x8fc30018, 0x10400005),  # lw $v1, 0x18($fp) -> beqz $v0, 0xee240
+    (0xee22c, 0xac430008, 0xac620008),  # sw $v1, 0x8($v0) -> sw $v0, 8($v1)
+    (0xee230, 0x8fc20028, 0x8c630024),  # lw $v0, 0x28($fp) -> lw $v1, 0x24($v1)
+    (0xee234, 0x8c420008, 0x24630001),  # lw $v0, 0x8($v0) -> addiu $v1, $v1, 1
+    (0xee23c, 0x00000000, 0xac430024),  # nop -> sw $v1, 0x24($v0)
+    (0xee3dc, 0x8fc2001c, 0xac620004),  # lw $v0, 0x1c($fp) -> sw $v0, 4($v1)
+    (0xee3e0, 0x8fc30018, 0xafc30018),  # lw $v1, 0x18($fp) -> sw $v1, 0x18($fp)
+    (0xee3e4, 0xac430004, 0x8fc20028),  # sw $v1, 0x4($v0) -> lw $v0, 0x28($fp)
+    (0xee3e8, 0x8fc2001c, 0x8c420024),  # lw $v0, 0x1c($fp) -> lw $v0, 0x24($v0)
+    (0xee3ec, 0xafc20018, 0x24420001),  # sw $v0, 0x18($fp) -> addiu $v0, $v0, 1
+    (0xee3f0, 0x8fc2002c, 0xac620024),  # lw $v0, 0x2c($fp) -> sw $v0, 0x24($v1)
+    (0xee3f4, 0x24420001, 0x8fc4002c),  # addiu $v0, $v0, 0x1 -> lw $a0, 0x2c($fp)
+    (0xee3f8, 0x00402025, 0x24840001),  # move $a0, $v0 -> addiu $a0, $a0, 1
     # npupnp's answer_to_connection: a request's body ends at 2,048,000 bytes, the size the library is set to, where std::string's own 1 GB was the limit
     (0x1527f4, 0x3c023fff, 0x3c02001f),  # lui $v0, 0x3fff -> lui $v0, 0x1f
     (0x152f3c, 0x3442ffff, 0x34424000),  # ori $v0, $v0, 0xffff -> ori $v0, $v0, 0x4000
@@ -3316,6 +3355,33 @@ DLNA_REQUESTS = (
     (0x154324, 0x10800069, 0x10e00069),  # beqz $a0, 0x1544cc -> beqz $a3, 0x1544cc
     # expat: no document has a DTD, as SOAP's and DIDL-Lite's never do: the keyword DOCTYPE has a byte no XML can hold
     (0x267994, 0x54434f44, 0x54434f01),  # ? -> .word 0x54434f01
+    # libupnpp's start of an XML element: one more than 100 deep ends the reading (expat's own state for that, 2), where each held 170 bytes
+    (0x61894, 0x8fc20058, 0xafc4001c),  # lw $v0, 0x58($fp) -> sw $a0, 0x1c($fp)
+    (0x61898, 0xafc2001c, 0x27c5005c),  # sw $v0, 0x1c($fp) -> addiu $a1, $fp, 0x5c
+    (0x6189c, 0x8fc2001c, 0x8c830004),  # lw $v0, 0x1c($fp) -> lw $v1, 4($a0)
+    (0x618a0, 0x1040008f, 0x8c820008),  # beqz $v0, 0x61ae0 -> lw $v0, 8($a0)
+    (0x618a4, 0x00000000, 0x00431023),  # nop -> subu $v0, $v0, $v1
+    (0x618a8, 0x8fc2001c, 0x2c421db0),  # lw $v0, 0x1c($fp) -> sltiu $v0, $v0, 0x1db0: 100 entries of 0x4c bytes
+    (0x618ac, 0x24420004, 0x14400003),  # addiu $v0, $v0, 0x4 -> bnez $v0, 0x618bc
+    (0x618b0, 0x27c3005c, 0x8c830010),  # addiu $v1, $fp, 0x5c -> lw $v1, 0x10($a0)
+    (0x618b4, 0x00602825, 0x24020002),  # move $a1, $v1 -> addiu $v0, $zero, 2
+    (0x618b8, 0x00402025, 0xac6201e8),  # move $a0, $v0 -> sw $v0, 0x1e8($v1)
+    (0x618c8, 0x00000000, 0x24840004),  # nop -> addiu $a0, $a0, 4
+    # its end of a DIDL-Lite element: one more than 8 deep adds no item, where items in one another each held a copy of all inside
+    (0x117618, 0x3c05286b, 0x2c430261),  # lui $a1, 0x286b -> sltiu $v1, $v0, 0x261
+    (0x11761c, 0x00021883, 0x106000b7),  # sra $v1, $v0, 0x2 -> beqz $v1, 0x1178fc
+    (0x117620, 0x34a5ca1b, 0x27a40088),  # ori $a1, $a1, 0xca1b -> addiu $a0, $sp, 0x88
+    (0x117624, 0x70651802, 0x27a40080),  # mul $v1, $v1, $a1 -> addiu $a0, $sp, 0x80
+    (0x11762c, 0x14600144, 0),  # bnez $v1, 0x117b40 -> nop
+    # parseDmrMetaData: 256 KB of metadata or more is refused as text that is no XML is: a song's is some KB, and each empty item took 172 bytes
+    (0xfabc0, 0x27c30098, 0x8fc2009c),  # addiu $v1, $fp, 0x98 -> lw $v0, 0x9c($fp)
+    (0xfabc4, 0x27c200b0, 0x00021482),  # addiu $v0, $fp, 0xb0 -> srl $v0, $v0, 18
+    (0xfabc8, 0x00003025, 0x2c420001),  # move $a2, $zero -> sltiu $v0, $v0, 1
+    (0xfabcc, 0x00602825, 0x10400005),  # move $a1, $v1 -> beqz $v0, 0xfabe4
+    (0xfabd0, 0x00402025, 0x27c400b0),  # move $a0, $v0 -> addiu $a0, $fp, 0xb0
+    (0xfabd4, 0x8f828318, 0x8f998318),  # lw $v0, -0x7ce8($gp)   -> lw $t9, -0x7ce8($gp)
+    (0xfabd8, 0x0040c825, 0x27c50098),  # move $t9, $v0 -> addiu $a1, $fp, 0x98
+    (0xfabe0, 0x00000000, 0x00003025),  # nop -> move $a2, $zero
     # parseDmrMetaData: metadata without an item is refused as text that is no XML is, and an item without a <res> has no length
     (0xfac3c, 0x27c200b0, 0x8fc200bc),  # addiu $v0, $fp, 0xb0 -> lw $v0, 0xbc($fp)
     (0xfac40, 0x2442000c, 0x8fc300c0),  # addiu $v0, $v0, 0xc -> lw $v1, 0xc0($fp)

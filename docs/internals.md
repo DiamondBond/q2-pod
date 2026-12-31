@@ -2581,7 +2581,9 @@ An AP's Transition Disable makes its network SAE only, with frame protection req
 - A request's body ends at 2,048,000 bytes, the size the library is set to but never compared with. The connection is closed.
 - An XML text with a `DOCTYPE` is refused: SOAP, DIDL-Lite and UPnP's events have none. A list of entities could take a thread's whole stack.
 - Stock could copy past the closing quote of a JSON string with an incomplete Unicode escape. The reader now keeps the text after `\u`. It skips a complete `\u0000` as stock does. It rejects a trailing backslash.
+- Lists and objects in one another end at 32 levels in JSON, and elements at 100 in XML; a deeper text is refused. Each level took more of the thread's stack, or of the memory.
 - Song metadata without an `<item>` is refused, and an item without a `<res>` has no length.
+- Song metadata of 256 KB or more is refused, and an `<item>` over eight levels deep is left out. Items in one another each kept a copy of everything inside them.
 - A QPlay track's field that is missing, or that is no text, is left empty. A number that is missing or out of range is what `strtol` gives.
 - A query argument without a `=` is skipped.
 
