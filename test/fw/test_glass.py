@@ -474,14 +474,13 @@ def test_rounded_album_rows_keep_the_scroll_indicator_clear(fw, card, world, wid
     assert bounds(canvas) == (0, 0, right, height)
 
 
-def test_quick_settings_paints_the_page_behind_all_four_glass_corners(fw, card, world):
+def test_quick_settings_keeps_area_outside_the_glass_panel_clear(fw, card, world):
     from test_nav_paint import quick_page
     card.files[DST] = theme_file(*GLASS, b'panel modern')
     _, _, canvas = quick_page(fw, world, {}, number='4')
-    assert [r[:4] for r in canvas.fills[:4]] == [
-        (0, 0, 375, 82), (0, 82, 9, 156), (366, 82, 9, 156), (0, 238, 375, 82)]
-    panel = [r[:4] for r in canvas.fills[4:]]
+    panel = [r[:4] for r in canvas.fills]
     assert (75, 16, 225, 1) in panel and (75, 303, 225, 1) in panel
+    assert not any(r == (0, 238, 375, 82) for r in panel)
     inside_bezel(panel)
 
 
