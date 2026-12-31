@@ -530,27 +530,29 @@ def test_only_a_theme_request_pins_centred_buttons_above_the_slide(fw, card, st,
     assert ui.box(now.slider) == touch and ui.ints[now.slider, b'bar_size'] == 4
 
 
-@pytest.mark.parametrize('slide', [False, True])
-def test_playing_icons_slide_moves_centred_labels_inside_art_page(fw, card, st, ui, mcl, parents, slide):
+@pytest.mark.parametrize('case', ['pinned', 'slide', 'offset', 'refused'])
+def test_playing_icons_slide_moves_centred_labels_inside_art_page(fw, card, st, ui, mcl, parents, case):
     card.files[DST] = rules(b'playing lock centred', b'playing icons keep',
-                            b'playing icons slide' if slide else b'',
+                            b'playing icons slide' if case != 'pinned' else b'',
                             b'move scrlabel_title 124 77', b'size scrlabel_title 196 30',
                             b'move scrlabel_artist 124 109', b'size scrlabel_artist 196 18',
                             b'move label_ipod_album 124 230', b'size label_ipod_album 196 18')
     theme(fw, st, MINIMAL, NPCENTRED=1)
     now = Now(fw, ui, mcl, st, opened=False)
     ui.resize(now.win, 375, 320)
-    ui.place(now.col, 0, 0, 375, 225)
+    x, y = (5, 7) if case == 'offset' else (0, 0)
+    ui.place(now.col, x, y, 375, 225)
     ui.place(now.slide, 0, 0, 375, 225)
-    ui.place(now.art_page, 0, 0, 375, 225)
+    ui.place(now.art_page, 0, 0, 100, 100)  # the asset before its first layout
     parents(now.cover, now.art_page)
     artist = ui.widget(now.win, 'scrlabel_artist', 0, 0, 196, 18)
-    album = ui.widget(now.win, 'label_ipod_album', 0, 0, 196, 18)
+    if case == 'refused':
+        fw.mock('widget_remove_child', lambda *_: 1)
     assert now.open() == 41
-    target = now.art_page if slide else now.win
-    assert ui.parent(now.title) == target and ui.box(now.title) == (124, 77, 196, 30)
-    assert ui.parent(artist) == target and ui.box(artist) == (124, 109, 196, 18)
-    assert ui.parent(album) == now.win  # y=230..248 sits below the 225 px art page
+    target = now.art_page if case in ('slide', 'offset') else now.win
+    assert ui.parent(now.title) == target and ui.box(now.title) == (124 - x, 77 - y, 196, 30)
+    assert ui.parent(artist) == target and ui.box(artist) == (124 - x, 109 - y, 196, 18)
+    assert ui.parent(now.album) == now.win and ui.box(now.album) == (124, 230, 196, 18)
 
 
 @pytest.mark.parametrize('t', [MINIMAL, MODERN], ids=['minimal', 'modern'])

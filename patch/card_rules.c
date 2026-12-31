@@ -236,9 +236,7 @@ void card_rules_clear(void) {
  * st.card_rules, which the hooks read first, and Home's into card_home, which coverflow_home.c
  * reads; both, 0 for none. */
 int card_rules_used(void) {
-    st.card_rules = cr.vol_px || cr.vol_beside || card_theme_keep_icons() || card_theme_slide_icons()
-                        ? 1 << CARD_PLAYING
-                        : 0;
+    st.card_rules = cr.vol_px || cr.vol_beside || card_theme_keep_icons() ? 1 << CARD_PLAYING : 0;
     for (unsigned i = 0; i < ROWS; ++i)
         if (cr.flags[i] | cr.font[i] | cr.align[i]) st.card_rules |= 1 << rows[i].page;
     card_home = (st.card_rules >> CARD_HOME & 1) | (cr.arts ? CARD_HOME_ART : 0); /* CARD_HOME_* */
@@ -377,31 +375,28 @@ unsigned card_rules_visualizer(rect_t *r, int h) {
     if (cr.flags[VIS] & (CR_MOVE | CR_SIZE)) page_box(VIS, r, r->w, h, 225, r->h);
     return cr.ink[VIS];
 }
-/* Move a single widget out of the slide. A window-sized view would take every swipe. */
-static int pin(widget_t *win, widget_t *w) {
+/* Move individual widgets between the window and slide. A window-sized view takes every swipe. */
+static int reparent(widget_t *to, widget_t *w) {
     if (!w) return 0;
     widget_t *parent = P(w, W_PARENT);
     if (!parent || widget_remove_child(parent, w)) return 0;
-    if (!widget_add_child(win, w)) return 1;
+    if (!widget_add_child(to, w)) return 1;
     widget_add_child(parent, w);
     return 0;
 }
-/* Move a Centred track label onto page 0 of the slide when it fits inside the art page. */
-static int slide_with_art(widget_t *win, widget_t *w, int *x, int *y, int h) {
+/* The art page is still 100x100 before layout. Use its slide's dimensions, keeping a
+ * window label at its requested position if it crosses the edge or can't change parent. */
+static void slide_with_art(widget_t *win, widget_t *w, int *x, int *y, int width, int h) {
+    widget_t *slide = st.np_slide;
+    if (!slide || P(w, W_PARENT) != win) return;
     widget_t *cover = widget_lookup(win, "img_cover", 1);
     widget_t *view = cover ? P(cover, W_PARENT) : (void *)0;
-    widget_t *parent = P(w, W_PARENT);
-    if (!view || !st.np_slide || P(view, W_PARENT) != st.np_slide || parent != win) return 0;
+    if (!view || P(view, W_PARENT) != slide) return;
     int ox = 0, oy = 0;
-    for (widget_t *p = view; p && p != win; p = P(p, W_PARENT)) ox += I(p, W_X), oy += I(p, W_Y);
-    if (*y < oy || *y - oy + h > I(view, W_H)) return 0;
-    if (widget_remove_child(parent, w)) return 0;
-    if (widget_add_child(view, w)) {
-        widget_add_child(parent, w);
-        return 0;
-    }
-    *x -= ox, *y -= oy;
-    return 1;
+    for (widget_t *p = slide; p && p != win; p = P(p, W_PARENT)) ox += I(p, W_X), oy += I(p, W_Y);
+    if (*x >= ox && *x - ox + width <= I(slide, W_W) && *y >= oy && *y - oy + h <= I(slide, W_H) &&
+        reparent(view, w))
+        *x -= ox, *y -= oy;
 }
 
 /* The page dots' rules; a theme made for Left gives Centred (shared) only the move. */
@@ -456,7 +451,7 @@ void card_rules_apply(widget_t *win, int page) {
     if (centred && card_theme_keep_icons()) {
         widget_t *buttons = widget_lookup(win, "view_buttons", 1);
         for (unsigned n = buttons ? widget_count_children(buttons) : 0; n; --n)
-            if (!pin(win, widget_get_child(buttons, 0))) break;
+            if (!reparent(win, widget_get_child(buttons, 0))) break;
     }
     for (unsigned i = 0; i < ROWS; ++i) {
         if (i == VOL_BAR || i == LYRICS || i == VIS || (shared && i < DOTS)) continue;
@@ -487,7 +482,7 @@ void card_rules_apply(widget_t *win, int page) {
             else if ((centred || i == ART || i == QUALITY) && st.np_slide) {
                 bottom = I(st.np_slide, W_H);
                 /* Left's quality line starts in the art page. Keep its origin if it leaves. */
-                if (i == QUALITY && y + h > bottom && pin(win, w)) {
+                if (i == QUALITY && y + h > bottom && reparent(win, w)) {
                     y += I(P(st.np_slide, W_PARENT), W_Y);
                     bottom = playing_height(win);
                     widget_set_sensitive(w, 0);
@@ -498,10 +493,11 @@ void card_rules_apply(widget_t *win, int page) {
                 if (i == ART) ww = h;
             }
             y = fit(y, 0, bottom - h);
-            if (centred && card_theme_slide_icons() && i >= 1 && i <= ALBUM)
-                slide_with_art(win, w, &x, &y, h);
+            x = fit(x, 0, b[0] - ww);
+            if (centred && i > ART && i <= ALBUM && card_theme_slide_icons())
+                slide_with_art(win, w, &x, &y, ww, h);
             int pad = i == PLAY_BAR ? seek_pad(w, y, h, bottom) : 0;
-            widget_move_resize(w, fit(x, 0, b[0] - ww), y - pad, ww, h + 2 * pad);
+            widget_move_resize(w, x, y - pad, ww, h + 2 * pad);
         }
         font(w, px);
         if (al) {
