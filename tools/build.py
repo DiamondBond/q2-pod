@@ -1284,6 +1284,16 @@ FOLDER_RM_CALL, FOLDER_RM_FMT = 0x503af0, (0x503af4, 0x24c67cd8)
 # The encoder thread's ts_read call (jalr $t9) becomes jal ringnav_ts_read, which makes the wheel's
 # ticks from the samples (playback.c wheel_sample).
 WHEEL_TS_READ = (0x63c9fc, 0x0320f809)
+# alac_decode_frame in the AirPlay receiver: a packet can carry its own number of samples. Stock decoded that many into buffers made for
+# one frame, and any other number than the frame's ended it (docs/internals.md#airplay).
+AIRPLAY_FRAMES = ((0x40baa8, 0x8fc40010, 0x0222202b),  # lw $a0, 0x10($fp) -> sltu $a0, $s1, $v0: stereo: more samples than the frame has?
+                  (0x40baac, 0x00408825, 0x1480fde8),  # move $s1, $v0 -> bnez $a0, 0x40b250: then the packet is left out
+                  (0x40bab4, 0x70822002, 0x00408825),  # mul $a0, $a0, $v0 -> move $s1, $v0
+                  (0x40bab8, 0xad840000, 0),  # sw $a0, 0x0($t4) -> nop: the frame keeps its size for player_play's assert
+                  (0x40be34, 0x8fc40010, 0x0222202b),  # lw $a0, 0x10($fp) -> sltu $a0, $s1, $v0: mono, the same
+                  (0x40be38, 0x00408825, 0x1480fd05),  # move $s1, $v0 -> bnez $a0, 0x40b250
+                  (0x40be40, 0x70822002, 0x00408825),  # mul $a0, $a0, $v0 -> move $s1, $v0
+                  (0x40be48, 0xad840000, 0))  # sw $a0, 0x0($t4) -> nop
 # Smart Wi-Fi (smart_wifi.c smart_ready): networkStart and networkStop act only when initNetworkModule's
 # type, the unnamed word NET_TYPE (patch/offsets.inc), is 2: lw $v1,0x5d14($v0) off GOT page 0xa50000;
 # li $v0,2.
@@ -3204,10 +3214,19 @@ def patch_dac_filter(raw):
 
 SHAIRPORT = 'usr/bin/shairport'
 
+def airplay_words(raw, words, purpose):
+    """The AirPlay receiver with these instructions, (address, stock's, new), changed."""
+    from ipod import patch_word
+    image = bytearray(raw)
+    for at, old, new in words:
+        patch_word(image, at, old, new, purpose)
+    return bytes(image)
+
 def patch_airplay_items(raw):
     """Stock's AirPlay receiver: no item of a sender's song information is longer than what was sent: tools/airplay_items.S."""
     check(sha(raw) == '9c8a98d65fd07467f5ded4c5a9b17146cd7299ad21c1a06137c6728eb960dc89', 'Unexpected AirPlay receiver')
     start, end = 0x5010, 0x5090  # loaded at 0x400000
+    raw = airplay_words(raw, AIRPLAY_FRAMES, 'AirPlay sound packet')
     code = assemble('airplay_items', 0x400000+start, f'-DBASE={0x400000+start:#x}')[0]
     check(len(code) <= end-start, 'AirPlay item patch exceeds its slot')
     return raw[:start] + code.ljust(end-start, b'\0') + raw[end:]

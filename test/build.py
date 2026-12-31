@@ -828,6 +828,34 @@ def msc_remove(module):
     assert run(False, (-1, -1, 12, -1)) == [('gpio_free', 12)]  # MSC2, the card's: its power pin
     assert run(False, (1, 2, 3, 4)) == [('gpio_free', n) for n in (1, 2, 3, 4)]
 
+def airplay_machine(program, answers):
+    """The packaged AirPlay receiver, ready to run a part of: its registers and memory, and run(start, *stops), the address it came to.
+
+    answers: {a call, by its place from gp or its own address: its stand-in, given a0 to a3}.
+    """
+    from unicorn import UC_HOOK_CODE, mips_const
+    from mips import player, stub_calls, word, STACK
+    u, gp, sp = player(program), 0x432250, STACK-0x1000
+    for i, (place, answer) in enumerate(answers.items()):
+        at = place if place > 0 else 0x2800000 + 8*i
+        if place < 0:
+            word(u, gp+place, at)
+        stub_calls(u, [at], lambda _, *args, answer=answer: answer(*args))
+    def reg(name, value=None):
+        which = getattr(mips_const, 'UC_MIPS_REG_' + name)
+        return u.reg_read(which) if value is None else u.reg_write(which, value & 0xffffffff)
+    for slot in (0x10, 0x18, 0x20):  # where its functions keep gp
+        word(u, sp+slot, gp)
+    def run(start, *stops):
+        reg('GP', gp), reg('SP', sp)
+        hooks = [u.hook_add(UC_HOOK_CODE, lambda u, *_: u.emu_stop(), None, at, at) for at in stops]
+        u.emu_start(start, 0, count=200000)
+        for hook in hooks:
+            u.hook_del(hook)
+        assert reg('PC') in stops, hex(reg('PC'))
+        return reg('PC')
+    return u, reg, run
+
 def airplay_items(program):
     """Run the packaged AirPlay receiver's loop over a sender's song information, its calls stood in for."""
     import struct
@@ -959,6 +987,47 @@ def dac_filter(module):
         assert run(4, 1, power=power, clock=0) == 1 and not writes
         assert u.mem_read(bss+0x62, 1)[0] == min(power, 1)
     assert run(1, 255) == 0 and writes == chips(0x90000, 0x42)
+
+def airplay_frames(stock, program):
+    """alac_decode_frame, run: a packet's own number of samples never goes past the frame, and good packets decode as stock's."""
+    import struct
+    from mips import HEAP, helpers
+    size, room = 352, 64
+    def decode(image, packet):
+        """The frame, what its size is given as, and whether anything around the decoder's buffers was written."""
+        blocks = []
+        def malloc(n, *_):
+            blocks.append(((blocks[-1][0]+blocks[-1][1]+2*room+7)//8*8 if blocks else HEAP+room, n))
+            return blocks[-1][0]
+        def calloc(n, each, *_):
+            u.mem_write(malloc(n*each), bytes(n*each))
+            return blocks[-1][0]
+        u, _, _ = airplay_machine(image, {-0x7c44: malloc, -0x7c1c: calloc})
+        w, r, _, _, _, call = helpers(u)
+        u.mem_write(HEAP, b'\xa5'*0x10000)
+        alac = call(0x40c114, 16, 2)
+        w(alac+0x2c, size), u.mem_write(alac+0x31, b'\x10')  # as player_play sets them
+        call(0x40ae38, alac)
+        out, sent, length = malloc(4*size), malloc(len(packet)+8), malloc(4)
+        u.mem_write(sent, packet.ljust(len(packet)+8, b'\0'))
+        call(0x40af7c, alac, sent, out, length)
+        clean = all(bytes(u.mem_read(p+n, room)) == b'\xa5'*room for p, n in blocks)
+        return bytes(u.mem_read(out, 4*size)), r(length), clean
+    def packet(channels, count=None, sent=size):
+        """An uncompressed packet of a sound that climbs, with its own number of samples or without."""
+        bits = f'{channels-1:03b}' + '0'*16 + ('0' if count is None else '1') + '001' + ('' if count is None else f'{count:032b}')
+        bits += ''.join(f'{(i*7+c*1000) & 0xffff:016b}' for i in range(sent) for c in range(channels))
+        return int(bits.ljust(-len(bits) % 8 + len(bits), '0'), 2).to_bytes((len(bits)+7)//8, 'big')
+    for channels in 1, 2:
+        full = decode(stock, packet(channels))
+        assert full[1:] == (4*size, True) and full[0][:4] == struct.pack('<2h', 0, 1000*(channels-1)) or channels == 1
+        for count in None, size:
+            assert decode(program, packet(channels, count)) == full == decode(stock, packet(channels, count))
+        for count in 0, 1, 100, size-1:  # a short one: its samples, then the frame's room as it was
+            frame, length, clean = decode(program, packet(channels, count))
+            assert frame[:4*count] == full[0][:4*count] and frame[4*count:] == b'\xa5'*4*(size-count) and length == 4*size and clean
+        for count in size+1, 2*size, 4096:
+            assert decode(program, packet(channels, count, count)) == (b'\xa5'*4*size, 4*size, True), count
 
 def dac_loader(stock, installed):
     """Run S11's codec script with insmod reporting the module and its arguments."""
@@ -1516,6 +1585,7 @@ def validate_assets(directory):
     from build import SHAIRPORT, patch_airplay_items
     old, new = read('stock.squashfs', SHAIRPORT), read('rootfs.squashfs', SHAIRPORT)
     assert changed[SHAIRPORT] == dict(original_sha256=sha(old), sha256=sha(new))
+    airplay_frames(old, new)
     assert new == zero_pdr(patch_airplay_items(old), SHAIRPORT) and len(new) == len(old)
     airplay_items(new)
     old, new = read('stock.squashfs', PTHRES), read('rootfs.squashfs', PTHRES)
