@@ -1003,6 +1003,71 @@ def dac_filter(module):
         assert u.mem_read(bss+0x62, 1)[0] == min(power, 1)
     assert run(1, 255) == 0 and writes == chips(0x90000, 0x42)
 
+def check_reply_sizes(stock, daemon):
+    """sdp_extract_attr and read_by_type_cb, run: a good answer gives what stock's do, and one of an impossible size is bounded or refused."""
+    import struct
+    from unicorn import UC_HOOK_CODE, mips_const
+    from unicorn.mips_const import UC_MIPS_REG_PC, UC_MIPS_REG_RA, UC_MIPS_REG_V0
+    from mips import player, helpers
+    used = [getattr(mips_const, 'UC_MIPS_REG_' + n) for n in 'V1 A0 A1 A2 A3 T0 T1 T2 T3 T4 T5 T6 T7 T8 T9 GP'.split()]  # what a call may leave anything in
+    answer, scratch, operation, slots = 0x3000000, 0x3001000, 0x3001400, (0x1378bc, 0x1377cc, 0x137974)  # calloc, free, syslog
+    def machine(image, stub):
+        u = player(image)
+        w, r, arg, _, _, call = helpers(u)
+        for i, slot in enumerate(slots): w(slot, 0x2800000 + 4 * i)
+        def code(u, pc, size, _):
+            result = stub(pc, arg)
+            if result is None: return
+            u.reg_write(UC_MIPS_REG_V0, result)
+            u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
+            for reg in used: u.reg_write(reg, 0x5a5a5a5a)
+        u.hook_add(UC_HOOK_CODE, code)
+        return u, r, call
+    def sdp(image, body):
+        """What an answer reads as, (type, value) with a list's elements for its value, and the bytes it took."""
+        heap = [0x3100000]
+        def stub(pc, arg):
+            if pc == 0x2800000:
+                heap[0] += 64
+                return heap[0]
+            return 0 if 0x2800000 < pc <= 0x2800008 else None
+        u, r, call = machine(image, stub)
+        u.mem_write(answer, body)
+        def tree(d):
+            out = []
+            while d:
+                kind = r(d) & 255
+                out.append((kind, tree(r(d + 8)) if 0x35 <= kind <= 0x3f else bytes(u.mem_read(d + 8, 2))))
+                d = r(d + 0x20)
+            return out
+        return tree(call(0xb63f0, answer, len(body), scratch, 0)), r(scratch)
+    number, u16 = b'\x08\x2a', b'\x09\x01\x02'
+    whole = [number, b'\x35\x00', b'\x35\x02' + number, b'\x36\x00\x05' + u16 + number, b'\x37\x00\x00\x00\x03' + u16,
+             b'\x35\x0c\x35\x03' + u16 + b'\x35\x05' + number + u16, b'\x35\x04\x3d\x02' + number]
+    for body in whole: assert sdp(daemon, body) == sdp(stock, body), body.hex()
+    assert sdp(daemon, whole[5])[0] == [(0x35, [(0x35, [(9, b'\2\1')]), (0x35, [(8, b'\x2a\0'), (9, b'\2\1')])])]
+    def list_size(image, size):
+        u, r, call = machine(image, lambda pc, arg: None)
+        u.mem_write(answer, b'\x37' + struct.pack('>I', size))
+        return call(0xb3114, answer, 5, scratch, scratch + 4), struct.unpack('<i', struct.pack('<I', r(scratch + 4)))[0]
+    for size in (0, 1, 255, 256, 0x7fff, 0x8000, 0xffff): assert list_size(daemon, size) == list_size(stock, size) == (5, size)
+    for size in (0x10000, 0x7fffffff, 0x80000000, 0xfffffff9, 0xffffffff): assert list_size(daemon, size) == (5, size & 0xffff)
+    def gatt(image, size, length):
+        """What read_by_type_cb hands on of an answer of length bytes, entries of size: (function, its arguments)."""
+        calls = []
+        def stub(pc, arg):
+            if pc not in (0xe7e60, 0xe8e38): return None
+            calls.append((pc, *(arg(i) for i in range(4 if pc == 0xe7e60 else 3))))
+            return 0
+        u, _, call = machine(image, stub)
+        u.mem_write(answer, bytes([size]) + bytes(range(length - 1)))
+        call(0xe9464, 9, answer, length, operation)
+        return calls
+    refused = [(0xe8e38, operation, 0, 0)]
+    for size, length in ((2, 3), (4, 5), (4, 9), (7, 15), (7, 14), (21, 22), (255, 256)): assert gatt(daemon, size, length) == gatt(stock, size, length), (size, length)
+    assert gatt(daemon, 7, 15) == [(0xe7e60, 9, answer + 1, 14, 7)] + refused
+    for size in (0, 1): assert gatt(daemon, size, 2) == gatt(daemon, size, 9) == refused, size
+
 def dac_loader(stock, installed):
     """Run S11's codec script with insmod reporting the module and its arguments."""
     import pathlib, subprocess, tempfile
@@ -1577,6 +1642,7 @@ def validate_assets(directory):
     old, new = read('stock.squashfs', BLUEALSA_APLAY), read('rootfs.squashfs', BLUEALSA_APLAY)
     assert new == patch_bt_receive(old)
     assert changed[BLUEALSA_APLAY] == dict(original_sha256=sha(old), sha256=sha(new))
+    check_reply_sizes(read('stock.squashfs', BLUETOOTHD), read('rootfs.squashfs', BLUETOOTHD))
     for card, address in ((0, 0x7879f0), (1, 0x7879cc)):  # bt_usb_output(0) for the jacks, (1) for USB
         assert demo.startswith(f'bluealsa-aplay -D plug:hw:{card} %s &\0'.encode(), fileoff(demo, address))
     # Limit changes to the A2DP sink default, DROP, skip silence, pause handling and the payload.
