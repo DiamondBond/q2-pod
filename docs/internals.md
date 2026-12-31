@@ -467,7 +467,16 @@ The frames inside a chapter (`CHAP`) or a table of contents (`CTOC`) aren't read
 
 An APEv2 tag, at the end of an MP3, APE, WavPack or Musepack file, is read into RAM whole, and stock bounded the size its footer claims by the file's length alone: on a 110 MB file a footer could ask for nearly all of it, in demo, on a player with 128 MB. Four more words in `APE::Tag::read` (`0x9d440` to `0x9d44c`) take a tag over 30 MB as none, the size over which Shanling's TagLib already skips an ID3v2 tag. The file's other tags are read as before.
 
-Limits: a data-length frame of 4 bytes is read as empty, where stock refused it. A `PIC` under 4 bytes wraps its size, and the reader still lands on the next frame. `test/taglib_id3.py BUILD_DIR` runs the built library's reader under Unicorn on the issue's frame orders and on APEv2 tags at and over the limit; `--stock` runs the unpatched one, which fails.
+**Lengths that lead back.** Four more of TagLib's readers took a length that sent them back over bytes they had read (`patch_lengths`, 30 words with the FLAC one below). They ended, if at all, with demo out of memory, and again at every Update Library until the file went:
+
+- DSDIFF: a chunk's 64-bit size was checked by adding it to the position, so a negative one passed. It is now past any end, and the file is refused as one cut short is.
+- WavPack: a block with no samples skipped the check of its size, and one that wraps to 0 was read for ever. The size is checked first.
+- FLAC, Ogg Vorbis and Opus comments: a field's length was added to a 32-bit position and could wrap it. The field just cut out must be as long as it says, or it is the last.
+- MP4: a `data` atom under its own 16 bytes read as all that follows it in the item. It reads as an empty value.
+
+Shanling's FLAC reader stops at a metadata block over half the free memory (`GetMemFree`, `/proc/meminfo`), keeping the blocks before it. When that was the first block there were none before it, and demo crashed using one. A first block, STREAMINFO's 34 bytes, over 4 KB is now no FLAC's; a big picture block further on is left out as before.
+
+Limits: a data-length frame of 4 bytes is read as empty, where stock refused it. In a DSDIFF file over 4 GB a size that ends past the file can pass the check, and the reader stops at the file's end instead. A `PIC` under 4 bytes wraps its size, and the reader still lands on the next frame. `test/taglib_id3.py BUILD_DIR` runs the built library's reader under Unicorn on the issue's frame orders and on APEv2 tags at and over the limit, and on a file with each of those lengths; `--stock` runs the unpatched one, which fails.
 
 ## Arabic text
 

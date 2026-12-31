@@ -1844,8 +1844,32 @@ def test_patch_id3_frames_changes_only_the_two_empty_frame_checks_the_pic_size_t
     with pytest.raises(ValueError, match='^Unexpected TagLib library$'):
         build.patch_id3_frames(bytes(raw))
     monkeypatch.setattr(build, 'TAGLIB_SHA', build.sha(raw))
+    lengths = []
+    monkeypatch.setattr(build, 'patch_lengths', lengths.append)  # the test below
     out = build.patch_id3_frames(bytes(raw))
-    assert isinstance(out, bytes) and out == expected
+    assert isinstance(out, bytes) and out == expected == lengths[0]
+
+
+def test_patch_lengths_changes_only_its_30_words():
+    raw = program((1, 0x1000, 0x92000, 0x92000, 0x71000, 0x71000, 5, 0x1000), size=0x72000)
+    expected = raw.copy()
+    words = {  # loaded address: stock's, ours
+        0x92ebc: ('02402025 0050102b', '02602025 0051102b'),
+        0xb90a8: ('16e0ffdc 8f9983cc 1200ffdb 00002825', '16e0ffdb 2602ffff 2c421000 1040ffd8'),
+        0xbf014: ('1220ffb4', '8fa30030'),
+        0xbf01c: ('8fa30030 2471ffe8 3c03000f 3463ffe9 0223182b 1060003f 8fa30044',
+                  '2464ffe8 00041d02 14600042 8fa30044 1220ffae 00808825 00000000'),
+        0xefcd0: ('26060010 02402825 0320f809 02a02025 8fbc0010', '28e20000 0002380b 02402825 1000ffc5 26060010'),
+        0x10155c: ('00759021', '00759025'), 0x101570: ('00529021', '00529025'),
+        0x101ee4: ('02c32021', '02c32025'), 0x101eec: ('00641821 03c3202a', '00641825 03c3202b'),
+        0x102148: ('02832021', '02832025'), 0x102150: ('00641821 03c3202a', '00641825 03c3202b'),
+        0x102714: ('02c32021', '02c32025'), 0x10271c: ('00641821 03c3202a', '00641825 03c3202b'),
+    }
+    for at, (old, new) in words.items():
+        for image, text in (raw, old), (expected, new):
+            image[at-0x91000:at-0x91000+len(text.split())*4] = b''.join(int(w, 16).to_bytes(4, 'little') for w in text.split())
+    build.patch_lengths(raw)
+    assert raw == expected
 
 
 RANGES = ['#define BOLD_RANGES {0x20,0x7e}', '#define CLASSIC_LIGHT_RANGES {0x20,0x7e,0x2013,0x2014}']

@@ -3006,6 +3006,44 @@ def patch_m4b_cover(raw):
 TAGLIB = 'usr/lib/libtag.so.2.0.1'
 TAGLIB_SHA = 'bed4f26432393acfe8d11bb089e5c03f9532c872b26863a0e7547395a7fecb84'
 
+def patch_lengths(image):
+    """TagLib's readers of a DSDIFF, a WavPack, a FLAC, a FLAC or Ogg comment and an MP4 item, 30 words. All but the FLAC's took
+    a length from the file that led back to bytes it had read: a chunk of negative size, a block whose size wraps to 0, a
+    field whose length wraps the position, a data atom under its own 16 bytes, whose rest read as all that follows. So a
+    file of a few bytes or KB never ended, or filled RAM with copies. Files with true lengths read as before."""
+    from ipod import patch_word
+    # DSDIFF::File::read, the root's loop, then DST's, PROP's and DIIN's: tell() + size is under the end. The high halves
+    # are ORed, not added, and compared unsigned, so a negative size is past any end. ponytail: in a file over 4 GB the OR
+    # can be under the sum, and a size that ends past the file is then met at the file's end instead.
+    for at, old, new in ((0x10155c, 0x00759021, 0x00759025), (0x101570, 0x00529021, 0x00529025),  # or s2,v1,s5; or s2,v0,s2
+                         (0x101ee4, 0x02c32021, 0x02c32025), (0x101eec, 0x00641821, 0x00641825),  # or a0,s6,v1; or v1,v1,a0
+                         (0x101ef0, 0x03c3202a, 0x03c3202b),                                      # sltu a0,s8,v1
+                         (0x102148, 0x02832021, 0x02832025), (0x102150, 0x00641821, 0x00641825), (0x102154, 0x03c3202a, 0x03c3202b),
+                         (0x102714, 0x02c32021, 0x02c32025), (0x10271c, 0x00641821, 0x00641825), (0x102720, 0x03c3202a, 0x03c3202b)):
+        patch_word(image, at, old, new, 'DSDIFF chunk: its size is never negative')
+    # WavPack::Properties::read: a block with no samples went on to the next before its size was checked. The check is
+    # first now, blockSize - 24 under 1 MB, which stock had 23 bytes lower: two words fewer make room for the move.
+    for at, old, new in ((0xbf014, 0x1220ffb4, 0x8fa30030),                                    # lw v1,48(sp)
+                         (0xbf01c, 0x8fa30030, 0x2464ffe8), (0xbf020, 0x2471ffe8, 0x00041d02),  # addiu a0,v1,-24; srl v1,a0,20
+                         (0xbf024, 0x3c03000f, 0x14600042), (0xbf028, 0x3463ffe9, 0x8fa30044),  # bnez v1,0xbf130; lw v1,68(sp)
+                         (0xbf02c, 0x0223182b, 0x1220ffae), (0xbf030, 0x1060003f, 0x00808825),  # beqz s1,0xbeee8; move s1,a0
+                         (0xbf034, 0x8fa30044, 0)):
+        patch_word(image, at, old, new, 'WavPack block: its size is checked first')
+    # FLAC::File::scan: Shanling's leaves the blocks from one over half the free memory unread, and the file valid. As the
+    # first block, its STREAMINFO of 34 bytes, that left read() to use a block that isn't there. Over 4 KB it is no FLAC now.
+    for at, old, new in ((0xb90a8, 0x16e0ffdc, 0x16e0ffdb), (0xb90ac, 0x8f9983cc, 0x2602ffff),  # bnez s7,0xb9018; addiu v0,s0,-1
+                         (0xb90b0, 0x1200ffdb, 0x2c421000), (0xb90b4, 0x00002825, 0x1040ffd8)):  # sltiu v0,v0,4096; beqz v0,0xb9018
+        patch_word(image, at, old, new, 'FLAC: its first block is 1 to 4096 bytes')
+    # Ogg::XiphComment::parse: the field just cut from the block is as long as its length says, or it is the last
+    patch_word(image, 0x92ebc, 0x02402025, 0x02602025, "Xiph comment: the field's own size")  # move a0,s3
+    patch_word(image, 0x92ec0, 0x0050102b, 0x0051102b, 'Xiph comment: under its length')       # sltu v0,v0,s1
+    # MP4::ItemFactory::parseData2, a data atom's text: length - 16, now 0 when that is negative. The room is the call after
+    # it, stock's second copy of the one a name atom's text goes through (0xefbf4): the arguments go to the first.
+    for at, old, new in ((0xefcd0, 0x26060010, 0x28e20000), (0xefcd4, 0x02402825, 0x0002380b),  # slti v0,a3,0; movn a3,zero,v0
+                         (0xefcd8, 0x0320f809, 0x02402825), (0xefcdc, 0x02a02025, 0x1000ffc5),  # move a1,s2; b 0xefbf4
+                         (0xefce0, 0x8fbc0010, 0x26060010)):                                    # addiu a2,s0,16
+        patch_word(image, at, old, new, 'MP4 data atom: no text under 16 bytes')
+
 def patch_id3_frames(raw):
     """TagLib's tag readers, nine words. ID3v2, five: a zero-size frame is kept and the tag goes on past it (stock returned at
     the frame's size check, and again at its size-zero check), and the frames inside a chapter aren't read. A v2.2 PIC converted to APIC keeps its payload size
@@ -3030,6 +3068,7 @@ def patch_id3_frames(raw):
     for at, old, new in ((0x9d440, 0x8f998f5c, 0x2442ffdf), (0x9d444, 0x0320f809, 0x3c0301e0),  # addiu v0,v0,-33; lui v1,0x1e0
                          (0x9d448, 0x00408825, 0x0043102b), (0x9d44c, 0x0051102b, 0)):           # sltu v0,v0,v1; nop
         patch_word(image, at, old, new, 'APEv2 tag: 30 MB at most')
+    patch_lengths(image)
     return bytes(image)
 
 def assemble(src, base, *defines):
