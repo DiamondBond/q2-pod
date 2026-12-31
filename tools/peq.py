@@ -37,6 +37,21 @@ MP3_ALLOC, MP3_FILTER, MP3_CLOSE = 0x490740, 0x480490, 0x8a1258
 MP3_READ, DEMUX_READ = 0x4b37dc, 0x4857bc
 # The audio demuxer's fill slot.
 MP3_FILL, DEMUX_FILL = 0x8a1250, 0x48cd34
+# avcodec_register_all's calls for the sound of games, phones, RealAudio, old QuickTime and the like: a file with a song's name chose any
+# of these by a tag in its header, and this FFmpeg 3.0 has none of their later fixes (docs/internals.md#decoders).
+DECODERS_OUT = tuple((a, jal(0x413490), 0) for a in (
+    0x57fe44, 0x57fe74, 0x57fe80, 0x57fe8c, 0x57fe98, 0x57fea4, 0x57feb0,  # als atrac1 atrac3 atrac3plus binkaudio_dct binkaudio_rdft bmv_audio
+    0x57febc, 0x57ff04, 0x57ff10, 0x57ff28, 0x57ff34, 0x57ff4c, 0x57ff58,  # cook dsicinaudio dss_sp evrc wavesynth g723_1 g729
+    0x57ff7c, 0x57ff88, 0x57ff94, 0x57ffa0, 0x57ffac, 0x57ffb8, 0x57ffc4,  # iac imc interplayacm mace3 mace6 metasound mlp
+    0x580018, 0x580024, 0x580030, 0x58003c, 0x580048, 0x580054, 0x580060,  # mp3adu mp3adufloat mp3on4 mp3on4float mpc7 mpc8 nellymoser
+    0x58006c, 0x580084, 0x580090, 0x58009c, 0x5800a8, 0x5800b4, 0x5800c0,  # on2avc paf_audio qcelp qdm2 real_144 real_288 ralf
+    0x5800cc, 0x5800d8, 0x5800e4, 0x5800f0, 0x580108, 0x580120, 0x58012c,  # shorten sipr smackaud sonic truehd tta twinvq
+    0x580138, 0x580198, 0x5801a4, 0x5801b0, 0x580210, 0x58027c, 0x580318,  # vmdaudio ws_snd1 xma1 xma2 pcm_lxf pcm_s24daud pcm_zork
+    0x580324, 0x580330, 0x58033c, 0x580348, 0x580354, 0x580360, 0x58036c,  # interplay_dpcm roq_dpcm sol_dpcm xan_dpcm adpcm_4xm adpcm_adx adpcm_afc
+    0x580378, 0x580384, 0x580390, 0x58039c, 0x5803a8, 0x5803b4, 0x5803c0,  # adpcm_aica adpcm_ct adpcm_dtk adpcm_ea adpcm_ea_maxis_xa adpcm_ea_r1 adpcm_ea_r2
+    0x5803cc, 0x5803d8, 0x580408, 0x580414, 0x580420, 0x58042c, 0x580438,  # adpcm_ea_r3 adpcm_ea_xas adpcm_ima_amv adpcm_ima_apc adpcm_ima_dk3 adpcm_ima_dk4 adpcm_ima_ea_eacs
+    0x580444, 0x580450, 0x580474, 0x580480, 0x580498, 0x5804b0, 0x5804bc,  # adpcm_ima_ea_sead adpcm_ima_iss adpcm_ima_rad adpcm_ima_smjpeg adpcm_ima_ws adpcm_psx adpcm_sbpro_2
+    0x5804c8, 0x5804d4, 0x5804e0, 0x5804ec, 0x5804f8, 0x580504, 0x580510))  # adpcm_sbpro_3 adpcm_sbpro_4 adpcm_swf adpcm_thp adpcm_thp_le adpcm_vima adpcm_xa
 # The equalizer filter's descriptor (pinned: its strings, its flags and its open, af_equalizer's), and its open slot,
 # which becomes peq_open.
 EQ_DESC, EQ_OPEN_SLOT, EQ_OPEN = 0x895278, 0x89528c, 0x450614
@@ -405,6 +420,8 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
         patch_word(data, a, s, v, 'player word')
     patch_word(data, SEEK_SLOT, STOCK_SEEK, ps['mp3_seek'], 'Audio demuxer seek slot')
     patch_word(data, RS_OPEN_SLOT, RS_OPEN, ps['rs_open'], 'Resampler open slot')
+    for a, s, v in DECODERS_OUT:
+        patch_word(data, a, s, v, 'a decoder no song needs')
     patch_word(data, AO_INIT_SLOT, AO_INIT, ps['ao_init'], 'Output init slot')
     patch_word(data, AO_UNINIT_SLOT, AO_UNINIT, ps['ao_uninit'], 'Output uninit slot')
     patch_word(data, MP3_ALLOC, jal(0xadc620), jal(ps['mp3_private_alloc']), 'MP3 gapless private state')

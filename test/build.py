@@ -1566,6 +1566,25 @@ def validate_assets(directory):
     # The entry's lui and addiu of main, now guarded_main's, whose object is one that has the stack guard.
     from peq import MAIN_HI, MAIN_LO
     gates += [fileoff(old, a) for a, _ in (MAIN_HI, MAIN_LO)]
+    from peq import DECODERS_OUT
+    gates += [fileoff(old, a) for a, _, _ in DECODERS_OUT]
+    assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in DECODERS_OUT] == [v for _, _, v in DECODERS_OUT]
+    # avcodec_register_all, run: every decoder a song needs is registered, in stock's order, and only the listed ones are gone.
+    from unicorn import UC_HOOK_CODE
+    from unicorn.mips_const import UC_MIPS_REG_A0, UC_MIPS_REG_PC, UC_MIPS_REG_RA, UC_MIPS_REG_SP
+    from mips import machine
+    def decoders(image):
+        u, seen = machine(image, 0x2000000), []
+        def register(u, pc, size, _):
+            name = struct.unpack('<I', u.mem_read(struct.unpack('<I', u.mem_read(u.reg_read(UC_MIPS_REG_A0), 4))[0], 4))
+            seen.append((u.reg_read(UC_MIPS_REG_RA) - 8, name))
+            u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
+        u.hook_add(UC_HOOK_CODE, register, begin=0x413490, end=0x413490)
+        u.reg_write(UC_MIPS_REG_SP, 0x2008000), u.reg_write(UC_MIPS_REG_RA, 0x2000000)
+        u.emu_start(0x57fdd0, 0x2000000, count=100000)
+        return seen
+    was, now = decoders(old), decoders(new)
+    assert len(was) == 153 and now == [d for d in was if d[0] not in {a for a, _, _ in DECODERS_OUT}] and len(now) == 69
     hi, lo = (struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _ in (MAIN_HI, MAIN_LO))
     assert (hi >> 16, lo >> 16) == (0x3c04, 0x2484) and (hi << 16) + ((lo & 0xffff ^ 0x8000) - 0x8000) & 0xffffffff == ps['guarded_main']
     assert '__stack_chk_fail' in run('readelf', '-sW', directory/'peq/peq_player.c.o')
