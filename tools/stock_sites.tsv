@@ -6,6 +6,23 @@ demo	0x4840dc	0x4	get_tidal_trackurl	`lw $16, GOT[a page]`, before the only call
 demo	0x48415c	0x4	get_tidal_trackurl	`lw $5, 0x4($17)`, the delay slot of the only call to strcpy; patch/offsets.inc REC_TIDAL_ID
 demo	0x484178	0x4	get_tidal_trackurl	the load of $25 for the only call to tidal_playurl; patch/tidal.c app_track
 demo	0x484198	0x4	get_tidal_trackurl	`sb $2, 0x0($16), forming tidalfurlstart`; patch/tidal.c ringnav_tidal_track
+demo	0x484560	0x4	sub_4842d4	4th of 6 calls to cJSON_GetObjectItem, after "userMessage"; tools/build.py TIDAL_ITEMS
+demo	0x48460c	0x4	sub_4842d4	6th of 6 calls to cJSON_GetObjectItem, after "userId"; tools/build.py TIDAL_ITEMS
+demo	0x4853a8	0x4	userRequestUriThd	4th of 6 calls to cJSON_GetObjectItem, after "userMessage"; tools/build.py TIDAL_ITEMS
+demo	0x485414	0x4	userRequestUriThd	5th of 6 calls to cJSON_GetObjectItem, after "deviceCode"; tools/build.py TIDAL_ITEMS
+demo	0x4858d8	0x4	sub_4854c0	4th of 6 calls to cJSON_GetObjectItem, after "userMessage"; tools/build.py TIDAL_ITEMS
+demo	0x485950	0x4	sub_4854c0	5th of 6 calls to cJSON_GetObjectItem, after "access_token"; tools/build.py TIDAL_ITEMS
+demo	0x485e7c	0x4	parseTidalSubscriptionJson	1st of 9 calls to cJSON_GetObjectItem; tools/build.py TIDAL_ITEMS
+demo	0x485eb8	0x4	parseTidalSubscriptionJson	2nd of 9 calls to cJSON_GetObjectItem, after "validUntil"; tools/build.py TIDAL_ITEMS
+demo	0x485ef8	0x4	parseTidalSubscriptionJson	3rd of 9 calls to cJSON_GetObjectItem, after "status"; tools/build.py TIDAL_ITEMS
+demo	0x485f38	0x4	parseTidalSubscriptionJson	4th of 9 calls to cJSON_GetObjectItem, after "highestSoundQuality"; tools/build.py TIDAL_ITEMS
+demo	0x485f98	0x4	parseTidalSubscriptionJson	6th of 9 calls to cJSON_GetObjectItem, after "subscription"; tools/build.py TIDAL_ITEMS
+demo	0x486474	0x4	userPollAuthThd	4th of 11 calls to cJSON_GetObjectItem, after "userMessage"; tools/build.py TIDAL_ITEMS
+demo	0x4864e4	0x4	userPollAuthThd	5th of 11 calls to cJSON_GetObjectItem, after "access_token"; tools/build.py TIDAL_ITEMS
+demo	0x486554	0x4	userPollAuthThd	6th of 11 calls to cJSON_GetObjectItem, after "refresh_token"; tools/build.py TIDAL_ITEMS
+demo	0x486610	0x4	userPollAuthThd	9th of 11 calls to cJSON_GetObjectItem, after "user"; tools/build.py TIDAL_ITEMS
+demo	0x486678	0x4	userPollAuthThd	10th of 11 calls to cJSON_GetObjectItem, after "username"; tools/build.py TIDAL_ITEMS
+demo	0x4866e0	0x4	userPollAuthThd	11th of 11 calls to cJSON_GetObjectItem, after "email"; tools/build.py TIDAL_ITEMS
 demo	0x487324	0x4	tidal_stream_url_thread	the only call to usleep, after "Authorization:%s %s"; tools/build.py STREAM_POLL_CALLS
 demo	0x48739c	0x4	tidal_stream_url_thread	`move $18, $2`, the delay slot of 2nd of 11 calls to strlen, after "Authorization:%s %s"; patch/tidal.c TIDAL_TAG, tools/build.py patch_demo
 demo	0x48747c	0x4	tidal_stream_url_thread	`addiu $20, $sp, 0x1ae8`, before 1st of 5 calls to snprintf, after "TRACK"; tools/build.py patch_demo
@@ -17,6 +34,7 @@ demo	0x487ca8	0x4	tidal_stream_url_thread	the load of $25 for the only call to m
 demo	0x487cb4	0x4	tidal_stream_url_thread	`lw $gp, 0x20($sp)` (91st of 94 such), before the only call to mclSetPause, after "urls"; tools/build.py patch_demo
 demo	0x487cfc	0x4	tidal_stream_url_thread	the load of $25 for 7th of 7 calls to free, after "urls"; patch/offsets.inc TIDAL_ALL_RET
 demo	0x489354	0x4	tidalColTracksThd	`sb $3, 0x0($2), forming tidal_collection_thread_run`, after "/tmp/tidal_%u"; tools/build.py TIDAL_PAGE_DONE
+demo	0x48c0fc	0x4	get_titalcover_info	2nd of 2 calls to strcpy; tools/build.py TIDAL_COVER_ID, TIDAL_COVER
 demo	0x48c49c	0x4	tidalPlaylistDetailThd	`sb $3, 0x0($2), forming tidal_albuminfo_thread_run`, after "/tmp/tidal_%u"; tools/build.py TIDAL_PAGE_DONE
 demo	0x48c62c	0x4	tidalAlbumDetailThd	`sb $3, 0x0($2), forming tidal_albuminfo_thread_run`, after "/tmp/tidal_%u"; tools/build.py TIDAL_PAGE_DONE
 demo	0x493888	0x4	get_onlineid3info	the only call to player_set_coverinfo; tools/build.py COVERINFO_CALL
@@ -397,6 +415,7 @@ demo	0x5215d8	0x4	player_parsecover_thd	`addiu $6, $6, 0x6954, forming "cp -f "%
 demo	0x52171c	0x4	player_parsecover_thd	the only call to usleep, after "/tmp/airplaypic.png"; tools/build.py DARK_POLLS
 demo	0x52177c	0x4	player_parsecover_thd	the load of $25 for the only call to toolsGetExternCover, after "/tmp/airplaypic.png"; tools/build.py PLAYER_COVER, tools/build.py patch_demo
 demo	0x52178c	0x4	player_parsecover_thd	the only call to toolsGetExternCover, after "/tmp/airplaypic.png"; tools/build.py PLAYER_COVER
+demo	0x521944	0x4	player_parsecover_thd	the only call to tidalDownloadImage, after "/tmp/down_tidal_album.jpg"; tools/build.py TIDAL_COVER_ID, TIDAL_COVER
 demo	0x521b0c	0x4	player_initconfig	`lw $gp, 0x10($sp)` (1st of 9 such), before the only call to set_equalizer_value; patch/playback.c ringnav_speed
 demo	0x521b28	0x4	player_initconfig	the only call to set_equalizer_value; patch/playback.c ringnav_mode
 demo	0x521b84	0x4	player_initconfig	the load of $25 for the only call to mclSetPlayMode; tools/build.py patch_demo

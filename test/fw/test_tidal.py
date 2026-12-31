@@ -5,6 +5,7 @@ lists paged whole. tidal_ext, tidal_name, cached and progress alone are test_str
 shares."""
 import ctypes as C
 import re
+import struct
 
 import pytest
 
@@ -2036,6 +2037,39 @@ def test_a_manifest_that_is_no_json_has_no_urls(fw):
     fw.mock('cJSON_GetObjectItem', lambda *_: 0x55)
     urls = fw.fn('ringnav_tidal_urls', C.c_void_p, C.c_void_p, C.c_char_p)
     assert urls(0x44, b'urls') == 0x55 and urls(None, b'urls') is None and len(fw.calls('cJSON_GetObjectItem')) == 1
+
+
+ROOMS = {'deviceCode': 140, 'verificationUriComplete': 64, 'access_token': 1024, 'refresh_token': 1024, 'token_type': 12, 'sessionId': 67,
+         'countryCode': 8, 'username': 64, 'email': 64, 'birthday': 64, 'validUntil': 32, 'status': 16, 'type': 16, 'highestSoundQuality': 16,
+         'paymentType': 16}
+
+
+@pytest.mark.parametrize('name', ROOMS)
+def test_a_tidal_text_with_no_room_in_its_field_is_an_item_the_reply_does_not_have(fw, name):
+    def ask(text, kind=4, name=name):
+        node = C.create_string_buffer(64)  # demo's cJSON: the type at +0xc, the text at +0x10
+        held = C.create_string_buffer(text) if text is not None else None
+        struct.pack_into('<i', node, 0xc, kind), struct.pack_into('<Q', node, 0x10, C.addressof(held) if held else 0)
+        fw.mock('cJSON_GetObjectItem', lambda object, key, *_: C.addressof(node) if (object, C.string_at(key)) == (0x44, name.encode()) else 0)
+        return item(0x44, name.encode()) == C.addressof(node)
+    item = fw.fn('ringnav_tidal_item', C.c_void_p, C.c_void_p, C.c_char_p)
+    room = ROOMS[name]
+    assert [ask(b'x' * n) for n in (0, 1, room - 1, room, room + 1, 5000)] == [True, True, True, False, False, False]
+    assert not ask(None) and ask(None, kind=3) and ask(b'x' * 5000, kind=3)  # a number, which stock doesn't copy
+    fw.mock('cJSON_GetObjectItem', lambda *_: 0)
+    assert item(0x44, name.encode()) is None
+    assert not ask(b'x', name='another')  # no field of that name
+
+
+def test_a_tidal_cover_s_id_with_no_room_leaves_the_cover_out(fw):
+    asked = []
+    fw.mock('tidalDownloadImage', lambda text, w, h, path, *_: asked.append((C.string_at(text), w, h, C.string_at(path))) or 1)
+    copy, image = fw.fn('ringnav_tidal_id', C.c_void_p, C.c_void_p, C.c_char_p), fw.fn('ringnav_tidal_image', C.c_int, C.c_char_p, C.c_int, C.c_int, C.c_char_p)
+    for text, kept in ((b'', True), (b'01234567-89ab-cdef-0123-456789abcdef', True), (b'a' * 63, True), (b'a' * 64, False), (b'a' * 1023, False), (None, False)):
+        dst = C.create_string_buffer(b'x' * 80, 80)
+        assert copy(C.addressof(dst), text) == C.addressof(dst) and dst.value == (text or b'') * kept and dst.raw[64:] == b'x' * 16
+        asked.clear()
+        assert image(text, 320, 320, b'/tmp/c') == kept and asked == [(text, 320, 320, b'/tmp/c')] * kept
 
 
 # Track lists, paged whole.

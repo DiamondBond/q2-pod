@@ -1272,6 +1272,12 @@ AIRPLAY_START = 0x5bd8d8
 TIDAL_URL_COPY = 0x487c48
 # ... and its cJSON_GetObjectItem(manifest, "urls") before that, which reads a manifest that is no JSON: tidal.c's ringnav_tidal_urls
 TIDAL_URLS = 0x487c14
+# The cJSON_GetObjectItem before each text of Tidal's login, session, profile and subscription that stock copies into a fixed
+# field: tidal.c's ringnav_tidal_item, which gives none for a text with no room there.
+TIDAL_ITEMS = (0x484560, 0x48460c, 0x4853a8, 0x485414, 0x4858d8, 0x485950, 0x485e7c, 0x485eb8, 0x485ef8, 0x485f38, 0x485f98,
+               0x486474, 0x4864e4, 0x486554, 0x486610, 0x486678, 0x4866e0)
+# get_titalcover_info's strcpy of a cover's id and player_parsecover_thd's tidalDownloadImage: tidal.c's, which bound the id.
+TIDAL_COVER_ID, TIDAL_COVER = 0x48c0fc, 0x521944
 # get_onlineid3info's player_set_coverinfo(REC_COVER, REC_NAME, type) for a 0xf1 record: its jalr, the
 # REC_COVER load in its delay slot, and the stub that adds the record ($s1) for tidal.c app_coverinfo
 COVERINFO_CALL = (0x493888, 0x8e240028, 'app_coverinfo_call')
@@ -2831,6 +2837,7 @@ FUNCTIONS = {
  'cJSON_Parse': ('void *', 'const char *'), 'cJSON_ParseWithOpts': ('void *', 'const char *, const char **, int'), 'cJSON_Delete': ('void', 'void *'),
  'cJSON_GetArraySize': ('int', 'void *'), 'cJSON_GetArrayItem': ('void *', 'void *, int'),
  'cJSON_GetObjectItem': ('void *', 'void *, const char *'),
+ 'tidalDownloadImage': ('int', 'const char *, int, int, const char *'),  # a cover's id, its size, the file
  'online_getkeyword_info': ('void', 'char *'),  # stock's lyric keywords (0x600 bytes), copied under its lock
  # the cover match's candidate URLs (onlinematching_page shows each), under the same lock
  'online_addcoverlist': ('void', 'const char *'), 'online_getsize_coverlist': ('int', 'void'),
@@ -3085,6 +3092,7 @@ def compile_payload(out):  # pragma: no mutate block
         '--undefined=addon_m3u_at', *[f'--undefined={e}' for _, e, *_ in M3U_IO],
         '--undefined=ringnav_export',
         '--undefined=ringnav_tidal_urls',
+        '--undefined=ringnav_tidal_item', '--undefined=ringnav_tidal_id', '--undefined=ringnav_tidal_image',
         f'--undefined={WM_PAINT_LEAF[2]}', f'--undefined={QUEUE_LEAF[2]}', f'--undefined={FONT_GLYPH_LEAF[2]}', '--undefined=ringnav_glyph_added', '--undefined=ringnav_audio_extension', '--undefined=ringnav_record_sort', '--undefined=start_mute', '--undefined=start_sleep', '--undefined=lock_clock_format', '--undefined=ringnav_genre_copy', '--undefined=ringnav_lyric_save', '--undefined=ringnav_lyric_drop', '--undefined=ringnav_cover_copy','--undefined=ringnav_folder_rm','--undefined=ringnav_bootmode', '--undefined=lockscreen_access','--undefined=lockscreen_dark','--undefined=ringnav_ts_read',
         '--undefined=ringnav_text',
         '--undefined=ringnav_baidu_poll', '--undefined=ringnav_tidal_poll', '--undefined=ringnav_tidal_url', '--undefined=addon_m3u_dir', '--undefined=ringnav_m3u_name', *[f'--undefined={e}' for e in sorted({e for e, *_ in ICONV_CMD_CALLS})], '--undefined=ringnav_playlist_add', f'--undefined={COVERINFO_CALL[2]}',
@@ -4691,6 +4699,10 @@ def patch_demo(raw_demo, ps, syms, lw):  # pragma: no mutate block
     patch_word(patched, COVERINFO_CALL[0], 0x0320f809, jal(ps[COVERINFO_CALL[2]]), "a card app's cover by URL")
     patch_word(patched, TIDAL_URL_COPY, 0x0320f809, jal(ps['ringnav_tidal_url']), 'a Tidal URL too long for the player is none')
     patch_word(patched, TIDAL_URLS, 0x0320f809, jal(ps['ringnav_tidal_urls']), 'a Tidal manifest that is no JSON has no URL')
+    for address in TIDAL_ITEMS:
+        patch_word(patched, address, 0x0320f809, jal(ps['ringnav_tidal_item']), 'a Tidal text with no room in its field is none')
+    patch_word(patched, TIDAL_COVER_ID, 0x0320f809, jal(ps['ringnav_tidal_id']), "a Tidal cover's id with no room is none")
+    patch_word(patched, TIDAL_COVER, 0x0320f809, jal(ps['ringnav_tidal_image']), "a Tidal cover's id with no room isn't asked for")
     check_words(raw_demo, COVER_GET_CALL - 8, (0x2405000d, lw['curl_easy_setopt']), 'cover download timeout')
     patch_word(patched, COVER_GET_CALL, 0x0320f809, jal(ps['ringnav_http_options']), "a cover's download is bounded")
     for address, name in DARK_POLLS:

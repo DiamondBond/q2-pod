@@ -588,6 +588,46 @@ char *ringnav_tidal_url(char *dst, const char *src) {
 void *ringnav_tidal_urls(void *manifest, const char *name) {
     return manifest ? cJSON_GetObjectItem(manifest, name) : 0;
 }
+/* Tidal's texts that stock copies into fixed fields with strcpy: one with no room there is an item
+ * its reply doesn't have, which each of the places the build has call here takes (TIDAL_ITEMS). */
+void *ringnav_tidal_item(void *object, const char *name) {
+    static const struct {
+        const char *name;
+        unsigned room;
+    } fields[] = { { "deviceCode", 140 },
+                   { "verificationUriComplete", 64 }, /* 128, but the login page copies it to 64 */
+                   { "access_token", 1024 },
+                   { "refresh_token", 1024 },
+                   { "token_type", 12 },
+                   { "sessionId", 67 },
+                   { "countryCode", 8 },
+                   { "username", 64 },
+                   { "email", 64 },
+                   { "birthday", 64 },
+                   { "validUntil", 32 },
+                   { "status", 16 },
+                   { "type", 16 },
+                   { "highestSoundQuality", 16 },
+                   { "paymentType", 16 } };
+    void *item = cJSON_GetObjectItem(object, name);
+    if (!item || I(item, 0xc) != 4) return item; /* stock copies only a string */
+    const char *text = P(item, 0x10);
+    for (unsigned i = 0; i < sizeof fields / sizeof *fields; ++i)
+        if (!strcmp(name, fields[i].name)) return text && strlen(text) < fields[i].room ? item : 0;
+    return 0;
+}
+/* A cover's id: tidalDownloadImage copies it into 64 bytes of its stack. The cover thread's copy of
+ * a task's (TIDAL_COVER_ID) stays empty for one with no room there, which leaves the cover out, and
+ * the playing song's (TIDAL_COVER) is not asked for. */
+#define TIDAL_ID 64
+char *ringnav_tidal_id(char *dst, const char *id) {
+    *dst = 0;
+    if (id && strlen(id) < TIDAL_ID) memcpy(dst, id, strlen(id) + 1);
+    return dst;
+}
+int ringnav_tidal_image(const char *id, int w, int h, const char *path) {
+    return id && strlen(id) < TIDAL_ID ? tidalDownloadImage(id, w, h, path) : 0;
+}
 #define AU_ITEM 128     /* an item this long or longer is none: the song's heart stays stock's */
 #define AU_WAKE_MS 5000 /* the most a song waits for its app, started for it, to answer */
 /* stock's, at build.py APP_URL_CALLS (checked against the demo's symbols) */

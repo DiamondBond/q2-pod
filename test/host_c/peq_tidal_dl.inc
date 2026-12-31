@@ -57,6 +57,7 @@ static void toast(const char *text) {}
 static void reset_poweroptions_timer(int standby, int off, int screen) {}
 static void tidal_all_show(void) {}
 static void *cJSON_GetObjectItem(void *item, const char *name) { return NULL; }
+static int tidalDownloadImage(const char *id, int w, int h, const char *path) { return 1; }
 static void *read_all(const char *path, unsigned max, unsigned *size) { *size = 0; return NULL; }
 static int blob_io(const char *path, const char *tmp, void *buf, unsigned size, int write) { return 0; }
 #define mcl_pdeqplaylist (&queue)
