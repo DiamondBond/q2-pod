@@ -238,11 +238,17 @@ int theme_pictures_slides(int x, int y) {
     return x >= tp.slide[0] && y >= tp.slide[1] && x < tp.slide[0] + tp.slide[2] &&
            y < tp.slide[1] + tp.slide[3];
 }
+int theme_pictures_shift(void) {
+    if (!st.np_win || !st.np_slide) return 0;
+    return tp_np_shift(st.np_win, widget_get_prop_int(st.np_slide, "value", 0),
+                       widget_get_prop_int(st.np_slide, "xoffset", 0));
+}
 /* Runs outside paint while st.np_slide is dragging/animating so parts of the sliding rect above or
  * below st.np_slide's box (e.g. cloud top) repaint cleanly on every frame; stops once xoffset==0.
  */
 static int tp_slide_tick(const void *info) {
-    if (g_backlight_status && st.np_win && st.np_slide && tp.slide[2] &&
+    if (g_backlight_status && st.np_win && st.np_slide &&
+        (tp.slide[2] || card_theme_slide_icons()) &&
         window_manager_get_top_window(window_manager()) == st.np_win) {
         int page = widget_get_prop_int(st.np_slide, "value", 0);
         int xoff = widget_get_prop_int(st.np_slide, "xoffset", 0);
@@ -513,7 +519,9 @@ void theme_pictures_volume(widget_t *top, canvas_t *canvas, const rect_t *area) 
 }
 /* visualizer.c's slid: playing.png reaches past the slide's box, so repaint the whole window. */
 void theme_pictures_page(widget_t *win) {
-    if (pictures()[PIC_PLAYING] && win) widget_invalidate_force(win, (void *)0);
+    np_marks_slide(win);
+    if ((pictures()[PIC_PLAYING] || card_theme_slide_icons()) && win)
+        widget_invalidate_force(win, (void *)0);
 }
 /* Keep the controls bound across Auto switches, even if only one half has a sheet. */
 int theme_pictures_has_marks(void) {

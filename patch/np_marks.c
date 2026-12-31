@@ -37,6 +37,18 @@ void np_mark_add(widget_t *const *image, unsigned n) {
         widget_on(image[k], EVT_DESTROY, np_mark_gone, image[k]);
     }
 }
+static int sliding_mark(widget_t *m) {
+    if (!card_theme_slide_icons() || !st.np_win || window_of(m) != st.np_win) return 0;
+    const char *name = widget_get_prop_str(m, "name", "");
+    return !tk_strcmp(name, "img_playmode") || !tk_strcmp(name, "img_fav");
+}
+/* Keep playmode and favourite untouchable while scrolled past page 0. */
+void np_marks_slide(widget_t *win) {
+    if (!card_theme_slide_icons() || !win || win != st.np_win || !st.np_slide) return;
+    int on = !widget_get_prop_int(st.np_slide, "value", 0);
+    for (unsigned i = 0; i < NP_MARKS; ++i)
+        if (np_mark[i] && sliding_mark(np_mark[i])) widget_set_sensitive(np_mark[i], on);
+}
 /* Local Now Playing's More, play mode and heart */
 void np_marks_page(widget_t *win) {
     static const char *const names[] = { "img_more", "img_playmode", "img_fav" };
@@ -44,6 +56,7 @@ void np_marks_page(widget_t *win) {
     if (!win || !use_marks()) return;
     for (unsigned i = 0; i < 3; ++i) image[i] = widget_lookup(win, names[i], 1);
     np_mark_add(image, 3);
+    np_marks_slide(win);
     if (card_theme_glass() && np_centred()) {
         widget_t *back = widget_lookup(win, "img_return", 1);
         if (back) {
@@ -114,6 +127,11 @@ void np_marks(widget_t *w, canvas_t *canvas) {
         if (art == bitmap && widget_load_image(m, image, bitmap)) continue;
         int bh = (int)art[1], bw = art == bitmap ? (int)art[0] : bh, src[4] = { sx, 0, bw, bh },
             dst[4] = { I(m, W_X) + (I(m, W_W) - bw) / 2, I(m, W_Y) + (I(m, W_H) - bh) / 2, bw, bh };
+        if (sliding_mark(m)) {
+            int dx = dst[0] + theme_pictures_shift();
+            if (dx + bw <= 0 || dx >= I(w, W_W)) continue;
+            dst[0] = dx;
+        }
         rect_t box = { 0 };
         if (glass) {
             const char *key = widget_get_prop_str(m, "name", "");

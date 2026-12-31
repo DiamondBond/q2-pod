@@ -518,6 +518,29 @@ def test_only_a_theme_request_pins_centred_buttons_above_the_slide(fw, card, st,
     assert ui.box(now.slider) == touch and ui.ints[now.slider, b'bar_size'] == 4
 
 
+@pytest.mark.parametrize('slide', [False, True])
+def test_playing_icons_slide_moves_centred_labels_inside_art_page(fw, card, st, ui, mcl, parents, slide):
+    card.files[DST] = rules(b'playing lock centred', b'playing icons keep',
+                            b'playing icons slide' if slide else b'',
+                            b'move scrlabel_title 124 77', b'size scrlabel_title 196 30',
+                            b'move scrlabel_artist 124 109', b'size scrlabel_artist 196 18',
+                            b'move label_ipod_album 124 230', b'size label_ipod_album 196 18')
+    theme(fw, st, MINIMAL, NPCENTRED=1)
+    now = Now(fw, ui, mcl, st, opened=False)
+    ui.resize(now.win, 375, 320)
+    ui.place(now.col, 0, 0, 375, 225)
+    ui.place(now.slide, 0, 0, 375, 225)
+    ui.place(now.art_page, 0, 0, 375, 225)
+    parents(now.cover, now.art_page)
+    artist = ui.widget(now.win, 'scrlabel_artist', 0, 0, 196, 18)
+    album = ui.widget(now.win, 'label_ipod_album', 0, 0, 196, 18)
+    assert now.open() == 41
+    target = now.art_page if slide else now.win
+    assert ui.parent(now.title) == target and ui.box(now.title) == (124, 77, 196, 30)
+    assert ui.parent(artist) == target and ui.box(artist) == (124, 109, 196, 18)
+    assert ui.parent(album) == now.win  # y=230..248 sits below the 225 px art page
+
+
 @pytest.mark.parametrize('t', [MINIMAL, MODERN], ids=['minimal', 'modern'])
 @pytest.mark.parametrize('layout', [1, 2])
 def test_centred_now_playing_skips_lefts_cover_and_controls(fw, page, t, layout):

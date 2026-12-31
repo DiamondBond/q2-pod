@@ -197,3 +197,40 @@ def test_bad_marks_sheet_leaves_minimal_s_controls_alone(fw, ui, mcl, st, card, 
     fw.fn('theme_pictures_on', None, C.c_int)(1)
     page = Page(fw, ui, mcl, st, MINIMAL)
     assert not pics.loads and not page.opacity.keys() & set(page.marks)
+
+
+@pytest.mark.parametrize('rule', [b'', b'playing icons slide'])
+def test_playing_icons_slide_shifts_only_playmode_and_fav_and_hides_off_page_zero(fw, ui, mcl, st, card, rule):
+    from test_card_theme import DST, start, theme_file
+    card.files[DST] = theme_file(b'playing lock centred', b'playing icons keep', rule)
+    start(fw)
+    page = Page(fw, ui, mcl, st, MODERN)
+    slide = ui.widget(page.now.win, 'slide_view', 0, 0, 375, 225)
+    st.np_slide = slide
+    st.np_win = page.now.win
+    state, sens = {b'value': 0, b'xoffset': 0}, {}
+    fw.mock('widget_get_prop_int', lambda w, k, d, *_: state.get(C.string_at(k), d) if w == slide else d)
+    fw.mock('widget_set_sensitive', lambda w, v, *_: sens.__setitem__(w, v))
+    # Default: none shifted, all at original positions
+    _, draws = page.paint()
+    assert draws == [(304, 254, 32, 32), (314, 254, 32, 32), (324, 254, 32, 32)]
+    # Dragging left 100 px toward Lyrics (page 1)
+    state[b'xoffset'] = 100
+    _, draws = page.paint()
+    dx = -100 if rule else 0
+    assert draws == [(304, 254, 32, 32), (314 + dx, 254, 32, 32), (324 + dx, 254, 32, 32)]
+    # Landed on page 1: playmode & fav hidden and untouchable when enabled
+    state.update({b'value': 1, b'xoffset': 0})
+    fw.fn('np_marks_slide', None, C.c_void_p)(page.now.win)
+    _, draws = page.paint()
+    if rule:
+        assert draws == [(304, 254, 32, 32)]
+        assert sens == {page.marks[1]: 0, page.marks[2]: 0}
+    else:
+        assert draws == [(304, 254, 32, 32), (314, 254, 32, 32), (324, 254, 32, 32)]
+        assert sens == {}
+    # Back to page 0: touch restored
+    state.update({b'value': 0, b'xoffset': 0})
+    fw.fn('np_marks_slide', None, C.c_void_p)(page.now.win)
+    if rule:
+        assert sens == {page.marks[1]: 1, page.marks[2]: 1}

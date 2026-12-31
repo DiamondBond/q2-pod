@@ -28,8 +28,8 @@ static struct card_theme {
     unsigned list[CT_ACCENTS];
     int battery, store, caps, home_mark, listed, raw;
     char name[CT_NAME], names[CT_ACCENTS][CT_ACCENT_NAME];
-    unsigned char round[3], stock_switch, no_arrows, album_px, menu_backdrop, keep_icons, bar_lock,
-        glass, raised, album_header, transitions, popup;
+    unsigned char round[3], stock_switch, no_arrows, album_px, menu_backdrop, keep_icons,
+        slide_icons, bar_lock, glass, raised, album_header, transitions, popup;
     int panel_style; /* 1 + PAGES_*, 0 follows the base */
     int playing;     /* 1 + NP_* for a fixed layout, 0 follows Appearance */
     const char *note;
@@ -258,6 +258,8 @@ static int card_theme_parse(char *text, unsigned n) {
             ct.playing = 1 + NP_CENTRED;
         else if (line(q, "playing icons keep"))
             ct.keep_icons = 1;
+        else if (line(q, "playing icons slide"))
+            ct.slide_icons = 1;
         else if (line(q, "playing bar off"))
             ct.bar_lock = NP_LEFT_FULL;
         else if (line(q, "playing bar on"))
@@ -273,7 +275,7 @@ static void drop(int all) {
     ct.accent = ct.bg = ct.caps = ct.icon_tint = ct.home_mark_color = ct.sel_text = ct.raw = 0;
     ct.base = 0; /* rebuild the cached row even when the base scheme stays the same */
     ct.home_mark = ct.listed = ct.stock_switch = ct.no_arrows = ct.album_px = ct.menu_backdrop = 0;
-    ct.panel_style = ct.playing = ct.keep_icons = ct.bar_lock = 0;
+    ct.panel_style = ct.playing = ct.keep_icons = ct.slide_icons = ct.bar_lock = 0;
     memset(ct.round, 0, sizeof ct.round);
     memset(ct.col, 0, sizeof ct.col);
     memset(ct.panel_col, 0, sizeof ct.panel_col);
@@ -747,6 +749,7 @@ int card_playing_layout(void) {
     return st.np_open_layout == NP_IPOD || ct.playing == 1 + NP_CENTRED || ct.keep_icons;
 }
 int card_theme_keep_icons(void) { return ct.keep_icons; }
+int card_theme_slide_icons(void) { return ct.slide_icons; }
 int card_theme_bar_locked(void) { return ct.bar_lock != 0; }
 
 /* The card theme sets Accent while it supplies one, but a list of its own, which Accent picks
