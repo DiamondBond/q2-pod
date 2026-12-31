@@ -1371,6 +1371,10 @@ The Quality page's rows are LDAC HQ, LDAC Standard, LDAC Connection (auto), aptX
 
 Auto already uses Sony's native ABR controller, including the intermediate 492 and 396 kbps rates (48/96 kHz), alongside 990, 660 and 330. These are discrete encoder frame sizes, not arbitrary 1 kbps increments. The shipped `libldacBT.so.2.0.19` supports them through `ldacBT_alter_eqmid_priority`; `libldacBT_ABR.so.2.0.0` selects them from queue congestion and raises quality after recovery. Bluealsa's `0x416368` maps Auto to an initial SQ encoder with ABR enabled; its encode loop calls `ldac_ABR_Proc` at `0x41aae0` with the queued packet count, using a 40 ms interval and thresholds 12/8/4. The HQ fix changes the fixed HQ row only; Auto could already recover to HQ. `test/ldac.py` executes the shipped encoder's five rates, the daemon's mode mapping and the ABR controller's congestion/recovery paths. No custom rate controller is added. This does not establish a cause or fix for sustained distortion requiring reconnect, or USB-dongle heat; those need device reproduction.
 
+## Bluetooth codec records
+
+When the Q2 connects to headphones, `bluetoothd` (BlueZ 5.66) keeps each codec they offer in its cache, as text, so that the next connection can skip the question. `store_remote_sep` (`0x16d54`) wrote two characters for each byte the headphones sent into 256 bytes on its stack. A record can be 253 bytes and only the first 123 fit. BlueZ made room for more in June 2026. Here (`CODEC_RECORD` in `tools/build.py`) a longer one is stored without its bytes, which loading refuses, so the Q2 asks again. Real records are 4 to about 40 bytes.
+
 ## Bluetooth AAC
 
 A headset that opens the A2DP stream itself (AirPods taken out of the case) picks its rate from what `bluealsa` offers. Stock's AAC source capability, `c0 00 84 84 e2 00` (object type, sampling frequencies, channels, VBR and bitrate), offers 48 kHz alone, the rate bluealsa is fed: octet 1, 8 to 44.1 kHz, is `00`. `ZIP_SHA` pins the stock binary, and `test/build.py` audits the allowed byte changes and checks the manifest's `bluealsa_sha256`.
