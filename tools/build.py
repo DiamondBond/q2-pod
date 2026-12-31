@@ -1119,6 +1119,7 @@ ROW_STRINGS = (
 # toolsReplceQuote's writers and duplicate checks pass the buffer size. The album and song
 # lists and Search pass strlen instead. Each jalr strlen becomes li v0,size, so the move a1,v0
 # in the quote call's delay slot passes the room stock cleared (first word and memset of the rest).
+# The lists' strcpy into that buffer, 16 bytes before, goes to tags.c's ringnav_name_150 or _300; Search's snprintf has a size.
 QUOTE_SIZES = {
     150: (0x50cd54,),  # getAlbumByGenre
     300: (0x50c074, 0x50c498, 0x50c8d8, 0x50d9b0, 0x50dad8, 0x50dc00, 0x50dd28, 0x50df80,
@@ -3051,6 +3052,7 @@ def compile_payload(out):  # pragma: no mutate block
         '--undefined=ringnav_listing_path', '--undefined=ringnav_listing_suffix', '--undefined=ringnav_playlist_row',
         '--undefined=ringnav_cover_name',
         '--undefined=ringnav_find_cue', '--undefined=ringnav_row_number', '--undefined=edit_caret_width',
+        '--undefined=ringnav_name_150', '--undefined=ringnav_name_300',
         '--undefined=addon_m3u_at', *[f'--undefined={e}' for _, e, *_ in M3U_IO],
         '--undefined=ringnav_export',
         f'--undefined={WM_PAINT_LEAF[2]}', f'--undefined={QUEUE_LEAF[2]}', f'--undefined={FONT_GLYPH_LEAF[2]}', '--undefined=ringnav_glyph_added', '--undefined=ringnav_audio_extension', '--undefined=ringnav_record_sort', '--undefined=start_mute', '--undefined=start_sleep', '--undefined=lock_clock_format', '--undefined=ringnav_genre_copy', '--undefined=ringnav_lyric_save', '--undefined=ringnav_lyric_drop', '--undefined=ringnav_cover_copy','--undefined=ringnav_folder_rm','--undefined=ringnav_bootmode', '--undefined=lockscreen_access','--undefined=lockscreen_dark','--undefined=ringnav_ts_read',
@@ -4458,6 +4460,7 @@ def patch_demo(raw_demo, ps, syms, lw):  # pragma: no mutate block
                   struct.unpack_from('<3I', raw_demo, fileoff(raw_demo, site + 16)) ==
                   (lw['toolsReplceQuote'], 0x0320f809, 0x00402825), 'Expected strlen before toolsReplceQuote')
             patch_word(patched, site, 0x0320f809, 0x24020000 | capacity, 'pass room for SQL quoting')
+            if capacity < 512: patch_word(patched, site - 16, 0x0320f809, jal(ps[f'ringnav_name_{capacity}']), 'a name that fits its field')
     # t9 is this function's own address, from 0x418($sp), formed 0x1fc before; the deque is in GOT page 0xa50000
     check(struct.unpack_from('<III', raw_demo, fileoff(raw_demo, SCAN_SUBFOLDER[0] - 8)) == (0x8fb90418, 0x02602825, 0x0320f809) and
           word(raw_demo, SCAN_SUBFOLDER[0] + 4) == 0x8fa4041c and

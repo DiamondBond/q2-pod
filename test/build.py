@@ -2008,6 +2008,12 @@ def validate_assets(directory):
     off = fileoff(stock, COVER_NAME_CALL)
     assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809
     assert struct.unpack_from('<I', demo, off)[0] == jal(payload_symbols['ringnav_cover_name'])
+    # The library lists' copy of the name looked up (strcpy, jalr $25, 16 bytes before the size) is tags.c's, which bounds it.
+    from build import QUOTE_SIZES
+    for capacity in (150, 300):
+        for off in (fileoff(stock, site - 16) for site in QUOTE_SIZES[capacity]):
+            assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809
+            assert struct.unpack_from('<I', demo, off)[0] == jal(payload_symbols[f'ringnav_name_{capacity}'])
     # Tidal's API over https alone: stock asks three addresses over http, the login token in their headers.
     from build import TIDAL_HTTP
     for address, url in TIDAL_HTTP:

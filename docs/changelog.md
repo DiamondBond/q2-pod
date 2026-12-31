@@ -12,6 +12,7 @@
   - If a folder cannot be read, the Q2 keeps the saved queue and favourites on the card for another try.
   - Songs with very long file names can use the folder's cover without interrupting playback.
   - Two songs joined in one **FLAC** file no longer stop the player where they meet. The first plays, then the queue goes on.
+  - An artist, album or genre name of any length from a **SyncLink** app no longer crashes the Q2.
   - On cards mounted for apps, **Wi-Fi Transfer** now runs with the same permissions as a card app.
   - A half-sent or oversized request from a device on your network no longer stops the **AirPlay** receiver or fills the memory.
   - `q2-crash.log` no longer holds web addresses. An online song's address can include a login to the server it plays from.
