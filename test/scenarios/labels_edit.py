@@ -396,6 +396,12 @@ assert m.create("O'Brien")==-2 and not m.db.in_transaction; passed()
 # A name stored cut to 63 bytes never matches the whole one, as in stock: an M3U import takes any
 # result but -1 as the playlist's ID.
 m=PlaylistLifecycleMachine(); assert m.create('L'*70)==6 and m.create('L'*70)==7; passed()
+# More's Rename stores what its dialog hands over, up to 254 bytes, in that playlist alone.
+for name in ('Road Trip',"Rock 'n' Roll","x' --",'歌'*84,"'"*254):
+    m=PlaylistLifecycleMachine(); rows=dict(m.db.execute('select id,name from playlist').fetchall())
+    m.rename(1,name); assert m.sql[-1].startswith('update playlist set'),m.sql
+    assert dict(m.db.execute('select id,name from playlist').fetchall())=={**rows,1:name}
+    assert m.db.execute('select filename from playlist where id=1').fetchone()==(name,); passed()
 for failure in ('open','begin','insert','commit'):
     m=PlaylistLifecycleMachine(); before=m.db.execute('select * from playlist').fetchall(); m.fail=failure
     assert m.create('New')==-1

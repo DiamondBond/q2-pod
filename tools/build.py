@@ -43,6 +43,7 @@ HOOKS = {
     'usb_detect': (0x502c20, 'ringnav_usb_detect', 'usb_detect'),
     'check_usb_status': (0x4f3da8, 'ringnav_usb_status', 'usb_status'),
     'createPlayListItem': (0x51ba8c, 'ringnav_playlist_create', None),
+    'updateMusicNameInPlayList': (0x50f1a8, 'ringnav_playlist_rename', None),
     'playlist_delete_click': (0x4b6438, 'ringnav_playlist_delete', None),
     'localmusic_playlistsmore_page_init': (0x4b6784, 'ringnav_playlistsmore', 'playlistsmore'),
     # Every playlist file opened, through the GOT: a path its stack copies have no room for fails (playlists.c)
