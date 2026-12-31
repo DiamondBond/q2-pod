@@ -4063,6 +4063,24 @@ def test_a_tap_in_the_flat_fallback_opens_the_centre_cover_alone(fw):
     assert not tap(CX, 50) and s.goals == [0]
 
 
+@pytest.mark.parametrize('index, side', [(0, -1), (3, 1)])
+def test_a_tap_past_an_artist_s_first_or_last_cover_moves_nothing(fw, index, side):
+    s = Shelf(fw, n=4, index=index)
+    deque_of(fw, [Rec()] * 4)
+    c = cf(fw)
+    c.albums = 0x5000
+    fw.var('fx', Fx).frame = 1  # the drawn shelf, its side covers tapped too
+
+    def tap(way):
+        x = next(x for x in range(VIEW_W) if s.g.coverflow_hit(0, x, 93) == way)
+        s.g.touch(None, event(DOWN, x, 93, t=1))
+        s.g.touch(None, event(UP, x, 93, t=2))
+    tap(side)
+    assert not s.goals
+    tap(-side)
+    assert s.goals == [side * 110]
+
+
 # Stock's widgets, for the pages and Home
 
 THEMES = host.tools_theme.builtins()
