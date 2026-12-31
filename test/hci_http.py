@@ -104,17 +104,18 @@ if __name__ == '__main__':
     chunked = 'Transfer-Encoding: chunked\r\n'
     # its size's line ends with FFmpeg's 4096-byte buffer, so what follows is read to the size given
     minus = lambda more: reply('audio/mpeg', b'-ffff0000\r\n', chunked + more, length='')
-    site = {'/a.mp3': reply('audio/mpeg', song), '/gzip.mp3': reply('audio/mpeg', packed, zipped),
+    site = {'/a.mp3': reply('audio/mpeg', song), '/long.mp3': reply('audio/mpeg', song, 'X: ' + 'A' * 100000 + '\r\n'), '/gzip.mp3': reply('audio/mpeg', packed, zipped),
             '/moved.mp3': reply('text/html', b'', 'Location: /a.mp3\r\n', '302 Found'),
             '/list': playlist('chunks'), '/chunks': reply('audio/wav', b'%x\r\n' % len(wav) + wav + b'\r\n0\r\n\r\n', chunked, length=''),
             # and what can't be true
             '/short': reply('audio/mpeg', b'A' * 3000, zipped, length=1), '/none': reply('audio/mpeg', b'A' * 3000, zipped, length=''),
             '/closed': reply('audio/mpeg', b'A' * 10, zipped, length=100000),
+            '/relative': reply('text/html', b'', 'Location: a/b.mp3\r\n', '302 Found'), '/endless': b'HTTP/1.1 200 OK\r\nX: ' + b'A' * 140000,
             '/below': playlist('chunks', 'minus'),
             '/minus': minus('X: ' + 'A' * (4096 - len(minus('X: \r\n'))) + '\r\n') + b'A' * 70000}
     whole, done = Web(site).play('a.mp3')
     assert done and len(whole) == SECONDS * RATE * 4, 'the complete local reference song must play'
-    for name in '/a.mp3', '/moved.mp3', '/list':
+    for name in '/a.mp3', '/long.mp3', '/moved.mp3', '/list':
         e = Web(site)
         pcm, done = e.play('http://127.0.0.1' + name)
         # from a server MPlayer's reader keeps the encoder's own samples; the playlist's song is a WAV, as unicorn can't run FFmpeg's MP3 decoder
@@ -126,12 +127,13 @@ if __name__ == '__main__':
     e = Web(site)
     e.start('http://127.0.0.1/a.mp3')
     e.run_for(0.5)
-    e.send_cmd('{mcl-seek\\2}')
-    e.run_for(0.2)
+    for at in 2, 1:
+        e.send_cmd('{mcl-seek\\%d}' % at)
+        e.run_for(0.2)
     e.sound.clear()
     e.run_for(SECONDS)
     check(len(e.sound) > RATE * 4 and e.asked[-1][1], f'a seek plays on from the new place: {len(e.sound) // 4} frames ({e.asked})')
-    for name in '/short', '/none', '/closed', '/below':
+    for name in '/short', '/none', '/closed', '/relative', '/endless', '/below':
         e = Web(site)
         pcm, done = e.play('http://127.0.0.1' + name)
         if name == '/below':  # a song, then a chunk of a size under 0

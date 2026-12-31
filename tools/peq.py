@@ -35,6 +35,21 @@ WEB_REPLIES = ((0x4c0bb8, 0x2406000a, 0x10400056),  # addiu $a2, $zero, 0xa -> b
                (0x4c0bf8, 0x1000003d, 0x00b22821),  # b 0x4c0cf0 -> addu $a1, $a1, $s2
                (0x4c0bfc, 0x26250030, 0),  # addiu $a1, $s1, 0x30 -> nop
                (0x4c0c1c, 0x0441fff8, 0x1c40fff8),  # bgez $v0, 0x4c0c00 -> bgtz $v0, 0x4c0c00: a server that closed is an end, not progress
+               (0x4c0d34, 0x1000ff0e, 0x1000ff58),  # b 0x4c0970 -> b 0x4c0a98: a header without its end is a bad one, where stock read on past it for lines
+               (0x4c0d38, 0xafa00018, 0x2402ffff),  # sw $zero, 0x18($sp) -> addiu $v0, $zero, -1
+               (0x4c1160, 0x0c12b0ba, 'web_redirect'),  # jal 0x4ac2e8 -> jal
+               (0x4c2924, 0x8e160060, 0x8e040060),  # lw $s6, 0x60($s0) -> lw $a0, 0x60($s0): http_seek: what came with the header goes the same way as at the start, below
+               (0x4c2928, 0x0c2b7188, 0x0c130a74),  # jal 0xadc620 -> jal 0x4c29d0
+               (0x4c292c, 0xafa50020, 0x02803025),  # sw $a1, 0x20($sp) -> move $a2, $s4
+               (0x4c2930, 0x8fa50020, 0x04400007),  # lw $a1, 0x20($sp) -> bltz $v0, 0x4c2950
+               (0x4c2938, 0x1040001e, 0x10000012),  # beqz $v0, 0x4c29b4 -> b 0x4c2984
+               (0x4c293c, 0xaec20010, 0),  # sw $v0, 0x10($s6) -> nop
+               (0x4c2a10, 0x02001025, 0x10000009),  # move $v0, $s0 -> b 0x4c2a38: streaming_bufferize: a new buffer is read from its start, and none has no size
+               (0x4c2a30, 0x3c06008a, 0xae200014),  # lui $a2, 0x8a -> sw $zero, 0x14($s1)
+               (0x4c2a34, 0x00002825, 0x10000003),  # move $a1, $zero -> b 0x4c2a44
+               (0x4c2a38, 0x24c6ee70, 0x02001025),  # addiu $a2, $a2, -0x1190 -> move $v0, $s0
+               (0x4c2a3c, 0x0c11197b, 0x1000fff6),  # jal 0x4465ec -> b 0x4c2a18
+               (0x4c2a40, 0x2404001f, 0xae200018),  # addiu $a0, $zero, 0x1f -> sw $zero, 0x18($s1)
                (0x5034fc, 0x0c1bc8a7, 0x046000dd))  # jal 0x6f229c -> bltz $v1, 0x503874: FFmpeg's reader (https): a chunk of a size under 0 ends the data (CVE-2016-10190)
 # HTTP's response recv and the single-socket select for later bytes. Wrap the retry
 # loop's load of mpctx->stop_play too, so a skip needn't wait out five reconnects.

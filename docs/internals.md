@@ -2985,6 +2985,9 @@ Stock startup and wallpaper-list validation call `lockscreen_access` only at the
 An `http` song is read by MPlayer's own code and an `https` one by FFmpeg 3.0's, both linked into hciplayer. `WEB_REPLIES` in `tools/peq.py` checks what the server says before it is used:
 
 - **A gzip reply's length.** Shanling's code for one allocates the header's `Content-Length` and copied in whatever came with the header. A length under that, or none, is refused now, and a server that closes early ends the read (stock tried again for ever).
+- **A header without its end** was taken after 128 KB, and stock read on past it for more lines. It is refused.
+- **A redirect** to an address the player can't read, such as a relative one, crashed it. `web_redirect` in `patch/peq_player.c` makes it stock's own unsupported redirect, so the song is reported as unreadable. ponytail: a relative address is allowed in HTTP; resolve it against the old one if a server is found that sends it.
+- **What comes with a header** is read from its start after a seek too. Stock kept the place it had reached in the one before, which could be past the end of the new one.
 - **A chunk's size** (`https`) is a signed number, and only 0 ended the data. One under 0 does too, as in FFmpeg 3.0.5 (CVE-2016-10190).
 
 `test/hci_http.py` plays songs from a stand-in server.

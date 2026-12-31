@@ -2395,6 +2395,15 @@ __asm__(".set push\n.set noreorder\n"
         "1:\nmove $v0, $zero\njr $ra\naddiu $sp, $sp, 0x50\n.set pop\n");
 /* clang-format on */
 
+/* A web song's redirect (tools/peq.py WEB_REPLIES): url_redirect gives null for an address url_new
+ * can't read, such as one without a scheme, and its caller reads the scheme from it. Such an
+ * address is one of no known scheme here, which stock refuses. */
+void *web_redirect(void **url, const char *to) {
+    void *u = ((void *(*)(void **, const char *))0x4ac2e8u)(url, to);
+    if (!u) *url = u = ((void *(*)(const char *))0x4abd08u)("none://none");
+    return u;
+}
+
 /* The SACD reader's open of an image (tools/peq.py SACD_OPEN): the library's handle, or null when
  * it has no tracks to play. Each area's contents pointer is at +0x68 + index * 0x37f0, with the
  * area count at +0x58. Byte 0x45 holds the track count. The reader plays the stereo area (its

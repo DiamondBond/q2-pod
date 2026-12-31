@@ -196,3 +196,55 @@ def check_packets(old, new):
         return seen
     assert lists(new, 16, 16) == lists(new, 1, 16) == [(0, 16)] and lists(old, 16, 16) == [(0, 16), (16, 16)]
     for counts in (1,), (16,), (0, 3), (0, 0): assert lists(new, *counts) == lists(old, *counts) == [(0, 16)] * len(counts)
+
+
+def check_web(old, new, ps):
+    """What came with a web reply's header, kept for the first reads; and a redirect to an address url_new can't read."""
+    from unicorn.mips_const import UC_MIPS_REG_S0, UC_MIPS_REG_S1, UC_MIPS_REG_S5
+    kept, body, http, stream = (HEAP + 0x1000 * i for i in range(1, 5))
+    def image(raw, given=HEAP + 0x8000):
+        u = player(raw)
+        w, r, _, _, _, call = helpers(u)
+        def answer(at, a, b, c, d):
+            if at == 0xadc5e0: u.mem_write(a, bytes(u.mem_read(b, c)))
+            return given if at == 0xadc620 else a if at == 0xadc5e0 else 0
+        stub_calls(u, (0xadc620, 0xadc5e0, 0xadcd50, 0x4465ec, 0x4bfde4), answer)  # malloc, memcpy, free, mp_msg, http_free
+        u.mem_write(body, bytes(range(1, 101)) * 5)
+        w(kept + 0x10, 0, 1000, 1000)  # the buffer before, read to its end
+        return u, w, r, call
+    for raw in old, new:
+        u, w, r, call = image(raw)
+        assert call(0x4c29d0, kept, body, 500) == 500
+        assert (r(kept + 0x10), r(kept + 0x14), r(kept + 0x18)) == (HEAP + 0x8000, 500, 0 if raw is new else 1000)
+        u, w, r, call = image(raw, 0)
+        assert call(0x4c29d0, kept, body, 500) == 0xffffffff and (r(kept + 0x10), r(kept + 0x14)) == (0, 0 if raw is new else 1000)
+        for given in HEAP + 0x8000, 0:  # http_seek's: its end, or its error's way out
+            u, w, r, call = image(raw, given)
+            w(http + 0x2c, body, 500), w(stream + 0x60, kept)
+            for reg, v in (UC_MIPS_REG_S0, stream), (UC_MIPS_REG_S1, http), (UC_MIPS_REG_S5, 7), (UC_MIPS_REG_SP, STACK): u.reg_write(reg, v)
+            reached = []
+            for end in 0x4c2950, 0x4c2984: u.hook_add(UC_HOOK_CODE, lambda u, at, *_: reached.append(at) or u.emu_stop(), None, end, end)
+            u.emu_start(0x4c2914, 0, count=20000)
+            assert (reached, r(kept + 0x10), r(kept + 0x14)) == (([0x4c2984], given, 500) if given else ([0x4c2950], 0, 0 if raw is new else 1000))
+            if raw is new and given: assert r(kept + 0x18) == 0
+    u, w, r, call = image(new)
+    assert call(0x4c29d0, kept, body, 500) == 500 and call(0x4c2a4c, 5, HEAP + 0x9000, 500, kept) == 500
+    assert u.mem_read(HEAP + 0x9000, 500) == u.mem_read(body, 500)
+    u, w, r, call = image(new)  # a header without its end: the parser's answer after its message
+    u.reg_write(UC_MIPS_REG_S1, http), u.reg_write(UC_MIPS_REG_SP, STACK)
+    answers = []
+    u.hook_add(UC_HOOK_CODE, lambda u, *_: answers.append(u.reg_read(UC_MIPS_REG_V0)) or u.emu_stop(), None, 0x4c0ac0, 0x4c0ac0)
+    u.emu_start(0x4c0d1c, 0, count=100)
+    assert answers == [0xffffffff]
+    for start, found in (HEAP + 0x100, True), (0, False):
+        asked = []
+        def urls(at, a, b, *_):
+            asked.append((at, a, b if at == 0x4ac2e8 else bytes(u.mem_read(a, 12))))
+            if at == 0x4ac2e8: w(a, start)
+            return start if at == 0x4ac2e8 else HEAP + 0x200
+        u = player(new)
+        w, r, _, _, _, call = helpers(u)
+        stub_calls(u, (0x4ac2e8, 0x4abd08), urls)
+        want = start or HEAP + 0x200
+        assert call(ps['web_redirect'], kept, body) == want == r(kept) and asked[0] == (0x4ac2e8, kept, body)
+        assert [(at, text) for at, _, text in asked[1:]] == ([] if found else [(0x4abd08, b'none://none\0')])
