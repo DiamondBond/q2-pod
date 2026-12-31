@@ -5020,14 +5020,14 @@ def test_a_reboot_for_bluetooth_abnormal_leaves_a_crash_log(fw, tmp_path):
     caller, rest = cmd[len(head):].split('"', 1)
     assert re.fullmatch(r'[0-9a-f]+', caller)
     assert rest == ('; echo "== dmesg"; dmesg | tail -n 200; '
-                    '[ -f /tmp/q2-demo.err ] && { echo "== stderr"; tail -n 60 /tmp/q2-demo.err; }; } '
-                    '> /mnt/data/q2-crash.log.tmp 2>&1; mv /mnt/data/q2-crash.log.tmp /mnt/data/q2-crash.log; sync')
+                    '[ -f /tmp/q2-demo.err ] && { echo "== stderr"; tail -n 60 /tmp/q2-demo.err; }; } 2>&1 '
+                    '| sed \'s#://.*#://...#\' > /mnt/data/q2-crash.log.tmp; mv /mnt/data/q2-crash.log.tmp /mnt/data/q2-crash.log; sync')
     # the command under sh: dmesg a stand-in of 250 lines, the paths moved here
     bin, err, uptime, log = tmp_path/'bin', tmp_path/'q2-demo.err', tmp_path/'uptime', tmp_path/'q2-crash.log'
     bin.mkdir()
     (bin/'dmesg').write_text('#!/bin/sh\nn=0; while [ $n -lt 250 ]; do n=$((n+1)); echo "[ $n.000000] line $n"; done\n')
     (bin/'dmesg').chmod(0o755)
-    err.write_text(''.join(f'rtk {i}\n' for i in range(70)))
+    err.write_text(''.join(f'rtk {i}\n' for i in range(69)) + 'Failed to open http://h/stream?u=me&t=SECRET.\n')
     uptime.write_text('41.23 80.11\n')
     shell = cmd.replace('/mnt/data/', f'{tmp_path}/').replace('/tmp/q2-demo.err', str(err)).replace('/proc/uptime', str(uptime))
     env = dict(os.environ, PATH=f'{bin}:' + os.environ['PATH'])
@@ -5037,7 +5037,7 @@ def test_a_reboot_for_bluetooth_abnormal_leaves_a_crash_log(fw, tmp_path):
     assert f'\n== reboot\nbluetooth abnormal: bt_initstatus -102, 41.23 s after boot, from 0x{caller}\n== dmesg\n' in out
     dmesg, stderr = out.split('== dmesg\n')[1].split('== stderr\n')
     assert dmesg.splitlines() == [f'[ {n}.000000] line {n}' for n in range(51, 251)]
-    assert stderr == ''.join(f'rtk {i}\n' for i in range(10, 70)) and not (tmp_path/'q2-crash.log.tmp').exists()
+    assert stderr == ''.join(f'rtk {i}\n' for i in range(10, 69)) + 'Failed to open http://...\n' and not (tmp_path/'q2-crash.log.tmp').exists()
     err.unlink()
     subprocess.run(['sh', '-c', shell], check=True, env=env)
     assert '== stderr' not in log.read_text() and log.read_text().endswith('line 250\n')  # no stderr file: no section

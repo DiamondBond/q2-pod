@@ -445,7 +445,8 @@ void reboot_save(widget_t *win) {
  * module is dead reboots at every boot, and each was a clean end: nothing on the card said why.
  * So ringnav_reboot has this leave S90play's q2-crash.log first, as a crash would, whole then
  * renamed: the date, the reason with the status, the uptime and the caller, dmesg's tail and, when
- * S90play keeps demo's stderr (/tmp/q2-demo.err), its tail, where rtk_hciattach says what failed.
+ * S90play keeps demo's stderr (/tmp/q2-demo.err), its tail, where rtk_hciattach says what failed,
+ * and as there no web address, which can hold a login.
  * The next boot moves it to the card. Restart, a factory reset, the power-off page's long press and
  * a firmware update's countdown reboot through device_reboot on purpose: nothing for them. Through
  * system(), as S90play's shell writes the log; device_reboot follows with the reboot itself. */
@@ -460,8 +461,8 @@ void reboot_record(void *caller) {
         "echo \"bluetooth abnormal: bt_initstatus %d, "
         "$(cut -d' ' -f1 /proc/uptime) s after boot, from %p\"; "
         "echo \"== dmesg\"; dmesg | tail -n 200; "
-        "[ -f /tmp/q2-demo.err ] && { echo \"== stderr\"; tail -n 60 /tmp/q2-demo.err; }; } "
-        "> /mnt/data/q2-crash.log.tmp 2>&1; "
+        "[ -f /tmp/q2-demo.err ] && { echo \"== stderr\"; tail -n 60 /tmp/q2-demo.err; }; } 2>&1 | "
+        "sed 's#://.*#://...#' > /mnt/data/q2-crash.log.tmp; "
         "mv /mnt/data/q2-crash.log.tmp /mnt/data/q2-crash.log; sync",
         status, caller);
     if (n > 0 && n < (int)sizeof cmd) system(cmd);

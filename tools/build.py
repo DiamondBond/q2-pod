@@ -495,7 +495,8 @@ BOOT_HOOK = (b'    /release/bin/demo &\n', f'''    (
                 [ -f /tmp/q2-art.log ] && {{ echo "== art"; tail -n 60 /tmp/q2-art.log; }}
                 [ -f /tmp/q2-demo.err ] && {{ echo "== stderr"; tail -n 60 /tmp/q2-demo.err; }}
                 [ -f /tmp/q2-demo.log ] && {{ echo "== q2-demo.log"; tail -n 200 /tmp/q2-demo.log; }}
-            }} > $c.tmp 2>&1; mv $c.tmp $c
+            # a stream's address can hold a login, and this goes to the card and into bug reports
+            }} 2>&1 | sed 's#://.*#://...#' > $c.tmp; mv $c.tmp $c
             sync
         fi
     ) &
