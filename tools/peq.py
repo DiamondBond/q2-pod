@@ -16,6 +16,26 @@ CMD_DONE = (0x42d824, 0x0c10afa0)  # jal 0x42be80, the command handler
 # Stopped, the idle loop's usleep(10000) becomes a futex wait on the play flag, which the command handler's
 # wrapper wakes (CMD_DONE; peq_player.c, docs/internals.md#battery).
 IDLE_WAIT = (0x42da28, 0x0c2b71bc)  # jal usleep
+# A web song's server decides these numbers: MPlayer's http reader and FFmpeg's took them as they came (docs/internals.md#web-replies).
+WEB_REPLIES = ((0x4c0bb8, 0x2406000a, 0x10400056),  # addiu $a2, $zero, 0xa -> beqz $v0, 0x4c0d14: a gzip reply without a length: stock's own refusal
+               (0x4c0bbc, 0x00002825, 0x00402025),  # move $a1, $zero -> move $a0, $v0
+               (0x4c0bc0, 0x0c2b7330, 0x00002825),  # jal 0xadccc0 -> move $a1, $zero
+               (0x4c0bc4, 0x00402025, 0x0c2b7330),  # move $a0, $v0 -> jal 0xadccc0: strtol
+               (0x4c0bc8, 0x00402025, 0x2406000a),  # move $a0, $v0 -> addiu $a2, $zero, 10
+               (0x4c0bcc, 0x0c2b7188, 0x0050182a),  # jal 0xadc620 -> slt $v1, $v0, $s0
+               (0x4c0bd0, 0x00409825, 0x14600050),  # move $s3, $v0 -> bnez $v1, 0x4c0d14: a length under what has come
+               (0x4c0bd4, 0x8e250034, 0x00409825),  # lw $a1, 0x34($s1) -> move $s3, $v0
+               (0x4c0bd8, 0x02003025, 0x0c2b7188),  # move $a2, $s0 -> jal 0xadc620: malloc
+               (0x4c0be0, 0x0040a825, 0x1040004c),  # move $s5, $v0 -> beqz $v0, 0x4c0d14
+               (0x4c0be4, 0x0c2b7178, 0x0040a825),  # jal 0xadc5e0 -> move $s5, $v0
+               (0x4c0be8, 0x00b22821, 0x8e250034),  # addu $a1, $a1, $s2 -> lw $a1, 0x34($s1)
+               (0x4c0bec, 0x0213102a, 0x02003025),  # slt $v0, $s0, $s3 -> move $a2, $s0
+               (0x4c0bf0, 0x14400006, 0x00402025),  # bnez $v0, 0x4c0c0c -> move $a0, $v0
+               (0x4c0bf4, 0x8fa4004c, 0x0c2b7178),  # lw $a0, 0x4c($sp) -> jal 0xadc5e0: memcpy
+               (0x4c0bf8, 0x1000003d, 0x00b22821),  # b 0x4c0cf0 -> addu $a1, $a1, $s2
+               (0x4c0bfc, 0x26250030, 0),  # addiu $a1, $s1, 0x30 -> nop
+               (0x4c0c1c, 0x0441fff8, 0x1c40fff8),  # bgez $v0, 0x4c0c00 -> bgtz $v0, 0x4c0c00: a server that closed is an end, not progress
+               (0x5034fc, 0x0c1bc8a7, 0x046000dd))  # jal 0x6f229c -> bltz $v1, 0x503874: FFmpeg's reader (https): a chunk of a size under 0 ends the data (CVE-2016-10190)
 # HTTP's response recv and the single-socket select for later bytes. Wrap the retry
 # loop's load of mpctx->stop_play too, so a skip needn't wait out five reconnects.
 STREAM_HOOKS = ((0x4c2570, jal(0xadd130), 'hci_stream_header'),
@@ -408,6 +428,8 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
     patch_word(data, AO_INIT_SLOT, AO_INIT, ps['ao_init'], 'Output init slot')
     patch_word(data, AO_UNINIT_SLOT, AO_UNINIT, ps['ao_uninit'], 'Output uninit slot')
     patch_word(data, MP3_ALLOC, jal(0xadc620), jal(ps['mp3_private_alloc']), 'MP3 gapless private state')
+    for a, s, v in WEB_REPLIES:
+        patch_word(data, a, s, v, 'a web server reply')
     patch_word(data, MP3_FILTER, jal(0x44d840), jal(ps['mp3_filter_entry']), 'MP3 gapless PCM')
     patch_word(data, MP3_CLOSE, 0x48c394, ps['mp3_close'], 'MP3 gapless cleanup')
     patch_word(data, MP3_READ, jal(DEMUX_READ), jal(ps['mp3_read']), 'MP3 last frame')
