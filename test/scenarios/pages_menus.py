@@ -830,6 +830,33 @@ def wifi_names():
             assert m.raw(sp+0x98)==name,(key,name,m.raw(sp+0x98))
     passed()
 wifi_names()
+# Stock's whole scan read (networkGetWifiResult) over a result with rows its stack has no room for: the networks around
+# them are listed, and it returns to its caller.
+from build import WIFI_ROW_CALL
+class ScanRows(Machine):
+    def __init__(self,rows):
+        super().__init__(); self.file=[b"Selected interface 'wlan0'\n",b'bssid / frequency / signal level / flags / ssid\n',*rows]; self.found=[]; self.word(0xa3f74c,0x1000014); self.handlers[0x1000014]='rows:malloc'
+        for n in ('strcpy@GLIBC_2.0','system@GLIBC_2.0','fopen@GLIBC_2.2','fgets@GLIBC_2.0','feof@GLIBC_2.0','fclose@GLIBC_2.2','strchr@GLIBC_2.0','deque_clear','deque_size',
+                  'networkSSidRemoveDuplicate','_deque_push_back'): self.handlers[syms[n]]='rows:'+n.split('@')[0]
+    def hook(self,u,address,size,unused):
+        name=self.handlers.get(address,''); a,b,c=(u.reg_read(r) for r in REGS[:3])
+        if not name.startswith('rows:'): return super().hook(u,address,size,unused)
+        name=name[5:]; ret=0
+        if name=='strcpy': u.mem_write(a,self.raw(b)+b'\0'); ret=a
+        elif name=='malloc': ret=self.alloc(a)
+        elif name=='fopen': ret=0x77
+        elif name=='feof': ret=not self.file
+        elif name=='fgets' and self.file:
+            row,self.file[0]=self.file[0][:b-1],self.file[0][b-1:]; u.mem_write(a,row+b'\0'); ret=a
+            if not self.file[0]: self.file.pop(0)
+        elif name=='strchr': at=self.raw(a).find(bytes([b])); ret=a+at if at>=0 else 0
+        elif name=='_deque_push_back': self.found.append((self.raw(self.get(b)),self.raw(self.get(b+4)),signed(self.get(b+0x10)),signed(self.get(b+0x14))))
+        self.returns(ret)
+near=lambda ssid,flags=b'[WPA2-PSK-CCMP][ESS]',head=b'aa:bb:cc:dd:ee:ff\t2412\t-40\t': head+flags+b'\t'+ssid+b'\n'
+m=ScanRows([near(b'Home'),near(b'long flags',b'[WPA2-EAP+PSK+SAE-CCMP+GCMP-256]'*8),near(b'no flags',b''),b'aa:bb:cc:dd:ee:ff\t2412\n',near(b'x',head=b'aa:bb:cc:dd:ee:ff\t'+b'1'*200+b'\t-40\t'),b'y'*1200+b'\n',near(b'Caf\\xc3\\xa9')])
+assert m.call(address=syms['networkGetWifiResult'],args=(0x1234,0,0,0),gap=0)==1
+assert [f[0] for f in m.found]==[b'Home',b'long flags',b'no flags',b'Caf\xc3\xa9'],m.found
+assert [f[1] for f in m.found]==[b'[WPA2-PSK-CCMP][ESS]',(b'[WPA2-EAP+PSK+SAE-CCMP+GCMP-256]'*2)[:64],b'[ESS]',b'[WPA2-PSK-CCMP][ESS]'] and {f[2:] for f in m.found}=={(2412,-40)},m.found; passed()
 m=QueueMachine(mode=2); m.run(0,steps=5); assert m.names()==['A','Row 5','B','C']
 # Screen off, the window manager does not paint: stock blanks the framebuffer but paints on. A window
 # animation still paints.

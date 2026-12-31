@@ -6,6 +6,7 @@
   - Pressing **Return** from an album's songs keeps the album names and covers in place as the list or grid slides back. The album you opened stays selected, including on an artist's page.
   - With **Blur** on, Split Home no longer flickers when the status bar and the page use different colours.
   - A **DSF** song cut short by a stopped copy no longer crashes the player at its end.
+  - A nearby **Wi-Fi** network with unusual settings no longer crashes the Q2 while it scans.
   - An **SACD** image with more than 32 tracks plays its first 32, and one that ends before its contents is reported as unreadable. Both crashed the player.
   - **Export Playlists** waits for writes to finish before showing the result.
   - If a folder cannot be read, the Q2 keeps the saved queue and favourites on the card for another try.
