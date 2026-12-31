@@ -561,6 +561,26 @@ CODEC_RECORD = ((0x16e18, 0x8f858038, 0x92510001),  # lw $a1, -0x7fc8($gp) -> lb
 # sw $v1, 0x45c($s0); li $v1, 30 or 1; ...; bal avdtp_connect_cb; sw $v1, 0x458($s0)
 BT_GRACE = tuple(bytes.fromhex(f'5c0403ae {li} 25300002 180002ae 25202002 0c82998f d4393927 b2fe1104 580403ae')
                  for li in ('1e000324', '01000324'))
+# A Bluetooth audio link that drops while it is being set up: BlueZ 5.66 went on with what had been freed (docs/internals.md#bluetooth-link-loss).
+LINK_LOSS = ((0x2071c, 0x8f85820c, 0x8f99820c),  # lw $a1, -0x7df4($gp) -> lw $t9, -0x7df4($gp): connection_lost: the pending discovery first, with its setup still there
+             (0x20720, 0x02003025, 0x02202825),  # move $a2, $s0 -> move $a1, $s1
+             (0x20724, 0x8f999210, 0x2739036c),  # lw $t9, -0x6df0($gp) -> addiu $t9, $t9, 0x36c
+             (0x20728, 0x8e040020, 0x0411ff10),  # lw $a0, 0x20($s0) -> bal 0x2036c
+             (0x2072c, 0x0320f809, 0x02002025),  # jalr $t9 -> move $a0, $s0
+             (0x20730, 0x24a52d10, 0x8fbc0018),  # addiu $a1, $a1, 0x2d10 -> lw $gp, 0x18($sp)
+             (0x20734, 0x02202825, 0x8f85820c),  # move $a1, $s1 -> lw $a1, -0x7df4($gp): then the streams, whose release frees it
+             (0x20738, 0x8fbc0018, 0x02003025),  # lw $gp, 0x18($sp) -> move $a2, $s0
+             (0x2073c, 0x02002025, 0x8f999210),  # move $a0, $s0 -> lw $t9, -0x6df0($gp)
+             (0x20740, 0x8f99820c, 0x8e040020),  # lw $t9, -0x7df4($gp) -> lw $a0, 0x20($s0)
+             (0x20744, 0x2739036c, 0x0320f809),  # addiu $t9, $t9, 0x36c -> jalr $t9
+             (0x20748, 0x0411ff08, 0x24a52d10),  # bal 0x2036c -> addiu $a1, $a1, 0x2d10
+             (0x1ac74, 0x00000000, 0x8c830004),  # nop -> lw $v1, 4($a0): auto_config, the player's answer to a stream asked for: its session,
+             (0x1ac90, 0x1040001f, 0x10600019),  # beqz $v0, 0x1ad10 -> beqz $v1, 0x1acf8: gone with the link
+             (0x1ac98, 0x8e19001c, 0x1040001d),  # lw $t9, 0x1c($s0) -> beqz $v0, 0x1ad10
+             (0x1ac9c, 0x13200006, 0x8e19001c),  # beqz $t9, 0x1acb8 -> lw $t9, 0x1c($s0)
+             (0x1aca0, 0x00000000, 0x13200005),  # nop -> beqz $t9, 0x1acb8
+             (0x1ad7c, 0x1000ffc6, 0x1000ffc7),  # b 0x1ac98 -> b 0x1ac9c
+             (0x1ada8, 0x1000ffbb, 0x1000ffbc))  # b 0x1ac98 -> b 0x1ac9c
 SCROBBLE_CA = 'etc/scrobble-ca.pem'
 # Card apps without root (patch/app_user.c, docs/internals.md#card-apps): APP_UID runs them, and the card is mounted for
 # it so they can still write it. q2mount mounts it for the mdev script (boot, a card put in, Standby's resume) and for USB
@@ -2952,6 +2972,8 @@ def patch_avrcp(out, daemon):
         0x03e00008, 0x9622002e,              # displaced lhu v0,0x2e(s1)
     ]
     struct.pack_into('<12I', data, 0x3c260, *dispatch)
+    for at, old, new in LINK_LOSS:
+        patch_word(data, at, old, new, 'a link lost in its setup')
     # V1.39 relocates the handler table entry. Both frees use the same
     # destructor at gp (0x13e420) + 0x1be0, the start of the new LOAD.
     for offset, old, new in [

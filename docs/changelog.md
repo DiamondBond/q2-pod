@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.1.6**:
+  - **Bluetooth** stays on when the connection drops just as the other device starts to play.
   - Pressing **Return** from an album's songs keeps the album names and covers in place as the list or grid slides back. The album you opened stays selected, including on an artist's page.
   - With **Blur** on, Split Home no longer flickers when the status bar and the page use different colours.
   - Opening large song lists and updating the library use less CPU time, especially for songs without CUE sheets.

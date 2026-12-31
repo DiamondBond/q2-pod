@@ -712,6 +712,49 @@ def pressure_filter(module):
             assert read(dev) is None  # the remote's extra BTN_TOUCH release
             assert u.mem_read(dev+36, 4) == b'XXXX'
 
+def check_link_loss(stock, daemon):
+    """connection_lost and auto_config, run with everything they call recorded: the order, and no call once the session is gone."""
+    from unicorn import UC_HOOK_CODE, mips_const
+    from unicorn.mips_const import UC_MIPS_REG_PC, UC_MIPS_REG_RA, UC_MIPS_REG_T9, UC_MIPS_REG_V0
+    from mips import player, helpers
+    used = [getattr(mips_const, 'UC_MIPS_REG_' + n) for n in 'V1 A0 A1 A2 A3 T0 T1 T2 T3 T4 T5 T6 T7 T8 T9 GP'.split()]  # what a call may leave anything in
+    import itertools
+    session, setup, sep, stream, error = (0x3000000 + i * 1024 for i in range(5))
+    def machine(image, start, end, answer=session):
+        u = player(image)
+        w, r, arg, _, _, call = helpers(u)
+        w(0x137630, 0x2800000), w(0x1379d0, 0x2800004)  # g_slist_foreach, g_free
+        calls = []
+        def stub(u, pc, size, _):
+            if start <= pc < end or pc == 0x2000000: return
+            own = u.reg_read(UC_MIPS_REG_T9) == pc  # position-independent code finds its data by it
+            calls.append((pc if own else -pc, arg(0), arg(1), arg(2)))
+            u.reg_write(UC_MIPS_REG_V0, answer)
+            u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
+            for reg in used: u.reg_write(reg, 0x5a5a5a5a)
+        u.hook_add(UC_HOOK_CODE, stub)
+        return w, r, call, calls
+    def lost(image):
+        w, r, call, calls = machine(image, 0x206a8, 0x207bc)
+        w(session + 0x20, stream)
+        call(0x206a8, session, 104)
+        assert r(session + 0x20) == 0
+        return calls
+    was, now = lost(stock), lost(daemon)
+    streams, told = (0x2800000, stream, 0x22d10, session), (0x2036c, session, 104)
+    at = was.index(streams)
+    assert was[at + 1][:3] == told and now[at][:3] == told and now[at + 1] == streams
+    assert now[:at] == was[:at] and now[at + 2:] == was[at + 2:]
+    def answered(image, *fields):
+        link, err, done, kind, has_stream, answer = fields
+        w, r, call, calls = machine(image, 0x1ac5c, 0x1adb8, answer)
+        w(setup, 0, link, 0, sep, 0, stream, err, done)
+        w(sep + 8, kind), w(sep + 0x14, has_stream)
+        return call(0x1ac5c, setup), r(setup + 0x18), calls[:]
+    for rest in itertools.product((0, error), (0, 0x2800008), (0, 1), (0, stream), (0, session)):
+        assert answered(daemon, session, *rest) == answered(stock, session, *rest), rest
+        assert answered(daemon, 0, *rest) == (0, rest[0], []), rest
+
 def aic_clocks(module):
     """Run the packaged aic_startup and aic_shutdown with the kernel clock calls recorded."""
     import struct
@@ -1435,6 +1478,7 @@ def validate_assets(directory):
     assert demo[fileoff(demo, CARD_MOUNT_FMT):][:20] == CARD_MOUNT_LINE[1]
     check_codec_record(read('stock.squashfs', BLUETOOTHD), read('rootfs.squashfs', BLUETOOTHD))
     assert read('rootfs.squashfs', BLUEALSA2) == read('stock.squashfs', BLUEALSA2).replace(*BT_KEEPALIVE)  # keep-alive 5 s, Receive Audio
+    check_link_loss(read('stock.squashfs', BLUETOOTHD), read('rootfs.squashfs', BLUETOOTHD))
     daemon = read('stock.squashfs', BLUETOOTHD)  # a connection the other side opens: 30 s to 1 s
     from build import patch_avrcp
     import tempfile, pathlib
