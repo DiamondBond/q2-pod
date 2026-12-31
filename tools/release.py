@@ -77,7 +77,7 @@ def suites(directory):
              ('coverflow',), ('mp3',), ('mp3_gapless',),
              ('mp3_gapless_player', directory), ('player_seam', directory), ('bt_resample', directory),
              ('xfade_player', directory), ('hci_natural', directory),
-             ('hci_ao', directory), ('hci_wait', directory),
+             ('hci_ao', directory), ('hci_wait', directory), ('hci_http', directory),
              ('remote',), ('thirdparty', directory))
     def run_suite(entry):
         test, *args = entry

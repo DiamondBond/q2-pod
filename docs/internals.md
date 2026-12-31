@@ -2912,6 +2912,15 @@ The stock title sorter queries `toolsQueryDbTableAndSort` (`0x5deef4`), now scop
 
 Stock startup and wallpaper-list validation call `lockscreen_access` only at their two audited access sites (`0x5087d0`, `0x5091d0`). Valid built-in names succeed; other paths use normal access checks. The list wrapper no longer writes a repaired choice back to config.ini. Factory reset still selects stock’s default.
 
+## Web replies
+
+An `http` song is read by MPlayer's own code and an `https` one by FFmpeg 3.0's, both linked into hciplayer. `WEB_REPLIES` in `tools/peq.py` checks what the server says before it is used:
+
+- **A gzip reply's length.** Shanling's code for one allocates the header's `Content-Length` and copied in whatever came with the header. A length under that, or none, is refused now, and a server that closes early ends the read (stock tried again for ever).
+- **A chunk's size** (`https`) is a signed number, and only 0 ended the data. One under 0 does too, as in FFmpeg 3.0.5 (CVE-2016-10190).
+
+`test/hci_http.py` plays songs from a stand-in server.
+
 ## Network update
 
 **System settings → System Update** keeps stock's page (`systemset_fwupdate_page_init`, hooked by `ringnav_fwupdate` in `patch/netupdate.c`). Stock's row builder (`0x4c8760`) names each row's button by its index, and stock's click (`0x4c85cc`) runs `atoi` on the name: 0 is the TF card update (`0x4c7fb4`), 1 Shanling's plain-HTTP server (`openwin.shanling.com:9000`, `/tmp/versioninfo`, `download_ota_thd`). The hook renames the second button "2", which stock's click ignores, and adds its own click (`online_click`).
