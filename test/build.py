@@ -1177,6 +1177,92 @@ def check_avrcp(daemon):
     assert freed == [session] and not timers
 
 
+def check_replies(stock, daemon):
+    """The handlers of another player's messages, run: a whole message is handled as stock does it, any other no further than its own bytes."""
+    import struct
+    from unicorn import UC_HOOK_CODE, mips_const
+    from unicorn.mips_const import UC_MIPS_REG_PC, UC_MIPS_REG_RA, UC_MIPS_REG_SP, UC_MIPS_REG_T9, UC_MIPS_REG_V0
+    from mips import player, helpers
+    used = [getattr(mips_const, 'UC_MIPS_REG_' + n) for n in 'V1 A0 A1 A2 A3 T0 T1 T2 T3 T4 T5 T6 T7 T8 T9 GP'.split()]  # what a call may leave anything in
+    import itertools
+    from mips import STACK
+    session, target, edge = 0x3000000, 0x3000400, 0x7001000  # a message ends where the memory does, so a read past it stops the run
+    def machine(image, *own):
+        """The image with all but the functions at own recorded: what each call was given, its text or its message."""
+        u = player(image)
+        w, r, arg, _, cstr, call = helpers(u)
+        w(0x1376e8, 0x2800000)  # memcpy
+        w(session + 4, target, 0, target, target), w(target, target + 0x40), w(target + 0x78, target + 0x80), w(target + 0xa8, 0x2800004)  # and a player whose volume can be set
+        u.mem_map(edge - 0x1000, 0x1000)
+        calls, start = [], [0]
+        def put(body):
+            start[0] = edge - len(body)
+            u.mem_write(start[0], body)
+            calls.clear()
+            return start[0]
+        def stub(u, pc, size, _):
+            if pc == 0x2000000 or any(a <= pc < b for a, b in own): return
+            sp = u.reg_read(UC_MIPS_REG_SP)
+            if pc == 0x2800000: u.mem_write(arg(0), bytes(u.mem_read(arg(1), arg(2))))
+            elif pc == 0x3525c: calls.append((bytes(u.mem_read(arg(3), r(sp + 16))), r(sp + 20)))  # a request, and what is to read its answer
+            elif pc == 0x34fa0: calls.append((bytes(u.mem_read(arg(1), arg(2))), arg(3)))  # one on the browsing channel
+            elif pc == 0x429c4: calls.append((cstr(arg(2)), arg(3) - start[0], r(sp + 16)))  # a song's text: what, where, how long
+            else: calls.append(pc if u.reg_read(UC_MIPS_REG_T9) == pc else -pc)
+            result = target
+            if pc == 0xeb8f0:  # g_string_new_len
+                result = target + 0x100
+                w(result, result + 0x10, arg(1)), u.mem_write(result + 0x10, bytes(u.mem_read(arg(0), arg(1))) + bytes(1))
+            elif pc == 0xeb7f0: result = 0  # strstr
+            u.reg_write(UC_MIPS_REG_V0, result)
+            u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
+            for reg in used: u.reg_write(reg, 0x5a5a5a5a)
+        u.hook_add(UC_HOOK_CODE, stub)
+        def told(handler, code, body, label=5):
+            """A message on the control channel: what its handler called, and the session after it."""
+            u.mem_write(session + 0x2e, struct.pack('<H', 0x2a5) + bytes([0]) + bytes(range(1, 15)) + bytes(32))
+            w(STACK + 16, put(body), len(body), session)
+            for reg in used: u.reg_write(reg, 0x5a5a5a5a)
+            call(handler, target, code, 9, label)
+            return calls[:], bytes(u.mem_read(session, 0x60))
+        return call, calls, put, told, w
+    was, now = (machine(image, (0x39a88, 0x39bb4), (0x3e1f0, 0x3e7d8), (0x36b0c, 0x36b84)) for image in (stock, daemon))
+    # the settings a player has, asked for by number: no more than there is room for
+    settings = lambda *ids: bytes.fromhex('0019581100') + struct.pack('>HB', 1 + len(ids), len(ids)) + bytes(ids)
+    for ids in ((), (1,), (2, 3), (1, 2, 3, 4), (0, 9, 3)): assert now[3](0x39a88, 12, settings(*ids)) == was[3](0x39a88, 12, settings(*ids)), ids
+    for ids in ((1, 2, 3, 4, 1), (4,) * 255): assert now[3](0x39a88, 12, settings(*ids)) == was[3](0x39a88, 12, settings(*ids[:4])), ids
+    # an event it tells of (15, 13), or refuses (10); a new song is asked for, with or without a browsing channel
+    readers = {0x3b90c: 0x140f00, 0x3ba14: 0x140d00}
+    for browsing, event in itertools.product((0, target), range(256)):
+        was[4](session + 0x24, browsing), now[4](session + 0x24, browsing)
+        body = bytes.fromhex('001958310000') + bytes([5, event]) + struct.pack('>I', 4000) + bytes(8)
+        for code in (15, 13, 10):
+            got = now[3](0x3e1f0, code, body)
+            if event < 14 or code == 10:
+                calls, after = was[3](0x3e1f0, code, body)
+                assert got == ([(c[0], readers.get(c[1], c[1])) if type(c) is tuple else c for c in calls], after), (event, code)
+                if (event, code) == (2, 15): assert [c[1] for c in got[0] if type(c) is tuple] == [0x140f00 if browsing else 0x140d00], got
+            else: assert got[0] == [] and got[1][0x2e:0x40] == bytes.fromhex('a50200') + bytes(range(1, 15)) + b'\0', (event, code)
+    # its song
+    own = (0x3b190, 0x3bae8), (0x140d00, 0x141400)
+    was, now = machine(stock, *own), machine(daemon, *own)
+    def song(of, browsing, body):
+        call, calls, put, told, _ = of
+        if not browsing: return told(0x140d00 if of is now else 0x3ba14, 12, body)[0]
+        call(0x140f00 if of is now else 0x3b90c, target, put(body), len(body), session)
+        return calls[:]
+    part = lambda i, text, n=None: struct.pack('>IHH', i, 106, len(text) if n is None else n) + text
+    whole = part(1, 'Žižek – 歌'.encode()) + part(2, b'artist') + part(3, b'') + part(7, b'200000')
+    for browsing in (False, True):
+        head = (lambda n, count: struct.pack('>BHBB', 0x73, n + 2, 4, count)) if browsing else (lambda n, count: bytes.fromhex('0019582001') + struct.pack('>HB', n + 1, count))
+        body = head(len(whole), 4) + whole
+        got = song(now, browsing, body)
+        assert got == song(was, browsing, body) and (b'Title', len(head(0, 0)) + 8, 15) in got, got
+        cut = song(now, browsing, head(3000, 4) + part(1, b'title') + part(2, b'art', 2000))
+        assert (b'Artist', len(head(0, 0)) + 8 + 5 + 8, 3) in cut, cut
+        song(now, browsing, head(3000, 255) + part(1, b'title'))
+        for n in range(len(body) + 1): song(now, browsing, body[:n])
+
+
 def validate_assets(directory):
     import functools, json, struct, subprocess
     from build import sha, run, fileoff, symbols, BLUEALSA, GRADIENT_LEAF, WM_PAINT_LEAF, QUEUE_LEAF, HELPER, HELPER_LIKE, BOOT, BOOT_HOOK, REMOTE, REMOTE_HOOK, LOG_HOOK, WHEEL_LOG_HOOK, S90PLAY, S11LOGO, LOGO_HOOK, LOGO_LIGHT, BLUEALSA2, BT_KEEPALIVE, BLUETOOTHD, BT_GRACE, RTC_WRITE, RTC_READ, WIFI_LPS, HOOKS, WATCHDOG, WATCHDOG_SLEEP, DROP_CACHES, STREAM_POLL_CALLS, CARD_UMOUNTS, TIDAL_URL_COPY, DARK_POLLS, WHEEL_TS_READ, PDR
@@ -1487,6 +1573,7 @@ def validate_assets(directory):
         installed = read('rootfs.squashfs', BLUETOOTHD)
         assert installed == expected and BT_GRACE[1] in installed
     check_avrcp(installed)
+    check_replies(daemon, installed)
     old, new = read('stock.squashfs', BLUEALSA_APLAY), read('rootfs.squashfs', BLUEALSA_APLAY)
     assert new == patch_bt_receive(old)
     assert changed[BLUEALSA_APLAY] == dict(original_sha256=sha(old), sha256=sha(new))
