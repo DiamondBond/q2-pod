@@ -828,6 +828,34 @@ def msc_remove(module):
     assert run(False, (-1, -1, 12, -1)) == [('gpio_free', 12)]  # MSC2, the card's: its power pin
     assert run(False, (1, 2, 3, 4)) == [('gpio_free', n) for n in (1, 2, 3, 4)]
 
+def airplay_machine(program, answers):
+    """The packaged AirPlay receiver, ready to run a part of: its registers and memory, and run(start, *stops), the address it came to.
+
+    answers: {a call, by its place from gp or its own address: its stand-in, given a0 to a3}.
+    """
+    from unicorn import UC_HOOK_CODE, mips_const
+    from mips import player, stub_calls, word, STACK
+    u, gp, sp = player(program), 0x432250, STACK-0x1000
+    for i, (place, answer) in enumerate(answers.items()):
+        at = place if place > 0 else 0x2800000 + 8*i
+        if place < 0:
+            word(u, gp+place, at)
+        stub_calls(u, [at], lambda _, *args, answer=answer: answer(*args))
+    def reg(name, value=None):
+        which = getattr(mips_const, 'UC_MIPS_REG_' + name)
+        return u.reg_read(which) if value is None else u.reg_write(which, value & 0xffffffff)
+    for slot in (0x10, 0x18, 0x20):  # where its functions keep gp
+        word(u, sp+slot, gp)
+    def run(start, *stops):
+        reg('GP', gp), reg('SP', sp)
+        hooks = [u.hook_add(UC_HOOK_CODE, lambda u, *_: u.emu_stop(), None, at, at) for at in stops]
+        u.emu_start(start, 0, count=200000)
+        for hook in hooks:
+            u.hook_del(hook)
+        assert reg('PC') in stops, hex(reg('PC'))
+        return reg('PC')
+    return u, reg, run
+
 def airplay_items(program):
     """Run the packaged AirPlay receiver's loop over a sender's song information, its calls stood in for."""
     import struct
@@ -882,6 +910,72 @@ def airplay_items(program):
         assert run(*song, item(b'asal', b'')[:n]) == [b'Song', b'Arty']  # a header cut short
     for n in range(1, 4):
         assert run(item(b'minm', b'A'*n), song[1]) == [b'A'*n, b'Arty']  # next header unaligned
+
+def airplay_requests(stock, program):
+    """A request's lines, its length and its Apple-Challenge are read no further than what arrived, and good ones as stock reads them."""
+    from unicorn import UC_HOOK_MEM_READ
+    from mips import HEAP, STACK, word
+    text = HEAP+0x1000
+    def body(image, start, end, first, registers, sent):
+        """The lines a body is read as, after which stock's memory holds a line end, and whether the byte after it was read."""
+        found, past = [], []
+        def strncmp(line, _, n, *rest):
+            if n == first:
+                found.append(bytes(u.mem_read(line, 64)).split(b'\0')[0])
+            return 1
+        u, reg, run = airplay_machine(image, {-0x7d18: strncmp, -0x7c48: lambda *_: 0, 0x407b90: lambda *_: 0})
+        u.mem_write(text, sent + b'\nafter\n')
+        u.hook_add(UC_HOOK_MEM_READ, lambda *a: past.append(a[2]), None, text+len(sent), text+len(sent)+16)
+        for name, value in zip(registers, (text, len(sent))):
+            reg(name, value)
+        run(start, end)
+        return found, past
+    announce, parameter = (0x404638, 0x404718, 7, ('FP', 'S7')), (0x4053ac, 0x405130, 8, ('FP', 'S2'))
+    for where in announce, parameter:
+        for sent in b'v=0\r\no=x\r\na=fmtp:96 352\r\n', b'a\nb\n', b'a\rb\rc\n', b'\r\n', b'a\r\n\r\nb\n':
+            assert body(program, *where, sent) == body(stock, *where, sent) and not body(program, *where, sent)[1]
+        assert body(program, *where, b'a\r\nb\r') == ([b'a', b'b'], [])
+        assert body(program, *where, b'\r') == ([b''], [])
+    def line(image, sent):
+        """How much of a request's first line and its end is read, or None to wait for more."""
+        u, reg, run = airplay_machine(image, {})
+        u.mem_write(text, sent + b'\nafter\n')
+        past = []
+        u.hook_add(UC_HOOK_MEM_READ, lambda *a: past.append(a[2]), None, text+len(sent), text+len(sent)+16)
+        reg('S1', text), reg('S2', len(sent)), reg('S3', 1)
+        stop = run(0x406600, 0x406538, 0x40653c, 0x406648, 0x406724)
+        assert not past, (sent, past)
+        if stop >= 0x406600:
+            assert reg('A0') == reg('S5')-1
+            return reg('S5') - text
+    for sent in b'OPTIONS * RTSP/1.0\r\n', b'CSeq: 1\nmore', b'a\rb', b'\r\n', b'OPTIONS':
+        assert line(program, sent) == line(stock, sent), sent
+    header = b'OPTIONS * RTSP/1.0\r\n'
+    assert line(program, header) == len(header)
+    for n in range(len(header)):
+        assert line(program, header[:n]) is None
+    assert line(program, b'\r') is None
+    def length(image, n, room=True):
+        """Where a request with a body of n bytes goes, the memory asked for, and the buffer it then has."""
+        asked = []
+        def realloc(p, size, *_):
+            asked.append(size)
+            return room and p+16
+        _, reg, run = airplay_machine(image, {-0x7e04: realloc, 0x407af8: lambda *_: 0})
+        reg('S1', text), reg('S7', n)
+        return run(0x4066d8, 0x4068dc, 0x4065ac, 0x406600), asked, reg('S1')
+    for n in -1, 0, 512, 513, 3 << 20, (8 << 20)-1:
+        assert length(program, n) == length(stock, n), n
+    assert length(program, (8 << 20)-1) == (0x4068dc, [(8 << 20)-1], text+16)
+    assert length(program, 513, False) == length(stock, 513, False) == (0x4065ac, [513], 0)
+    for n in 8 << 20, 90000000, 0x7fffffff:
+        assert length(program, n) == (0x4065ac, [], text)
+    def challenge(n):
+        u, reg, run = airplay_machine(program, {})
+        word(u, STACK-0x1000+0x560, n & 0xffffffff)
+        reg('S5', text)
+        return run(0x405980, 0x4059cc, 0x4064fc) == 0x4059cc and reg('A2')
+    assert [challenge(n) for n in (0, 1, 16, 17, -1)] == [0, 1, 16, False, False]
 
 def dac_filter(module):
     """Run V1.39's relocated dac_set_filter with I²C transfers and msleep recorded."""
@@ -1515,6 +1609,7 @@ def validate_assets(directory):
     msc_remove(new)
     from build import SHAIRPORT, patch_airplay_items
     old, new = read('stock.squashfs', SHAIRPORT), read('rootfs.squashfs', SHAIRPORT)
+    airplay_requests(old, new)
     assert changed[SHAIRPORT] == dict(original_sha256=sha(old), sha256=sha(new))
     assert new == zero_pdr(patch_airplay_items(old), SHAIRPORT) and len(new) == len(old)
     airplay_items(new)

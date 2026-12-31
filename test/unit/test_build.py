@@ -470,6 +470,7 @@ def test_airplay_items_requires_the_stock_receiver_and_fits_in_its_loop(monkeypa
     with pytest.raises(ValueError, match='Unexpected AirPlay receiver'):
         build.patch_airplay_items(raw)
     monkeypatch.setattr(build, 'sha', lambda _: '9c8a98d65fd07467f5ded4c5a9b17146cd7299ad21c1a06137c6728eb960dc89')
+    monkeypatch.setattr(build, 'airplay_words', lambda raw, words, purpose: raw)
     monkeypatch.setattr(build, 'assemble', lambda *a: (bytes(0x84), {}))
     with pytest.raises(ValueError, match='AirPlay item patch exceeds its slot'):
         build.patch_airplay_items(raw)

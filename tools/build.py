@@ -1278,6 +1278,45 @@ COVER_PICK_CALL, COVER_PICK_FMT = 0x5215d4, (0x5215d8, 0x24c66954)
 # 0, 1), its a2 (0x530278), the bal (0x530288) and a0 in the delay slot (0x53028c).
 AIRPLAY_ART_WORDS = ((0x5bd2e8, 0x24e7f8fc), (0x5bd2f0, 0x24c68638), (0x530278, 0x24060001), (0x530288, 0x0411c40c),
                      (0x53028c, 0x26044080))
+# The AirPlay receiver's reading of a request (docs/internals.md#airplay): a line that ends in a CR looked at the byte after it, the last
+# line's too, and went on from past the end; the length a sender gives was taken whole into RAM.
+AIRPLAY_REQUESTS = ((0x405990, 0x28c20011, 0x2cc20011),  # slti $v0, $a2, 0x11 -> sltiu $v0, $a2, 0x11: an Apple-Challenge that decodes to nothing has the length -1
+                    (0x40463c, 0x10000005, 0x10000004),  # b 0x404654 -> b 0x404650: ANNOUNCE's lines
+                    (0x404650, 0x00000000, 0x2406000a),  # nop -> addiu $a2, $zero, 0xa
+                    (0x404660, 0x2406000a, 0x1445fff8),  # addiu $a2, $zero, 0xa -> bne $v0, $a1, 0x404644
+                    (0x404664, 0x1445fff7, 0x26100001),  # bne $v0, $a1, 0x404644 -> addiu $s0, $s0, 1
+                    (0x404668, 0x26100001, 0x12040003),  # addiu $s0, $s0, 0x1 -> beq $s0, $a0, 0x404678: the CR was the last byte
+                    (0x40466c, 0x80640001, 0),  # lb $a0, 0x1($v1) -> nop
+                    (0x404670, 0x2402000a, 0x80650001),  # addiu $v0, $zero, 0xa -> lb $a1, 1($v1)
+                    (0x404674, 0x10820021, 0x10a60021),  # beq $a0, $v0, 0x4046fc -> beq $a1, $a2, 0x4046fc
+                    (0x4053b0, 0x10000005, 0x10000004),  # b 0x4053c8 -> b 0x4053c4: SET_PARAMETER's lines, the same
+                    (0x4053c4, 0x00000000, 0x2405000a),  # nop -> addiu $a1, $zero, 0xa
+                    (0x4053d4, 0x2405000a, 0x1444fff8),  # addiu $a1, $zero, 0xa -> bne $v0, $a0, 0x4053b8
+                    (0x4053d8, 0x1444fff7, 0x26100001),  # bne $v0, $a0, 0x4053b8 -> addiu $s0, $s0, 1
+                    (0x4053dc, 0x26100001, 0x12060003),  # addiu $s0, $s0, 0x1 -> beq $s0, $a2, 0x4053ec
+                    (0x4053e0, 0x80640001, 0),  # lb $a0, 0x1($v1) -> nop
+                    (0x4053e4, 0x2402000a, 0x80640001),  # addiu $v0, $zero, 0xa -> lb $a0, 1($v1)
+                    (0x4053e8, 0x10820046, 0x10850046),  # beq $a0, $v0, 0x405504 -> beq $a0, $a1, 0x405504
+                    # The header scanner advances $s5 before testing the end. Both the LF and CR branches
+                    # keep the previous byte's address in $a0. Neither delay slot reads the next byte.
+                    (0x406614, 0x00000000, 0x26a4ffff),  # addiu $a0, $s5, -1
+                    (0x406628, 0x02a02025, 0x2406000a),  # li $a2, 10
+                    (0x40662c, 0x2406000a, 0x1445fff8),  # bne $v0, $a1, 0x406610
+                    (0x406630, 0x1445fff7, 0x26b50001),  # addiu $s5, $s5, 1
+                    (0x406634, 0x26b50001, 0x12a7ffc0),  # beq $s5, $a3, 0x406538
+                    (0x406638, 0x80850001, 0x26a4ffff),  # addiu $a0, $s5, -1
+                    (0x40663c, 0x2402000a, 0x80850001),  # addiu $v0, $zero, 0xa -> lb $a1, 1($a0)
+                    (0x406640, 0x10a20035, 0x10a60035),  # beq $a1, $v0, 0x406718 -> beq $a1, $a2, 0x406718
+                    (0x4066e8, 0x02202025, 0x001715c2),  # move $a0, $s1 -> srl $v0, $s7, 23: Content-Length: 8 MB and more
+                    (0x4066ec, 0x0320f809, 0x14400008),  # jalr $t9 -> bnez $v0, 0x406710: ends the connection
+                    (0x4066f0, 0x02e02825, 0x02202025),  # move $a1, $s7 -> move $a0, $s1
+                    (0x4066f4, 0x8fbc0018, 0x0320f809),  # lw $gp, 0x18($sp) -> jalr $t9
+                    (0x4066f8, 0x14400078, 0x02e02825),  # bnez $v0, 0x4068dc -> move $a1, $s7
+                    (0x4066fc, 0x00408825, 0x8fbc0018),  # move $s1, $v0 -> lw $gp, 0x18($sp)
+                    (0x406700, 0x8f848020, 0x14400076),  # lw $a0, -0x7fe0($gp) -> bnez $v0, 0x4068dc
+                    (0x406704, 0x8f9980a4, 0x00408825),  # lw $t9, -0x7f5c($gp) -> move $s1, $v0
+                    (0x406708, 0x041104fb, 0),  # bal 0x407af8 -> nop
+                    (0x40670c, 0x248454a0, 0))  # addiu $a0, $a0, 0x54a0 -> nop
 # remove_file snprintfs rm -rf "<folder>" for system(). Its jalr snprintf becomes jal ringnav_folder_rm
 # (folder_delete.c), which single-quotes the path. The delay slot, addiu $a2,$a2,0x7cd8 (the format at 0x787cd8), is pinned.
 FOLDER_RM_CALL, FOLDER_RM_FMT = 0x503af0, (0x503af4, 0x24c67cd8)
@@ -3204,9 +3243,18 @@ def patch_dac_filter(raw):
 
 SHAIRPORT = 'usr/bin/shairport'
 
+def airplay_words(raw, words, purpose):
+    """The AirPlay receiver with these instructions, (address, stock's, new), changed."""
+    from ipod import patch_word
+    image = bytearray(raw)
+    for at, old, new in words:
+        patch_word(image, at, old, new, purpose)
+    return bytes(image)
+
 def patch_airplay_items(raw):
     """Stock's AirPlay receiver: no item of a sender's song information is longer than what was sent: tools/airplay_items.S."""
     check(sha(raw) == '9c8a98d65fd07467f5ded4c5a9b17146cd7299ad21c1a06137c6728eb960dc89', 'Unexpected AirPlay receiver')
+    raw = airplay_words(raw, AIRPLAY_REQUESTS, 'AirPlay request')
     start, end = 0x5010, 0x5090  # loaded at 0x400000
     code = assemble('airplay_items', 0x400000+start, f'-DBASE={0x400000+start:#x}')[0]
     check(len(code) <= end-start, 'AirPlay item patch exceeds its slot')

@@ -12,6 +12,7 @@
   - Songs with very long file names can use the folder's cover without interrupting playback.
   - Two songs joined in one **FLAC** file no longer stop the player where they meet. The first plays, then the queue goes on.
   - On cards mounted for apps, **Wi-Fi Transfer** now runs with the same permissions as a card app.
+  - A half-sent or oversized request from a device on your network no longer stops the **AirPlay** receiver or fills the memory.
   - `q2-crash.log` no longer holds web addresses. An online song's address can include a login to the server it plays from.
   - Damaged song information from a device on your network no longer stops the **AirPlay** receiver.
   - A damaged DSDIFF, FLAC, Ogg, Opus, WavPack or M4A file no longer stops **Update Library** or restarts the Q2 each time it is scanned.
