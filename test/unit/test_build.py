@@ -440,6 +440,15 @@ def test_filter_page_keeps_the_four_keys_and_accepts_nos_at_boot():
         0x00122940, 0x24020005, 0x2e030005, 0x24020005, 0x2c440005]
 
 
+def test_patch_ogg_pages_changes_only_its_9_words():
+    raw = program((1, 0x1000, 0x88000, 0x88000, 0x1000, 0x1000, 5, 0x1000), size=0x2000)
+    expected = raw.copy()
+    struct.pack_into('<9I', raw, 0x1c74, 0x8e030004, 0x1060000a, 0, 0x8c630004, 0x28630002, 0x14600006, 0, 0x02a0c825, 0x0411fd76)
+    struct.pack_into('<9I', expected, 0x1c74, 0x8c430008, 0x8c630008, 0x8c630000, 0x8c64000c, 0x8c630008, 0x00031e02, 0x00641825, 0x1460003a, 0)
+    build.patch_ogg_pages(raw)
+    assert raw == expected
+
+
 def test_deque_reads_fit_their_two_stock_functions(monkeypatch):
     raw = b'x' * 0x40000
     with pytest.raises(ValueError, match='Unexpected libcstl'):
@@ -1944,6 +1953,7 @@ def test_the_bluetooth_library_is_the_known_one_and_only_its_device_list_changes
 
 
 def test_patch_id3_frames_changes_only_the_two_empty_frame_checks_the_pic_size_the_chapters_and_the_ape_tag_s(monkeypatch):
+    monkeypatch.setattr(build, 'patch_ogg_pages', lambda image: None)  # the test of its own
     raw = program((1, 0x1000, 0x50000, 0x50000, 0x4f000, 0x4f000, 5, 0x1000), size=0x50000)
     monkeypatch.setattr(build, 'patch_dff_chunks', lambda image: None)  # the test of its own
     # The nine instructions in the file, at a different offset from their loaded addresses.

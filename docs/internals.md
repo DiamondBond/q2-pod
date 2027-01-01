@@ -461,6 +461,10 @@ CUE sheets went through the same `toolsIconvConvert(field, "utf-8", "gbk")` in t
 
 `test/patch.py` runs the patched `toolsFixId3ErrorCode` on accented Latin-1 fields and on a Chinese one, and `ringnav_cue_text` on UTF-8, Windows-1252, overlong and surrogate input.
 
+### Ogg headers
+
+An Ogg file's headers, a comment with its cover among them, are in pages, which TagLib reads until the one it looks for ends, up to all of the file, and joins in RAM. Each now starts within 16 MB of the file (`patch_ogg_pages`, 9 words), the most a cover can have in FLAC. With more, the file shows its name. The player doesn't use TagLib, so it plays as before.
+
 ### ID3v2 frames
 
 TagLib's reader (`libtag.so`, `patch_id3_frames` in `tools/build.py`) ends a tag at the first frame it won't take. Three words change that. A zero-size frame, such as an empty `WCOM`, is read and the tag goes on past it. A v2.2 `PIC` converted to `APIC` gets a size 4 less than its payload: TagLib gave the converted frame the 10-byte v2.4 header, so each picture moved the next frame 4 bytes too far. The size now makes the header and payload add up to the 6 bytes it had on disk.

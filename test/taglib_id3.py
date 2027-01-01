@@ -149,6 +149,19 @@ def wavpack(size, samples=0):
     return b'wvpk' + struct.pack('<IHBBIIIII', size & 0xffffffff, 0x410, 0, 0, samples, 0, samples, 9 << 23 | 0x1801, 0) + bytes(max(size - 24, 0))
 
 
+def opus(pages):
+    """An Opus file whose comment fills so many pages of 65,307 bytes, its title and artist first."""
+    text = b'OpusTags' + struct.pack('<3I', 0, 2, 10) + b'TITLE=Song' + struct.pack('<I', 10) + b'ARTIST=Art'
+    parts = [(2, b'OpusHead\1\2' + struct.pack('<HIHB', 312, 48000, 0, 0))]  # each page's flags (2 the first, 1 in the middle of a packet) and bytes
+    parts += [(i > 0, text if not i else b'') for i in range(pages)]
+    data = b''
+    for i, (flags, part) in enumerate(parts):
+        size = len(part) if not i else 65025 - (i == pages)  # the last piece of 254 ends the packet
+        laces = b'\xff' * (size // 255) + bytes([size % 255] if size % 255 else [])
+        data += b'OggS\0' + bytes([flags]) + bytes(8) + struct.pack('<3IB', 1, i, 0, len(laces)) + laces + part.ljust(size, b'\0')
+    return data
+
+
 def flac(*fields, first=34):
     """A FLAC of a STREAMINFO and a comment block of 4 KB: (length, text) fields and a count of 1,000. first: the size
     its STREAMINFO is said to be."""
@@ -199,6 +212,7 @@ def length_cases():
         yield f'Musepack, a first packet of {n} bytes', 'a.mpc', b'MPCKSH' + bytes([n]) + bytes(4) + b'\x08\x80\0\x80\0\x33\x10' + b'RG\x0c\1' + bytes(65 << 20) + ape(), ('Ape song', '')
     song, art = (10, b'TITLE=Song'), (10, b'ARTIST=Art')
     yield 'FLAC', 'a.flac', flac(song, art), ('Song', 'Art')
+    for n in 1, 257, 258: yield f'Opus, a comment of {n} pages', 'a.opus', opus(n), ('Song', 'Art') if n < 258 else None  # the 258th starts over 16 MB into the file
     yield 'FLAC, a first block of 16 MB', 'a.flac', flac(song, art, first=0xffffff), None
     yield 'FLAC, a length that wraps', 'a.flac', flac(song, art, (0xfffffffc, b'TITLE=Again')), ('Song', 'Art')
     # the vendor's length, then the count: of 5 to 7 bytes, the count is cut short, or read from a length that wraps

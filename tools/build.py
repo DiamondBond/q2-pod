@@ -3663,6 +3663,7 @@ def patch_id3_frames(raw):
     patch_read_size(image)
     patch_word(image, 0x5d2a0, 0x0040b825, 0x24570001, 'ID3v2 frame: a zero-size frame is accepted')
     patch_word(image, 0x62d0c, 0x1040005c, 0, 'ID3v2 tag: a zero-size frame no longer ends the tag')
+    patch_ogg_pages(image)
     # ponytail: a data-length frame of 4 bytes is read as empty (stock refuses it); a converted PIC under 4 bytes
     # wraps its size, and the cursor still lands on the next frame.
     # In AttachedPictureFrameV22's constructor (0x704cc): move $a1, $v0, frameSize() into the APIC's setFrameSize
@@ -3791,6 +3792,18 @@ def patch_pthres(raw):
     for at, reg in ((0x86c, 21), (0x874, 23), (0x87c, 22)):
         struct.pack_into('<I', image, at, 0x26800000 | reg << 16 | ((24 - 0xbe0) & 0xffff))
     return bytes(image)
+
+def patch_ogg_pages(image):
+    """TagLib's Ogg::File::readPages, nine words: a page of its headers starts within 16 MB of the file, or it is a damaged file. It read on for as long
+    as a header took, up to all of the file, and then joined the pages in RAM. 16 MB is over the largest cover a FLAC has."""
+    from ipod import patch_word
+    # The room is a check that nobody else holds the list of pages, which nobody does.
+    for at, old, new in ((0x88c74, 0x8e030004, 0x8c430008), (0x88c78, 0x1060000a, 0x8c630008),  # lw v1,8(v0); lw v1,8(v1): the page just read
+                         (0x88c7c, 0, 0x8c630000), (0x88c80, 0x8c630004, 0x8c64000c),           # lw v1,0(v1); lw a0,12(v1): where it starts, 64 bits
+                         (0x88c84, 0x28630002, 0x8c630008), (0x88c88, 0x14600006, 0x00031e02),  # lw v1,8(v1); srl v1,v1,24
+                         (0x88c8c, 0, 0x00641825), (0x88c90, 0x02a0c825, 0x1460003a),           # or v1,v1,a0; bnez v1,0x88d7c: as at the file's end
+                         (0x88c94, 0x0411fd76, 0)):
+        patch_word(image, at, old, new, 'Ogg: its headers end within 16 MB')
 
 # SyncLink's servers, over Wi-Fi (libWL.so) and Bluetooth (libSL.so): a message's 12-byte header gives the length of what follows, which
 # each takes memory for before it comes. 1 MiB or more is refused now: a request holds names and numbers. A lost connection also emptied the
