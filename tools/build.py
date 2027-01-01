@@ -665,6 +665,10 @@ ntfs-3g -o $o "$1" /mnt/mmc 2>/dev/null || ntfs-3g -o $s "$1" /mnt/mmc 2>/dev/nu
 # The mdev script: q2mount first, then stock's own lines if it fails (its $? the ntfs-3g's, as before).
 SD_MOUNT = 'etc/mdev/add_removesd.sh'
 SD_MOUNT_HOOK = (b'\tntfs-3g /dev/$MDEV /mnt/mmc\n', b'\t/usr/bin/q2mount /dev/$MDEV || ntfs-3g /dev/$MDEV /mnt/mmc\n')
+# A USB drive's own script, with the card's two options: no devices and no set-id programs from it either.
+USB_MOUNT = 'etc/mdev/add_removeusb.sh'
+USB_MOUNT_HOOK = (b'\tntfs-3g /dev/$MDEV /mnt/usb\n\tif [ $? -ne 0 ];then\n\t\tmount /dev/$MDEV /mnt/usb\n',
+                  b'\tntfs-3g -o nosuid,nodev /dev/$MDEV /mnt/usb\n\tif [ $? -ne 0 ];then\n\t\tmount -o nosuid,nodev /dev/$MDEV /mnt/usb\n')
 # usbmode_exit snprintfs this ntfs-3g line (the addiu at CARD_MOUNT_REF) for system(), and its own plain mount only
 # when that fails: q2mount's line takes the same 20 bytes. Its tail "mnt/mmc" (0x78be04) is also the folder the TF card
 # update unpacks update.tar into (the addiu at 0x4996f4), so q2mount's line keeps it and runs q2mount by name (PATH has
@@ -5401,7 +5405,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     (out/'S11logo').write_bytes(once(cat(S11LOGO), *LOGO_HOOK, 'Unexpected S11logo_display_shell'))
     (out/'bluealsa2').write_bytes(once(cat(BLUEALSA2), *BT_KEEPALIVE, 'Unexpected bluealsa2'))
     (out/'bluetoothd').write_bytes(zero_pdr(once(patch_avrcp(out, cat(BLUETOOTHD)), BT_GRACE[0], BT_GRACE[1], 'Unexpected bluetoothd'), BLUETOOTHD))
-    for path, hook in ((SD_MOUNT, SD_MOUNT_HOOK), (WIFI_CONNECT, WPA_HOOK), (THTTPD_CONF, THTTPD_HOOK), (DAC_LOADER, DAC_HOOK),
+    for path, hook in ((SD_MOUNT, SD_MOUNT_HOOK), (USB_MOUNT, USB_MOUNT_HOOK), (WIFI_CONNECT, WPA_HOOK), (THTTPD_CONF, THTTPD_HOOK), (DAC_LOADER, DAC_HOOK),
                        (PASSWD, PASSWD_HOOK), (GROUP, GROUP_HOOK)):
         (out/path.rsplit('/', 1)[-1]).write_bytes(once(cat(path), *hook, f'Unexpected {path}'))
     logo_data = logo.read_bytes()
@@ -5416,7 +5420,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
                       (BLUEALSA.encode(), out/'bluealsa'), (WATCHDOG.encode(), out/'watchdog'),
                       (S90PLAY.encode(), out/'S90play'), (S11LOGO.encode(), out/'S11logo'),
                       (BLUEALSA2.encode(), out/'bluealsa2'), (BLUETOOTHD.encode(), out/'bluetoothd'), (DEFAULT_CONFIG.encode(), out/'config.ini'),
-                      (SD_MOUNT.encode(), out/'add_removesd.sh'), (WIFI_CONNECT.encode(), out/'wifi_connect.sh'),
+                      (SD_MOUNT.encode(), out/'add_removesd.sh'), (USB_MOUNT.encode(), out/'add_removeusb.sh'), (WIFI_CONNECT.encode(), out/'wifi_connect.sh'),
                       (DAC_LOADER.encode(), out/'codec_cs43131.sh'), (THTTPD_CONF.encode(), out/'thttpd.conf'),
                       (PASSWD.encode(), out/'passwd'), (GROUP.encode(), out/'group'),
                       (LOGO.encode(), logo)):

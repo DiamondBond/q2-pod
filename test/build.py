@@ -555,6 +555,11 @@ def mount_check():
         assert mounted(q2mount, NTFS='1') == (0, [f'ntfs-3g {o} {dev} /mnt/mmc'])
         (tmp/'q2mount').write_text('#!/bin/sh\nexit 1\n')  # one that can't mount: stock's lines, as before
         assert mounted(hooked, FAT='1')[1] == [f'ntfs-3g {dev} /mnt/mmc', f'mount {dev} /mnt/mmc']
+        from build import USB_MOUNT_HOOK  # a USB drive: ntfs-3g, then mount if that fails, as stock, each with the two options
+        usb = 'MDEV=sda1\n' + USB_MOUNT_HOOK[1].decode() + '\tfi\n'
+        assert mounted(usb, NTFS='1')[1] == [f'ntfs-3g {s} /dev/sda1 /mnt/usb']
+        assert mounted(usb, FAT='1') == (0, [f'ntfs-3g {s} /dev/sda1 /mnt/usb', f'mount {s} /dev/sda1 /mnt/usb'])
+        assert USB_MOUNT_HOOK[1].decode().replace(f'{s} ', '') == USB_MOUNT_HOOK[0].decode()  # nothing else changes
     print('Card mount: for the card apps\' uid, else for root, without devices or set-id programs, and stock\'s own lines after a failed q2mount, passed.')
 mount_check()
 
@@ -2300,6 +2305,8 @@ def validate_assets(directory):
     # wpa_supplicant's saves 600
     from build import SD_MOUNT, SD_MOUNT_HOOK, WIFI_CONNECT, WPA_HOOK, PASSWD, PASSWD_HOOK, GROUP, GROUP_HOOK, Q2MOUNT, Q2MOUNT_SH, CARD_MOUNT_FMT, CARD_MOUNT_LINE
     assert read('rootfs.squashfs', SD_MOUNT) == read('stock.squashfs', SD_MOUNT).replace(*SD_MOUNT_HOOK)
+    from build import USB_MOUNT, USB_MOUNT_HOOK
+    assert read('rootfs.squashfs', USB_MOUNT) == read('stock.squashfs', USB_MOUNT).replace(*USB_MOUNT_HOOK)
     assert read('rootfs.squashfs', WIFI_CONNECT) == read('stock.squashfs', WIFI_CONNECT).replace(*WPA_HOOK)
     from build import THTTPD_CONF, THTTPD_HOOK
     conf = read('rootfs.squashfs', THTTPD_CONF)  # the transfer page's server: 16 requests at once, no log in RAM
