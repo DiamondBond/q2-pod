@@ -3433,7 +3433,8 @@ def patch_pthres(raw):
 
 # SyncLink's servers, over Wi-Fi (libWL.so) and Bluetooth (libSL.so): a message's 12-byte header gives the length of what follows, which
 # each takes memory for before it comes. 1 MiB or more is refused now: a request holds names and numbers. A lost connection also emptied the
-# list of messages, but not the list of events that each take one from it (docs/internals.md#synclink-messages).
+# list of messages, but not the list of events that each take one from it. Over Bluetooth LE it kept how much of a reply was still to send,
+# though not the reply (docs/internals.md#synclink-messages).
 SYNCLINK_LIBRARIES = {
     'usr/lib/libWL.so': ('c0cc848ab3121904f20dca7ba25d91a7103130be45a232385bff327c8ab99d30', (
         (0x3230, 0xba320004, 0x8e220010),  # swr $s2, 0x4($s1) -> lw $v0, 0x10($s1): recvMsgFun, a header read whole: the length of what follows it
@@ -3444,6 +3445,7 @@ SYNCLINK_LIBRARIES = {
         (0x3390, 0x8a220013, 0x1000ffa7),  # lwl $v0, 0x13($s1) -> b 0x3230: a header that came in one read: the same check
         (0x4588, 0x0320f809, 0))),  # jalr $t9 -> nop: handleProbufMsgEv, a lost connection: clearSockMsgList left out
     'usr/lib/libSL.so': ('abebb75dbe7dd9da27c1b658d0bcf23f92d6949f2de791216e7da064aeff1da4', (
+        (0x8430, 0x00000000, 0xae008d94),  # nop -> sw $zero, -0x726c($s0): ble_server_run, the last connection's reply freed: nothing of it is left to send
         (0x19670, 0x0320f809, 0),  # jalr $t9 -> nop: BleThreadFun, a lost connection: clearSockMsgList left out
         (0x1b040, 0xba170004, 0x8e040010),  # swr $s7, 0x4($s0) -> lw $a0, 0x10($s0): recvBleMsg, a header read whole: the length
         (0x1b044, 0x8a040013, 0x3c020010),  # lwl $a0, 0x13($s0) -> lui $v0, 0x10
