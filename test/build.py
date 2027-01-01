@@ -2140,6 +2140,12 @@ def validate_assets(directory):
     off = fileoff(stock, TIDAL_URLS)
     assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809
     assert struct.unpack_from('<I', demo, off)[0] == jal(payload_symbols['ringnav_tidal_urls'])
+    # Tidal's texts for fixed fields and its covers' ids (jalr $25 each) go through tidal.c, which has their room.
+    from build import TIDAL_COVER, TIDAL_COVER_ID, TIDAL_ITEMS
+    for address, name in (*((a, 'ringnav_tidal_item') for a in TIDAL_ITEMS), (TIDAL_COVER_ID, 'ringnav_tidal_id'), (TIDAL_COVER, 'ringnav_tidal_image')):
+        off = fileoff(stock, address)
+        assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809
+        assert struct.unpack_from('<I', demo, off)[0] == jal(payload_symbols[name])
     # The cover thread's copy of a task's name (strcpy, jalr $25) is coverflow_art.c's, which bounds it.
     from build import COVER_NAME_CALL
     off = fileoff(stock, COVER_NAME_CALL)

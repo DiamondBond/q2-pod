@@ -979,3 +979,47 @@ assert m.systems==['Q2_APP_DIR=/mnt/mmc/.soulseek /bin/sh /mnt/mmc/.soulseek/run
 m.advance(10000); m.poll(); m.worker(); assert m.systems==['Q2_APP_DIR=/mnt/mmc/.soulseek /bin/sh /mnt/mmc/.soulseek/run'],m.systems
 assert m.labels()==["Soulseek isn't running",'Retry'],m.labels()
 m.systems=[]; m.row(0); assert m.systems==['Q2_APP_DIR=/mnt/mmc/.soulseek /bin/sh /mnt/mmc/.soulseek/run'],m.systems; m.close(); passed()
+# Tidal's texts that stock copies into fixed fields (tidal.c ringnav_tidal_item), at each place in stock's own code: one
+# that fits lands as before, and one that doesn't is skipped like an item the reply doesn't have.
+from build import TIDAL_COVER, TIDAL_COVER_ID, TIDAL_ITEMS
+class TidalText(Machine):
+    def __init__(self,**kw):
+        super().__init__(**kw)
+        for n in ('cJSON_GetObjectItem','strcpy@GLIBC_2.0','tidalDownloadImage'): self.handlers[syms[n]]='tt:'+n
+    def hook(self,u,address,size,unused):
+        name=self.handlers.get(address,'')
+        if not name.startswith('tt:'): return super().hook(u,address,size,unused)
+        a,b=(u.reg_read(r) for r in REGS[:2]); ret=a
+        if name=='tt:cJSON_GetObjectItem': self.name=self.text(b); ret=self.item
+        elif name=='tt:strcpy@GLIBC_2.0': u.mem_write(a,self.raw(b)+b'\0')
+        else: self.calls.append(('image',self.text(a))); ret=1
+        return self.returns(ret,clobber=True)
+    def run(self,start,end,**regs):
+        for at in (0x7000e010,0x7000e018,0x7000e020): self.word(at,GP)  # each call's end reads it back from here
+        for r,v in dict(gp=GP,sp=0x7000e000,**regs).items(): self.u.reg_write(globals()['UC_MIPS_REG_'+r.upper()],v)
+        self.u.emu_start(start,end,count=20000); assert self.u.reg_read(UC_MIPS_REG_PC) in (end-4,end)  # Unicorn may name the last one run
+    def copies(self,site,text):
+        """Where in its record stock's code after the item's look-up writes, and what."""
+        records=((syms['theTidal'],4,0xa40),(syms['stTidalSubscriptionInfo'],0,0x64))  # theTidal's first word is the login's state
+        for at,skip,n in records: self.u.mem_write(at+skip,b'\xaa'*n)
+        self.item=self.alloc(0x28); self.word(self.item+0xc,4); self.word(self.item+0x10,self.string(text))
+        none=next(a for a in (site+8,site+12) if self.get(a)>>16==0x1040)  # beqz $v0: no such item
+        self.run(site-12,none+4+4*(self.get(none)&0xffff),s0=syms['theTidal'])
+        for at,skip,n in records:
+            held=bytes(self.u.mem_read(at+skip,n+0x60)); i=n-len(held[:n].lstrip(b'\xaa'))  # stock's goes on past the record
+            if i<n: return skip+i,held[i:held.index(0,i)+1]  # the text: stock may set a flag after it
+TIDAL_ROOMS=dict(deviceCode=(4,140),verificationUriComplete=(0x90,64),token_type=(0x116,12),access_token=(0x122,1024),refresh_token=(0x522,1024),sessionId=(0x929,67),
+                 countryCode=(0x970,8),username=(0x978,64),email=(0x9b8,64),birthday=(0x9f8,64),validUntil=(0,32),status=(0x20,16),type=(0x30,16),highestSoundQuality=(0x44,16),paymentType=(0x54,16))
+m,s=TidalText(),TidalText(patched=False); seen=set()
+for site in TIDAL_ITEMS:
+    m.copies(site,'x'); at,room=TIDAL_ROOMS[m.name]; seen.add(m.name)
+    for n in (1,room-1): assert m.copies(site,'x'*n)==s.copies(site,'x'*n)==(at,b'x'*n+b'\0'),(m.name,n)
+    for n in (room,room+40): assert m.copies(site,'x'*n) is None and s.copies(site,'x'*n)[1]==b'x'*n+b'\0',(m.name,n)
+    passed()
+assert seen==set(TIDAL_ROOMS); passed()
+# A cover's id has 64 bytes in tidalDownloadImage: the cover thread's copy of a longer one is empty, and the playing song's isn't asked for.
+for n in (36,63,64,1023):
+    task,into=m.alloc(16),m.alloc(0x400); m.word(task+0xc,m.string('i'*n)); m.u.mem_write(into,b'\xaa'*0x400)
+    m.run(TIDAL_COVER_ID-12,TIDAL_COVER_ID+8,v0=task,s3=into); assert m.text(into)=='i'*n*(n<64)
+    m.u.mem_write(0x7000e028,b'i'*n+b'\0'); m.calls=[]; m.run(TIDAL_COVER-4,TIDAL_COVER+8)
+    assert [c for c in m.calls if c[0]=='image']==[('image','i'*n)]*(n<64) and m.u.reg_read(UC_MIPS_REG_V0)==(n<64); passed()
