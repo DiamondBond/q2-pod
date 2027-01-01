@@ -101,6 +101,15 @@ def setup():
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', aud/'b.wav', *args, '-c:a', 'flac', aud/f'{name}.flac'], check=True)
     (aud/'joined.flac').write_bytes((aud/'first.flac').read_bytes() + (aud/'high.flac').read_bytes())
     (aud/'headers2.flac').write_bytes(g[:4] + bytes([g[4] | 0x80]) + g[5:])
+    # Opus whose pages say places no song has: the first page of sound the last one there is, and the next one far before the start
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', aud/'a.wav', '-ar', '48000', '-c:a', 'libopus', '-b:a', '128k', aud/'a.opus'], check=True)
+    plain = (aud/'a.opus').read_bytes()
+    pages = [at + 6 for at in range(len(plain)) if plain[at:at + 4] == b'OggS']
+    for name, far in ('place', (1 << 29) - 8192), ('far', 1 << 28):
+        data = bytearray(plain)
+        struct.pack_into('<q', data, pages[2], (1 << 63) - 1)
+        struct.pack_into('<q', data, pages[3], -far + 311 - struct.unpack_from('<q', plain, pages[2])[0])
+        (aud/f'{name}.opus').write_bytes(data)
     # a.flac with STREAMINFO's total samples halved: a header that understates the length
     b = bytearray((aud/'a.flac').read_bytes())
     value = int.from_bytes(b[18:26], 'big')
@@ -1002,6 +1011,8 @@ if __name__ == '__main__':
     check(len(whole) > N * 4 and damaged('parts.m4a').pcm == whole, 'an MP4 in fragments sounds as a whole one')
     exit_apart()
     metadata_cut()
+    for name in 'place.opus', 'far.opus':
+        damaged(name)
     damaged('channels.wav')
     damaged('bits.wav')
     plain = damaged('rf64.wav').pcm
