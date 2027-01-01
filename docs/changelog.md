@@ -6,6 +6,7 @@
   - Lists and **Cover Flow** show a **%** in a title, artist or file name as written. It could crash the Q2.
   - Playing a song during **Update Library** no longer mixes up tags between songs or crashes the Q2.
   - **Update Library** no longer restarts the Q2 on a song with too many tags or a very long Chinese tag.
+  - **Update Library** skips tags that could restart the Q2 on a damaged **DFF**, **Ogg** or **Opus** file, or a song with an oversized cover or tag.
   - A damaged **FLAC** or **Ogg** comment or a very long list of genre codes no longer holds up **Update Library**.
   - A damaged **SACD** image, or one with more than 32 tracks, no longer restarts the Q2 when its folder opens or the library updates. The first 32 tracks are listed.
   - An **SACD** image without its list of tracks is reported as unreadable. It crashed the player.
@@ -20,6 +21,7 @@
   - A damaged **JPEG** in a theme or on the lock screen could crash the Q2. The Q2 now skips it.
   - Covers from **AirPlay** no longer pile up in the Q2's memory while you listen.
   - A damaged sound packet, or a session of impossible size, no longer stops the **AirPlay** receiver.
+  - The Q2 now waits less than a second before answering a **DLNA** search, even when the app allows a longer delay.
   - A request with lists nested very deep no longer crashes the Q2 over **DLNA** or **QPlay**.
   - Long listening over **DLNA** or **QPlay** no longer uses up more and more memory.
   - A request with an incomplete address no longer crashes the Q2 over **DLNA**.

@@ -463,7 +463,7 @@ CUE sheets went through the same `toolsIconvConvert(field, "utf-8", "gbk")` in t
 
 ### Ogg headers
 
-An Ogg file's headers, a comment with its cover among them, are in pages, which TagLib reads until the one it looks for ends, up to all of the file, and joins in RAM. Each now starts within 16 MB of the file (`patch_ogg_pages`, 9 words), the most a cover can have in FLAC. With more, the file shows its name. The player doesn't use TagLib, so it plays as before.
+TagLib joins the pages of an Ogg header in memory. A damaged header could span the entire file. Now TagLib stops reading the tags if a header page starts 16 MB or more into the file (`patch_ogg_pages`, 9 words). Playback uses a separate reader. The library scan still [streams large Vorbis and Opus comments](#oversized-ogg-tags) over 4 MB before they reach TagLib.
 
 ### ID3v2 frames
 
@@ -475,11 +475,11 @@ A genre may be written as codes, `(17)(4)`, and TagLib cut each off the front by
 
 An APEv2 tag, at the end of an MP3, APE, WavPack or Musepack file, is read into RAM whole, and stock bounded the size its footer claims by the file's length alone: on a 110 MB file a footer could ask for nearly all of it, in demo, on a player with 128 MB. Four more words in `APE::Tag::read` (`0x9d440` to `0x9d44c`) take a tag over 30 MB as none, the size over which Shanling's TagLib already skips an ID3v2 tag. The file's other tags are read as before.
 
-**One read.** TagLib takes memory for all it asks a file for at once, such as a cover or a WAV's list, and a size over the file's took the whole file. One read over 30 MB, the size over which an ID3v2 or APEv2 tag is none, now gives nothing (`patch_read_size`, 6 words): an M4A with a larger cover shows its text without it. The limit is for each read.
+**One read.** TagLib allocates memory before reading a block such as a WAV list or an M4A cover. A bad length could make it allocate the size of the entire file. `patch_read_size` (6 words) makes a request over 30 MB return an empty block. The limit applies to each read, so the title and artist of an M4A still appear if its cover is too large.
 
 **Lengths that lead back.** Four more of TagLib's readers took a length that sent them back over bytes they had read (`patch_lengths`, 30 words with the FLAC one below). They ended, if at all, with demo out of memory, and again at every Update Library until the file went:
 
-- DSDIFF: a chunk's 64-bit size was checked by adding it to the position, so a negative one passed. It is now past any end, and the file is refused as one cut short is. A file has 4,096 chunks at most, and as many in its `PROP` and in its `DIIN` (`patch_dff_chunks`, 30 more words), or it is refused too: a real one has some tens, and TagLib keeps some hundred bytes for each, the smallest of which has 12 in the file.
+- DSDIFF: a chunk's 64-bit size was checked by adding it to the position, so a negative one passed. It is now past any end, and the file is refused as one cut short is. An empty chunk takes 12 bytes on disk and hundreds in memory. `patch_dff_chunks` (30 words) rejects the file if any one of three counts exceeds 4,096. It counts top-level chunks, all children of `PROP` chunks together and all children of `DIIN` chunks together.
 - WavPack: a block with no samples skipped the check of its size, and one that wraps to 0 was read for ever. The size is checked first.
 - FLAC, Ogg Vorbis and Opus comments: a field's length was added to a 32-bit position and could wrap it. The field just cut out must be as long as it says, or it is the last. A comment of 5 to 7 bytes passed the check of its count of fields, up to a billion of them: it has none now (`patch_field_count`).
 - MP4: a `data` atom under its own 16 bytes read as all that follows it in the item. It reads as an empty value.
@@ -2651,7 +2651,10 @@ An AP's Transition Disable makes its network SAE only, with frame protection req
 
 `libdmr.so` answers DLNA and QPlay requests from the network inside demo, so a fault there ends the UI. `patch_dlna` in `tools/build.py` applies the changes listed in `DLNA_REQUESTS`.
 
-- The server takes 64 connections at once. Each has a thread with 8 MB of addresses for its stack, so the library's own limit of 1,018 was past what demo has. One more waits until a place is free.
+- The library schedules a discovery reply after a random delay of up to 899 ms. A search with `MX` set to zero gets an immediate reply. Stock could hold a reply in memory for nearly 25 days.
+- The server accepts up to 64 connections at once. Further connections wait for a free slot. Each connection reserves 8 MB of address space for its thread stack, so the old limit of 1,018 exceeded demo's address space.
+- Each of the four services keeps up to 64 event subscriptions (`0x180a9c`). It drops expired subscriptions before counting them. At the limit a new subscription gets HTTP 500, and a controller can still renew an existing one. Stock had no limit and only removed expired subscriptions when sending an event.
+- A new or renewed subscription lasts at most 1,801 seconds, the library's default when the controller supplies no timeout. The reply gives the actual timeout. Stock let a negative or infinite timeout keep a subscription indefinitely.
 - A request's body ends at 2,048,000 bytes, the size the library is set to but never compared with. The connection is closed.
 - The server still accepts local IPv4 and IPv6 addresses in the `Host` header. A name no longer triggers a DNS lookup.
 - An XML text with a `DOCTYPE` is refused: SOAP, DIDL-Lite and UPnP's events have none. A list of entities could take a thread's whole stack.
@@ -2665,8 +2668,6 @@ An AP's Transition Disable makes its network SAE only, with frame protection req
 
 `test/dlna_library.py` gives each of these to the built library, with the well-formed ones beside them.
 
-**Searches.** The answer to a search goes out within a second. Stock kept each for as long as the search allowed, up to 24 days.
-
 ## DLNA on Wi-Fi disconnect
 
 Stock's `on_wm_idle_status` polls the DLNA receiver through `dmr_mainscheduling` (`0x514bb4`). The network monitor can still say connected after the address has gone. Then `networkGetIPAddr` returns zero and writes `0.0.0.0`. Starting the receiver with that address can leave it looking for an interface for a minute. At `0x514d48` the poll now skips the start and the write to `dmr_serverflag` if the address lookup failed. The next poll tries again if still connected.
@@ -2678,8 +2679,6 @@ Only the disconnect call (`0x514dec`) goes to `dlna_disconnect` in `patch/netser
 **Its messages.** Stock's receiver copies the address, metadata or queue name of each request and hands the copies to `dlnaRenderAddMessage` (`0x513670`). The queue makes copies of its own, and nobody freed the first. `ringnav_dmr_message` frees them once the message is queued. `ringnav_dmr_track` does the same for the nine texts of each track that `dmrActionGetTracksInfoQPlayQueue` lists (`0x513108`). A removal no longer copies the queue's name (`0x513e60`), as nothing read the copy.
 
 **QPlay's queue.** Stock checks where QPlay's InsertTracks and RemoveTracks point when the request comes, and changes the queue when a later poll takes the request, one a poll, after those before it. `dmr_mainscheduling`'s calls of `dmrRenderQplayQueueInsert` (`0x5155bc`) and `dmrRenderQplayQueueRemoveRange` (`0x515594`) go to `ringnav_qplay_insert` and `ringnav_qplay_remove` (`patch/netservice.c`), which check it against the queue as it is then: libcstl writes wherever the place leads.
-
-**Who asks for events.** A controller subscribes to each of the four services for some time and renews before it ends. A service now has 64 subscriptions at most (`0x180a9c`), and the next is answered 500, as the library does at a limit. Stock had none, so one device could fill the RAM, and each play or pause made a copy for every one. Subscriptions whose time is over go as a new one comes, where stock removed them only as the service sent an event. None lasts over 1,801 seconds, the library's own time for a request that gives none, and the answer says so: "infinite" or a negative time had no end.
 
 ## Watchdog
 
