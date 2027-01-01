@@ -1363,9 +1363,10 @@ Options uses the Display sub-page mechanism to avoid starting another scan. Stoc
 
 ## Bluetooth service answers
 
-On pairing, and often on connecting, `bluetoothd` (BlueZ 5.66) asks the other device what it offers, over SDP and, for some, GATT. Two sizes in the answers were used as they came (`REPLY_SIZES` in `tools/build.py`):
+On pairing, and often on connecting, `bluetoothd` (BlueZ 5.66) asks the other device what it offers, over SDP and, for some, GATT. Three sizes in the answers were used as they came (`REPLY_SIZES` in `tools/build.py`):
 
 - **A list's 32-bit size** (`0xb3114`) could read as a negative number and lead back to the start of the same record. The Q2 rejects a list longer than 65,535 bytes, the largest possible reply.
+- **A list without a whole header**, or refused for its size, counted as an empty one of no length (`extract_seq`, `0xb63f0`). The list around it added that length and read the same bytes again for ever, each time into new memory. It is no list now, and the one around it ends there.
 - **An entry size of 0 or 1** in a GATT answer (`read_by_type_cb`) ended `bluetoothd` by a division or gave a value of 65,535 bytes. The answer is refused, as in BlueZ since November 2026.
 
 ## Bluetooth boot reconnect

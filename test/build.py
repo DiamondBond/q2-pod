@@ -1379,13 +1379,18 @@ def check_reply_sizes(stock, daemon):
             for reg in used: u.reg_write(reg, 0x5a5a5a5a)
         u.hook_add(UC_HOOK_CODE, code)
         return u, r, call
+    class EndlessList(Exception): pass
+    freed = []
     def sdp(image, body):
         """What an answer reads as, (type, value) with a list's elements for its value, and the bytes it took."""
         heap = [0x3100000]
+        freed.clear()
         def stub(pc, arg):
             if pc == 0x2800000:
                 heap[0] += 64
+                if heap[0] > 0x3110000: raise EndlessList
                 return heap[0]
+            if pc == 0x2800004: freed.append(arg(0))
             return 0 if 0x2800000 < pc <= 0x2800008 else None
         u, r, call = machine(image, stub)
         u.mem_write(answer, body)
@@ -1402,6 +1407,12 @@ def check_reply_sizes(stock, daemon):
              b'\x35\x0c\x35\x03' + u16 + b'\x35\x05' + number + u16, b'\x35\x04\x3d\x02' + number]
     for body in whole: assert sdp(daemon, body) == sdp(stock, body), body.hex()
     assert sdp(daemon, whole[5])[0] == [(0x35, [(0x35, [(9, b'\2\1')]), (0x35, [(8, b'\x2a\0'), (9, b'\2\1')])])]
+    for cut in b'\x35', b'\x36\0', b'\x37\0\0\0', b'\x37\0\1\0\0':  # a list whose last element ends inside its own header, or is too long: what came before it is kept
+        body = bytes([0x35, 2 + len(cut)]) + number + cut
+        assert sdp(daemon, body) == ([(0x35, [(8, b'\x2a\0')])], 4) and len(freed) == 1, body.hex()
+        try: sdp(stock, body)
+        except EndlessList: assert len(cut) < 5
+        else: assert len(cut) == 5  # stock's end for a list too long was its sum below 0
     def list_size(image, size):
         u, r, call = machine(image, lambda pc, arg: None)
         u.mem_write(answer, b'\x37' + struct.pack('>I', size))
