@@ -2,6 +2,7 @@
 
 - **2.1.8**:
   - With **Blur** on, the background stays visible behind the cover as it flips from **Cover Flow** into Now Playing.
+  - With **Shuffle** on, **Previous** still goes back through the songs you played after a card app removes one from the queue.
 - **2.1.7**:
   - With **Smart Width** on **Auto**, use **Playback → DSE → Auto Width Bias** to narrow or widen the sound as you listen. Studio and Spatial remember separate settings. Choose **0** for the original sound.
   - Save **Auto Width Bias** with an EQ under **Advanced → Presets → Save editor preset**. Choose **Keep current** to leave the bias alone when you recall the EQ.
