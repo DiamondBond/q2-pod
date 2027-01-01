@@ -176,14 +176,19 @@ def check_dsd(new, ps):
         assert low | u.reg_read(UC_MIPS_REG_V1) << 32 == want, (chunk, size, pos)
     first, second, closed = HEAP + 0x8000, HEAP + 0x9000, []
     stub_calls(u, (0x46a500, 0x46a380), lambda at, handle, *_: HEAP if at == 0x46a500 else closed.append(handle) or 0)
-    for index, a, b, want in ((1, first, second, 5), (1, first, 0, 0), (1, 0, second, 0), (2, first, second, 0)):
-        w(HEAP + 0x50, 0xffffffff, index, 2)
-        w(HEAP + 0x68, a), w(HEAP + 0x68 + 0x37f0, b)
+    lists = HEAP + 0xa000
+    # the area played, and each area's contents, places and times: the first's places and the second's times aren't read
+    for stereo, index, a, b, want in ((-1, 1, (first, lists, lists), (second, lists, lists), 5), (-1, 1, (first, 0, lists), (second, lists, 0), 5), (0, -1, (first, lists, lists), (0, 0, 0), 8),
+                                      (-1, 1, (first, lists, lists), (0, lists, lists), 0), (-1, 1, (0, lists, lists), (second, lists, lists), 0), (-1, 2, (first, lists, lists), (second, lists, lists), 0),
+                                      (-1, 1, (first, lists, 0), (second, lists, lists), 0), (-1, 1, (first, lists, lists), (second, 0, lists), 0),
+                                      (0, -1, (first, 0, lists), (0, 0, 0), 0), (0, -1, (first, lists, 0), (0, 0, 0), 0)):
+        w(HEAP + 0x50, stereo & 0xffffffff, index & 0xffffffff, 2)
+        w(HEAP + 0x68, *a), w(HEAP + 0x68 + 0x37f0, *b)
         u.mem_write(first + 0x45, b'\x08'), u.mem_write(second + 0x45, b'\x05')
         closed.clear()
         assert call(ps['iso_open'], 0, 0) == (HEAP if want else 0)
         assert closed == ([] if want else [HEAP])
-        if want: assert u.mem_read(first + 0x45, 1) == u.mem_read(second + 0x45, 1) == bytes([want])
+        if want: assert u.mem_read(first + 0x45, 1) == u.mem_read((first if stereo == 0 else second) + 0x45, 1) == bytes([want])
 
 
 def check_flac_parser(old, new):

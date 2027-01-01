@@ -1767,9 +1767,10 @@ A natural change stores the demuxer about 7,200 instructions before `sh_audio`, 
 
 ## DSD lengths
 
-DSF, DFF and SACD ISO are read by the vendor's own code (`0x47c040`, `0x479b84`, `0x478934`), which trusted the file. `DSD_LENGTHS` in `tools/peq.py` and three functions in `patch/peq_player.c` now check three things:
+DSF, DFF and SACD ISO are read by the vendor's own code (`0x47c040`, `0x479b84`, `0x478934`), which trusted the file. `DSD_LENGTHS` in `tools/peq.py` and three functions in `patch/peq_player.c` now check four things:
 
 - **A data size under 0** (it has 64 bits) passed as a length, and the DSF reader filled its 8 KB on the stack with as much of the file as the low half said. It is the end of the file now.
+- **A last block** of a DSF smaller than both channels' 4,096 bytes is left out, as FFmpeg does. Stock took the right channel from past the block's end. A file padded as the format asks has none.
 - **A packet of no whole samples.** The DSD converter (`0x4668c4`) asserts on one, which ended the player: a DSF cut short by a stopped copy, or a DFF of 3, 5, 6 or 7 channels at its first packet. `dsd_convert` drops the odd bytes, and ends such a DFF, which never played.
 - **A DFF chunk of a size under 0** sent the check back to a chunk it had read, for ever. `dff_skip` only goes forward. A file the check refuses goes to libavformat's own DSDIFF reader, which did the same, and at the end of a file kept reading a chunk said to go on: `iff_size` gives it no size over what is left of the file.
 
@@ -1934,7 +1935,7 @@ A `Q2POD MQA` key left in `config.ini` is read by nothing. The library reads a f
 
 ## SACD images
 
-The vendor's SACD ISO reader (`0x478934`) has room for 32 tracks. A larger count overwrote the DSD converter's state. `iso_open` in `patch/peq_player.c` selects the stereo area when present, otherwise the multichannel area. It limits the track count to 32 and to the number available in both the first and selected areas. It closes the image if the required contents are missing or there are no tracks. Tracks past the 32nd are unavailable.
+The vendor's SACD ISO reader (`0x478934`) has room for 32 tracks. A larger count overwrote the DSD converter's state. `iso_open` in `patch/peq_player.c` selects the stereo area when present, otherwise the multichannel area. It limits the track count to 32 and to the number available in both the first and selected areas. It closes the image if the required contents or the lists of the tracks' places and times are missing, or there are no tracks. Tracks past the 32nd are unavailable.
 
 When you open a folder or run **Update Library**, demo lists the tracks with its own `libsacd.so`. Its lister (`0x5d8160`) has room on the stack for 64 track ends. `ringnav_sacd_open` in `patch/tags.c` wraps its call to `scarletbook_open` (`SACD_LIST`) and applies the player's area selection and 32-track limit. The first area supplies the times and genres for either area. Missing contents or times make the image unreadable. The library frees track texts by count on close, so the wrapper frees the texts of omitted tracks first. It uses the cleared slots for each image's own genre table. A missing list or a genre index of 31, past the last name, gives no genre.
 

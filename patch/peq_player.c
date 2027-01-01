@@ -2417,9 +2417,9 @@ __asm__(".set push\n.set noreorder\n"
 
 /* The SACD reader's open of an image (tools/peq.py SACD_OPEN): the library's handle, or null when
  * it has no tracks to play. Each area's contents pointer is at +0x68 + index * 0x37f0, with the
- * area count at +0x58. Byte 0x45 holds the track count. The reader plays the stereo area (its
- * number at +0x50), or the multichannel one (+0x54) of a disc without, and takes the count from the
- * first.
+ * area count at +0x58, and after it the pointers to its lists of the tracks' places and times. Byte
+ * 0x45 holds the track count. The reader plays the stereo area (its number at +0x50), or the
+ * multichannel one (+0x54) of a disc without, and takes the count and the times from the first.
  */
 #define SACD_TRACKS 32 /* what the reader's tables hold */
 void *iso_open(void *demuxer, int parent) {
@@ -2430,7 +2430,7 @@ void *iso_open(void *demuxer, int parent) {
     if (i >= 0 && i < 2 && i < AT(h, 0x58, int)) {
         unsigned char *first = AT(h, 0x68, unsigned char *),
                       *area = AT(h, 0x68 + i * 0x37f0, unsigned char *);
-        if (first && area) {
+        if (first && area && AT(h, 0x70, void *) && AT(h, 0x6c + i * 0x37f0, void *)) {
             tracks = first[0x45] < area[0x45] ? first[0x45] : area[0x45];
             if (tracks > SACD_TRACKS) tracks = SACD_TRACKS;
             first[0x45] = area[0x45] = (unsigned char)tracks;

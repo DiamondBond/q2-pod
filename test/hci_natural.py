@@ -69,6 +69,7 @@ def setup():
     (aud/'tracks.iso').write_bytes(iso(40, frames=2))
     (aud/'empty.iso').write_bytes(iso(0))
     (aud/'cut.iso').write_bytes(iso(3)[:520 * 2048 + 1000])
+    (aud/'nolist.iso').write_bytes(iso(3).replace(b'SACDTRL1', bytes(8)).replace(b'SACDTRL2', bytes(8)))
     (aud/'format.iso').write_bytes(iso(3, form=0))
     for name in 'junk.flac', 'junk.dff', 'junk.iso':
         (aud/name).write_bytes(random.Random(1).randbytes(200000))
@@ -228,6 +229,8 @@ def setup():
     whole = (aud/'whole.dsf').read_bytes()
     (aud/'cut.dsf').write_bytes(whole[:92 + 8192 * 3])
     (aud/'odd.dsf').write_bytes(whole[:92 + 8192 * 2 + 4097])
+    (aud/'even.dsf').write_bytes(whole[:84] + struct.pack('<Q', 12 + 8192 * 2) + whole[92:92 + 8192 * 2])
+    (aud/'tail.dsf').write_bytes(whole[:84] + struct.pack('<Q', 12 + 8192 * 2 + 10) + whole[92:92 + 8192 * 2 + 10])
     (aud/'below.dsf').write_bytes(whole[:84] + struct.pack('<Q', 0xffffffff0001000c) + whole[92:92 + 0x12000])
     dff('six.dff', 2822400)
     six = (aud/'six.dff').read_bytes()
@@ -935,7 +938,7 @@ if __name__ == '__main__':
     iso_tracks('disc.iso', 3)
     iso_tracks('both.iso', 3)
     iso_tracks('tracks.iso', 32)
-    for name in 'empty.iso', 'cut.iso':
+    for name in 'empty.iso', 'cut.iso', 'nolist.iso':
         damaged(name)
     iso_no_tracks()
     damaged('mov.m4a', OLD_READERS)
@@ -984,6 +987,7 @@ if __name__ == '__main__':
     dsd()
     for name in 'cut.dsf', 'odd.dsf', 'below.dsf', 'six.dff', 'back.dff', 'prop.dff', 'diin.dff':
         damaged(name)
+    check(damaged('tail.dsf').pcm == damaged('even.dsf').pcm, 'a DSF whose last block is 10 bytes ends before it')
     for case in SEEKS:
         seek_flac(*case)
     seek_flac('s44m', 44100, 215 * 4096 + 3000, 4096)
