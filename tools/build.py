@@ -705,7 +705,7 @@ WLAN_ON = f'''\t[ -e /sys/class/net/$INTERFACE ] && [ ! -e /tmp/q2-wlan.lock ] |
 WPA_HOOK = (b'\tifconfig $INTERFACE up\n\twpa_supplicant -Dnl80211 -i$INTERFACE -c$WPA_CONF -B\n',
             WLAN_ON + b'\tifconfig $INTERFACE up\n\tumask 077\n\tchmod 600 $WPA_CONF\n\twpa_supplicant -Dnl80211 -i$INTERFACE -c$WPA_CONF -B\n' + WIFI_RESCAN)
 # udhcpc's own script writes the network's search list to resolv.conf as it came. The C library has room for 256 bytes of that line, so
-# a longer list is left out: short names aren't looked up in it, whole ones are as before.
+# a longer list is left out. Whole names are looked up as before. ponytail: none of its domains complete a short name then; keeping the ones that fit would.
 DHCP_SCRIPT = 'usr/share/udhcpc/default.script'
 SEARCH_HOOK = (b'\t\t[ -n "$search_list" ] &&\n', b'\t\t[ -n "$search_list" ] && [ ${#search_list} -le 240 ] &&\n')
 # Power for the radio chip's Wi-Fi side alone (docs/internals.md#wi-fi-chip-power). off: its SDIO function, then its slot,
