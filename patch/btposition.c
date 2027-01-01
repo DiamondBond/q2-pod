@@ -170,3 +170,15 @@ __attribute__((section(".items"))) int items(void *link, byte *packet, word size
     return ((int (*)(void *, byte *, word, void *))(entry - 0x140f00 + 0x3b90c))(link, packet, size,
                                                                                  session);
 }
+
+/* The copy of a song's text (g_strndup, at 0x429f8), which goes out on D-Bus next, and D-Bus
+ * takes UTF-8 only. A text cut inside a character, or in another encoding, ends before the first
+ * byte that isn't UTF-8, as in BlueZ now. */
+__attribute__((section(".text8"))) char *text8(const char *value, word size) {
+    word entry;
+    __asm__ volatile("move %0, $25" : "=r"(entry));
+    word base = entry - 0x141100;
+    char *text = (*(char *(**)(const char *, word))(base + 0x137808))(value, size), *end;
+    if (!(*(int (**)(const char *, int, char **))(base + 0x1379dc))(text, -1, &end)) *end = 0;
+    return text;
+}

@@ -1984,6 +1984,25 @@ def check_replies(stock, daemon):
         assert (b'Artist', len(head(0, 0)) + 8 + 5 + 8, 3) in cut, cut
         song(now, browsing, head(3000, 255) + part(1, b'title'))
         for n in range(len(body) + 1): song(now, browsing, body[:n])
+    # a text on its way to D-Bus, from the start of its handler to its copy: cut anywhere, it ends with a whole character
+    def copied(image, text):
+        from mips import DONE, stub_calls
+        u = player(image)
+        w, _, _, _, cstr, call = helpers(u)
+        def glib(at, value, size, end, _):
+            data = bytes(u.mem_read(value, size)) if at == 0x2800000 else cstr(value)
+            if at == 0x2800000:  # g_strndup, else g_utf8_validate
+                u.mem_write(target, data + b'\0')
+                return target
+            good = len(data.decode(errors='ignore').encode())
+            w(end, value + good)
+            return good == len(data)
+        w(0x137808, 0x2800000), w(0x1379dc, 0x2800008), w(STACK + 16, len(text)), u.mem_write(session, text)
+        stub_calls(u, (0x2800000, 0x2800008), glib)
+        u.hook_add(UC_HOOK_CODE, lambda u, *_: u.reg_write(UC_MIPS_REG_PC, DONE), None, 0x42a00, 0x42a00)
+        return cstr(call(0x429c4, target, 0, 0, session))
+    title = 'Žižek – 歌'.encode()
+    for n in range(len(title) + 1): assert copied(stock, title[:n]) == title[:n] and copied(daemon, title[:n]) == title[:n].decode(errors='ignore').encode(), n
 
 
 def validate_assets(directory):
