@@ -222,6 +222,13 @@ for given,want in ((b'Caf\xc3\xa9 \xc3\x91and\xc3\xba','Café Ñandú'),(b'Caf\x
                    ('Canção'.encode('cp1252'),'Canção'),('Beyoncé’s'.encode('cp1252'),'Beyoncé’s'),('周'.encode('gbk')*171,('ÖÜ'*171)[:255])):
     m=TagTextMachine(); buf=m.alloc(512); m.u.mem_write(buf,given+b'\0')
     assert m.call(address=payload_syms['ringnav_cue_text'],args=(buf,m.string('utf-8'),m.string('gbk'),0),gap=0)==1 and m.raw(buf).decode()==want,(given,m.raw(buf)); passed()
+# A CUE track whose path is 0x400 bytes or more with its NUL (s2, as stock counts it) goes to the row's release, not on to
+# the list with no path (CUE_NO_PATH); a byte less is listed.
+from build import CUE_NO_PATH
+m=Machine(); m.u.reg_write(UC_MIPS_REG_SP,m.alloc(0x40))
+for length,at in ((0x3ff,CUE_NO_PATH[0]+8),(0x400,0x5d7ab0),(0x7ff,0x5d7ab0)):
+    m.u.reg_write(UC_MIPS_REG_S0+2,length); m.u.emu_start(CUE_NO_PATH[0]-4,at,count=20); assert m.u.reg_read(UC_MIPS_REG_PC)==at,hex(length)
+passed()
 # The library scan (SCAN_DIRS) skips every hidden folder: a card app's .<id> folder never joins the Library.
 assert struct.unpack_from('<I',demo,fileoff(demo,SCAN_DIRS[0]))[0]==jal(payload_syms['ringnav_scan_dir'])
 m=Machine(); dot=m.string('.')
