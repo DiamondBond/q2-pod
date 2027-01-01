@@ -409,9 +409,29 @@ def test_no_account_never_starts_and_the_log_stays(fw):
     assert not fw.calls('fw_pthread_create')
 
 
+def test_an_empty_log_is_nothing_to_send(fw):
+    result, card, net = upload(fw, b'')
+    assert result == (1, 1, 0) and not net.requests and card.files == {LOG: b''}
+
+
 def test_no_log_is_nothing_to_send(fw):
     (started, result, sent), card, net = upload(fw, None)
     assert (started, result, sent) == (1, 1, 0) and not net.requests and not card.files
+
+
+@pytest.mark.parametrize('fail', (f'open:{LOG}', 'lookup', 'seek', 'read', 'short'))
+def test_a_log_the_card_won_t_read_fails_the_upload_and_the_next_one_sends_it(fw, fail):
+    """Not "Nothing to upload", which would end the automatic retries too."""
+    config(fw, LB_ONLY)
+    log = HEADER + line()
+    card, net = Card(fw, {LOG: log}), Net(fw)
+    card.fail |= {f'open:{LOG}', f'lookup:{LOG}'} if fail == 'lookup' else {fail}
+    if fail == 'read':
+        fw.mock('fw_fread', lambda *_: 0)
+    assert Upload(fw).run() == (1, -1, 0) and not net.requests and card.files == {LOG: log} and not card.open
+    card.fail.clear()
+    fw.mock('fw_fread', card.fread)
+    assert Upload(fw).run() == (1, 1, 1) and card.files == {LOG: HEADER, LOG + '.sent': line()}
 
 
 def test_both_services_get_each_listen_and_the_log_keeps_only_its_header(fw):
