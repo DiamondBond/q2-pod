@@ -152,7 +152,10 @@ static void duration_table(job_t *jobs, unsigned total, int changed) {
     memcpy(out, DUR_MAGIC, 8);
     rec_t *tab = (rec_t *)(out + 8);
     for (unsigned i = 0; i < n; ++i) tab[i] = jobs[i].r;
-    if (ds.writable) blob_io(DUR_FILE, DUR_FILE ".tmp", out, size, 1);
+    /* as a large queue's (playback.c), 2 MiB stay free; without the room the lengths last until
+     * the power goes */
+    if (ds.writable && card_room("/mnt/data", 2 + ((size + (1u << 20) - 1) >> 20), 0))
+        blob_io(DUR_FILE, DUR_FILE ".tmp", out, size, 1);
     ds.out = out, ds.out_n = n;
 }
 static void *duration_worker(void *unused) {
