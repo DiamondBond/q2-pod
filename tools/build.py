@@ -3833,7 +3833,8 @@ SYNCLINK_LIBRARIES = {
         (0x1b1e0, 0x8f998348, 0x10800087),  # lw $t9, -0x7cb8($gp)   -> beqz $a0, 0x1b400
         (0x1b1e4, 0x2484000c, 0x8f998348),  # addiu $a0, $a0, 0xc -> lw $t9, -0x7cb8($gp)
         (0x1b1e8, 0xaa040003, 0x2444000c),  # swl $a0, 0x3($s0) -> addiu $a0, $v0, 0xc
-        # the phone's setting for replies, which the library keeps: a write or a read that doesn't fit what is stored gets the library's own error 7
+        # the phone's setting for replies, which the library keeps: a write or a read starts within what is stored or at its end, or gets the
+        # library's own error 7. A write may make it longer
         (0x11b84, 0x1080000a, 0),           # beqz $a0, 0x11bb0 -> nop: the check that follows is for every write
         (0x11b90, 0x00a2182b, 0x0045182b),  # sltu $v1, $a1, $v0 -> sltu $v1, $v0, $a1
         (0x11b94, 0x10600007, 0x14600066),  # beqz $v1, 0x11bb4 -> bnez $v1, 0x11d30

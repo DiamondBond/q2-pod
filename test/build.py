@@ -750,7 +750,7 @@ def pressure_filter(module):
 
 def synclink_setting(raw, stock=False):
     """SyncLink over Bluetooth LE, a phone's setting for replies, which the library keeps: it is written and read back whole and in parts as on
-    stock. A request that doesn't fit what is stored gets error 7."""
+    stock, and a write may make it longer. A request that starts past the end of what is stored gets error 7, except an empty write."""
     import struct, tempfile
     from mips import HEAP, STACK, STUBS, helpers, player, stub_calls
     with tempfile.NamedTemporaryFile() as library:
