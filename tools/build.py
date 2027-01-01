@@ -3356,6 +3356,28 @@ DLNA_REQUESTS = (
     (0xf1394, 0x8c430010, 0x10600009),  # lw $v1, 0x10($v0) -> beqz $v1, 0xf13bc
 )
 
+def patch_dff_chunks(image):
+    """TagLib's DSDIFF::File::read, 30 words: 4,096 chunks at most in a file, in its PROP chunks and in its DIIN chunks. Each is kept in some hundred
+    bytes, for 12 of the file, so 10 MB of empty ones ended demo. With more it is a damaged file. Real ones have some tens, or some
+    hundreds with a marker for each track."""
+    from ipod import patch_word
+    # The three loops check the characters of a chunk's name alike. One unsigned compare does for their two, 0x20 to 0x7e, and with the call
+    # between, which got the character again, makes room for the size of the list, whose entries have 32 bytes.
+    for name, at, start, out in ('file', 0x10150c, 0x1c, 0x1016f0), ('PROP', 0x1020fc, 0x28, 0x1022d8), ('DIIN', 0x1026c8, 0x34, 0x1028a4):
+        leave = lambda word, i: word | out - at - 4 * i - 4 >> 2  # the word's branch, i words on, to where a damaged chunk ends
+        for i, (old, new) in enumerate((
+                (0x28420020, 0x2442ffe0),                          # addiu v0,v0,-32
+                (leave(0x14400000, 1), 0x2c42005f),                # sltiu v0,v0,95
+                (0x8fbc0020, leave(0x10400000, 2)),                # beqz v0,out
+                (0x8f998ed0, 0x8fbc0020),                          # lw gp,32(sp)
+                (0x02402825, 0x8e020008),                          # lw v0,8(s0)
+                (0x0320f809, 0x8c430000 + start),                  # lw v1,start(v0): the list's first
+                (0x02602025, 0x8c420004 + start),                  # lw v0,start+4(v0): its end
+                (0x80420000, 0x00431023),                          # subu v0,v0,v1
+                (0x2403007f, 0x00021442),                          # srl v0,v0,17
+                (leave(0x10430000, 9), leave(0x14400000, 9)))):    # bnez v0,out
+            patch_word(image, at + 4 * i, old, new, f'DSDIFF: 4,096 chunks at most in the {name}')
+
 def patch_dlna(raw):
     from ipod import patch_word
     check(sha(raw) == DLNA_SHA, 'Unexpected DLNA library')
@@ -3383,6 +3405,7 @@ def patch_id3_frames(raw):
     # nothing asks TagLib for a chapter (chapters.c has ffmpeg's): bnez v0 is b.
     patch_word(image, 0x83ff0, 0x1440ffa3, 0x1000ffa3, 'ID3v2 chapter: no frames inside')
     patch_word(image, 0x87550, 0x1440ff70, 0x1000ff70, 'ID3v2 table of contents: no frames inside')
+    patch_dff_chunks(image)
     # APE::Tag::read (0x9d344) goes on when Footer::size(), 32, is under the footer's tagSize, in $v0 here. Now when
     # tagSize - 33 is under 30 MB, unsigned: the call's lw, jalr, delay slot and sltu make room, as 32 is a constant.
     for at, old, new in ((0x9d440, 0x8f998f5c, 0x2442ffdf), (0x9d444, 0x0320f809, 0x3c0301e0),  # addiu v0,v0,-33; lui v1,0x1e0

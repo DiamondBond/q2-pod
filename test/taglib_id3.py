@@ -161,6 +161,16 @@ def length_cases():
     for name, body in (('root', dff(diin, back)), ('PROP', dff(diin, chunk(b'PROP', b'SND ' + back + bytes(40)), data)),
                        ('DIIN', dff(prop, chunk(b'DIIN', back + bytes(40)), data)), ('DST', dff(prop, diin, chunk(b'DST ', back + bytes(40))))):
         yield f'DSDIFF, a negative size in {name}', 'a.dff', body, None
+    more = lambda n: chunk(b'A ~z', b'') * n  # a name of the least and the greatest character
+    for n, want in (4096, ('Song', 'Art')), (4097, None):
+        yield f'DSDIFF, {n} chunks', 'a.dff', dff(prop, diin, data, more(n - 3)), want
+        yield f'DSDIFF, {n} chunks in PROP', 'a.dff', dff(diin, chunk(b'PROP', b'SND ' + more(n)), data), want
+        yield f'DSDIFF, {n} chunks in two PROP', 'a.dff', dff(diin, chunk(b'PROP', b'SND ' + more(4000)), chunk(b'PROP', b'SND ' + more(n - 4000)), data), want
+        yield f'DSDIFF, {n} chunks in DIIN', 'a.dff', dff(prop, chunk(b'DIIN', diin[12:] + more(n - 2)), data), want
+    for c in b'\x1f\x7f\x80':
+        bad = chunk(bytes([65, c, 66, 67]), b'')
+        for name, body in ('a name', dff(prop, diin, bad, data)), ('PROP, a name', dff(diin, chunk(b'PROP', b'SND ' + bad), data)), ('DIIN, a name', dff(prop, chunk(b'DIIN', bad), data)):
+            yield f'DSDIFF, {name} with {c:#x}', 'a.dff', body, None
     yield 'WavPack', 'a.flac', wavpack(24) + wavpack(64, 44100) + ape(), ('Ape song', '')
     yield 'WavPack, a size that wraps to 0', 'a.flac', wavpack(-8) + ape(), ('Ape song', '')
     song, art = (10, b'TITLE=Song'), (10, b'ARTIST=Art')
