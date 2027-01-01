@@ -2580,6 +2580,7 @@ An AP's Transition Disable makes its network SAE only, with frame protection req
 
 `libdmr.so` answers DLNA and QPlay requests from the network inside demo, so a fault there ends the UI. `patch_dlna` in `tools/build.py` changes 48 instructions and one keyword in the library.
 
+- The server takes 64 connections at once. Each has a thread with 8 MB of addresses for its stack, so the library's own limit of 1,018 was past what demo has. One more waits until a place is free.
 - A request's body ends at 2,048,000 bytes, the size the library is set to but never compared with. The connection is closed.
 - An XML text with a `DOCTYPE` is refused: SOAP, DIDL-Lite and UPnP's events have none. A list of entities could take a thread's whole stack.
 - Stock could copy past the closing quote of a JSON string with an incomplete Unicode escape. The reader now keeps the text after `\u`. It skips a complete `\u0000` as stock does. It rejects a trailing backslash.
