@@ -970,6 +970,18 @@ def test_tag_text_only_round_trips_gbk_candidates(fw, heap):
         heap.free(block)
 
 
+def test_a_gbk_tag_too_long_for_stock_s_stack_is_copied(fw):
+    """Stock's conversions take 4.5 bytes of stack for each of the tag's: 64 KB is its most, far past the 255 bytes kept."""
+    tag = fw.fn('ringnav_tag_text', None, C.c_int, C.c_char_p, C.c_char_p, C.c_void_p, C.c_int)
+    for size, stock in (2, 1), (0x10000, 1), (0x10002, 0), (0x200000, 0):
+        raw, out = '歌'.encode('gbk') * (size // 2), C.create_string_buffer(b'!' * 256, 257)
+        copy = raw.decode('latin-1').encode()
+        before = len(fw.calls('stock_tag_text_trampoline'))
+        tag(1, raw, copy, out, 1)
+        assert len(fw.calls('stock_tag_text_trampoline')) - before == stock, size
+        assert out.value == (b'!' * 256 if stock else copy[:255]) and out[256] == b'\0', size
+
+
 def test_tag_text_missing_copy_leaves_the_field_alone(fw):
     tag = fw.fn('ringnav_tag_text', None, C.c_int, C.c_char_p, C.c_char_p, C.c_void_p, C.c_int)
     out = C.create_string_buffer(b'old', 256)
