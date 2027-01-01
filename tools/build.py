@@ -607,6 +607,22 @@ LINK_LOSS = ((0x2071c, 0x8f85820c, 0x8f99820c),  # lw $a1, -0x7df4($gp) -> lw $t
              (0x1aca0, 0x00000000, 0x13200005),  # nop -> beqz $t9, 0x1acb8
              (0x1ad7c, 0x1000ffc6, 0x1000ffc7),  # b 0x1ac98 -> b 0x1ac9c
              (0x1ada8, 0x1000ffbb, 0x1000ffbc))  # b 0x1ac98 -> b 0x1ac9c
+# A device's GATT services while they are being read: one that a later answer overlaps or repeats was freed and stayed in the list of those
+# still to read, or was in it twice, and was used and freed again at the end (docs/internals.md#bluetooth-services).
+SERVICE_LIST = ((0xd9c84, 0x14400021, 0x10000021),  # bnez $v0, 0xd9d0c -> b 0xd9d0c: gatt_db_service_destroy tells of every service, not only of active ones
+                (0xcf870, 0x24060025, 0x10000011),  # addiu $a2, $zero, 37 -> b 0xcf8b8: discovery_parse_services without its debug line, for the room
+                (0xcf878, 0x02e02825, 0x8f998220),  # move $a1, $s7 -> lw $t9, -0x7de0($gp): first out of the list, if the service is there,
+                (0xcf87c, 0x8f99864c, 0x03c02825),  # lw $t9, -0x79b4($gp) -> move $a1, $fp
+                (0xcf880, 0x0411ac4a, 0x0411d44a),  # bal 0xba9ac -> bal 0xc49ac: queue_remove
+                (0xcf884, 0x02202025, 0x8e040008),  # move $a0, $s1 -> lw $a0, 8($s0)
+                (0xcf888, 0x02402025, 0x8fbc0020),  # move $a0, $s2 -> lw $gp, 0x20($sp)
+                (0xcf88c, 0x8fa20084, 0x8f998070),  # lw $v0, 0x84($sp) -> lw $t9, -0x7f90($gp): then in, as before
+                (0xcf890, 0x97a80074, 0x03c02825),  # lhu $t0, 0x74($sp) -> move $a1, $fp
+                (0xcf894, 0x8fb90078, 0x0411d33a),  # lw $t9, 0x78($sp) -> bal 0xc4580: queue_push_tail
+                (0xcf898, 0x2445cf14, 0x8e040008),  # addiu $a1, $v0, -0x30ec -> lw $a0, 8($s0)
+                (0xcf89c, 0x97a20076, 0x10000021),  # lhu $v0, 0x76($sp) -> b 0xcf924
+                (0xcf918, 0x03c02825, 0x1000ffd7),  # move $a1, $fp -> b 0xcf878
+                (0xcf91c, 0x0411d318, 0x00000000))  # bal 0xc4580 -> nop
 SCROBBLE_CA = 'etc/scrobble-ca.pem'
 # Card apps without root (patch/app_user.c, docs/internals.md#card-apps): APP_UID runs them, and the card is mounted for
 # it so they can still write it. q2mount mounts it for the mdev script (boot, a card put in, Standby's resume) and for USB
@@ -3194,7 +3210,7 @@ def patch_avrcp(out, daemon):
     check(0 < len(code) <= end - start, 'GetItemAttributes outgrew its handler')
     data = bytearray(daemon)
     data[start:start + len(code)] = code
-    for edits, name in ((CODEC_RECORD, 'stored codec record'), (LINK_LOSS, 'link loss during setup'), (REPLY_SIZES, 'service reply size')):
+    for edits, name in ((CODEC_RECORD, 'stored codec record'), (LINK_LOSS, 'link loss during setup'), (REPLY_SIZES, 'service reply size'), (SERVICE_LIST, 'service list')):
         for at, old, new in edits:
             patch_word(data, at, old, new, name)
     def jump(pc, dest, op=0x10000000):

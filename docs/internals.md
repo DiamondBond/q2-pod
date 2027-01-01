@@ -1432,6 +1432,15 @@ The agent keeps one pending request. A new code supersedes the old one even if t
 
 ponytail: prompt 5 gives the code without the address. Track two links across Connected (3) and Disconnected (4). Bind only when exactly one is present. A third simultaneous link leaves an already bound prompt alone and prevents binding subsequent prompts for the rest of the process because its later state is unknown. A new code can still replace an old prompt. Missing link events can give the wrong address. A timeout without Disconnected or a new code leaves the prompt to the user.
 
+## Bluetooth services
+
+`bluetoothd` (BlueZ 5.66) reads a device's GATT services into a database and keeps a second list, of the services whose contents are still to be read. Two answers left that list wrong (`SERVICE_LIST` in `tools/build.py`):
+
+- **A service that overlaps an earlier one** removes it from the database, and only services already complete were reported as removed. `gatt_db_service_destroy` (`0xd9c5c`) reports every one now, and the list drops it.
+- **A service named twice** was put in the list twice. `discovery_parse_services` (`0xcf794`) takes it out before putting it in, in the room of a debug line.
+
+Either way the end of the reading used a service already freed, and freed it again. BlueZ fixed both in September 2026.
+
 ## Bluetooth link loss
 
 Two places in `bluetoothd` (BlueZ 5.66) used an audio connection's setup after the link had dropped, and BlueZ fixed both late in 2026 (`LINK_LOSS` in `tools/build.py`):

@@ -2330,7 +2330,7 @@ BLUETOOTHD_SHA = '75282531b4c8f7ad5bfaa41a50b5ed0ab0b4c0974136df13b456300f2a2da6
 def bluetooth_daemon():
     """Stock's hook sites, with its file offsets mapped at the same offsets in memory."""
     raw = program((1, 0, 0, 0, 0x13f000, 0x13f000, 5, 0x1000), NULL, size=0x13f000)
-    for offset, word, _ in build.CODEC_RECORD + build.LINK_LOSS + build.REPLY_SIZES: struct.pack_into('<I', raw, offset, word)
+    for offset, word, _ in build.CODEC_RECORD + build.LINK_LOSS + build.REPLY_SIZES + build.SERVICE_LIST: struct.pack_into('<I', raw, offset, word)
     for offset, word in [(0x11f6dc, 0x38c14), (0x3d0bc, 0x24040044), (0x3d260, 0x8f9995b0),
                          (0x39c38, 0x8f8595b0), (0x3e930, 0x8e110000),
                          (0x3e934, 0x9622002e), (0x3d474, 0x34440106), (0x3d488, 0x34422106),
