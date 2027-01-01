@@ -3662,7 +3662,15 @@ def patch_id3_frames(raw):
     patch_read_size(image)
     patch_dff_chunks(image)
     patch_ogg_pages(image)
+    patch_timed_frames(image)
     return bytes(image)
+
+def patch_timed_frames(image):
+    """TagLib's parseFields of SynchronizedLyricsFrame (SYLT) and EventTimingCodesFrame (ETCO), two words: each takes its own way out for a frame
+    of too few bytes, so its entries aren't read. They have no limit in number, and nothing here asks for them."""
+    from ipod import patch_word
+    patch_word(image, 0x78a98, 0x1040000d, 0, 'ID3v2 timed lyrics: not read')                  # beqz v0,0x78ad0
+    patch_word(image, 0x72324, 0x1840004f, 0x1000004f, 'ID3v2 event times: not read')          # blez v0,0x72464 -> b
 
 def patch_read_size(image):
     """TagLib's FileStream::readBlock: one read over 30 MB, the most an ID3v2 or APEv2 tag has, gives nothing, as at the file's end. It took memory for
