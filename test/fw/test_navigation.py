@@ -5,6 +5,7 @@ import random
 import re
 import struct
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -1391,6 +1392,23 @@ def test_music_info_fills_only_an_empty_album_artist(fw, heap):
     C.memmove(info + O['MUSIC_INFO_ALBUM_ARTIST'], b'Tagged\0', 7)
     fw.fn('ringnav_music_info', C.c_int, C.c_int, C.c_void_p, C.c_char_p)(0, info, b'/a/b.flac')
     assert C.string_at(info + O['MUSIC_INFO_ALBUM_ARTIST']) == b'Tagged'
+
+
+def test_stock_s_tag_read_runs_under_a_lock_of_its_own(fw, heap):
+    """The library scan's thread and the player's come here, and TagLib's C library keeps both threads' texts in one
+    list that stock's body empties: one lock, every caller's, is around the whole of it and nothing else."""
+    held = []
+    files = Files(fw, {'/a/b.flac': GOOD})
+    fw.mock('fw_pthread_mutex_lock', lambda lock, *_: held.append(lock) and 0)
+    fw.mock('fw_pthread_mutex_unlock', lambda lock, *_: held.remove(lock))
+    fw.mock('stock_music_info_trampoline', lambda *_: len(held))
+    read = fw.fn('ringnav_music_info', C.c_int, C.c_int, C.c_void_p, C.c_char_p)
+    info = heap.string(b'', 0x698)
+    with ThreadPoolExecutor(1) as other:
+        for run in read, lambda *a: other.submit(read, *a).result():
+            for path in b'/a/b.flac', b'/a/c.mp3', None: assert run(0, info, path) == 1 and not held
+    locks = {args[0] for _, args in fw.calls('fw_pthread_mutex_lock')}
+    assert len(locks) == 1 and len(fw.calls('fw_pthread_mutex_lock')) == 6 and not files.open
 
 
 def test_music_info_of_no_path(fw, heap):
