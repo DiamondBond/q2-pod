@@ -1939,10 +1939,12 @@ def test_patch_id3_frames_changes_only_the_two_empty_frame_checks_the_pic_size_t
     calls = {name: [] for name in ('patch_genre_codes', 'patch_field_count', 'patch_lengths', 'patch_counts', 'patch_read_size', 'patch_dff_chunks', 'patch_ogg_pages')}
     for name, seen in calls.items():
         monkeypatch.setattr(build, name, seen.append)
+    tables = []
+    monkeypatch.setattr(build, 'patch_mp4_tables', tables.append)
     out = build.patch_id3_frames(bytes(raw))
     image = calls['patch_lengths'][0]
     assert isinstance(out, bytes) and out == expected == image
-    assert all(len(seen) == 1 and seen[0] is image for seen in calls.values())
+    assert all(len(seen) == 1 and seen[0] is image for seen in (tables, *calls.values()))
 
 
 def test_patch_libmad_changes_only_the_branch_to_its_assertion(monkeypatch):
@@ -1953,6 +1955,21 @@ def test_patch_libmad_changes_only_the_branch_to_its_assertion(monkeypatch):
         build.patch_libmad(bytes(raw))
     monkeypatch.setattr(build, 'LIBMAD_SHA', build.sha(raw))
     assert build.patch_libmad(bytes(raw)) == bytes(expected)
+
+
+def test_patch_mp4_tables_changes_only_its_17_words():
+    raw = program((1, 0x1000, 0xef000, 0xef000, 0x1000, 0x1000, 5, 0x1000), size=0x2000)
+    expected = raw.copy()
+    words = {  # loaded address: stock's, ours
+        0xef984: ('8fb10020', '00000000'), 0xef9a4: ('03e00008 27bd0028', '100000cf 8e220000'),
+        0xefce4: ('27b60020 02a02825 afb70018 02c02025 8f998bb8 0320f809 afa0001c 8fc20004 10400005 8fbc0010 8c420004 28420002 10400019 8fb90040',
+                  '8c590018 8e240004 0320f809 02202825 8e220000 8e240004 8c590020 24840008 0320f809 02202825 8fbf0024 8fb10020 03e00008 27bd0028'),
+    }
+    for at, (old, new) in words.items():
+        for image, text in (raw, old), (expected, new):
+            image[at-0xee000:at-0xee000+len(text.split())*4] = b''.join(int(w, 16).to_bytes(4, 'little') for w in text.split())
+    build.patch_mp4_tables(raw)
+    assert raw == expected
 
 
 def test_patch_read_size_changes_only_its_6_words():

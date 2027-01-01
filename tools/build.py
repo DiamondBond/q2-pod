@@ -3658,6 +3658,7 @@ def patch_id3_frames(raw):
         patch_word(image, at, old, new, 'APEv2 tag: 30 MB at most')
     patch_field_count(image)
     patch_lengths(image)
+    patch_mp4_tables(image)
     patch_counts(image)
     patch_read_size(image)
     patch_dff_chunks(image)
@@ -3706,6 +3707,22 @@ def patch_ogg_pages(image):
                          (0x88c8c, 0, 0x00641825), (0x88c90, 0x02a0c825, 0x1460003a),           # or v1,v1,a0; bnez v1,0x88d7c: as at the file's end
                          (0x88c94, 0x0411fd76, 0)):
         patch_word(image, at, old, new, 'Ogg: header pages start within the first 16 MB')
+
+def patch_mp4_tables(image):
+    """TagLib's MP4::ItemFactory has two tables of item names that demo's threads share. Its constructor fills them (17 words), which runs as the
+    library loads, so they are complete before any thread starts and only read after that. The calls are in the words patch_lengths left unused
+    at 0xefce4. The two empty tables made before them, 36 bytes each, are not given back."""
+    from ipod import patch_word
+    for at, old, new in ((0xef984, 0x8fb10020, 0), (0xef9a4, 0x03e00008, 0x100000cf),               # nop; b 0xefce4
+                         (0xef9a8, 0x27bd0028, 0x8e220000), (0xefce4, 0x27b60020, 0x8c590018),      # lw v0,0(s1); lw t9,24(v0)
+                         (0xefce8, 0x02a02825, 0x8e240004), (0xefcec, 0xafb70018, 0x0320f809),      # lw a0,4(s1); jalr t9: nameHandlerMap
+                         (0xefcf0, 0x02c02025, 0x02202825), (0xefcf4, 0x8f998bb8, 0x8e220000),      # move a1,s1; lw v0,0(s1)
+                         (0xefcf8, 0x0320f809, 0x8e240004), (0xefcfc, 0xafa0001c, 0x8c590020),      # lw a0,4(s1); lw t9,32(v0)
+                         (0xefd00, 0x8fc20004, 0x24840008), (0xefd04, 0x10400005, 0x0320f809),      # addiu a0,a0,8; jalr t9: namePropertyMap
+                         (0xefd08, 0x8fbc0010, 0x02202825), (0xefd0c, 0x8c420004, 0x8fbf0024),      # move a1,s1; lw ra,36(sp)
+                         (0xefd10, 0x28420002, 0x8fb10020), (0xefd14, 0x10400019, 0x03e00008),      # lw s1,32(sp); jr ra
+                         (0xefd18, 0x8fb90040, 0x27bd0028)):                                        # addiu sp,sp,40
+        patch_word(image, at, old, new, 'MP4 item names: filled as the library loads')
 
 def patch_counts(image):
     """How many parts of a file's tags TagLib keeps. Each took memory many times its size in the file, 8 bytes for the smallest, with no
