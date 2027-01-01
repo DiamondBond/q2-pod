@@ -147,7 +147,7 @@ void confirm_track_flat(widget_t *w, canvas_t *canvas, int form) {
         else if (!popup_blur(w, canvas, &tray, 12))
             flat_box(canvas, &tray, TOAST_RGBA, 12);
     } else if (card_theme_glass()) {
-        /* 20 px above the first line and below Shut Down's buttons, 8 below other buttons. */
+        /* 20 px above the first line and below the buttons. */
         rect_t sheet = { 16, 41, 343, 253 };
         bar_rect(canvas, 0xa0000000, 0, 0, 375, 320);
         glass_panel(w, canvas, &sheet, 40);

@@ -1,6 +1,7 @@
 # Changelog
 
 - **2.1.8**:
+  - In **Prism** and other glass themes, the buttons on **TF card update** now sit at the same height as those on **Shut Down**.
   - **More → Rename** saves long playlist names and names with apostrophes as typed.
   - Lists and **Cover Flow** show a **%** in a title, artist or file name as written. It could crash the Q2.
   - Playing a song during **Update Library** no longer mixes up tags between songs or crashes the Q2.

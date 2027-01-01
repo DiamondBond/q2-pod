@@ -97,7 +97,9 @@ def test_glass_confirm_keeps_the_question_and_actions_on_one_sheet(fw, st, check
     assert [line.box[1] for line in confirm.lines] == [61, 91]
     if check:
         assert confirm.check.box == (40, 124, 295, 40)
-    assert confirm.cancel.box[1] == confirm.enter.box[1] == 250
+    for cell in (confirm.cancel, confirm.enter):
+        _, y, _, h = cell.box
+        assert 294 - (y + h) == confirm.lines[0].box[1] - 41 == 20
     assert canvas.px[187, 40] == canvas.px[187, 294] == 0xa0000000
     assert canvas.px[187, 61] == canvas.px[187, 292] == rgba(0x191f29)
     panel = [r for r, ink in canvas.rects if ink != 0xa0000000]
@@ -106,15 +108,18 @@ def test_glass_confirm_keeps_the_question_and_actions_on_one_sheet(fw, st, check
     assert canvas.restored()
 
 
+@pytest.mark.parametrize('light', [0, 1])
 @pytest.mark.parametrize('glass', [False, True])
-def test_only_glass_raises_the_shut_down_buttons(fw, st, glass):
+def test_shut_down_and_tf_card_update_share_the_button_row(fw, st, glass, light):
     from test_nav_painters import shutdown_prompt
-    ui = modern(fw, st)
+    ui = modern(fw, st, light)
     if glass:
         assert parse(fw, theme_file(b'material glass'))
-    down = shutdown_prompt(fw, ui)
-    assert down.cancel.box[1::2] == down.enter.box[1::2] == (238 if glass else 250, 36)
-    assert [r for _, r, _ in down.canvas.texts] == [down.cancel.box, down.enter.box]
+    update = Confirm(fw, ui, ['Confirm Update?'])
+    update.paint()
+    for prompt in (update, shutdown_prompt(fw, ui)):
+        assert prompt.cancel.box[1::2] == prompt.enter.box[1::2] == (238 if glass else 250, 36)
+        assert [r for _, r, _ in prompt.canvas.texts] == [prompt.cancel.box, prompt.enter.box]
 
 
 @pytest.mark.parametrize('light', [0, 1])
