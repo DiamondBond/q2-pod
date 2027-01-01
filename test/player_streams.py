@@ -1,6 +1,7 @@
 """Run the installed player's stream lookup, format registration and FLAC parser for test/build.py."""
+import random
 import struct
-from unicorn import UC_HOOK_CODE
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ
 from unicorn.mips_const import UC_MIPS_REG_A0, UC_MIPS_REG_A1, UC_MIPS_REG_A2, UC_MIPS_REG_PC, UC_MIPS_REG_RA, UC_MIPS_REG_S1, UC_MIPS_REG_SP, UC_MIPS_REG_V0
 from mips import machine, player, helpers, stub_calls, HEAP, STACK
 
@@ -189,6 +190,48 @@ def check_dsd(new, ps):
         assert call(ps['iso_open'], 0, 0) == (HEAP if want else 0)
         assert closed == ([] if want else [HEAP])
         if want: assert u.mem_read(first + 0x45, 1) == u.mem_read((first if stereo == 0 else second) + 0x45, 1) == bytes([want])
+
+
+def check_song_tables(old, new):
+    """Each limit on a Vorbis, APE, WavPack or TAK song's own numbers, at its edges, beside stock's."""
+    from unicorn.mips_const import UC_MIPS_REG_A3, UC_MIPS_REG_FP, UC_MIPS_REG_S0, UC_MIPS_REG_S6
+    head, context = HEAP + 0x1000, HEAP + 0x2000
+    def goes(image, start, *ends, regs=(), words=()):
+        """Which of ends the player's code reaches from start."""
+        u, reached = player(image), []
+        w, *_ = helpers(u)
+        for at, *v in words: w(at, *v)
+        for reg, v in ((UC_MIPS_REG_SP, STACK), *regs): u.reg_write(reg, v)
+        for end in ends: u.hook_add(UC_HOOK_CODE, lambda u, at, *_: reached.append(at) or u.emu_stop(), None, end, end)
+        u.emu_start(start, 0, count=100)
+        return reached[0]
+    for index in 0, 255, 32767, 32768, 65535, 65536, 0xffffffff:  # build_table: a sub-table's place, below 0 an error
+        at = [goes(i, 0x597324, 0x597330, 0x59748c, 0x5974d4, regs=[(UC_MIPS_REG_V0, index), (UC_MIPS_REG_S6, context)]) for i in (old, new)]
+        assert at == [0x597330 if index < 1 << 31 else 0x5974d4, 0x597330 if index < 32768 else 0x59748c], index
+    for frames, seeks, last in ((1, 1, 73728), (466034, 466034, 1), (524287, 2097151, 1179648), (1, 1, 2097151), (524288, 524288, 1), (1, 2097152, 1), (1, 1, 2097152), (1, 1, 0xffffffff), (0x7ffffff, 0x7ffffff, 1)):
+        at = [goes(i, 0x4cf9e0, 0x4cfa24, 0x4d029c, 0x4d05a8, regs=[(UC_MIPS_REG_S0, head)], words=[(head + 0x24, seeks * 4), (head + 0x50, last, frames)]) for i in (old, new)]
+        assert (at[0] == 0x4cfa24, at[1] == 0x4cfa24) == (frames < 0x3ffffff, frames < 524288 and seeks < 2097152 and last < 2097152), (frames, seeks, last)
+    for channels in 0, 1, 5:  # wavpack_decode_block: a block too many, after so many channels
+        at = [goes(i, 0x626a1c, 0x624634, 0x626a2c, regs=[(UC_MIPS_REG_FP, HEAP)], words=[(context + 0x48, channels), (STACK + 0x84, context)]) for i in (old, new)]
+        assert at == [0x624634, 0x624634 if channels else 0x626a2c], channels
+    def segment(image, mode, count, room, data):
+        """TAK's decode_segment of so many samples from a packet of room bits: its answer, the samples, the bits read and how far past data it read."""
+        u, last = player(image), [0]
+        w, r, _, _, _, call = helpers(u)
+        packet, out = HEAP + 0x10000, HEAP + 0x100000
+        stub_calls(u, [0xadd0c0], lambda _, to, value, n, *_args: u.mem_write(to, bytes([value]) * n) or to)  # memset
+        u.mem_write(packet, data)
+        w(context + 0x58, packet, packet + len(data), 0, room)
+        u.hook_add(UC_HOOK_MEM_READ, lambda u, kind, at, size, *_: last.__setitem__(0, max(last[0], at + size - packet - len(data))), None, packet, packet + 0x80000)
+        return call(0x60db5c, context, mode, out, count), bytes(u.mem_read(out, 4 * count)), r(context + 0x60), last[0]
+    noise = bytes(random.Random(5).randrange(256) for _ in range(4000))
+    for mode in range(51):
+        result, samples, used, _ = segment(old, mode, 64, 32000, noise)
+        assert result == 0 and segment(new, mode, 64, 32000, noise)[:3] == segment(new, mode, 64, used, noise)[:3] == (0, samples, used), mode
+    for mode, count in (50, 16384), (1, 16384), (25, 4096):
+        assert segment(old, mode, count, 128, noise[:16])[3] > 400
+        result, _, _, past = segment(new, mode, count, 128, noise[:16])
+        assert result == 0xbebbb1b7 and past <= 16, (mode, past)
 
 
 def check_flac_parser(old, new):

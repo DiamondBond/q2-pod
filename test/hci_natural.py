@@ -184,7 +184,7 @@ def setup():
     (aud/'junkjoined.mp3').write_bytes(x + x + junk)
     # Ogg: a stream whose header fails, then has another codec's; and a CELT stream with a second header
     def page(serial, flags, granule, body):
-        return b'OggS\0' + bytes([flags]) + struct.pack('<qIII', granule, serial, 0, 0) + bytes([1, len(body)]) + body
+        return b'OggS\0' + bytes([flags]) + struct.pack('<qIII', granule, serial, 0, 0) + bytes([len(body) // 255 + 1] + [255] * (len(body) // 255) + [len(body) % 255]) + body
     celt = lambda extra: b'CELT    '.ljust(36, b'\0') + struct.pack('<II', RATE, 2) + bytes(12) + struct.pack('<I', extra)
     daala = b'\x80daala\0\0\0' + struct.pack('<IIIIIII', 64, 64, 1, 1, 25, 1, 1) + bytes([31, 0, 0, 1]) + bytes(8)
     (aud/'speex.ogg').write_bytes(page(1, 2, 0, b'Speex   ') + page(2, 2, 0, celt(0xffffffff)) + page(3, 2, 0, celt(0)) + page(2, 0, 960, bytes(10)) +
@@ -193,14 +193,29 @@ def setup():
         n = at = 0
         for value, width in fields: n, at = n | value << at, at + width
         return n.to_bytes((at + 7) // 8, 'little')
-    # a Vorbis stream: one codebook, a floor of two points, a residue of so many classes, one mapping and mode
-    def vorbis(classes):
-        setup = bits((0, 8), (0x564342, 24), (1, 16), (2, 24), (0, 12), (0, 4), (0, 22), (0, 6), (1, 16), (0, 7), (7, 4), (0, 6), (1, 16), (0, 24), (128, 24), (31, 24),
-                     (classes - 1, 6), (0, 8 + 4 * classes), (0, 6), (0, 20), (0, 24), (0, 6), (0, 33), (0, 8), (1, 1))
+    # a Vorbis stream: one codebook (its entries, their lengths, the values and how many each has), a floor of two points, a residue of so many classes, which read values of the book if vq, one mapping and mode
+    def vorbis(classes, book=((2, 24), (0, 12)), values=((0, 4),), size=1, vq=0, sound=b'\2' + b'\xff' * 20):
+        setup = bits((0, 8), (0x564342, 24), (size, 16), *book, *values, (0, 22), (0, 6), (1, 16), (0, 7), (7, 4), (0, 6), (1, 16), (0, 24), (128, 24), (31, 24),
+                     (classes - 1, 6), (0, 8), *((vq, 4),) * classes, (0, 8 * vq * classes), (0, 6), (0, 20), (0, 24), (0, 6), (0, 33), (0, 8), (1, 1))
         return (page(1, 2, 0, b'\1vorbis' + struct.pack('<IBIiiiBB', 0, 1, RATE, 0, 64000, 0, 0x88, 1)) + page(1, 0, 0, b'\3vorbis' + bytes(8) + b'\1') +
-                page(1, 0, 0, b'\5vorbis' + setup) + b''.join(page(1, 0, 128 * i, b'\2' + b'\xff' * 20) for i in range(200)))
+                page(1, 0, 0, b'\5vorbis' + setup) + b''.join(page(1, 0, 128 * i, sound) for i in range(200)))
     (aud/'class.ogg').write_bytes(vorbis(1))
     (aud/'classes.ogg').write_bytes(vorbis(2))
+    full = lambda n: ((1 << n, 24), (1, 1), (n - 1, 5), (1 << n, n + 1))  # every code of n bits
+    for name, book in ('book', full(14)), ('index', full(15)), ('entries', full(16)):
+        (aud/f'{name}.ogg').write_bytes(vorbis(2, book))
+    # 34781 codes whose table's places all fit 16 bits with a sign, where the entries' own numbers don't, and 16 values for each
+    codes = [11] * 2026 + [n for n in range(15, 22) for _ in range(1 << n - 11)] + [23, 24, 25, 25] + [22] * 30719
+    (aud/'symbol.ogg').write_bytes(vorbis(2, ((len(codes), 24), (0, 2), *((n - 1, 5) for n in codes)), ((1, 4), (0, 64), (0, 6)), 16, 1,
+                                               bits((2, 2), (0xc8c8, 16), (0, 11), ((1 << 291) - 1, 291))))  # the first entry for the classes, then the last ones
+    # APE headers alone: a seek table, a number of frames and a last frame larger than any song's. And a WavPack packet of 14 blocks, each of
+    # two channels where the packet has one.
+    for name, version, seeks, last, frames in ('table', 3990, 0x6000000, 1000, 1), ('frames', 3990, 12000000, 1000, 3000000), ('last', 3990, 4, 0x1ffffff9, 1):
+        (aud/f'{name}.ape').write_bytes(b'MAC ' + struct.pack('<HHIIIIIII', version, 0, 52, 24, seeks, 0, 0, 0, 0) + bytes(16) +
+                                        struct.pack('<HHIIIHHI', 2000, 0x20, 73728, last, frames, 16, 2, RATE))
+    parts = bytes([2, 0, 3, 0, 4, 0, 5, 3]) + bytes(6) + bytes([13, 1, 1, 4, 10, 2]) + bytes(4)
+    (aud/'blocks.wv').write_bytes(b''.join(b'wvpk' + struct.pack('<IHHIIIII', 24 + len(parts), 0x407, 0, 131072 * 4, 131072 * p, 131072,
+                                                                0x40000001 | 9 << 23 | (n == 0) << 11 | (n == 13) << 12, 0) + parts for p in range(4) for n in range(14)))
     (aud/'celt.ogg').write_bytes(page(1, 2, 0, celt(0xffffffff)) + page(2, 2, 0, celt(0)) + page(1, 0, 960, bytes(10)) + page(2, 0, 960, celt(0)))
     def ape(n):                                                     # an APEv2 tag holding a cover
         item = struct.pack('<II', n, 2) + b'Cover Art (Front)\0cover.jpg\0' + random.Random(2).randbytes(n - 10)
@@ -984,6 +999,12 @@ if __name__ == '__main__':
     past_the_count()
     for name in 'speex.ogg', 'celt.ogg', 'class.ogg', 'classes.ogg':
         damaged(name)
+    check(damaged('book.ogg').pcm, 'a Vorbis codebook of 16384 entries still plays')
+    for name in 'index', 'entries', 'symbol':
+        check(not damaged(f'{name}.ogg').pcm, f'{name}.ogg: a codebook its table has no numbers for is refused')
+    for name in 'table', 'frames', 'last':
+        damaged(f'{name}.ape', (0x4cfa24,))  # what makes its tables
+    damaged('blocks.wv', (0x624634,))  # on to the next block
     dsd()
     for name in 'cut.dsf', 'odd.dsf', 'below.dsf', 'six.dff', 'back.dff', 'prop.dff', 'diin.dff':
         damaged(name)
