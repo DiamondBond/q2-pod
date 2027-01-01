@@ -138,3 +138,68 @@ state_idle:
     nop
 10: jr    $31
     move  $2, $zero
+
+/* Drain's wait for the encoder, under the PCM's drain mutex (s0 the PCM; the delay slot sets a1): with no encoder nobody would end it.
+ * Below, one that ends wakes a Drain that waits already. */
+.globl drain_wait
+drain_wait:
+    lw    $8, 4($16)
+    lw    $8, 52($8)        /* the encoder's state, 0 once it has ended */
+    beqz  $8, 11f
+    nop
+    jal   0x4307e0          /* pthread_cond_wait */
+    nop
+11: j     0x40cae8
+    nop
+
+/* The end of a transport's thread (s0; s2 the transport), its state just set to 0 and its mutex in a0 to unlock. */
+.globl ended
+ended:
+    jal   0x430380
+    nop
+    lw    $8, 452($18)
+    bne   $8, $16, 12f      /* not the main A2DP PCM's */
+    addiu $17, $18, 544     /* that PCM's drain mutex */
+    jal   0x430670
+    move  $4, $17
+    jal   0x42ff50          /* pthread_cond_signal */
+    addiu $4, $17, 24
+    jal   0x430380
+    move  $4, $17
+12: j     0x40cf6c
+    nop
+
+/* Open's wait for the encoder to run (s4 its state, 0 or 1; s6 the thread, s7 its mutex, held). It looks every 10 ms, as the manager's
+ * thread may wait on the same condition, and gives up once the set-up failed (1, then 0), there is no socket left to start one with,
+ * or after 25 s, when the caller no longer waits for the answer. */
+.globl open_wait
+open_wait:
+    addiu $16, $zero, 2500
+13: bnez  $20, 14f
+    lw    $8, 0($22)
+    lw    $8, 64($8)
+    bltz  $8, 16f
+    nop
+14: jal   0x430380
+    move  $4, $23
+    jal   0x4301d0          /* usleep */
+    addiu $4, $zero, 10000
+    jal   0x430670
+    move  $4, $23
+    lw    $8, 52($22)
+    bne   $8, $20, 15f
+    addiu $16, $16, -1
+    bnez  $16, 13b
+    nop
+    b     16f
+    nop
+15: beqz  $8, 16f
+    nop
+    j     0x40db60          /* stock looks at the state again */
+    addiu $16, $sp, 32      /* as it was */
+16: jal   0x430380
+    move  $4, $23
+    jal   0x40c5e8          /* ba_transport_release: nothing if already closed */
+    lw    $4, 0($22)
+    j     0x40dcf8          /* stock's answer to a transport it can't acquire */
+    addiu $16, $sp, 32
