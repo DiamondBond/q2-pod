@@ -1468,6 +1468,32 @@ def test_restore_brings_back_what_the_shuffle_button_played(q2, gone):
     assert sorted(q.opened[n:]) == sorted(unheard)  # the rest of the pass, each once
 
 
+@pytest.mark.parametrize('back', [0, 2, 3], ids=['both played', 'one ahead', 'both ahead'])
+def test_restore_keeps_one_play_of_a_song_replayed_around_a_missing_one(q2, back):
+    files, tags = music_card()
+    q = q2(files, tags)
+    shuffled(q, 0, 1, 2, 3, 2)
+    _, first, again, missing, _ = q.opened
+    for _ in range(back):
+        q.previous_key()
+        q.ui_pass()
+    q.albums()
+    q.open_album('Second', 'Beta')
+    q.pick('Rise')
+    del files[missing]
+    q.hold_playing(QA['RESTORE_QUEUE'])
+    if back == 3:
+        assert q.opened[-1] == first
+        q.next_key()
+    assert q.opened[-1] == again and q.now_playing()[0] == '3 of 6'
+    q.next_key()
+    assert q.opened[-1] != again
+    for path in again, first:
+        q.previous_key()
+        assert q.opened[-1] == path
+    assert q.now_playing()[0] == '2 of 6'
+
+
 @pytest.mark.parametrize('ended', [False, True], ids=['playing', 'ended'])
 def test_restore_is_offered_for_a_queue_that_was_playing_and_never_for_the_one_before_it(q2, ended):
     q = q2(*music_card())

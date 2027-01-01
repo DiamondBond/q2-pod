@@ -2109,12 +2109,13 @@ static void restore_shuffle(unsigned *map, unsigned n) {
     heard.count = old->count;
     heard.n = heard.ahead = 0;
     for (unsigned i = 0; i < old->n + old->ahead; ++i) {
-        unsigned x = old->idx[i];
-        if (x >= n || map[x] == ~0u) {
-            heard.count -= i < old->n; /* a song gone from the card isn't one of N */
+        unsigned x = old->idx[i], k = heard.n + heard.ahead;
+        /* As in row_gone, a replay on either side of a missing song leaves one visit. */
+        if (x >= n || map[x] == ~0u || (k && heard.idx[k - 1] == map[x])) {
+            heard.count -= i < old->n;
             continue;
         }
-        heard.idx[heard.n + heard.ahead] = map[x];
+        heard.idx[k] = map[x];
         if (i < old->n)
             ++heard.n;
         else
