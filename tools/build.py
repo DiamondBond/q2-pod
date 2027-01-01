@@ -1012,6 +1012,9 @@ HSCROLL_LULL = (0x5ff908, 0x0320f809)
 # slide_menu_scroll_to starts its glide with jalr widget_animator_start (lw $t9 at 0x60a328): jal ringnav_slide_start,
 # which lands it at once under Reduce Motion. Nothing after the call reads its answer or $gp.
 SLIDE_START = (0x60a32c, 0x0320f809)
+# AWTK's tk_utf8_to_utf16_ex stops at a byte that isn't UTF-8. Each of its two ways out ends the text there, in a delay slot that did
+# nothing: sw zero,0(t3), the next character's place.
+UTF8_END = ((0x72e664, 0, 0xad600000), (0x72e694, 0, 0xad600000))
 # hscroll_label's two widget_draw_text_in_rect calls: stopped with ellipses, then running.
 HSCROLL_DRAW = ((0x600010, 0x600024), (0x600144, 0x600148))
 # A pass of a label that doesn't loop ends at once, its timer removed (bnez loop at 0x5ff820 falls through), so
@@ -4962,6 +4965,7 @@ def patch_demo(raw_demo, ps, syms, lw):  # pragma: no mutate block
         check(word(raw_demo, load) == lw['widget_draw_text_in_rect'], 'unexpected scrolling label text call')
         patch_word(patched, call, 0x0320f809, jal(ps['ringnav_marquee_text']), 'both ends of a long title')
     patch_word(patched, *HSCROLL_ONCE, 'a single pass holds its end')
+    for edit in UTF8_END: patch_word(patched, *edit, 'text ends before a byte that is no UTF-8')
     check(word(raw_demo, HSCROLL_GAP[0] - 4) == lw['widget_set_prop_int'],
           'hscroll gap: expected widget_set_prop_int')
     patch_word(patched, *HSCROLL_GAP, 'a scrolling label ends its pass at its end')
