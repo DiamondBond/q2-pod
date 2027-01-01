@@ -143,6 +143,10 @@ def setup():
     (aud/'idx.m4a').write_text('# VobSub index file, v7 (do not modify this line!)\nid: en, index: 0\ntimestamp: 00:00:01:000, filepos: 000000000\n')
     (aud/'idx.sub').write_bytes(c[:4096])
     (aud/'cutblock.flac').write_bytes(c[:4] + bytes([c[4] & 0x7f]) + c[5:42])  # cut where the next metadata block's header should be
+    # the last 10 s of a minute of FLAC, cut without encoding them again
+    wav('minute', RATE, 60 * RATE, 7)
+    for args in (['-i', aud/'minute.wav', aud/'minute.flac'], ['-ss', '50', '-i', aud/'minute.flac', '-c', 'copy', aud/'late.flac'], ['-i', aud/'late.flac', '-c:a', 'pcm_s16le', aud/'late.wav']):
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', *args], check=True)
     wav('nextq', RATE, 8 * RATE, 4)
     subprocess.run(['flac', '-s', '-f', '-o', aud/'nextq.flac', aud/'nextq.wav'], check=True)
     # the other formats, 8 s, and the MP3s' shapes
@@ -893,6 +897,17 @@ def seek_next():
     check(src[-RATE * 4:] + nxt[:RATE // 2 * 4] in bytes(p.pcm), 'seek, then next: the end, then its first half second, gapless')
 
 
+def seek_before_start():
+    """A FLAC cut from a longer one keeps its frames' numbers, so its first frame is later than the place asked for: it plays from there."""
+    p = Player()
+    p.song('late.flac')
+    p.run(1)
+    at = p.seek_drop(3)
+    whole = (aud/'late.wav').read_bytes().split(b'data', 1)[1][4:]
+    p.settled(len(whole) / 4 / RATE + 3)
+    check(bytes(p.pcm[at * 4:]) == whole, f'seek before the first frame: {p.frames() - at} frames of {len(whole) // 4}, from the first one')
+
+
 def seek_past_end():
     """Past the file's length: it ends at once, and nothing's left playing."""
     name, rate, frames, block = SEEKS[0]
@@ -1032,6 +1047,7 @@ if __name__ == '__main__':
         seek_flac(*case)
     seek_flac('s44m', 44100, 215 * 4096 + 3000, 4096)
     seek_next()
+    seek_before_start()
     seek_past_end()
     seek_filtered(0)
     seek_filtered(2)
