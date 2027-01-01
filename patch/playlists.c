@@ -463,6 +463,19 @@ int ringnav_playlist_create(void *list, const char *name) {
     return id;
 }
 
+/* More…'s Rename: name in both of playlist id's columns, quoted, in one statement. sql holds the
+ * longest the dialog hands over, 254 bytes, were every one a '. */
+int ringnav_playlist_rename(int id, const char *name) {
+    char sql[1200] = "update playlist set name=";
+    unsigned n = strlen(sql);
+    if (!name || !*name || !scan_quote(sql, sizeof sql, &n, name)) return -1;
+    n += (unsigned)tk_snprintf(sql + n, sizeof sql - n, ",filename=");
+    if (!scan_quote(sql, sizeof sql, &n, name)) return -1;
+    if (tk_snprintf(sql + n, sizeof sql - n, " where id=%d", id) >= (int)(sizeof sql - n))
+        return -1;
+    return toolsUpdateDbTable("/mnt/data/database.db", sql);
+}
+
 /* Stock's playlist file parser (toolsParseM3u8Format), as Folders, Import Playlists, Memory
  * Playback and SyncLink open one: it copies the path into two 0x400-byte stack buffers and takes
  * its folder up to the last '/'. A path that does not fit, or

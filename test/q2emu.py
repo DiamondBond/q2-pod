@@ -2510,6 +2510,9 @@ class PlaylistLifecycleMachine(PlaylistEditMachine):
         super().hook(u,address,size,unused)
     def create(self,name):
         return signed(self.call(address=HOOKS['createPlayListItem'][0],args=(self.get(syms['p_deque_playlist']),self.string(name),0,0),gap=0))
+    def rename(self,ident,name):
+        self.handlers.pop(syms['toolsUpdateDbTable'],None)  # stock's own runs: the database it opens, the statement on it
+        return self.call(address=syms['updateMusicNameInPlayList'],args=(ident,self.string(name),0,0),gap=0)
     def delete(self):
         return self.call(address=HOOKS['playlist_delete_click'][0],args=(self.more,0,0,0),gap=0)
     def reload_pending(self):

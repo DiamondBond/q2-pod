@@ -3,6 +3,7 @@ import ctypes as C
 import datetime
 import random
 import re
+import sqlite3
 import struct
 import unicodedata
 
@@ -2830,6 +2831,32 @@ def test_a_failed_insert_says_so(fw):
 def test_a_new_playlist_whose_commit_fails_is_none(fw):
     made, sql = create(fw, b'Mine', fail=(b'commit',))
     assert made == -1 and sql.log[-1] == b'rollback'
+
+
+def rename(fw, ident, name):
+    """The playlist table after More…'s Rename, its statement run by a real SQLite: what it returned, and the rows."""
+    db = sqlite3.connect(':memory:')
+    db.execute('create table playlist(id integer primary key, name, filename, cd_num)')
+    db.executemany('insert into playlist values(?,?,?,?)', [(0, 'Zulu', 'Zulu', 0), (1, 'Alpha', 'Alpha', 1), (101, None, 'song', 1)])
+    def update(path, sql, *_):
+        assert C.string_at(path) == b'/mnt/data/database.db'
+        db.execute(C.string_at(sql).decode())  # one statement, or it raises
+        return 1
+    fw.mock('toolsUpdateDbTable', update)
+    ret = fw.fn('ringnav_playlist_rename', C.c_int, C.c_int, C.c_char_p)(ident, name)
+    return ret, db.execute('select id, name, filename from playlist').fetchall()
+
+
+@pytest.mark.parametrize('name', ['Mix', "Rock 'n' Roll", "x' --", "x', filename='y", '歌' * 84, '🎵' * 63, "'" * 254, 'n' * 574, '100%s %n'])
+def test_rename_stores_the_name_as_typed_in_its_playlist_alone(fw, name):
+    """The dialog hands over up to 254 bytes, all of them an apostrophe at the most."""
+    assert rename(fw, 1, name.encode()) == (1, [(0, 'Zulu', 'Zulu'), (1, name, name), (101, None, 'song')])
+
+
+@pytest.mark.parametrize('name', [None, b'', b'n' * 575, b'n' * 580, b'n' * 1200])
+def test_a_rename_with_no_name_or_one_with_no_room_changes_nothing(fw, name):
+    ret, rows = rename(fw, 1, name)
+    assert ret == -1 and rows == [(0, 'Zulu', 'Zulu'), (1, 'Alpha', 'Alpha'), (101, None, 'song')] and not fw.calls('toolsUpdateDbTable')
 
 
 def test_no_list_is_refused(fw):
