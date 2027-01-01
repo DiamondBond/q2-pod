@@ -124,7 +124,7 @@
 - **2.1.4**:
   - **Diamond Sound Engine (DSE)**
     - **Realistic Surround** and **Listening Room** have moved from **Playback → Channels** to [**Playback → DSE**](https://diamondbond.github.io/q2-pod/guide/#dse), just below **Volume**. Turn on **DSE** and choose a **Room**. You can change rooms even when DSE is off or paused.
-    - Choose **Studio** (default) for a focused nearfield sound or **Spatial** for more depth and ambience. Upgrading from 2.1.3 maps both **DSE X** and **DSE 1.0** to Studio. Saved DSE Pro selections also open in Studio. DSE Field becomes Spatial. See the [Studio and Spatial measurement report](https://diamondbond.github.io/q2-pod/dse/studio-and-spatial.html).
+    - Choose **Studio** (default) for a focused nearfield sound or **Spatial** for more depth and ambience. Upgrading from 2.1.3 maps both **DSE X** and **DSE 1.0** to Studio. Saved DSE Pro selections also open in Studio. DSE Field becomes Spatial. See the [Studio and Spatial measurement report](https://diamondbond.github.io/dse/reference/publications/studio-and-spatial.html).
     - DSE starts **Off** with **Studio** and **Full range** selected. Studio and Spatial start with **Dynamics Low**. The first time you turn on DSE, it sets **Stereo Width** to **115%** and **Smart Width** to **On** unless you’ve already saved a choice for that setting. Both choices carry across rooms, Crossfeed and DSE Off. See the [recommended DSP pipeline](https://diamondbond.github.io/q2-pod/guide/#dsp).
     - With DSE on and **Room** set to **Off**, you skip the speakers and reflections but keep 6 dB of headroom, width, dynamics and Spectral Contrast. Turning DSE off restores your usual Dynamics setting.
     - **Channels** and **DSE** share one **Stereo Width** slider. Turn the wheel or drag to preview changes from 50% to 150% in 5% steps. If you seek during a width change, playback resumes at the selected width.
@@ -176,7 +176,7 @@
   - **Import Playlists** keeps a playlist if its file on the card is blank or can’t be read.
   - **Upload Scrobbles** keeps the listening log for another try if it can’t copy all the unsent listens.
 - **2.1.2**:
-  - Added the **Diamond Sound Engine (DSE)** for headphones and IEMs. It joins **Realistic Surround**, **Smart Width** and **Dynamics** in one chain, with a neutral room and headroom for loud songs. **Realistic Surround** plays about 4 dB quieter, so turn the volume up a little. See the [white paper](https://diamondbond.github.io/q2-pod/dse/diamond-sound-engine.pdf).
+  - Added the **Diamond Sound Engine (DSE)** for headphones and IEMs. It joins **Realistic Surround**, **Smart Width** and **Dynamics** in one chain, with a neutral room and headroom for loud songs. **Realistic Surround** plays about 4 dB quieter, so turn the volume up a little. See the [white paper](https://diamondbond.github.io/dse/reference/publications/diamond-sound-engine.pdf).
   - **Appearance → Home Screen → Full Cover** fills the right side of Split Home with album art without changing Blur on Now Playing. The switch appears only on Split Home, in themes that support it, while **Blur** is on or the theme uses `material glass`. Each theme remembers your choice.
   - Card themes can opt into translucent controls with `material glass`. The selection follows the wheel and the playhead pulses gently during playback. **Reduce Motion** keeps both still between steps.
   - **Dynamics** follows fast drum rolls more closely and brings out smaller hits on loud recordings. A hit at full volume no longer lifts the sound just after it.
