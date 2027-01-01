@@ -695,7 +695,16 @@ def test_ffmpeg(env, calls, cache, tmp_path):
     src, log = tmp_path/'src', pathlib.Path('/log')
     src.mkdir()
     (src/'config.h').write_text(f'#define FFMPEG_CONFIGURATION "--cross-prefix={cache}/toolchain/bin/x-"\n#define HOST "/usr"\n')
+    decoder = src/'libavcodec/magicyuv.c'
+    decoder.parent.mkdir()
+    for copies in (0, 2):
+        decoder.write_text(thirdparty.FFMPEG_MAGICYUV[0] * copies)
+        with pytest.raises(SystemExit, match='unexpected libavcodec/magicyuv.c'):
+            thirdparty.build_ffmpeg(src, pathlib.Path('/stage'), env, log)
+    assert not calls
+    decoder.write_text(thirdparty.FFMPEG_MAGICYUV[0])
     thirdparty.build_ffmpeg(src, pathlib.Path('/stage'), env, log)
+    assert decoder.read_text() == thirdparty.FFMPEG_MAGICYUV[1]
     assert (src/'config.h').read_text() == ('#define FFMPEG_CONFIGURATION "--cross-prefix=/q2-thirdparty/toolchain/bin/x-"\n'
                                             '#define HOST "/usr"\n')
     conf, make, install = calls
@@ -706,6 +715,24 @@ def test_ffmpeg(env, calls, cache, tmp_path):
     assert conf[1:] == (src, dict(env.vars, PKG_CONFIG_LIBDIR='/dep/openssl/usr/lib/pkgconfig', PKG_CONFIG_SYSROOT_DIR='/dep/openssl'), log)
     assert make == (['make', '-j7'], src, env.vars, log)
     assert install == (['make', 'install', 'DESTDIR=/stage'], src, env.vars, log)
+
+
+def test_ffmpeg_magicyuv_slices(tmp_path):
+    """The edit itself: with chroma of half the lines, a slice has an even number of them; with chroma of every line, any."""
+    source = """
+enum { AV_LOG_ERROR, AVERROR_INVALIDDATA = -1 };
+#define av_log(...) ((void)0)
+#define bytestream2_skip(...) ((void)0)
+int slices(int height, int shift) {
+    struct { int slice_height, vshift[4]; } picture = { height, { 0, shift, shift } }, *s = &picture;
+%s    return s->slice_height;
+}
+""" % thirdparty.FFMPEG_MAGICYUV[1]
+    so = tmp_path/'magicyuv.so'
+    subprocess.run(['clang', '-shared', '-fPIC', '-x', 'c', '-', '-o', so], input=source, text=True, check=True)
+    slices = ctypes.CDLL(str(so)).slices
+    assert [slices(n, 1) for n in range(1, 7)] == [-1, 2, -1, 4, -1, 6]
+    assert [slices(n, 0) for n in range(1, 7)] == [1, 2, 3, 4, 5, 6]
 
 
 # A busybox tree in miniature: modprobe-small builds insmod and depmod as well, so with stock's set (ar, insmod,

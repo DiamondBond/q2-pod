@@ -97,7 +97,7 @@ Shanling had changed libjpeg 7, and those changes are gone. `jpeg_start_decompre
 
 ### FFmpeg
 
-4.2.11, the last 4.2 point release, with stock's configuration (`FFMPEG_CONFIG`, buildroot's). A 4.2 point release keeps every library's version (libavcodec 58.54.100 and the rest), so their exports match. In the rootfs only `/usr/bin/ffmpeg` and the FFmpeg libraries themselves use them; the payload runs `/usr/bin/ffmpeg` to decode cover art, playlist mosaics, the boot logo and chapters, and a card app may link the libraries.
+4.2.11, the last 4.2 point release, with stock's configuration (`FFMPEG_CONFIG`, buildroot's). A 4.2 point release keeps every library's version (libavcodec 58.54.100 and the rest), so their exports match. The recipe adds one later fix that the 4.2 branch never got (`FFMPEG_MAGICYUV`, CVE-2026-8461): a MagicYUV picture's slices are whole lines of its chroma planes. In the rootfs only `/usr/bin/ffmpeg` and the FFmpeg libraries themselves use them; the payload runs `/usr/bin/ffmpeg` to decode cover art, playlist mosaics, the boot logo and chapters, and a card app may link the libraries.
 
 ## Not replaced
 
