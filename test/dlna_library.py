@@ -15,7 +15,7 @@ STOCK = '--stock' in sys.argv
 # The library exports only parseDmrMetaData of these: the rest are found by their place from it. A case is a letter, a length
 # and its text; each answer is a line of hex fields, as the library writes to the same output.
 DRIVER = r'''
-int printf(const char *, ...); int fflush(void *); void *malloc(unsigned); int open(const char *, int, ...); int read(int, void *, unsigned);
+int printf(const char *, ...); int sprintf(char *, const char *, ...); int fflush(void *); void *malloc(unsigned); int open(const char *, int, ...); int read(int, void *, unsigned);
 int parseDmrMetaData(int, const char *, char *, char *, char *, char *, char *, char *);
 struct str { char *p; unsigned n; char s[16]; };  // libstdc++'s std::string
 struct track { struct str text[9]; int hq, sq; };
@@ -81,6 +81,73 @@ static void text(const char *s) {
     while (s[n]) n++;
     hex(s, n);
 }
+static struct str string(char *p, unsigned n);
+static int now = 1000000;
+int time(int *t) { return t ? *t = now : now; }
+static char *asked[6], granted[64];  // a SUBSCRIBE's headers, and the time the answer gives it
+static int subscribing(void *connection, int kind, int (*each)(void *, int, char *, char *), void *request) {
+    static char *names[] = { "HOST", "NT", "CALLBACK", "TIMEOUT", "SID" };
+    if (kind == 1) for (int i = 0; i < 5; i++) if (asked[i]) each(request, kind, names[i], asked[i]);
+    return 1;
+}
+static int answered(void *response, const char *name, const char *value) {
+    if (name[0] == 'T' && name[1] == 'I') for (int i = 0; i < 63 && (granted[i] = value[i]); i++);
+    return 1;
+}
+static int none(void) { return 0; }
+static void *subscriber(void) {  // 192.0.2.9
+    static unsigned char address[128] = { 2, 0, 0, 0, 192, 0, 2, 9 };
+    static void *at = address;
+    return &at;
+}
+// A SUBSCRIBE to a service of the Q2's: how it is answered. Its reader is given the request as answer_to_connection made it.
+static int subscribe(char *base, char *path, char *time, char *sid) {
+    unsigned no = 0;
+    void *transaction = 0;
+    asked[0] = "192.0.2.7:49152", asked[1] = sid ? 0 : "upnp:event", asked[2] = sid ? 0 : "<http://192.0.2.9:49152/cb>", asked[3] = time, asked[4] = sid;
+    granted[0] = 0;
+    FN(0x15279c, int, void *, void *, char *, char *, char *, char *, unsigned *, void **)(0, 0, path, "SUBSCRIBE", "HTTP/1.1", 0, &no, &transaction);
+    FN((sid ? 0x1826a4 : 0x180784), void, void *)(transaction);
+    return ((int *)transaction)[0x104 / 4];
+}
+static char says[96];  // how many subscriptions the first service has then, and the time the last was given
+// Subscriptions of 1,800 s, the seconds after them, more of 300 s, seconds again, then one with the TIMEOUT that follows: how that one is answered
+static int subscriptions(char *base, char *p) {
+    int *before = (int *)p, renew = before[4];
+    unsigned device[0x300 / 4] = { 1, (unsigned)none }, *service[2], *list = device + 0x278 / 4;
+    unsigned char address[2][0x84] = { { 1, 0, 0, 0, 2, 0, 0, 0, 192, 0, 2, 7 }, { 1, 0, 0, 0, 2, 0, 0, 0, 255, 255, 255, 0 } };
+    void *addresses[2] = { address[0], address[1] }, *face[0x80 / 4] = { 0 }, *faces[1] = { face };
+    face[0x50 / 4] = addresses, face[0x54 / 4] = face[0x58 / 4] = addresses + 1, face[0x5c / 4] = addresses + 1, face[0x60 / 4] = face[0x64 / 4] = addresses + 2;
+    ((void **)(base + 0x2bef2c))[0] = faces, ((void **)(base + 0x2bef2c))[1] = ((void **)(base + 0x2bef2c))[2] = faces + 1;  // the Q2's own network, 192.0.2.7/24
+    *(struct str *)(device + 0x174 / 4) = string("Q2", 2), device[0x284 / 4] = device[0x288 / 4] = -1, list[2] = 2;
+    for (int i = 0; i < 2; i++) {  // its services: std::list nodes
+        unsigned *node = service[i] = malloc(0x100);
+        for (int k = 0; k < 64; k++) node[k] = 0;
+        for (int k = 0; k < 6; k++) *(struct str *)(node + 2 + 6 * k) = string(i ? "/b" : "/a", 2);
+        node[0x98 / 4] = 1, node[0xa0 / 4] = node[0xa4 / 4] = (unsigned)(node + 0xa0 / 4);
+    }
+    list[0] = list[1] = (unsigned)service[0], service[0][0] = service[0][1] = (unsigned)service[1], service[1][0] = service[1][1] = (unsigned)list;
+    list[1] = (unsigned)service[1], service[0][1] = (unsigned)list, service[1][1] = (unsigned)service[0];
+    *(void **)(base + 0x2befb4) = device, *(void **)(base + 0x2b997c) = subscribing, *(void **)(base + 0x2b9980) = subscriber, *(void **)(base + 0x2b998c) = answered;
+    int refused = 0;
+    for (int half = 0; half < 2; half++) {
+        for (int k = 0; k < before[2 * half]; k++) {
+            refused += subscribe(base, "/a", half ? "Second-300" : "Second-1800", 0) != 200;
+            ((unsigned *)service[0][0xa4 / 4])[0x28 / 4] = 1;  // as its first event leaves it
+        }
+        now += before[2 * half + 1];
+    }
+    char *sid = 0, *time = p[20] ? p + 20 : 0;
+    if (renew) {  // the last one made, by the name it was given
+        unsigned *last = (unsigned *)service[0][0xa4 / 4];
+        sid = *(char **)((char *)last + 8);
+    }
+    int status = subscribe(base, renew == 2 ? "/b" : "/a", time, renew == 1 ? sid : 0);
+    *(void **)(base + 0x2befb4) = 0;
+    for (int i = 0; i < 3; i++) ((void **)(base + 0x2bef2c))[i] = 0;
+    sprintf(says, "%u, %s", service[0][0x9c / 4], refused ? "refused before" : granted);
+    return status;
+}
 static struct str string(char *p, unsigned n) { return (struct str){ p, n, { 0 } }; }
 static int looked;
 int strcmp(const char *, const char *);
@@ -128,6 +195,10 @@ int main(int argc, char **argv) {
         char *p = malloc(n + 1);
         for (unsigned k = 0; k < n;) k += read(fd, p + k, n - k);
         p[n] = 0;
+        if (head[0] == 'G') {
+            printf("\n=G,%d", subscriptions(base, p)), text(says), printf(";\n"), fflush(0);
+            continue;
+        }
         struct str s = string(p, n);
         count = live = 0;
         printf("\n=%c", head[0]);
@@ -269,6 +340,16 @@ def cases():
     yield 'clients at once', 'C', b'', ('64',)
     song = ('Lied & Sång 歌', 'Künstler', 'Album', 'http://192.0.2.1/a.jpg')
     full, bare, none = didl(f'<item id="1">{TAGS}{RES}</item>'), didl(f'<item id="1">{TAGS}</item>'), ('-1', *[''] * 6)
+    G = lambda name, first, wait, more, after, time, *want, what=0: (f'subscription, {name}', 'G', struct.pack('<5i', first, wait, more, after, what) + time.encode(), want)
+    yield G('the 64th', 63, 0, 0, 0, 'Second-1800', '200', '64, Second-1800')
+    yield G('the 65th', 64, 0, 0, 0, 'Second-1800', '500', '64, ')
+    yield G('the first of another service', 64, 0, 0, 0, 'Second-1800', '200', '64, Second-1800', what=2)
+    yield G('64 whose time is over', 64, 1801, 0, 0, 'Second-1800', '200', '1, Second-1800')
+    yield G('32 over, 32 not', 32, 1600, 32, 250, 'Second-1800', '200', '33, Second-1800')
+    yield G('32 not over, 32 over', 32, 0, 32, 400, 'Second-1800', '200', '33, Second-1800')
+    for time, want in ('infinite', 1801), ('Second-infinite', 1801), ('Second--5', 1801), ('Second-7200', 1801), ('Second-2147483647', 1801), ('', 1801), ('Second-300', 300), ('Second-1801', 1801):
+        yield G(f'time {time!r}', 0, 0, 0, 0, time, '200', f'1, Second-{want}')
+        yield G(f'renewed for {time!r}', 1, 0, 0, 0, time, '200', f'1, Second-{want}', what=1)
     for kind in '01':
         yield f'metadata {kind}', kind, full.encode(), ('1', *song, *(('', '') if kind == '0' else ('', '0:03:20')))
         yield f'metadata {kind}, no res', kind, bare.encode(), ('1', *song, '', '')

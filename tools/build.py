@@ -3588,6 +3588,27 @@ DLNA_REQUESTS = (
     (0xf1338, 0x8c430010, 0x10600009),  # lw $v1, 0x10($v0) -> beqz $v1, 0xf1360
     (0xf1390, 0x8fc20044, 0x8c430010),  # lw $v0, 0x44($fp) -> lw $v1, 0x10($v0)
     (0xf1394, 0x8c430010, 0x10600009),  # lw $v1, 0x10($v0) -> beqz $v1, 0xf13bc
+    # npupnp's gena_process_subscription_request: a service has 64 subscriptions at most, and those whose time is over go first. Stock had no limit, and
+    # removed one only as the service sent an event, which two of the four never do. The room is a loop over a list just made empty
+    (0x180a9c, 0x8fb001b4, 0x8fb001d0),  # lw $s0, 0x1b4($sp) -> lw $s0, 0x1d0($sp): the service
+    (0x180aa0, 0x8fb701b8, 0x26060098),  # lw $s7, 0x1b8($sp) -> addiu $a2, $s0, 0x98: its list, before the first
+    (0x180aa4, 0x1217000c, 0x8f9988c4),  # beq $s0, $s7, 0x180ad8 -> lw $t9, -0x773c($gp): GetNextSubscription, which removes those on the way to one that lasts
+    (0x180aa8, 0x27a201c4, 0x02002825),  # addiu $v0, $sp, 0x1c4 -> move $a1, $s0
+    (0x180aac, 0x0200a825, 0x00003825),  # move $s5, $s0 -> move $a3, $zero
+    (0x180ab0, 0x8ea40000, 0x0411135f),  # lw $a0, 0($s5) -> bal 0x185830
+    (0x180ab4, 0x26a20008, 0x27a401c4),  # addiu $v0, $s5, 8 -> addiu $a0, $sp, 0x1c4: where it puts that one
+    (0x180ab8, 0x108202d6, 0x8fbc0018),  # beq $a0, $v0, 0x181614 -> lw $gp, 0x18($sp)
+    (0x180abc, 0x8f99bf38, 0x8fa601c4),  # lw $t9, -0x40c8($gp) -> lw $a2, 0x1c4($sp)
+    (0x180ac0, 0x0320f809, 0x26020098),  # jalr $t9 -> addiu $v0, $s0, 0x98
+    (0x180ac4, 0x26b50018, 0x14c2fff7),  # addiu $s5, $s5, 0x18 -> bne $a2, $v0, 0x180aa4: up to the list's end
+    (0x180ac8, 0x16f5fff9, 0x8e020094),  # bne $s7, $s5, 0x180ab0 -> lw $v0, 0x94($s0): how many are left
+    (0x180acc, 0x8fbc0018, 0x28420040),  # lw $gp, 0x18($sp) -> slti $v0, $v0, 64
+    (0x180ad0, 0xafb001b8, 0x10400122),  # sw $s0, 0x1b8($sp) -> beqz $v0, 0x180f5c: stock's own answer 500
+    # ... and each lasts 1,801 seconds at most, as one that gives no time does: "infinite" and a negative time had no end
+    (0x1812c4, 0x8c630288, 0x24030709),  # lw $v1, 0x288($v1) -> addiu $v1, $zero, 1801
+    (0x1815c0, 0x0062202a, 0x0062202b),  # slt $a0, $v1, $v0 -> sltu $a0, $v1, $v0
+    (0x18295c, 0x8c640288, 0x24040709),  # lw $a0, 0x288($v1) -> addiu $a0, $zero, 1801: a renewal
+    (0x182aa0, 0x0086302a, 0x0086302b),  # slt $a2, $a0, $a2 -> sltu $a2, $a0, $a2
 )
 
 def patch_dlna(raw):
