@@ -349,6 +349,9 @@ def check_waits(stock, patched):
         assert opening(stock, *states) == opening(patched, *states) == (True, len(states) - 1, False)
     for states, waits in ((1, 0), 1), ((0, 1, 1, 0), 3), ((0,), 2500), ((1,), 2500):  # a failed set-up, and an encoder that never comes
         assert opening(stock, *states) is None and opening(patched, *states) == (False, waits, True)
+    late = (0,) * 2499 + (1,)  # set-up starts with one poll left
+    assert opening(patched, *late, 2) == (True, 2500, False)
+    assert opening(patched, *late, 1, 2) == (False, 2500, True)
     assert opening(stock, 0, fd=-1) is None and opening(patched, 0, fd=-1) == (False, 0, True)
     assert opening(stock, 3) == opening(patched, 3) == (False, 0, False)
     print('Bluetooth Drain and Open: neither waits for an encoder that ended or never came.')

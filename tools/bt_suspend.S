@@ -178,7 +178,7 @@ open_wait:
 13: bnez  $20, 14f
     lw    $8, 0($22)
     lw    $8, 64($8)
-    bltz  $8, 16f
+    bltz  $8, 15f
     nop
 14: jal   0x430380
     move  $4, $23
@@ -187,19 +187,19 @@ open_wait:
     jal   0x430670
     move  $4, $23
     lw    $8, 52($22)
-    bne   $8, $20, 15f
+    sltiu $9, $8, 2
+    beqz  $9, 16f
     addiu $16, $16, -1
+    sltu  $9, $8, $20       /* 1 to 0: set-up failed */
+    bnez  $9, 15f
+    move  $20, $8           /* 0 to 1: keep the time left for the same Open */
     bnez  $16, 13b
     nop
-    b     16f
-    nop
-15: beqz  $8, 16f
-    nop
-    j     0x40db60          /* stock looks at the state again */
-    addiu $16, $sp, 32      /* as it was */
-16: jal   0x430380
+15: jal   0x430380
     move  $4, $23
     jal   0x40c5e8          /* ba_transport_release: nothing if already closed */
     lw    $4, 0($22)
     j     0x40dcf8          /* stock's answer to a transport it can't acquire */
     addiu $16, $sp, 32
+16: j     0x40db60          /* stock looks at the state again */
+    addiu $16, $sp, 32      /* as it was */
