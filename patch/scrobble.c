@@ -199,14 +199,19 @@ void *read_all(const char *path, unsigned max, unsigned *size) {
     return p;
 }
 
-/* path's first bytes, at most max, as read_all's (a file longer than max is no failure). */
+/* path's first bytes, at most max, as read_all's (a file longer than max is no failure, one that
+ * reads short of them is). */
 static char *read_head(const char *path, unsigned max, unsigned *size) {
     void *f = fopen(path, "rb");
     long n = f && !fseek(f, 0, 2) ? ftell(f) : -1;
     unsigned want = (unsigned long)n > max ? max : (unsigned)n;
     char *p = n >= 0 && !fseek(f, 0, 0) ? calloc(1, want + 1) : 0;
-    *size = p ? (unsigned)fread(p, 1, want, f) : 0;
+    if (p && fread(p, 1, want, f) != want) {
+        free(p);
+        p = 0;
+    }
     if (f) fclose(f);
+    *size = p ? want : 0;
     return p;
 }
 
@@ -660,7 +665,8 @@ static void *worker(void *unused) {
         pthread_mutex_lock(up.lock);
         size = 0;
         char *log = away ? 0 : read_head(upload_log->file, LOG_HEAD, &size);
-        if (away) ok = 0;
+        /* a log that can't be read is no empty one: its listens wait for the next try */
+        if (away || (!log && !card_absent(upload_log->file))) ok = 0;
         pthread_mutex_unlock(up.lock);
         for (unsigned at = 0; ok && log;) {
             int n = 0;
