@@ -2345,6 +2345,8 @@ def validate_assets(directory):
     check_flac_parser(old, new)
     check_dsd(new, ps)
     check_packets(old, new)
+    from player_streams import check_web
+    check_web(old, new, ps)
     differ = [i for i in range(0x3e40, 0x485250) if old[i] != new[i]]
     assert set(differ) <= {*range(off, off+4), *(i for g in gates for i in range(g, g+4))} and not any(new[off:off+4])
     assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in words] == [p for _, _, p in words]
