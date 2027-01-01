@@ -624,6 +624,10 @@ LINK_LOSS = ((0x2071c, 0x8f85820c, 0x8f99820c),  # lw $a1, -0x7df4($gp) -> lw $t
              (0x1aca0, 0x00000000, 0x13200005),  # nop -> beqz $t9, 0x1acb8
              (0x1ad7c, 0x1000ffc6, 0x1000ffc7),  # b 0x1ac98 -> b 0x1ac9c
              (0x1ada8, 0x1000ffbb, 0x1000ffbc))  # b 0x1ac98 -> b 0x1ac9c
+# The names of a phone's player and of its folders, which go out on D-Bus as a song's text does: both are copied by text8 (patch/btposition.c).
+PHONE_NAMES = ((0x37fe8, 0x8f998188, 0x27992ce0),  # lw $t9, -0x7e78($gp) -> addiu $t9, $gp, 0x2ce0: avrcp_set_browsed_player_rsp's util_memdup
+               (0x42db0, 0x14400015, 0x240500fe),  # bnez $v0, 0x42e08 -> addiu $a1, $zero, 254: media_player_set_name without its debug line, for the longest name
+               (0x42db8, 0x8f9994cc, 0x27992ce0))  # lw $t9, -0x6b34($gp) -> addiu $t9, $gp, 0x2ce0: its g_strdup
 # A device's GATT services while they are being read: one that a later answer overlaps or repeats was freed and stayed in the list of those
 # still to read, or was in it twice, and was used and freed again at the end (docs/internals.md#bluetooth-services).
 SERVICE_LIST = ((0xd9c84, 0x14400021, 0x10000021),  # bnez $v0, 0xd9d0c -> b 0xd9d0c: gatt_db_service_destroy tells of every service, not only of active ones
@@ -3248,7 +3252,7 @@ def patch_avrcp(out, daemon):
     check(0 < len(code) <= end - start, 'GetItemAttributes outgrew its handler')
     data = bytearray(daemon)
     data[start:start + len(code)] = code
-    for edits, name in ((CODEC_RECORD, 'stored codec record'), (LINK_LOSS, 'link loss during setup'), (REPLY_SIZES, 'service reply size'), (SERVICE_LIST, 'service list')):
+    for edits, name in ((CODEC_RECORD, 'stored codec record'), (LINK_LOSS, 'link loss during setup'), (REPLY_SIZES, 'service reply size'), (PHONE_NAMES, 'names from a phone'), (SERVICE_LIST, 'service list')):
         for at, old, new in edits:
             patch_word(data, at, old, new, name)
     def jump(pc, dest, op=0x10000000):
