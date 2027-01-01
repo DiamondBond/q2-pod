@@ -1023,8 +1023,11 @@ static void commit(unsigned next, int replay) {
     }
     s.seen[next] = 1;
     /* Shuffle can draw the same entry on both sides of a round boundary. As with the
-     * Shuffle button, Previous goes to the preceding distinct entry. */
-    if (!s.shuffle || s.repeat != 5 || s.n == 1 || !s.hn || s.history[s.hn - 1] != next)
+     * Shuffle button, Previous goes to the preceding distinct entry. So does it once the playing
+     * last row is deleted: stock starts the row before, which often played just before it. */
+    int gone = (unsigned)M(MCL_POS) >= s.n;
+    if ((!gone && (!s.shuffle || s.repeat != 5 || s.n == 1)) || !s.hn ||
+        s.history[s.hn - 1] != next)
         history(next);
     place_changed();
 }
