@@ -2310,6 +2310,11 @@ def validate_assets(directory):
     # The entry's lui and addiu of main, now guarded_main's, whose object is one that has the stack guard.
     from peq import MAIN_HI, MAIN_LO
     gates += [fileoff(old, a) for a, _ in (MAIN_HI, MAIN_LO)]
+    from peq import AUDIO_LIMITS
+    gates += [fileoff(old, a) for a, _, _ in AUDIO_LIMITS]
+    assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in AUDIO_LIMITS] == [v for _, _, v in AUDIO_LIMITS]
+    from player_streams import check_shapes
+    check_shapes(old, new)
     hi, lo = (struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _ in (MAIN_HI, MAIN_LO))
     from peq import MP4_TABLES
     gates += [fileoff(old, a) for a, _, _ in MP4_TABLES]

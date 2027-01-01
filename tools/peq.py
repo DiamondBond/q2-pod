@@ -54,6 +54,18 @@ ADDRESSES = ((0x8a4a9c, 0x008a8bc0, 0x008a9590),  # MMS -> the second http entry
              (0x8a95ac, 0x008a953c, 0),           # the second's: pnm, mms, mmsu, mmst, rtsp
              (0x8a66c4, 0x008a5cb4, 0x008a0684),  # FFmpeg's: ffmpeg, rtmp, rtsp, https -> https
              (0x8a66c8, 0x008a669c, 0))
+# init_audio_codec takes a song's channels, sample size and rate, and refused only a product too large for 32 bits. When one sample of
+# every channel is larger than the output buffer, the decode loop asks for 0 bytes for ever (docs/internals.md#a-songs-shape).
+AUDIO_LIMITS = ((0x47f860, 0x10400030, 0xae03000c),  # beqz $v0, 0x47f924 -> sw $v1, 0xc($s0): init_audio_codec
+                (0x47f864, 0xae03000c, 0x2449ffff),  # sw $v1, 0xc($s0) -> addiu $t1, $v0, -1
+                (0x47f868, 0x8e03003c, 0x2d290008),  # lw $v1, 0x3c($s0) -> sltiu $t1, $t1, 8: 1 to 8 channels
+                (0x47f86c, 0x1060002e, 0x8e060040),  # beqz $v1, 0x47f928 -> lw $a2, 0x40($s0)
+                (0x47f870, 0x3c06008a, 0x2cc70009),  # lui $a2, 0x8a -> sltiu $a3, $a2, 9: up to 8 bytes a sample
+                (0x47f874, 0x0440003b, 0x01274824),  # bltz $v0, 0x47f964 -> and $t1, $t1, $a3
+                (0x47f878, 0x3c06008a, 0x11200039),  # lui $a2, 0x8a -> beqz $t1, 0x47f960: stock's way out for a sum too large
+                (0x47f87c, 0x0460003a, 0x8e03003c),  # bltz $v1, 0x47f968 -> lw $v1, 0x3c($s0)
+                (0x47f880, 0x24050002, 0x18600037),  # addiu $a1, $zero, 0x2 -> blez $v1, 0x47f960: the rate
+                (0x575b3c, 0x12a20123, 0))  # beq $s5, $v0, 0x575fcc -> nop: libavformat's WAV reader: no pictures (SMV0): the chunk is skipped as any other
 # The audio demuxer's seek slot (demuxer_desc_audio at 0x8a1230) holds demux_audio_seek; see docs/internals.md.
 SEEK_SLOT, STOCK_SEEK = 0x8a125c, 0x48dd5c
 # demux_audio_open's calls to the ID3v2 frame walker (0x48f260) that feeds ReplayGain; see docs/internals.md.
@@ -590,6 +602,8 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
     data[off:off+4] = struct.pack('<I', ps['peq_open'])
     patch_word(data, VBR_SCAN, 0x144008a8, 0, 'VBR scan')  # bnez $v0, 0x492990 -> nop
     patch_word(data, *PAUSE_WAIT, jal(ps['hci_pause_wait']), 'pause loop waits for a command')
+    for a, s, v in AUDIO_LIMITS:
+        patch_word(data, a, s, v, 'a song of a possible shape')
     patch_word(data, *CMD_DONE, jal(ps['hci_command']), 'a command wakes the idle and pause loops')
     patch_word(data, *IDLE_WAIT, jal(ps['hci_idle_wait']), 'idle loop waits on the play flag')
     for site, value in ((MAIN_HI, 0x3c040000 | ps['guarded_main'] + 0x8000 >> 16), (MAIN_LO, 0x24840000 | ps['guarded_main'] & 0xffff)):

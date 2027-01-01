@@ -226,6 +226,15 @@ def setup():
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', f'anoisesrc=d={LONG_SECONDS}:c=pink:r={RATE}:seed={seed}:a=0.4',
                         '-ac', '2', '-c:a', 'pcm_s16le', aud/f'{name}.wav'], check=True)
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', aud/f'{name}.wav', '-c:a', 'flac', aud/f'{name}.flac'], check=True)
+    # WAV headers no sound card has: 16384 channels, and samples of 65304 bits. And a WAV that FFmpeg reads (RF64), with a chunk of pictures of no size
+    for name, channels, bits in (('channels.wav', 0x4000, 8), ('bits.wav', 2, 0xff18)):
+        (aud/name).write_bytes(b'RIFF' + struct.pack('<I', 100036) + b'WAVEfmt ' + struct.pack('<IHHIIHH', 16, 1, channels, RATE, RATE * 4, 4, bits) + b'data' +
+                               struct.pack('<I', 100000) + bytes(100000))
+    pictures = b'SMV00200' + bytes(4) + b'\1\0\0\5\0\0' + bytes(6) + b'\xff\xff\xff' + bytes(200)
+    tone = b''.join(struct.pack('<2h', i * 97 % 20000 - 10000, i * 31 % 20000 - 10000) for i in range(RATE))
+    for name, more in ('rf64', b''), ('smv', pictures):
+        (aud/f'{name}.wav').write_bytes(b'RF64' + b'\xff' * 4 + b'WAVEds64' + struct.pack('<IQQQI', 28, 72 + len(tone) + len(more), len(tone), RATE, 0) +
+                                        b'fmt ' + struct.pack('<IHHIIHH', 16, 1, 2, RATE, RATE * 4, 4, 16) + b'data' + b'\xff' * 4 + tone + more)
     # DSD: a DSF whose header states half its samples
     def dsf(name, samples, head=28):
         body = random.Random(3).randbytes(4096 * 2 * 690)  # 5 s
@@ -964,6 +973,10 @@ if __name__ == '__main__':
     check(len(whole) > N * 4 and damaged('parts.m4a').pcm == whole, 'an MP4 in fragments sounds as a whole one')
     exit_apart()
     metadata_cut()
+    damaged('channels.wav')
+    damaged('bits.wav')
+    plain = damaged('rf64.wav').pcm
+    check(len(plain) == RATE * 4 and plain == damaged('smv.wav').pcm, 'a WAV with pictures sounds as without them')
     for name, other in ('hls.m4a', 'a.flac'), ('idx.m4a', 'idx.sub'):
         check(not damaged(name).opened(other), f'{name}: {other} beside it never opened')
     music_info_no_stream()
