@@ -256,7 +256,8 @@ def test_a_broken_file_of_empty_pages_is_given_up_at_the_page_limit(fw):
     page = b'OggS\0' + bytes(22)  # no lacing values: no packet ends in it
     whole = opus(b'TITLE=x', BIG)
     first = len(ogg([OPUS_HEAD]))
-    for empty, found in (0x10000 - 100, 1), (0x10000, 0):  # OGG_PAGES_MAX, which counts the comments' pages too
+    room = 0x10000 - whole.count(b'OggS')  # OGG_PAGES_MAX counts the comments' pages too
+    for empty, found in (room, 1), (room + 1, 0):
         big, t = read(fw, whole[:first] + page * empty + whole[first:])
         assert (big, t.kind, text(t, TITLE)) == (found, found, 'x' * found)
 
@@ -399,9 +400,8 @@ def test_the_library_scan_leaves_a_header_taglib_would_find_no_tag_in(fw):
 
 def test_the_library_scan_leaves_a_header_under_the_cap_to_stock(fw):
     given = fixer(fw)
-    Files(fw, {'/mnt/mmc/a.opus': opus(b'TITLE=x')})
-    info = block(fw, size=INFO)
-    fw.fn('ringnav_music_info', C.c_int, C.c_int, C.c_void_p, C.c_char_p)(1, info, b'/mnt/mmc/a.opus')
+    fw.mock('stock_music_info_trampoline', lambda *_: 1)
+    music_info(fw, opus(b'TITLE=x'))
     assert given == [] and len(fw.calls('stock_music_info_trampoline')) == 1
 
 
