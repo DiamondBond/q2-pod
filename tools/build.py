@@ -807,6 +807,9 @@ DISC_ROWS = ((0x4a8edc, 'albuminfo_row', 'ringnav_album_row'), (0x53c7c4, 'songl
 # table_client's load loop: its on_load_data jalr becomes jal ringnav_table_load, which calls it and
 # then re-picks the row's faces for the text it bound (the load is lw t9, TABLE_LOAD_DATA(s4) at -0x14).
 TABLE_LOAD_CALL = 0x5e0d5c
+# stb_image's stbi__process_marker: its bals of stbi__build_huffman(table, counts), a DC table's and an AC one's: coverflow_art.c's, which
+# refuses a table of more codes than its 256 places.
+JPEG_TABLE_CALLS = (0x690fa0, 0x690fd8)
 # Folder row names are text, not printf formats ("99% Invisible" crashes stock's formatter).
 # tk_strncpy writes its terminator at n, so reserve the last byte of the 512-byte buffer.
 FOLDER_NAME = ((0x5367b0, 0x24050200, 0x240601ff),  # a2 = 511
@@ -2598,6 +2601,7 @@ FUNCTIONS = {
  'font_manager': ('font_manager_t *', 'void'),
  'font_manager_get_font': ('font_t *', 'font_manager_t *, const char *, unsigned'),  # (manager, a face's name, px): loaded once
  'font_stb_create': ('font_t *', 'const char *, const void *'),  # (name, the TTF's bytes, kept): 0x68cdd4 makes it non-mono
+ 'stbi_build_huffman': ('int', 'void *, const int *'),  # (a table, its 16 counts): 0 a bad one (coverflow_art.c)
  'stbtt_FindGlyphIndex': ('int', 'const void *, int'),  # (a face's stbtt_fontinfo, STB_INFO; a character): its glyph, 0 none (theme_fonts.c)
  'canvas_fill_rounded_rect': ('int', 'canvas_t *, const void *, const void *, const void *, unsigned'),
  'canvas_stroke_rounded_rect': ('int', 'canvas_t *, const void *, const void *, const void *, unsigned, unsigned'),
@@ -2960,6 +2964,7 @@ PRIVATE_FUNCTIONS = {
     'lcd_mem_get_line_length': 0x6a9100,
     'glyph_pixel_bgra8888': 0x6a9be4,
     'blend_pixel_bgra8888': 0x6c90f0,
+    "stbi_build_huffman": 0x68ecfc,  # stb_image's, static: a JPEG table from its 16 counts, 0 a bad one (JPEG_TABLE_CALLS)
     "stbtt_FindGlyphIndex": 0x688144,  # stb_truetype's, static: font_stb's get_glyph (0x68c054) calls it at 0x68c140
     # Smart Wi-Fi's held stock actions (smart_wifi.c smart_hold)
     "stream_row": HOOKS['stream_row'][0],  # Streaming's Tidal row: atoi of the button's name
@@ -3149,6 +3154,7 @@ def compile_payload(out):  # pragma: no mutate block
         '--undefined=ringnav_dmr_track',
         '--undefined=coverflow_player_cover', '--undefined=coverflow_grid_cover', '--undefined=coverflow_album_cover', '--undefined=coverflow_folder_cover', '--undefined=headset_bt_init',
         '--undefined=headset_status_register', '--undefined=headset_bt_autolink', '--undefined=headset_bt_service', '--undefined=headset_bt_receive', '--undefined=headset_pair_prompt', '--undefined=headset_pair_code', '--undefined=btmeta_refresh', '--undefined=ringnav_scan_subfolder', *[f'--undefined={guard[2]}' for guard in PNG_GUARDS],
+        '--undefined=ringnav_jpeg_table',
         '--undefined=ringnav_transfer_open',
         '--undefined=ringnav_airplay_start',
         *[f'--undefined={name}' for *_, name in WIFI_NAME_CALLS],
@@ -4889,6 +4895,8 @@ def patch_demo(raw_demo, ps, syms, lw):  # pragma: no mutate block
     check(word(raw_demo, syms['dmrStartService'] + 36) == 0x24020001, 'DLNA start must return 1')
     struct.pack_into('<4I', patched, fileoff(raw_demo, start), branch(0x10400000, start, idle),
                      lw['dmrStartService'], 0x0320f809, 0x02002025)
+    for site in JPEG_TABLE_CALLS:
+        patch_word(patched, site, branch(0x04110000, site, PRIVATE_FUNCTIONS['stbi_build_huffman']), jal(ps['ringnav_jpeg_table']), "a JPEG's table of at most 256 codes")
     for site, stock, name in ((QPLAY_INSERT, 'dmrRenderQplayQueueInsert', 'ringnav_qplay_insert'), (QPLAY_REMOVE, 'dmrRenderQplayQueueRemoveRange', 'ringnav_qplay_remove')):
         patch_word(patched, site, branch(0x04110000, site, syms[stock]), jal(ps[name]), "QPlay: a place in the queue as it is")
     patch_word(patched, QPLAY_TRACK, 0x0320f809, jal(ps['ringnav_dmr_track']), "QPlay: a listed track's texts are freed")
