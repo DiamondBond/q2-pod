@@ -77,7 +77,7 @@ def test_validate_runs_every_suite(tmp_path, scripts, monkeypatch):
     s = str(d)
     assert names == [('peq.py', []), ('build.py', ['--build', s]), ('patch.py', [s]), ('playback.py', [s]), ('m4b.py', [s]),
                      ('ldac.py', [s]), ('id3.py', [s]), ('taglib_id3.py', [s]), ('headset_io.py', [s]), ('bluealsa.py', [s]),
-                     ('dlna_library.py', [s]), ('coverflow.py', []),
+                     ('dlna_library.py', [s]), ('demo_start.py', [s]), ('coverflow.py', []),
                      ('mp3.py', []), ('mp3_gapless.py', []), ('mp3_gapless_player.py', [s]), ('player_seam.py', [s]), ('bt_resample.py', [s]),
                      ('xfade_player.py', [s]), ('hci_natural.py', [s]), ('hci_ao.py', [s]), ('hci_wait.py', [s]), ('hci_http.py', [s]), ('remote.py', []),
                      ('thirdparty.py', [s])]
@@ -89,7 +89,7 @@ def test_validate_names_the_suites_that_fail(tmp_path, scripts):
     scripts.failing = ('patch', 'remote')
     with pytest.raises(ValueError, match=r'^Failed: test/patch\.py, test/remote\.py$'):
         release.validate(built(tmp_path/'b'))
-    assert len(scripts) == 24  # all were started, and waited for, before any failure was reported
+    assert len(scripts) == 25  # all were started, and waited for, before any failure was reported
 
 
 @pytest.mark.parametrize('field,value,message', [
