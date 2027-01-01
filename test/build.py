@@ -1893,6 +1893,8 @@ def validate_assets(directory):
     assert kana == t9
     upper = next(n for n in walk(t9) if n[2].get('name') == 'upper')
     assert [n[2].get('style:normal:bg_image') for n in walk(upper) if n[2].get('name') == 'page:lower'] == ['keyboard_upper']
+    from build import FFI, data_stack
+    stacks = {path: changed.pop(path) for path in FFI}  # checked by themselves below
     patched_ui = set(UI_ASSETS)
     from build import CSTL, patch_deque, SYNCLINK_LIBRARIES, BTCTL, patch_device_list
     assert set(changed) == set(SYNCLINK_LIBRARIES) | {ui+p for p in patched_ui | set(STOCK_ROWS) | chinese} | {
@@ -1981,6 +1983,9 @@ def validate_assets(directory):
     assert new == zero_pdr(patch_deque(old), CSTL) and len(new) == len(old)
     deque_reads(old)
     deque_reads(new)
+    for path in FFI:
+        old, new = read('stock.squashfs', path), read('rootfs.squashfs', path)
+        assert stacks[path] == dict(original_sha256=sha(old), sha256=sha(new)) and new == zero_pdr(data_stack(old), path)
     old, new = read('stock.squashfs', PTHRES), read('rootfs.squashfs', PTHRES)
     assert changed[PTHRES] == dict(original_sha256=sha(old), sha256=sha(new))
     assert new == patch_pthres(old) and len(new) == len(old)
@@ -2131,6 +2136,9 @@ def validate_assets(directory):
     assert {i for i in range(len(old)) if bare[i] != new[i]} <= allowed
     assert new == zero_pdr(patch_bluealsa(old), BLUEALSA)
     assert segments(new)[-2][1][2] == BT_DROP_PAYLOAD
+    # No library makes a program's stack executable: each this build changes says its own holds no code.
+    for path in (*rebuilt, *FFI, TAG_C, CSTL, DLNA):
+        assert [p[6] for _, p in segments(read('rootfs.squashfs', path)) if p[0] == 0x6474e551] == [6], path
     # No program or library with a payload has memory that is both written and run.
     for path in ('release/bin/demo', 'usr/bin/hciplayer', BLUEALSA, BLUEALSA_APLAY, BLUETOOTHD, TAG_C):
         flags = [p[6] for _, p in segments(read('rootfs.squashfs', path)) if p[0] == 1]

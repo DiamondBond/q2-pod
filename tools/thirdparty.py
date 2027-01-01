@@ -49,7 +49,10 @@ CT_CC_GCC_EXTRA_CONFIG_ARRAY="--with-nan=2008 --with-fp-32=64 --with-mips-plt"
 TRIPLE = 'mipsel-q2-linux-gnu'
 # Stock's ABI. The stack guard: these components read what a network, a card or a song sends, and an overrun
 # of a local array then ends the program instead of returning through what it wrote (stock's glibc has it).
-ARCH = ['-EL', '-march=mips32r2', '-mabi=32', '-mhard-float', '-mfp64', '-mnan=2008', '-mabs=2008', '-fstack-protector-strong']
+# The linker's option: GCC for MIPS doesn't say that its objects need no code on the stack, and one library that
+# leaves it unsaid has ld.so make the stack executable in every program that loads it. Stock's say it.
+ARCH = ['-EL', '-march=mips32r2', '-mabi=32', '-mhard-float', '-mfp64', '-mnan=2008', '-mabs=2008', '-fstack-protector-strong',
+        '-Wl,-z,noexecstack']
 # The same bytes from the same sources: no build dates (SOURCE_DATE_EPOCH, the release's own date, is
 # read by OpenSSL's buildinf.h and busybox's banner) and no build paths in debug info or __FILE__.
 # OpenSSL's and FFmpeg's version strings would name the compiler's path, so their recipes keep it out,

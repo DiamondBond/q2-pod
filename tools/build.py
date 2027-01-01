@@ -3578,6 +3578,19 @@ def assemble(src, base, *defines):
         run('llvm-objcopy', '-O', 'binary', '-j', '.text', d/'s.elf', d/'s.bin')
         return (d/'s.bin').read_bytes(), symbols(d/'s.elf')
 
+# The stock libraries that ask for a stack that can hold code, which ld.so then gives to every thread of a program that
+# loads one (demo, bluealsa, bluetoothd). libffi's closures alone run code it writes, in memory of their own, and
+# nothing in the rootfs makes one.
+FFI = ('usr/lib/libffi.so.6.0.4', 'usr/lib/libffi.so.8.1.2')
+
+def data_stack(raw):
+    """raw with PT_GNU_STACK's flags readable and writable alone."""
+    rows = [o for o, p in segments(raw) if p[0] == 0x6474e551 and p[6] == 7]
+    check(len(rows) == 1, 'Unexpected stack header')
+    image = bytearray(raw)
+    struct.pack_into('<I', image, rows[0]+24, 6)
+    return bytes(image)
+
 CSTL = 'usr/lib/libcstl.so.2.2.0'
 
 def patch_deque(raw):
@@ -5293,6 +5306,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
                             (AIC, patch_aic_clocks, 'soc_aic.ko'),
                             (MSC, patch_msc_remove, 'soc_msc.ko'),
                             (CSTL, lambda d: zero_pdr(patch_deque(d), CSTL), 'libcstl.so.2.2.0'),
+                            *((p, lambda d, p=p: zero_pdr(data_stack(d), p), p.rsplit('/', 1)[-1]) for p in FFI),
                             (PTHRES, patch_pthres, 'pthres.so'),
                             (DLNA, patch_dlna, 'libdmr.so'),
                             (SHAIRPORT, lambda d: zero_pdr(patch_airplay_items(d), SHAIRPORT), 'shairport'),

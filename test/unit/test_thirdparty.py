@@ -361,10 +361,10 @@ def test_env_with_dependencies(env, monkeypatch):
 
 def test_every_component_is_compiled_with_the_stack_guard(env, calls):
     """By each way flags reach a compiler: CC, OpenSSL's Configure (its CFLAGS and CC are set bare) and busybox's EXTRA_CFLAGS."""
-    guard, src, stage, log = '-fstack-protector-strong', pathlib.Path('/src'), pathlib.Path('/stage'), pathlib.Path('/log')
-    assert guard in env.cc.split() and guard in env.vars['CC'].split()
+    src, stage, log = pathlib.Path('/src'), pathlib.Path('/stage'), pathlib.Path('/log')
     thirdparty.build_openssl(src, stage, env, log)
-    assert guard in calls[0][0]
+    for flag in ('-fstack-protector-strong', '-Wl,-z,noexecstack'):  # and linked with a stack that holds no code
+        assert flag in env.cc.split() and flag in env.vars['CC'].split() and flag in calls[0][0]
 
 
 def test_env_without_dependencies_hides_the_hosts_pkg_config(monkeypatch):
