@@ -2,6 +2,7 @@
 Not test_peq.py: test/fw has one, and neither folder is a package, so pytest can't collect both."""
 import build
 import peq
+import pytest
 
 
 def test_function_macros_call_each_stock_function_at_its_address():
@@ -10,6 +11,22 @@ def test_function_macros_call_each_stock_function_at_its_address():
     assert got == ['#define _create_vector ((void * (*)(const char *))0x401000u)',
                    '#define vector_init ((void (*)(void *))0x402000u)']
     assert len(peq.function_macros(dict.fromkeys(build.FUNCTIONS, '0'))) == len(build.FUNCTIONS)
+
+
+def test_stock_calls_load_imports_from_demos_got_and_jump_to_local_functions():
+    got = {'sqlite3_exec': 0xa3fe28}
+    assert peq.stock_call('sqlite3_exec', 0x77b800, build.GP, got) == [
+        'lui $gp, 164', 'ori $gp, $gp, 288', 'lw $t9, -760($gp)', 'jr $t9', 'nop']
+    assert peq.stock_call('toolsGetMusicInfo', 0x5dcb48, build.GP, got) == [
+        'lui $t9, 93', 'j 0x5dcb48', 'ori $t9, $t9, 52040']
+
+
+def test_stock_import_must_fit_the_signed_load_offset():
+    for offset in (-32768, 32767):
+        assert peq.stock_call('f', 0, build.GP, {'f': build.GP + offset})[2] == f'lw $t9, {offset}($gp)'
+    for offset in (-32769, 32768):
+        with pytest.raises(ValueError, match='^f GOT entry out of reach$'):
+            peq.stock_call('f', 0, build.GP, {'f': build.GP + offset})
 
 
 def test_stock_functions_take_stock_types():

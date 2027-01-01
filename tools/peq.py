@@ -481,6 +481,17 @@ def function_macros(address):
     """Each stock function in address (name -> its C address) as a macro calling it there."""
     return [f'#define {name} (({ret} (*)({args})){address[name]})' for name, (ret, args) in FUNCTIONS.items() if name in address]
 
+def stock_call(name, address, gp, got):
+    """A local function takes $gp from $t9. An import needs demo's $gp even on its first call."""
+    if name in got:
+        # A previous call may have left another library's $gp. The slot holds either demo's
+        # lazy binding stub (which reads $gp) or the library function (which needs $t9).
+        offset = got[name] - gp
+        check(-32768 <= offset <= 32767, f'{name} GOT entry out of reach')
+        return [f'lui $gp, {gp >> 16}', f'ori $gp, $gp, {gp & 65535}',
+                f'lw $t9, {offset}($gp)', 'jr $t9', 'nop']
+    return [f'lui $t9, {address >> 16}', f'j 0x{address:x}', f'ori $t9, $t9, {address & 65535}']
+
 # The FLAC fast paths for the pinned V1.39 player: all of them, or none (--stock-flac).
 FLAC_SOURCES = ('flac_sync.c', 'flac_lpc.c', 'flac_output.c')
 FLAC_EXPORTS = ('flac_sync_check', 'flac_lpc32', 'flac_lpc64',
@@ -565,17 +576,21 @@ def compile_common(out, binary, player=False, flac_fast_paths=False):  # pragma:
             asm += [f'.globl {name}', f'.set {name}, peq_lib_{name}']
     if not player:
         syms = symbols(binary) | PRIVATE_FUNCTIONS
-        # Each stock function through a stub that sets $t9 (stock's prologue takes $gp from it) and
-        # jumps: a call site is one jal, not lui/ori/jalr.
         for name, (ret, args) in FUNCTIONS.items():
             if not syms.get(name): continue
-            if name in STOCK_BY_ADDRESS:  # used as a value (a callback, a comparison): stock's own address
-                header += function_macros({name: f'0x{syms[name]:x}u'})
-                continue
             a = syms[name]
-            header += [f'extern {ret} stock_call_{name}({args});', f'#define {name} stock_call_{name}']
+            if name in STOCK_BY_ADDRESS and name not in got:
+                header += function_macros({name: f'0x{a:x}u'})
+                continue
+            header.append(f'extern {ret} stock_call_{name}({args});')
+            if name in STOCK_BY_ADDRESS:
+                # Compare taglib_file_new with the unbound stub, but call it through the GOT.
+                header += [f'static {ret} (*const {name})({args}) = ({ret} (*)({args}))0x{a:x}u;',
+                           f'#define {name}(...) stock_call_{name}(__VA_ARGS__)']
+            else:
+                header.append(f'#define {name} stock_call_{name}')
             asm += [f'.section .text.stock_call_{name},"ax",@progbits', f'.globl stock_call_{name}',
-                    f'stock_call_{name}:', f'lui $t9, {a >> 16}', f'j 0x{a:x}', f'ori $t9, $t9, {a & 65535}']
+                    f'stock_call_{name}:', *stock_call(name, a, gp, got)]
         # build.py has already checked each is a one-byte global.
         header += [f'#define {name} (*(volatile unsigned char *)0x{syms[name]:x}u)' for name in GLOBALS]
     else:

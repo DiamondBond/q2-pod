@@ -177,6 +177,17 @@ m.tree['/m']=['new.flac',"it's.flac"]
 assert m.rescan()==1 and m.added==['/m/new.flac'] and m.get(SONGS)==65001 and not m.u.mem_read(STOP,1)[0]
 assert m.db.execute('select albumsonger from songtable where id=7').fetchone()==("New artist's tags",)
 passed()
+# A quick scan can enter SQLite with the loader's $gp after the first memcmp. Follow each
+# import up to the unbound stub, then to the library address the loader writes in its place.
+m=Machine()
+for name,slot in (('sqlite3_exec',0xa3fe28),('taglib_file_new',O['TAGLIB_NEW_GOT']),('taglib_tag_year',0xa3f754)):
+    assert m.get(slot)==syms[name]
+    for target in (syms[name],0x1000010):
+        m.word(slot,target); m.u.reg_write(UC_MIPS_REG_GP,0)
+        m.u.emu_start(payload_syms['stock_call_'+name],target,count=6)
+        assert m.u.reg_read(UC_MIPS_REG_PC)==m.u.reg_read(UC_MIPS_REG_T9)==target
+        assert m.u.reg_read(UC_MIPS_REG_GP)==GP
+passed()
 # Update Library's quick scan (library_scan.c) through stock's own toolsLoadAllFile and insert (0x5de02c): only the
 # folder listing, the tag read and SQLite's C API are ours, the last over a real database. The first scan is full; the
 # next one sends the insert new songs only, updates a changed one by its id, and takes away a deleted one; a CUE sheet
