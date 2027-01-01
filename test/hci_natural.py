@@ -174,6 +174,11 @@ def setup():
                            voice=asf(10, bytes(200), bytes(22) + sum(i % 8 << 3 * i for i in range(17)).to_bytes(24, 'little'), 1, 8000, 0),
                            lossless=asf(0x163, first(3 << 38 | 300000, 44, 65535), own), pro=asf(0x162, first(6 << 25 | 262143, 50, 40000), own)).items():
         (aud/f'{name}.wma').write_bytes(song)
+    # headers that MPlayer's reader refuses and libavformat's then reads: an extension of a size under 0, and two billion markers
+    extension = lambda stream: bytes(48) + struct.pack('<HHQHH', stream, 0, 0, 0, 1) + bytes(18) + struct.pack('<i', -110)
+    for name, tag, body in (('ext', 'cba5e61472c632438399a96952065b5a', extension(1)), ('ext200', 'cba5e61472c632438399a96952065b5a', extension(200)),
+                            ('marks', '01cd87f451a9cf118ee600c00c205365', bytes(16) + struct.pack('<IHH', 0x7fffffff, 0, 0))):
+        (aud/f'{name}.wma').write_bytes(uid('3026b2758e66cf11a6d900aa0062ce6c') + struct.pack('<QIH', 0, 1, 0x201) + uid(tag) + struct.pack('<Q', 24 + len(body)) + body + bytes(64))
     def frames_field(data, change):
         at = data.find(b'Xing', 0, 300)
         at = at if at >= 0 else data.find(b'Info', 0, 300)
@@ -991,6 +996,9 @@ if __name__ == '__main__':
     plain = damaged('plain.wma').pcm
     check(plain and plain == damaged('video.wma').pcm, 'a WMA with a video stream sounds as without it')
     check(damaged('live.wma').pcm == plain, 'a WMA that says no length, as one of web radio, sounds as one that does')
+    damaged('ext.wma')
+    damaged('ext200.wma')
+    damaged('marks.wma')
     for name, reached in ('drm', (0x481d0c, 0x481d3c)), ('recording', (0x481e48,)):  # the searches' writes
         check(damaged(f'{name}.wma', reached).pcm == plain, f'{name}.wma sounds as without it')
     next_whole('bigmeta.flac')

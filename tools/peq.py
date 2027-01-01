@@ -229,6 +229,9 @@ WMA_SIZES = ((0x481ffc, 0x24040008, 0x8ae3002b),  # addiu $a0, $zero, 0x8 -> lwl
              (0x48200c, 0x9ae30028, 0x1440002d),  # lwr $v1, 0x28($s7) -> bnez $v0, 0x4820c4: more: a bad header
              (0x48202c, 0x104401ac, 0),  # beq $v0, $a0, 0x4826e0 -> nop: a video stream is skipped, as one of any other kind
              (0x481c20, 0x1bc0009f, 0x1000009f),  # blez $fp, 0x481ea0 -> b 0x481ea0: neither the DRM text nor a TV recording's sound is looked for
+             (0x4d5d84, 0x00023fc3, 0x00003825),  # sra $a3, $v0, 31 -> move $a3, $zero: libavformat's reader, which gets what MPlayer's refuses: an extension's size isn't under 0,
+             (0x4d5c20, 0x00023fc3, 0x00003825),  # as above: in the loop for a stream numbered over 127
+             (0x4d3da0, 0x1a80004b, 0x1000004b),  # blez $s4, 0x4d3ed0 -> b 0x4d3ed0: and it reads no markers, which nothing here shows
              (0x48af20, 0x8e340030, 0x8e320020),  # lw $s4, 0x30($s1) -> lw $s2, 0x20($s1): the packet buffer: none ends the song
              (0x48af24, 0x1a800039, 0x1240007e),  # blez $s4, 0x48b00c -> beqz $s2, 0x48b120
              (0x48af28, 0x8e320020, 0x8e340030),  # lw $s2, 0x20($s1) -> lw $s4, 0x30($s1)
