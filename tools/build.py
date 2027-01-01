@@ -3772,7 +3772,19 @@ def patch_counts(image):
                        (0xdd31c, 0x8c420004, 0x8e220004), (0xdd320, 0x28420002, 0x94440006),       # lw v0,4(s1); lhu a0,6(v0)
                        (0xdd324, 0x10400079, 0x10000079), (0xdd328, 0x8f998054, 0x24840001),       # b 0xdd50c; addiu a0,a0,1
                        (0xdd50c, 0x2739d030, 0x00042c02), (0xdd510, 0x0411fec7, 0x14a0ffe6),       # srl a1,a0,16; bnez a1,0xdd4ac: the depth's way out
-                       (0xdd514, 0x26640014, 0xa4440006)))):                                       # sh a0,6(v0)
+                       (0xdd514, 0x26640014, 0xa4440006))),                                        # sh a0,6(v0)
+        # The next three end their loop after the 4,096th: its step becomes 1 GB when 4,095 are kept. The room is again a check that nobody shares a new list.
+        # RIFF::Info::Tag::parse, the fields of a WAV's list, by the count of its map
+        ('WAV list fields', ((0xc7644, 0x8e220004, 0x8e230000), (0xc7648, 0x10400005, 0x8c630014),  # lw v1,0(s1); lw v1,20(v1)
+                             (0xc7650, 0x8c420004, 0x2c630fff), (0xc7654, 0x28420002, 0x3c024000),  # sltiu v1,v1,4095; lui v0,0x4000
+                             (0xc7658, 0x10400040, 0x0043800a))),                                   # movz s0,v0,v1
+        # MP4::ItemFactory::parseData2, the data atoms of one item, which its loop counts in s4
+        ('MP4 data atoms', ((0xefc1c, 0x8fc20004, 0x2e830fff), (0xefc20, 0x10400005, 0x3c024000),   # sltiu v1,s4,4095; lui v0,0x4000
+                            (0xefc28, 0x8c420004, 0x0043880a), (0xefc30, 0x10400066, 0))),          # movz s1,v0,v1
+        # MP4::ItemFactory::parseCovr, the pictures of a cover, by the count of their list
+        ('MP4 pictures', ((0xf1ee0, 0x8fa20024, 0x8fa20020), (0xf1ee4, 0x10400005, 0x3c034000),     # lw v0,32(sp); lui v1,0x4000
+                          (0xf1eec, 0x8c420004, 0x8c42000c), (0xf1ef0, 0x28420002, 0x2c420fff),     # lw v0,12(v0); sltiu v0,v0,4095
+                          (0xf1ef4, 0x10400023, 0x0062f00a)))):                                     # movz fp,v1,v0
         for at, old, new in words: patch_word(image, at, old, new, f'TagLib: {name} have a limit')
 
 def assemble(src, base, *defines):
