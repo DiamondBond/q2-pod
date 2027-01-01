@@ -56,6 +56,13 @@ for site in ROW_TEXT_CALLS:
         m.u.reg_write(UC_MIPS_REG_SP,stack); m.u.reg_write(UC_MIPS_REG_GP,GP); m.u.reg_write(UC_MIPS_REG_A1,0x80); m.u.emu_start(min(load,site),site+8)
         assert m.text(rec) in (text,text[:0x7f]),(hex(site),m.text(rec))  # whole, or cut to a row's 128 bytes
 passed()
+# So does the text just searched for, as it goes into Search's history (SEARCH_TEXT_CALL).
+from build import SEARCH_TEXT_CALL
+for text in ('99% Invisible','100% true %s %n','%s'*100,'中文 %n é'):
+    m.u.mem_write(syms['g_historical_record'],text.encode()+b'\0'); m.u.mem_write(syms['g_search_history'],bytes(256))
+    m.u.reg_write(UC_MIPS_REG_SP,stack); m.u.reg_write(UC_MIPS_REG_GP,GP); m.u.emu_start(SEARCH_TEXT_CALL-12,SEARCH_TEXT_CALL+8)
+    assert m.text(syms['g_search_history'])==text,(text,m.text(syms['g_search_history']))
+passed()
 # Library sorts: both name comparators skip a leading article (their entries' hooks here; stock's own bodies, on the
 # patched trim calls, in scenarios/name_sort.py).
 from build import SORT_TRIMS
