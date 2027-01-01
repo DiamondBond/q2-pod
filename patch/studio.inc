@@ -21,7 +21,8 @@
  * Steady the reflections of separated notes across band boundaries
  * and follow slow beats across the harmonics of sustained notes.
  * Steady the bass pan and reflections of harmonically dense chords
- * and bass notes with a fixed phase difference. */
+ * and bass notes with a fixed phase difference. Recognise layered
+ * notes under a wider backing and soften upper-band transient gain. */
 
 /* The bass drum needn't make the voice louder to count as an attack.
  * A decaying peak rejects repeated cycles. A note sliding between bands
@@ -295,6 +296,64 @@ static float sustained_chord(spatial *x, float total) {
     return v->held;
 }
 
+/* A vocal or chord may be steady in only part of a busy mix. Measure
+ * how consistently each line advances in phase over three hops, where
+ * the windows barely overlap. Average the complex products before taking
+ * magnitudes so unrelated phases cancel. Keep the two ears separate
+ * until then, since close notes can turn in opposite directions.
+ * Stagger the bands to spread the work across the three hops. */
+static void track_notes(spatial *x, const pair *spectrum, float total) {
+    note_meter *m = &x->stream.notes;
+    if (total <= quiet_power * WINDOW * WINDOW) {
+        if (m->phase) memset(m, 0, sizeof *m);
+        return;
+    }
+    float step = hop_step(x, .07f);
+    m->phase = m->phase % 3 + 1;
+    for (unsigned j = m->phase - 1; j < ROOM_BANDS; j += 3) {
+        four power = { 0 };
+        float locked = 0;
+        for (unsigned k = x->edges[j]; k < x->edges[j + 1]; ++k) {
+            note_line *line = m->line + k;
+            four a = spectrum_line(spectrum, k), b = LOAD(&line->last);
+            STORE(&line->last, a);
+            power += a * a + b * b;
+            four re = a * b;
+            four cross = { re[0] + re[1], a[1] * b[0] - a[0] * b[1],
+                           re[2] + re[3], a[3] * b[2] - a[2] * b[3] };
+            four mean = LOAD(&line->mean);
+            mean = spatial_flush(mean + step * (cross - mean), spatial_floor);
+            STORE(&line->mean, mean);
+            four square = mean * mean;
+            locked += __builtin_sqrtf(square[0] + square[1]) +
+                      __builtin_sqrtf(square[2] + square[3]);
+        }
+        /* Use the power of both windows so a fresh entrance scores low. */
+        float level = .5f * (power[0] + power[1] + power[2] + power[3]);
+        m->power[j] = track_power(x, m->power[j], level, .07f);
+        m->locked[j] = locked;
+    }
+    /* Include both sides of each gain boundary. Look farther down for
+     * lower harmonics, especially in the narrow bass bands. Leave a gap
+     * between entry and release to ride through the bottom of a beat. */
+    for (int j = 0; j < ROOM_BANDS; ++j) {
+        int below = j < 8 ? 4 : 3;
+        float power = 0, locked = 0;
+        for (int i = j - below; i <= j + 1; ++i) {
+            if ((unsigned)i >= ROOM_BANDS) continue;
+            power += m->power[i];
+            locked += m->locked[i];
+        }
+        float ratio = locked / (power + .00001f * total + 1e-12f);
+        float low = smooth_level((ratio - .30f) * 10);
+        float high = smooth_level((ratio - .20f) * 10);
+        float target = m->held[j];
+        if (target < low) target = low;
+        if (target > high) target = high;
+        m->held[j] = track_power(x, m->held[j], target, .025f);
+    }
+}
+
 static void studio_split(spatial *x, pair *front, pair *room, const float *in, int id) {
     /* About two auditory bands per interval. The first four FFT lines
      * share a detector. Interpolate between centres before synthesis. */
@@ -410,6 +469,13 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         v->full_pair = (pair_meter){ 0 };
     }
     v->separated = rotation * tonal;
+    track_notes(x, front, total);
+    /* Steady the direct width only while new attacks account for little
+     * of the mix. Also check this hop for a broad hit before changing
+     * the transient gain. */
+    float attacks_in_mix = 0;
+    float calm = smooth_level((.002f - v->notes.attacks) / .0015f);
+    float settled = calm * smooth_level((.8f - v->impact) * 4);
     float chord = id != ROOM_DIRECT ? rotation * sustained_chord(x, total) : 0;
     for (unsigned j = 0; j < COUNT; ++j) {
         unsigned lo = edges[j], hi = edges[j + 1];
@@ -447,6 +513,17 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         float beat = beat_recovery(x, b, p, match * narrow, dip, peak, partial * adjacent);
         float sustain = beat > steady ? beat : steady;
         float onset_guard = p < b->mid && partial > sustain ? partial : sustain;
+        /* Beating can fill several bands and hide the narrow peak.
+         * A chord that dips repeatedly can also recover well above
+         * its average. Raise the strike threshold only after such dips. */
+        float note = smooth_level((v->notes.held[j] - .60f) / .28f);
+        float cycling = smooth_level((.20f - rise) * 10 + 40 * b->falls + rotation);
+        float strike = (4 + 2.5f * smooth_level(6 * b->falls)) * b->mid;
+        float rebound = settled * note * cycling * smooth_level((strike - p) / (b->mid + 1e-12f));
+        if (rebound > onset_guard) onset_guard = rebound;
+        /* As in spatial_impact, keep isolated treble hits from
+         * moving a sustained voice in another band. */
+        if (hi <= x->top && p > strike) attacks_in_mix += p;
         float onset_gain = analysis_sample(rise * (1 - onset_guard));
         if (id == ROOM_DIRECT) steady = 0;
         /* The width onset below squares the remaining rise. */
@@ -492,6 +569,7 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         if (high && b->mid > 0) {
             /* A steady chord can fade as a whole. Require local phase
              * motion, recoveries or deep dips before protecting its treble. */
+            if (rebound > partial) partial = rebound;
             partial *= smooth_level((b->turn + b->rebound - .001f) * 500 + 50 * b->falls);
             if (partial > sustain) sustain = partial;
             float fill = b->side * b->side / (b->mid + 1e-15f);
@@ -571,17 +649,34 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
             applied = held > applied ? applied + (held - applied) * (1 - rise) : held;
         } else
             b->width_power = squared;
-        float lift = 1 + lift_limit * onset_gain *
+        /* Ease into a soft limit between 1.5 and 3 kHz. The first
+         * five percent of lift passes unchanged. Above that the
+         * direct gain still increases with the strength of the hit. */
+        float boost = lift_limit * onset_gain;
+        if (boost > .05f && centre > 64) {
+            float excess = boost - .05f;
+            boost = .05f + excess / (1 + 18 * excess * smooth_level((centre - 64.f) / 64));
+        }
+        float lift = 1 + boost *
                          (j < 4 ? 1.09f : j < TREBLE ? .94f : (.66f - .26f * attack) * treble_lift);
         /* Stabilise the pan correction and both uses of the projection
          * without withholding the attack of a note in another band. */
         if (v->separated > steady) steady = v->separated;
+        /* Even a quiet stereo layer beside a held centre can move
+         * the projection. Require a split or local phase motion so
+         * a single fixed pan keeps its correction. */
+        float separated = note * smooth_level(16 * rotation + 25000 * (b->turn - .00001f));
+        float protect_width = separated * calm;
+        if (protect_width > steady) steady = protect_width;
         /* Release the chord guard for a fresh strike and its body.
          * Leave Smart Width and the direct transient lift independent. */
         float held = 0;
         if (id != ROOM_DIRECT) {
             b->onset = track_power(x, b->onset, rise, rise > b->onset ? 1 : .075f);
             held = chord * (1 - unit(3 * v->impact + 3 * b->onset));
+            /* A repeating dip can leave onset high between beats. */
+            float ringing = separated * (1 - unit(3 * b->onset * (1 - rebound)));
+            if (ringing > held) held = ringing;
         }
         /* Restore bass lost to crossfeed. For a pan, compensate both
          * components equally. A wide backing under a centred source
@@ -690,6 +785,8 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         v->meter.average -= .70f * hop_step(x, 1.f / 128) * (solo / (l + r)) *
                             smooth_level((balance - .08f) / .12f);
     }
+    if (v->notes.phase)
+        v->notes.attacks = track_power(x, v->notes.attacks, attacks_in_mix / total, .025f);
     /* Repeated diffuse decays suggest the recording already has a room.
      * Keep the two ears linked and allow the last reflection to die away. */
     if (sum > 1e-12f && total > quiet_power * WINDOW * WINDOW) {

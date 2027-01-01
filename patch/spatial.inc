@@ -16,7 +16,8 @@
  * detector time constants follow the room rate. Track separated stereo
  * notes across analysis bands for the reflected difference and short decay check.
  * Keep spectral flux and attack history for sustained chords and
- * track stereo motion before and after power normalisation.
+ * track stereo motion before and after power normalisation. Track
+ * sustained pitches within a broader mix for the shared room analysis.
  * Included by surround.c for its packed stereo FFT.
  * Separate the front and surrounding speakers before either room response.
  * Four overlapping window products sum to unity. One pair of hops
@@ -61,6 +62,15 @@ typedef struct {
     float cross[COPY_LIMIT - COPY_FIRST][2];
 } copy_meter;
 typedef struct {
+    four last, mean;
+} note_line;
+typedef struct {
+    unsigned phase;
+    note_line line[FREQ];
+    float power[ROOM_BANDS], locked[ROOM_BANDS], held[ROOM_BANDS];
+    float attacks;
+} note_meter;
+typedef struct {
     float low, high, fall;
 } decay_sample;
 typedef struct {
@@ -88,6 +98,7 @@ typedef struct {
     width_meter meter;
     dynamics_meter crest;
     copy_meter copies;
+    note_meter notes;
 } spatial_stream;
 typedef struct spatial {
     bank room, early;
@@ -218,19 +229,25 @@ static inline four spatial_flush(four v, float minimum) {
     return (four)((words)v & ((v >= minimum) | (v <= -minimum)));
 }
 
-/* One-sided cross-power in frequency order. The upper two lanes are
- * conjugates. Wide prefix sums keep a large bass hit from erasing quiet
- * high-frequency detail in the difference between two sums. */
+/* Real and imaginary parts of L and R in frequency order. The upper
+ * two lanes store conjugates. */
+static inline four spectrum_line(const pair *spectrum, unsigned k) {
+    unsigned i = k % HOP, lane = k / HOP;
+    int flip = i > HOP / 2;
+    if (flip) i = HOP - i, lane = 3 - lane;
+    const pair *p = spectrum + i;
+    float a = analysis_sample(p->l.re[lane]), b = analysis_sample(p->l.im[lane]);
+    float c = analysis_sample(p->r.re[lane]), d = analysis_sample(p->r.im[lane]);
+    return (four){ a, flip ? -b : b, c, flip ? -d : d };
+}
+
+/* Wide prefix sums keep a large bass hit from erasing quiet high-frequency
+ * detail in the difference between two sums. */
 static void spatial_power(spatial *x, const pair *spectrum) {
     for (unsigned k = 0; k < FREQ; ++k) {
-        unsigned i = k % HOP, lane = k / HOP;
-        int flip = i > HOP / 2;
-        if (flip) i = HOP - i, lane = 3 - lane;
-        const pair *p = spectrum + i;
-        float a = analysis_sample(p->l.re[lane]), b = analysis_sample(p->l.im[lane]);
-        float c = analysis_sample(p->r.re[lane]), d = analysis_sample(p->r.im[lane]);
-        covariance v = { a * a + b * b, c * c + d * d, a * c + b * d,
-                         flip ? a * d - b * c : b * c - a * d };
+        four line = spectrum_line(spectrum, k);
+        float a = line[0], b = line[1], c = line[2], d = line[3];
+        covariance v = { a * a + b * b, c * c + d * d, a * c + b * d, b * c - a * d };
         if (!k) x->dc = v;
         double *sum = x->power[k], *next = x->power[k + 1];
         next[0] = sum[0] + v.l;
@@ -642,15 +659,21 @@ static void spatial_decay(spatial *x) {
                smooth_level((1 - fall) / .30f);
         /* A chord and its harmonics can dip in both ranges together.
          * Use the previous hop's beat history and slow power so the dip
-         * itself cannot hide the notes responsible for it. */
+         * itself cannot hide the notes responsible for it. A centred
+         * chord can beat without any phase change between ears. */
         if (tail) {
+            /* In an exponential tail the two half-window drops match.
+             * A beat changes slope, even when both pairs dip in sync. */
+            float half = s->centre[(s->next + WINDOW / (2 * HOP)) % (WINDOW / HOP)];
+            int uneven = __builtin_fabsf(half * half - past * mid) > .001f * past * mid;
             float beats = 0, total = 0;
             for (unsigned j = 0; x->edges[j] <= 4 * x->body; ++j) {
                 if (x->edges[j + 1] <= x->bass + 1) continue;
                 const spatial_bin *b = x->stream.bin + j;
                 total += b->mid;
                 if ((b->falls > .04f && b->rebound > .01f) ||
-                    (x->stream.separated > .5f && b->turn > .001f))
+                    (x->stream.separated > .5f && b->turn > .001f) ||
+                    (uneven && x->stream.notes.held[j] > .8f))
                     beats += b->mid;
             }
             if (beats > .5f * total) tail = 0;

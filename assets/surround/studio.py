@@ -12,7 +12,7 @@
 
 OPENBLAS_NUM_THREADS=1 python3 -B assets/surround/studio.py path/to/angle_0.0.mat
 Modified to limit centre ripple and ear level differences on held notes
-through the treble in both rooms and refine Spatial's early reflections.
+through the treble in both rooms and refine their early reflections.
 Only the finished WAVs go on the player.
 """
 from pathlib import Path
@@ -167,7 +167,7 @@ def restore_energy(before, after, part):
     after += part * (missing/(overlap + np.sqrt(overlap**2 + missing*(part @ part))))
 
 
-def balance_centre(dry, wet):
+def balance_centre(dry, wet, spatial):
     # Work from the fitted pair at WAV precision. A held centre gets the
     # full return in both rooms, including the direct sound at both ears.
     dry, wet = (h.astype('f').astype(float) for h in (dry, wet))
@@ -180,9 +180,10 @@ def balance_centre(dry, wet):
     # one ear. Limit it on a finer grid, retaining the quadrature cue.
     # Recheck after each energy correction as it can lift a narrow peak.
     mean = rfft((centre+mid).mean(axis=1), n=2*N)
+    limit = .095 if spatial else .0935
     for _ in range(40):
         ratio = rfft(after, n=2*N)/mean
-        target = np.clip(ratio.real, -.095, .095) + 1j*np.clip(ratio.imag, -.15, .15)
+        target = np.clip(ratio.real, -limit, limit) + 1j*np.clip(ratio.imag, -.15, .15)
         after -= 1.75*irfft(mean*(ratio-target))[:N]*early
         restore_energy(before, after, after*early)
     # Apply one correction to both speakers so their difference is unchanged.
@@ -208,19 +209,22 @@ def smooth_centre(dry, wet, goal, spatial):
     # A cancellation common to both ears passes the ear balance check.
     # Bound the combined magnitude at full return, moving only the early
     # reflections. Restore their energy inside the same window.
-    early = window(T[:ROOM], 2.6, 3.6, 60, 105)
+    early = window(T[:ROOM], 2.6, 3.6, 60, 105 if spatial else 90)
+    # Resolve peaks between the original FFT lines in both rooms.
+    n = 2*N
+    hz = rfftfreq(n, 1/RATE)
+    goal = np.interp(hz, F, goal)
     if spatial:
-        # Resolve peaks between the original FFT lines. Tighten the bound
-        # near Spectral Contrast's 3.5 kHz dip while keeping the same target
-        # for listeners who switch contrast off.
-        n, steps = 2*N, 1400
-        hz = rfftfreq(n, 1/RATE)
-        goal = np.interp(hz, F, goal)
+        # Tighten the bound near Spectral Contrast's 3.5 kHz dip while
+        # keeping the same target for listeners who switch contrast off.
+        steps = 1400
         limit = gain(1.45 - .4*window(hz, 2400, 3400, 3500, 3850))
         band = window(hz, 300, 500, 3800, 5400)
     else:
-        n, steps = N, 24
-        hz, limit = F, gain(.9)
+        # Hold the combined Studio response closer to the target around
+        # 500–800 Hz, easing back to the original bound either side.
+        steps = 160
+        limit = gain(.9 - .55*window(hz, 300, 475, 850, 1150))
         band = window(hz, 300, 600, 3800, 5400)
     # Favour the lower octaves when returning energy. Spatial's longer
     # fit would otherwise shift too much of it above the vocal range.
@@ -268,7 +272,7 @@ def fit(pair, room, spatial):
     # Balance each ear against the newly fitted centre, then shift the
     # timing of Spatial's ear difference without disturbing the common level.
     wet = smooth_centre(dry, wet, target[:, 0], spatial)
-    wet = balance_centre(dry, wet)
+    wet = balance_centre(dry, wet, spatial)
     return dry, first_arrivals(wet) if spatial else wet
 
 

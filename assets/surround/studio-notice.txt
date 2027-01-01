@@ -15,4 +15,6 @@ https://creativecommons.org/licenses/by/4.0/
 Adapted from the zero-degree measurement, using the same loudspeaker
 pair as DSE Spatial. Studio changes the frequency balance, decay and
 interaural coherence of the reflections and refits the front for the
-combined response at several reflection levels.
+combined response at several reflection levels. The early reflections
+were retuned around 500–800 Hz to smooth the centre response and
+reduce level differences between ears.

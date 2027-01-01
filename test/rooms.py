@@ -200,7 +200,8 @@ def room_response(process, rate, room):
         mono = process(x+x[:, ::-1], rate, room)
         l, r = np.fft.rfft(mono, n=rate, axis=0)[250:16001].T
         assert np.max(abs((l-r)/(l+r))) < .17
-        imbalance = np.max(abs(20*np.log10(abs(l/r))))
+        gaps = abs(20*np.log10(abs(l/r)))
+        imbalance = np.max(gaps)
         assert imbalance < (1.9 if room == 3 else 2), (rate, room, imbalance)
         # A dip at both ears leaves their ratio unchanged. Check the full
         # 500–3500 Hz span at 1 Hz spacing, including the comb near 1.8 kHz.
@@ -209,7 +210,12 @@ def room_response(process, rate, room):
             return np.ptp(10*np.log10(power))
 
         span = ripple(l, r)
-        assert span < (3.2 if room == 3 else 2.5), (rate, room, span)
+        assert span < (3.2 if room == 3 else 2.23), (rate, room, span)
+        if room == 4:
+            assert ripple(l, r, 450, 900) < 1, rate
+            # l and r start at 250 Hz. Include both 500 and 4000 Hz.
+            gap = np.percentile(gaps[250:3751], 95)
+            assert gap < 1.67, (rate, gap)
         # Include the narrow cancellation common to both ears near 10.16 kHz.
         for lo, hi, limit in ((3500, 8500, 3.7 if room == 3 else 2.8),
                               (8500, 16000, 4.1 if room == 3 else 3.6)):
@@ -644,15 +650,20 @@ def treble_attacks(process, rate):
     assert np.all((-1.9 < reflected) & (reflected < -1.1)), (rate, reflected)
 
 
+def splash(rate, band):
+    t = np.arange(rate)/rate
+    u = np.maximum(t-.2, 0)
+    filt = signal.butter(5, band, fs=rate, btype='bandpass', output='sos')
+    noise = signal.sosfilt(filt, np.random.default_rng(53).normal(size=(rate, 2)), axis=0)
+    env = (1-np.exp(-2500*u))*(.4*np.exp(-150*u)+.6*np.exp(-5*u))
+    return t, filt, noise*env[:, None]
+
+
 def treble_tail(process, rate):
     # A broadband splash dies away over a held note. Compare Auto to
     # Dynamics Off at the same width and contrast, in each ear.
-    t = np.arange(rate)/rate
-    u = np.maximum(t-.2, 0)
-    filt = signal.butter(5, (6500, 14000), fs=rate, btype='bandpass', output='sos')
-    noise = signal.sosfilt(filt, np.random.default_rng(53).normal(size=(rate, 2)), axis=0)
-    env = (1-np.exp(-2500*u))*(.4*np.exp(-150*u)+.6*np.exp(-5*u))
-    z = .09*noise*env[:, None] + .024*np.sin(2*np.pi*1100*t[:, None])
+    t, filt, hit = splash(rate, (6500, 14000))
+    z = .09*hit + .024*np.sin(2*np.pi*1100*t[:, None])
     flags = AUTO | (1 << 14)
     start = rate//5 + (1428 if rate == 48000 else 1427)
     for room in (3, 4, 5):
@@ -686,12 +697,12 @@ def treble_tail(process, rate):
             # Also straddle each edge of the treble measurement.
             for level, hz in ((.09, 1100), (.17, 1100), (.17, 3550), (.17, 18250)):
                 bed = .18*np.sin(2*np.pi*hz*t[:, None])
-                hit = bed + level*noise*env[:, None]
-                pair = np.stack([process(hit, rate, room, flags | (d << 9), check_fp=True)
+                sample = bed + level*hit
+                pair = np.stack([process(sample, rate, room, flags | (d << 9), check_fp=True)
                                  for d in (0, 3)])
                 lift = gain(signal.sosfiltfilt(filt, pair, axis=1), 0, .01)
                 if level == .09:
-                    assert np.min(lift) > .4, (rate, lift)
+                    assert np.all((.22 < lift) & (lift < .30)), (rate, lift)
                 else:
                     assert np.max(abs(lift)) < .08, (rate, lift)
         if room in ROOMS:
@@ -701,6 +712,22 @@ def treble_tail(process, rate):
             assert np.max(abs(gain(top, .48, .62)-tail)) < .02
         else:
             assert np.max(np.abs([early, middle, tail])) < .001, (room, rate, early, middle, tail)
+
+
+def upper_attacks(process, rate):
+    # A settled backing keeps the crest low. Check the first 10 ms of
+    # the upper-mid hit in both ears, including the manual lift levels.
+    t, filt, hit = splash(rate, (2500, 4500))
+    x = .18*np.sin(2*np.pi*1100*t[:, None]) + .09*hit
+    start = rate//5 + (1428 if rate == 48000 else 1427)
+    for room in (3, 4, 5):
+        flags = AUTO | (1 << 14)
+        y = np.stack([process(x, rate, room, flags | (d << 9), check_fp=True) for d in range(4)])
+        mid = signal.sosfiltfilt(filt, y, axis=1)[:, start:start+rate//100]
+        energy = np.sum(mid**2, axis=1)
+        low, high, auto = 10*np.log10(energy[1:]/energy[0])
+        assert np.all((.38 < auto) & (auto < .59)), (room, rate, auto)
+        assert np.all((.38 < low) & (low < high) & (high < .7)), (room, rate, low, high)
 
 
 def width_onset(process, rate, room):
@@ -832,18 +859,55 @@ def close_pitches(process, rate, room):
             assert ratio < .001, (rate, room, flags, hz, gap, ratio)
 
 
+def layered_notes(rate):
+    # An unrelated backing above 11 kHz hides these notes from whole-mix
+    # detectors. Use independent phases for the overlapping harmonics.
+    wide = ([1, 1], [1, .2], [.2, 1], [.8, .33])
+    close = ([1, 1], [1, .7], [.7, 1], [.9, 1])
+    for hz, gap, count, pans, kind in ((311, 3, 12, wide[:3], 'stereo'), (80, 3, 17, wide, 'stereo'),
+                                       (450, 1, 11, wide[:3], 'mono'), (310, 4, 10, close, 'swell'),
+                                       (235, 10, 7, close[:3], 'pulses')):
+        rng = np.random.default_rng(261)
+        bins = np.zeros((rate//2+1, 2), complex)
+        for pan, offset in zip(pans, (0, 1, -1, 2)):
+            for h in range(1, count+1):
+                phase = np.exp(2j*np.pi*rng.random())
+                bins[h*(hz+gap*offset)] += phase*np.array(pan)/np.sqrt(h)
+        if kind == 'swell':
+            # Count the original 6 Hz amplitude modulation as input.
+            bins += .2*(np.roll(bins, 6, axis=0) + np.roll(bins, -6, axis=0))
+        lines = np.flatnonzero(np.any(bins, axis=1))
+        notes = np.fft.irfft(bins, axis=0)
+        bins.fill(0)
+        bins[11200:16600] = np.exp(2j*np.pi*rng.random((5400, 2)))
+        backing = np.fft.irfft(bins, axis=0)
+        if kind == 'pulses':
+            # A 4 Hz pulse train with 32 harmonics stays above 11 kHz.
+            backing *= (.5 + .5*np.cos(8*np.pi*np.arange(rate)/rate))[:, None]**32
+        x = .35*notes/np.max(abs(notes)) + .02*backing/backing.std()
+        if kind == 'mono':
+            x[:] = x.mean(axis=1, keepdims=True)
+        # One-second periods put every input tone on an exact FFT line.
+        yield hz, np.tile(x, (3, 1)), lines
+
+
 def sidebands(process, rate, room):
     # Count all audible-band products after settling, including those beyond
     # the nearest two neighbours. Exercise band boundaries and treble decay.
     t = np.arange(2*rate)/rate
     flags = AUTO | (3 << 9) | (1 << 14)
 
-    def residual(x, carriers, setting=flags):
+    def residual(x, carriers, setting=flags, end=20001):
         y = process(x, rate, room, setting, check_fp=True)
         bins = np.fft.rfft(y[-rate:], axis=0)
         level = np.linalg.norm(bins[carriers])
         bins[carriers] = 0
-        return np.linalg.norm(bins[20:20001])/level
+        return np.linalg.norm(bins[20:end])/level
+
+    for hz, x, lines in layered_notes(rate):
+        for setting in (0, flags):
+            ratio = residual(x, lines, setting, 10000)
+            assert ratio < .0001, (rate, room, hz, setting, ratio)
 
     # Unequal bass pans still beat. Two centred notes beat without any
     # phase motion between ears, including in the treble decay bands.
@@ -887,6 +951,16 @@ def sidebands(process, rate, room):
     right = left + .028*np.sin(2*np.pi*80*t)
     ratio = residual(np.column_stack((left, right)), [80, 83, 440, 443])
     assert ratio < (.0001 if room == 5 else .001), (rate, room, ratio)
+
+    # Two centred pairs dip together in the short decay detector's
+    # two ranges. The room tail must not be turned down on each beat.
+    if room == 3:
+        high = np.cos(2*np.pi*1740*t) + np.cos(2*np.pi*1741*t)
+        for phase in (0, .5):
+            low = np.sin(2*np.pi*440*t) + np.sin(2*np.pi*441*t+phase)
+            x = np.repeat((.08*(low+high))[:, None], 2, axis=1)
+            ratio = residual(x, [440, 441, 1740, 1741], 0)
+            assert ratio < .0001, (rate, phase, ratio)
 
     # A new hit in the same band must still get its attack lift.
     u = np.maximum(0, t-1)
@@ -1357,6 +1431,7 @@ def check(process, old=None):
             auto_width(process, rate)
             treble_attacks(process, rate)
             treble_tail(process, rate)
+            upper_attacks(process, rate)
             spatial_depth(process, rate)
             quiet_gap(process, rate)
             linked_peak(process, rate)
