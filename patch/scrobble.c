@@ -167,6 +167,10 @@ static void undo_append(const char *path, long at, int discard_empty) {
 int scrobble_append(const char *line, unsigned n) {
     pthread_mutex_lock(up.lock);
     const card_files *paths = card_log();
+    if (!paths) {
+        pthread_mutex_unlock(up.lock);
+        return 0;
+    }
     int missing = card_absent(paths->file);
     if (missing) data_parent(paths);
     void *f = fopen(paths->file, "a+b");
@@ -452,9 +456,13 @@ void scrobble_card_away(void) {
  * Copied through a small buffer, so a long backlog holds no memory. */
 static int retire(unsigned done) {
     pthread_mutex_lock(up.lock);
-    const card_files *paths = upload_log ? upload_log : card_log();
+    const card_files *paths = away ? 0 : card_log();
+    if (!paths || (upload_log && paths != upload_log)) {
+        pthread_mutex_unlock(up.lock);
+        return 0;
+    }
     char chunk[4096];
-    void *in = away || paths != card_log() ? 0 : fopen(paths->file, "rb");
+    void *in = fopen(paths->file, "rb");
     long size = in && !fseek(in, 0, 2) ? ftell(in) : -1;
     void *f = size >= (long)done && !fseek(in, (long)done, 0) ? fopen(paths->tmp, "wb") : 0;
     int ok = f != 0;
@@ -654,7 +662,7 @@ static void *worker(void *unused) {
     unsigned size;
     int lb = !!up.cfg[LB_TOKEN][0], fm = !!up.cfg[FM_KEY][0], sent = 0;
     buf_t b = { calloc(1, BODY_MAX), 0, BODY_MAX };
-    int ok = b.p && loaded >= 0;
+    int ok = b.p && loaded >= 0 && upload_log;
     /* A window at a time, each retired before the next is read, until one comes back short. A full
      * window always retires something (whole lines, or the junk), so the passes end. ponytail: each
      * pass rewrites the rest of the log under the lock, so card writes grow with the square of the

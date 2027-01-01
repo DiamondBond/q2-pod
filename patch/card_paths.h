@@ -53,9 +53,11 @@ static inline const card_files *card_ratings(void) {
 static inline const card_files *card_log(void) {
     static const card_files old = CARD_FILES(SD_ROOT "/.scrobbler.log", ".sent"),
                             pod = CARD_FILES(SD_DATA "/scrobbler.log", ".sent");
-    /* A desktop uploader may still be draining the root log. Never alternate between two queues. */
-    if (!access(old.file, 0)) return &old;
-    return access(pod.file, 0) && !access(old.backup, 0) ? &old : &pod;
+    /* A desktop uploader may still be draining the root log. Only a known absence lets us switch
+     * queues. A failed lookup of the data log can still be followed by a good open. */
+    int root = card_present(old.file);
+    if (root) return root > 0 ? &old : 0;
+    return card_absent(pod.file) && !access(old.backup, 0) ? &old : &pod;
 }
 static inline const card_files *card_ini(void) {
     static const card_files old = CARD_FILES(SD_ROOT "/.scrobble.ini", ""),

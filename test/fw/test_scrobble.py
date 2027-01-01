@@ -129,6 +129,10 @@ def give_out(fw, card, nth, once):
     def half(call):
         return lambda data, size, n, f, *_: call(data, 1, size * n // 2, f) // size
 
+    def lookup_error(*_):
+        card.errno.value = 5  # EIO
+        return -1
+
     def lose(f, *_):
         path, _, written = card.open[f]
         if len(written or b'') > len(card.files.get(path, b'')):
@@ -140,7 +144,9 @@ def give_out(fw, card, nth, once):
             count[0] += 1
             return failed(*args) if count[0] == nth or (count[0] > nth and not once) else call(*args)
         fw.mock('fw_' + name, go)
+    wrap('access', card.access, lookup_error)
     wrap('fopen', card.fopen, lambda *_: 0)
+    wrap('ftell', lambda f, *_: card.open[f][1], lambda *_: -1)
     wrap('fread', card.fread, half(card.fread))
     wrap('fwrite', card.fwrite, half(card.fwrite))
     wrap('fclose', card.fclose, lambda f, *_: min(lose(f), card.fclose(f)))
@@ -500,7 +506,8 @@ def test_no_log_is_nothing_to_send(fw):
 def test_a_log_the_card_won_t_read_fails_the_upload_and_the_next_one_sends_it(fw, fail):
     """Not "Nothing to upload", which would end the automatic retries too."""
     config(fw, LB_ONLY)
-    log = HEADER + line()
+    entries = line('First') + line('Second', 'T' * 100)  # a short read still holds one whole listen
+    log = HEADER + entries
     card, net = Card(fw, {LOG: log}), Net(fw)
     card.fail |= {f'open:{LOG}', f'lookup:{LOG}'} if fail == 'lookup' else {fail}
     if fail == 'read':
@@ -508,7 +515,24 @@ def test_a_log_the_card_won_t_read_fails_the_upload_and_the_next_one_sends_it(fw
     assert Upload(fw).run() == (1, -1, 0) and not net.requests and card.files == {LOG: log} and not card.open
     card.fail.clear()
     fw.mock('fw_fread', card.fread)
-    assert Upload(fw).run() == (1, 1, 1) and card.files == {LOG: HEADER, LOG + '.sent': line()}
+    assert Upload(fw).run() == (1, 1, 2) and card.files == {LOG: HEADER, LOG + '.sent': entries}
+    assert [listen[1] for listen in net.listens()[0]] == ['First', 'Second']
+
+
+@pytest.mark.parametrize('other', ({}, {LOG: HEADER + line('Other')}), ids=('alone', 'both'))
+def test_a_failed_desktop_log_lookup_does_not_switch_queues(fw, other):
+    config(fw, LB_ONLY)
+    before = {ROOT_LOG: HEADER + line(), **other}
+    card, net = Card(fw, before), Net(fw)
+    card.fail.add(f'lookup:{ROOT_LOG}')
+    append = fw.fn('scrobble_append', C.c_int, C.c_char_p, C.c_uint)
+    entry = line('Next')
+    assert append(entry, len(entry)) == 0 and card.files == before
+    assert Upload(fw).run() == (1, -1, 0) and not net.requests and card.files == before
+    assert len(fw.calls('fw_pthread_mutex_lock')) == len(fw.calls('fw_pthread_mutex_unlock'))
+    card.fail.clear()
+    assert Upload(fw).run() == (1, 1, 1)
+    assert card.files == {ROOT_LOG: HEADER, ROOT_LOG + '.sent': line(), **other}
 
 
 def test_both_services_get_each_listen_and_the_log_keeps_only_its_header(fw):

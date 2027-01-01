@@ -12,7 +12,7 @@ from test_scrobble import ACCOUNT, HEADER, INI, LB_ONLY, LOG, Card, Net, Upload,
 SOCK = b'/tmp/q2-vault.sock'
 S_IFSOCK, S_IFLNK = 0o140000, 0o120000
 CALL = 'fw_pthread_mutex_lock fw_fopen fw_fseek fw_ftell fw_fseek fw_fread fw_fclose fw_pthread_mutex_unlock'.split()
-RETIRE = ('fw_pthread_mutex_lock fw_fopen fw_fseek fw_ftell fw_fseek fw_fopen fw_fwrite fw_fread fw_ferror fw_fflush fw_fileno fw_fsync '
+RETIRE = ('fw_pthread_mutex_lock fw___errno_location fw_fopen fw_fseek fw_ftell fw_fseek fw_fopen fw_fwrite fw_fread fw_ferror fw_fflush fw_fileno fw_fsync '
           'fw_fclose fw___errno_location fw_fseek fw_fopen fw_fseek fw_ftell fw_fread fw_fwrite fw_fclose '
           'fw_fflush fw_fileno fw_fsync fw_fclose fw_rename '
           'fw_fopen fw_fileno fw_fsync fw_fclose fw_pthread_mutex_unlock '
@@ -116,7 +116,7 @@ def test_without_a_secrets_app_the_upload_is_main_s(fw, values, reads):
     card, net = Card(fw, {LOG: HEADER + line()}), Net(fw)
     assert Upload(fw).run() == (1, 1, 1)
     names = [n for n, _ in fw.calls() if n not in ('tk_snprintf', 'fw_access') and not n.startswith(('fw_curl', 'fw_MD5'))]
-    assert names == ['toolsReadConfig'] * reads + ['fw_pthread_create'] + CALL + RETIRE
+    assert names == ['toolsReadConfig'] * reads + ['fw___errno_location', 'fw_pthread_create'] + CALL + RETIRE
     assert len(read) == reads and card.opened == [
         (LOG, 'rb'), (LOG, 'rb'), (LOG + '.tmp', 'wb'), (LOG + '.sent', 'ab'), (LOG, 'r')]
     assert len(net.to('listenbrainz')) == 1 and fw.var('scrobble__up', Up).app == b''
