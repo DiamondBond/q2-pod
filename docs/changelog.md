@@ -10,6 +10,7 @@
 - Wi-Fi ignores short DHCP replies and overly long lists of search domains.
 - Full Factory Reset also signs out of Tidal and Baidu.
 - If the card can't read the log, **Upload Scrobbles** reports the failure and keeps your listens for the next try. A new listen gets its own line even if the player can't read the end of the previous one.
+- The **App Store** adds [News Wheel](https://github.com/causeburn/q2-news-wheel). Update RSS feeds over Wi-Fi and read articles offline.
 
 - **2.1.8**:
   - **DSE 1.0.2**

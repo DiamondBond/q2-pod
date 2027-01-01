@@ -226,6 +226,11 @@
     <td><a href="https://github.com/jgalvez21/q2-ytmusic#sign-in-once">Sign in</a></td>
   </tr>
   <tr valign="top">
+    <td><b><a href="https://github.com/causeburn/q2-news-wheel">News Wheel</a></b></td>
+    <td>Open <b>Streaming → News Wheel</b> and choose <b>Update Feeds</b> on Wi-Fi to read RSS articles offline. Import feed lists from the card or your phone. Feedly handles online searches. Looking up a site sends its address to Feedsearch and the site itself. Removing the app deletes its feeds, saved articles, settings and search history from the card.</td>
+    <td><a href="https://github.com/causeburn/q2-news-wheel#privacy">Privacy</a></td>
+  </tr>
+  <tr valign="top">
     <td><b><a href="https://github.com/DiamondBond/q2-langs">Languages</a></b></td>
     <td>Q2 Pod in 33 more languages (<a href="https://github.com/DiamondBond/q2-langs#languages">the list</a>), Arabic among them, picked in <b>System settings → Language</b>; Arabic, Persian and Urdu titles, and Tamil and Hindi lyrics, show in any language.</td>
     <td></td>
