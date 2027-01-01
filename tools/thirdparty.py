@@ -523,7 +523,24 @@ FFMPEG_CONFIG = '''
 '''.split()
 
 
+# FFmpeg's fix of its MagicYUV decoder (CVE-2026-8461), which has no 4.2 release: a slice's height is whole lines of the chroma planes too.
+# The edit's first text is there once, or the build stops.
+FFMPEG_MAGICYUV = ('    bytestream2_skip(&gbyte, 4);\n', """    if (s->slice_height & ((1 << s->vshift[1]) - 1)) {
+        av_log(avctx, AV_LOG_ERROR,
+               "slice height %d is not aligned to chroma\\n", s->slice_height);
+        return AVERROR_INVALIDDATA;
+    }
+
+    bytestream2_skip(&gbyte, 4);
+""")
+
+
 def build_ffmpeg(src, stage, env, log):
+    decoder = src/'libavcodec/magicyuv.c'
+    source = decoder.read_text()
+    if source.count(FFMPEG_MAGICYUV[0]) != 1:
+        sys.exit('thirdparty: unexpected libavcodec/magicyuv.c')
+    decoder.write_text(source.replace(*FFMPEG_MAGICYUV))
     ssl, z = env.deps['openssl'], env.deps['zlib']
     run('./configure', '--enable-cross-compile', f'--cross-prefix={env.bin}/{TRIPLE}-', '--arch=mipsel',
         '--target-os=linux', '--host-cc=gcc', f'--cc={env.cc}', '--pkg-config=pkg-config', *FFMPEG_CONFIG,
