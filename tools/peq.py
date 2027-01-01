@@ -345,7 +345,8 @@ SEEK_WORDS = ((0x48e1a0, 0x00822023, 0),           # subu $a0, $a0, $v0, now in 
               (0x48dfc8, 0x03c0a825, 0),           # move $s5, $fp: the probe loop's exit keeps the probed position
               (0x48dfcc, 0x02e08825, 0),           # move $s1, $s7
               (0x48e890, 0x1440fdcd, 0x14400003),  # bnez $v0, 0x48dfc8 -> 0x48e8a0: no probe, so the estimate's
-              (0x48e3bc, 0x188002d5, 0))           # blez $a0, 0x48ef14: a probe past the target steps back, near the end too
+              (0x48e3bc, 0x188002d5, 0),           # blez $a0, 0x48ef14: a probe past the target steps back, near the end too
+              (0x48e3f0, 0x0620002b, 0x0620fef7))  # bltz $s1, 0x48e4a0 -> 0x48dfd0: and once back past the file's start plays from there, not for ever on
 # demux_audio_open's FLAC metadata walk: a length read past the file's end is negative, the walk seeks back by it and, on a
 # short file, reads the same blocks forever. It now ends the walk (docs/internals.md#a-flac-cut-inside-its-metadata).
 FLAC_META_EOF = ((0x491750, 0x06000163, 0x06000028),  # bltz $s0, 0x491ce0 -> 0x4917f4, past the last block's branch

@@ -1875,6 +1875,8 @@ The MMS entry also took `http`, for a server that says its reply is a Windows Me
 
 **The 64 KB step.** Within 64 KB of the file's end the probe loop left at the unprobed next position (`0x48dfc8`), and a probe past the target stepped on, not back (`0x48e3bc`). At 33 KB/s that's 2 s: 37 of 40 landed at 39. Or it held no sync at all, so the seek landed on the file's last bytes and the demuxer ended (38 of 40). Those exits now keep the position probed, and the gate plays from the target; `seek_nosync` covers a scan with no sync from an unprobed estimate, by going back 64 KB. A seek that starts before the target lands on the first frame at or past it, and from there it's bit-exact to the end.
 
+**A first frame later than the target.** A FLAC cut from a longer one without encoding it again keeps its frames' numbers, so its first frame can be at 60 s. A probe past the target steps back 64 KB, and at the file's start stock read the same place again for ever: no sound until Next or Stop. That step (`0x48e3f0`) takes the search's own way out now, which plays from the first frame.
+
 `ponytail:` a seek whose estimate falls within 64 KB of the end doesn't probe it, so it starts where the estimate says, and on a file of very uneven bitrate that can be after the target, by however far the estimate is off. A STREAMINFO total that's wrong keeps a short last frame gated, as stock; one that's zero leaves only the maximum's test, so a stream of blocks below its maximum can land early. None of these loses anything after the landing.
 
 ## MP4 tables
