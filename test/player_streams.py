@@ -83,6 +83,83 @@ def check_registrations(old, new, decoders_out, formats_out):
             assert names == set('aac ac3 aiff ape asf dsf dts dtshd flac hls,applehttp iff loas mov,mp4,m4a,3gp,3g2,mj2 mp3 mpegts ogg spdif tak wav wv'.split())
 
 
+def check_mp4(old, new, ps):
+    """libavformat's MP4 reader at the edges of what an atom, the file and the player have room for."""
+    from unicorn.mips_const import UC_MIPS_REG_A3, UC_MIPS_REG_GP, UC_MIPS_REG_S1, UC_MIPS_REG_S5, UC_MIPS_REG_S7, UC_MIPS_REG_V1
+    context, io, table = HEAP, HEAP + 0x1000, HEAP + 0x2000
+    def keys(image, count, sizes, atom, kind=b'mdta'):
+        """mov_read_keys: its answer, how much it wrote past the table of names, and each name's room and length read."""
+        u, asked, given, skipped, logged = player(image), iter((count, *sizes)), [], [], []
+        w, r, _, _, _, call = helpers(u)
+        def answer(at, a, b, c, d, *_):
+            u.reg_write(UC_MIPS_REG_A3, 0x5a5a5a5a)
+            if at == 0x4dfcbc: skipped.append(d)  # avio_skip: the high half of how much
+            if at == 0x6f229c: logged.append(a)
+            if at == 0x4e3040: return next(asked, 0)  # avio_rb32
+            if at == 0x4e2904: return int.from_bytes(kind, 'little')  # avio_rl32
+            if at == 0x6f5494:  # av_mallocz, of the table and then of each name
+                given.append([a, 0])
+                return table if len(given) == 1 else HEAP + 0x100000
+            if at == 0x4e1f58: given[-1][1] = c  # avio_read
+            return 0
+        stub_calls(u, (0x4dfcbc, 0x4e3040, 0x4e2904, 0x6f5494, 0x4e1f58, 0x6f229c), answer)
+        w(STACK + 16, atom, 0)
+        result = call(0x516a94, context, io, 0, 0)
+        assert not any(skipped) and (image is old or not logged), (count, sizes[:1], atom)
+        past = sum(r(table + 4 * i) != 0 for i in range(max(given[0][0] // 4, 0), len(sizes) + 1)) if given else 0
+        return result, past, given[1:]
+    for count, sizes, atom in ((0, (), 8), (1, (8,), 16), (2, (9, 30), 47), (3, (8, 8, 8), 32), (50, (20,) * 50, 1008)):
+        want = (0, 0, [[n - 7, n - 8] for n in sizes])
+        assert keys(new, count, sizes, atom) == keys(old, count, sizes, atom) == want, (count, atom)
+        assert keys(new, count, sizes, atom, b'udta')[:2] == keys(old, count, sizes, atom, b'udta')[:2] == (0, 0)
+    for count, sizes, atom in ((1, (8,), 15), (4, (8,) * 4, 32), (0x3fffffff, (9,) * 40, 400), (0xffffffff, (9,), 400), (2, (0,), 47), (2, (7,), 47), (2, (48,), 47), (2, (0x6000000,), 47)):
+        assert keys(new, count, sizes, atom)[:2] == (0xbebbb1b7, 0), (count, sizes[0], atom)
+    assert keys(old, 0x3fffffff, (9,) * 40, 400)[1] and keys(old, 2, (0x6000000, 9), 47)[2][0][0] == 0x6000000 - 7
+    def goes(image, start, *ends, regs=(), words=(), kept=()):
+        """Which of ends stock's code reaches from start, and what is in the registers and words of kept there."""
+        u, reached = player(image), []
+        w, r, _, _, _, _ = helpers(u)
+        for at, *v in words: w(at, *v)
+        for reg, v in ((UC_MIPS_REG_SP, STACK), *regs): u.reg_write(reg, v)
+        for end in ends: u.hook_add(UC_HOOK_CODE, lambda u, at, *_: reached.append(at) or u.emu_stop(), None, end, end)
+        def fields(at, *_): return size if at == 0x4dfcdc and not u.reg_write(UC_MIPS_REG_V1, size >> 32) else 0
+        size = 1000
+        stub_calls(u, (0x4dfcdc, 0x4df8cc, 0x6f229c), fields)
+        u.emu_start(start, 0, count=1000)
+        return (reached[0], *(u.reg_read(at) if at < 1000 else r(at) for at in kept)) if kept else reached[0]
+    for streams in 0, 999, 1000, 100000:  # avformat_new_stream: on, or none
+        at = [goes(i, 0x572d58, 0x572d70, 0x572fe0, regs=[(UC_MIPS_REG_A0, context)], words=[(context + 0x18, streams)]) for i in (old, new)]
+        assert at == [0x572d70, 0x572d70 if streams < 1000 else 0x572fe0], streams
+    for items, atom in (0, 24), (1, 36), (3, 60), (3, 24), (4, 24), (65535, 44), (65535, 65535 * 12 + 24):  # mov_read_sidx: its table, or the way out
+        at = [goes(i, 0x513aec, 0x513b04, 0x513dbc, regs=[(UC_MIPS_REG_S7, table)], words=[(table + 4, items), (STACK + 0x78, atom, 0)]) for i in (old, new)]
+        assert at == [0x513b04, 0x513b04 if items * 8 <= atom else 0x513dbc], (items, atom)
+    for used in 0, 1:  # mov_read_mfra: the fragment index at the file's end is never read
+        at = [goes(i, 0x513e18, 0x513e24, 0x513ef8, regs=[(UC_MIPS_REG_A0, context)], words=[(context + 0xbc, used)]) for i in (old, new)]
+        assert at == [0x513e24 if used else 0x513ef8, 0x513ef8]
+    for samples, flags in (1000, 0), (1001, 0), (250, 0x200), (251, 0x200), (0xffffffff, 0x200):  # mov_read_trun, a file of 1000 bytes
+        regs = (UC_MIPS_REG_V0, samples), (UC_MIPS_REG_S5, context), (UC_MIPS_REG_S1, flags)
+        (_, _, stock), (at, error, count) = [goes(i, 0x515834, 0x515854, 0x515efc, regs=regs, words=[(context + 4, context + 0x100), (context + 0x110, io)], kept=(UC_MIPS_REG_V0, STACK + 0x4c)) for i in (old, new)]
+        assert count == stock == samples and (at == 0x515854 if samples * (4 if flags else 1) <= 1000 else (at, error) == (0x515efc, 0xbebb0000)), (samples, flags)
+    u = player(new)
+    w, _, _, _, _, call = helpers(u)
+    def place(at, *_):
+        value = size if at == 0x4dfcdc else pos  # avio_size, avio_tell
+        u.reg_write(UC_MIPS_REG_V1, value >> 32 & 0xffffffff)
+        return value
+    stub_calls(u, (0x4dfcdc, 0x4df8cc), place)
+    streams = [HEAP + 0x4000, HEAP + 0x5000]
+    w(context + 4, context + 0x100), w(context + 0x110, io), w(context + 0x118, 2, table), w(table, *streams)
+    MB = 1 << 20
+    for size, pos, had, flags, n, fits in (
+            (5000, 0, (0, 0), 0, 0, 1), (5000, 0, (0, 0), 0, 5000, 1), (5000, 0, (0, 0), 0, 5001, 0), (5000, 0, (3000, 0), 0, 2000, 1), (5000, 0, (3000, 0), 0, 2001, 0),
+            (5000, 0, (2500, 2500), 0, 1, 0), (5000, 0, (2500, 2500), 0, 0, 1), (5000, 0, (0, 0), 0x100, 1250, 1), (5000, 0, (0, 0), 0x300, 626, 0), (5000, 0, (0, 0), 0x300, 625, 1),
+            (5000, 0, (0, 0), 0xf00, 312, 1), (5000, 0, (0, 0), 0xf00, 313, 0), (5000, 0, (0, 0), 0x5, 5000, 1), (5000, 0, (0, 0), 0xf00, 0x10000001, 0), (5000, 0, (0, 0), 0, 0xffffffff, 0),
+            (1 << 33, 0, (0, 0), 0, 0xffffffff, 1), (1 << 33, 0, (0, 0), 0xf00, 0x20000001, 0),
+            (-1, 700, (0, 0), 0, MB + 700, 1), (-1, 700, (0, 0), 0, MB + 701, 0), (0, 700, (MB, 0), 0, 700, 1), (-1, 700, (MB, 700), 0, 1, 0), (-1, 700, (0, 0), 0x200, 0xffffffff, 1)):
+        for stream, entries in zip(streams, had): w(stream + 0x194, entries)
+        assert call(ps['trun_fits'], context, flags, n) == fits, (size, pos, had, hex(flags), n)
+
+
 def check_dsd(new, ps):
     """The library may have no size for a web stream, or return an SACD handle with an incomplete area."""
     from unicorn.mips_const import UC_MIPS_REG_V1

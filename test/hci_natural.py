@@ -76,6 +76,20 @@ def setup():
     # what libavformat refuses and MPlayer's own readers took: an MP4 whose compressed header is empty, and a RealAudio file of version 5
     (aud/'mov.m4a').write_bytes(b'\0\0\0\x18moov\0\0\0\x10cmov' + bytes(8) + b'\0\0\0\x18mdat' + bytes(16))
     (aud/'ra.mp3').write_bytes(b'.ra\xfd\0\5' + bytes(16))
+    # MP4s of tables larger than their files: metadata keys, tracks, a fragment index of no size, a run of samples and an entry list. And a song
+    # in fragments, one with an index at its end.
+    box = lambda kind, *body: struct.pack('>I', 8 + sum(map(len, body))) + kind + b''.join(body)
+    word = lambda *v: struct.pack(f'>{len(v)}I', *v)
+    ftyp, trak = box(b'ftyp', b'M4A ', word(0), b'M4A '), box(b'trak')
+    parts = lambda n, *runs: ftyp + box(b'moov', *[trak] * n, box(b'mvex', *(box(b'trex', word(0, i + 1, 1, 1024, 1, 0)) for i in range(n)))) + b''.join(runs)
+    run = lambda i, n: box(b'moof', box(b'traf', box(b'tfhd', word(0, i + 1)), box(b'trun', word(0, n))))
+    for name, song in dict(keys=ftyp + box(b'meta', word(0), box(b'hdlr', word(0, 0), b'mdta', bytes(13)), box(b'keys', word(0, 0x3fffffff), box(b'mdta', b'x') * 300)),
+                           tracks=ftyp + box(b'moov', trak * 100000), index=ftyp + box(b'free', b'Anevia\x1a\x1a') + box(b'moof') + box(b'mfra', word(0), box(b'mfro', word(0, 32))),
+                           run=parts(1, run(0, 4000000)), runs=parts(250, *(run(i, 20000) for i in range(250))),
+                           entries=parts(1, *[box(b'sidx', word(0, 1, 1000, 0, 0, 65535), bytes(12))] * 100)).items():
+        (aud/f'{name}.m4a').write_bytes(song)
+    for name, flags in ('parts', 'frag_keyframe+empty_moov+default_base_moof'), ('whole', 'faststart'):
+        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', aud/'a.wav', '-c:a', 'aac', '-frag_duration', '1000000', '-movflags', flags, aud/f'{name}.m4a'], check=True)
     h = bytearray((aud/'a.flac').read_bytes()[:42])  # STREAMINFO, the last metadata block, no rate or length, no frames
     h[4] |= 0x80
     h[18:26] = bytes(8)
@@ -926,6 +940,10 @@ if __name__ == '__main__':
     iso_no_tracks()
     damaged('mov.m4a', OLD_READERS)
     damaged('ra.mp3', OLD_READERS)
+    for name, reached in ('keys', ()), ('tracks', ()), ('index', (0x513e24,)), ('run', (0x515854,)), ('runs', ()), ('entries', (0x513b04,)):  # past the check of its size
+        damaged(f'{name}.m4a', reached)
+    whole = damaged('whole.m4a').pcm
+    check(len(whole) > N * 4 and damaged('parts.m4a').pcm == whole, 'an MP4 in fragments sounds as a whole one')
     exit_apart()
     metadata_cut()
     for name, other in ('hls.m4a', 'a.flac'), ('idx.m4a', 'idx.sub'):

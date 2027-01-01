@@ -2317,6 +2317,26 @@ unsigned long long iff_size(void *io) {
     unsigned long long left = (unsigned long long)(size - pos);
     return n < left ? n : left;
 }
+/* An MP4 fragment's run of samples (mov_read_trun): each has a byte of the file at least, which all
+ * the tracks share with what they have so far, and the fields its flags name. A stream of unknown
+ * length has what came, and 1 MB more for the samples of a run without fields, whose loop reads
+ * nothing that could end it. */
+int trun_fits(void *mov, unsigned flags, unsigned n) {
+    void *format = AT(mov, 4, void *), *io = AT(format, 0x10, void *);
+    unsigned each = 0;
+    for (unsigned field = flags >> 8 & 15; field; field >>= 1) each += (field & 1) * 4;
+    long long size = ((long long (*)(void *))0x4dfcdcu)(io), left = size; /* avio_size */
+    if (size > 0) {
+        if ((unsigned long long)n * each > (unsigned long long)size) return 0;
+    } else {
+        if (each) return 1;
+        left = ((long long (*)(void *, long long, int))0x4df8ccu)(io, 0, 1) +
+               (1 << 20); /* avio_tell */
+    }
+    for (unsigned i = 0; i < AT(format, 0x18, unsigned); ++i) /* the streams' index entries */
+        left -= AT(AT(format, 0x1c, void **)[i], 0x194, int);
+    return n <= left;
+}
 
 /* A bad DSD file: the DSF and DFF checks (0x47ca34, 0x47a69c), past their magic, and the SACD ISO
  * check (0x478934) store the global stop, code 2, and the probe loop (0x4864e4) stops on it. On

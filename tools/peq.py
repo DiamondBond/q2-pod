@@ -231,6 +231,33 @@ OGG_HEADERS = ((0x5311e8, 0x8ec20000, 0xae000054),  # lw $v0, 0x0($s6) -> sw $ze
                (0x622a2c, 0x2402054e, 0x3c15bebb),  # addiu $v0, $zero, 0x54e -> lui $s5, 0xbebb: Vorbis, a residue of one class: AVERROR_INVALIDDATA, not abort
                (0x622a30, 0x3c07009c, 0x1000f76c),  # lui $a3, 0x9c -> b 0x6207e4
                (0x622a34, 0xafa20014, 0x36b5b1b7))  # sw $v0, 0x14($sp) -> ori $s5, $s5, 0xb1b7
+# libavformat 3.0's MP4 reader made its tables as large as an atom's own counts said, whatever the atom or the file held, and wrote
+# past the one of the metadata's keys: FFmpeg's later limits (docs/internals.md#mp4-tables).
+MP4_TABLES = ((0x516b2c, 0x3c024000, 0x8fa20058),  # lui $v0, 0x4000 -> lw $v0, 0x58($sp): mov_read_keys: no more keys than the atom has room for
+              (0x516b30, 0x02a2102b, 0x000210c2),  # sltu $v0, $s5, $v0 -> srl $v0, $v0, 3
+              (0x516b34, 0x1040004a, 0x02a2102b),  # beqz $v0, 0x516c60 -> sltu $v0, $s5, $v0
+              (0x516b38, 0x3c06008c, 0x1040004e),  # lui $a2, 0x8c -> beqz $v0, 0x516c74
+              (0x516bd8, 0x2e030008, 0x8fa30058),  # sltiu $v1, $s0, 0x8 -> lw $v1, 0x58($sp): and none longer than the atom, or under its own 8 bytes
+              (0x516bdc, 0x00129880, 0x2604fff8),  # sll $s3, $s2, 0x2 -> addiu $a0, $s0, -8
+              (0x516be0, 0x1060ffe1, 0x0083182b),  # beqz $v1, 0x516b68 -> sltu $v1, $a0, $v1
+              (0x516be4, 0x00003825, 0x00129880),  # move $a3, $zero -> sll $s3, $s2, 2
+              (0x516be8, 0x3c06008c, 0x1460ffdf),  # lui $a2, 0x8c -> bnez $v1, 0x516b68
+              (0x516bec, 0x8e840004, 0x00003825),  # lw $a0, 0x4($s4) -> move $a3, $zero
+              (0x516bf0, 0x24050010, 0x10000004),  # addiu $a1, $zero, 0x10 -> b 0x516c04
+              (0x572d64, 0x0062102b, 0x2c6203e8),  # sltu $v0, $v1, $v0 -> sltiu $v0, $v1, 1000: avformat_new_stream: 1000 streams at most
+              (0x513e1c, 0x18400036, 0x10000036),  # blez $v0, 0x513ef8 -> b 0x513ef8: mov_read_mfra: no fragment index, which only adds to the one the fragments give
+              (0x513aec, 0x3c020555, 0x8ee40004),  # lui $v0, 0x555 -> lw $a0, 4($s7): mov_read_sidx: no more entries than the atom has room for
+              (0x513af0, 0x24425555, 0x8fa20078),  # addiu $v0, $v0, 0x5555 -> lw $v0, 0x78($sp)
+              (0x513af4, 0x8ee40004, 0x000418c0),  # lw $a0, 0x4($s7) -> sll $v1, $a0, 3
+              (0x513af8, 0x0082102b, 0x0043102b),  # sltu $v0, $a0, $v0 -> sltu $v0, $v0, $v1
+              (0x513afc, 0x10400085, 0x144000af),  # beqz $v0, 0x513d14 -> bnez $v0, 0x513dbc
+              (0x515834, 0x3c06008c, 0xafa2004c),  # lui $a2, 0x8c -> sw $v0, 0x4c($sp): mov_read_trun: a run's samples have to be in the file
+              (0x515838, 0x8ea40004, 0x02a02025),  # lw $a0, 0x4($s5) -> move $a0, $s5
+              (0x51583c, 0x24050038, 0x02202825),  # addiu $a1, $zero, 0x38 -> move $a1, $s1
+              (0x515844, 0xafa20010, 'trun_fits'),  # sw $v0, 0x10($sp) -> jal
+              (0x515848, 0x02203825, 0x00403025),  # move $a3, $s1 -> move $a2, $v0
+              (0x51584c, 0x0c1bc8a7, 0x104001ab),  # jal 0x6f229c -> beqz $v0, 0x515efc
+              (0x515850, 0xafa2004c, 0x3c02bebb))  # sw $v0, 0x4c($sp) -> lui $v0, 0xbebb
 # The header's length ends a track only when it's an MP3's Xing or Info frame count: stock's EOF once the position passed
 # it by 1 s, on a file (docs/internals.md#forced-eof). Every other length was an estimate, and cut real audio.
 FORCED_EOF = (0x42331c, 0xac850014, 'forced_eof')  # sw $a1, 0x14($a0)
@@ -530,6 +557,7 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
     run('ld.lld', '-m', 'elf32ltsmip', '--gc-sections', '-T', script, '-e', 'peq_open', '--undefined=mp3_seek', '--undefined=id3_gain',
         '--undefined=mp3_private_alloc', '--undefined=mp3_filter_entry', '--undefined=mp3_close', '--undefined=mp3_read', '--undefined=mp3_fill',
         '--undefined=hci_idle_wait', '--undefined=guarded_main', f'--defsym=stock_main_trampoline={MAIN:#x}',
+        '--undefined=trun_fits',
         '--undefined=hci_pause_wait', '--undefined=hci_command', '--undefined=rs_open', '--undefined=ao_init', '--undefined=ao_uninit',
         *(f'--undefined={name}' for _, _, name in (*jal_hooks, *j_hooks)),
         *(f'--undefined={name}' for name in sorted({v for _, _, v in readers if isinstance(v, str)})),
@@ -560,6 +588,8 @@ def patch_player(raw, out, flac_fast_paths=False):  # pragma: no mutate block
     patch_word(data, AO_INIT_SLOT, AO_INIT, ps['ao_init'], 'Output init slot')
     patch_word(data, AO_UNINIT_SLOT, AO_UNINIT, ps['ao_uninit'], 'Output uninit slot')
     patch_word(data, MP3_ALLOC, jal(0xadc620), jal(ps['mp3_private_alloc']), 'MP3 gapless private state')
+    for a, s, v in MP4_TABLES:
+        patch_word(data, a, s, jal(ps[v]) if isinstance(v, str) else v, 'an MP4 table has room for what is read into it')
     patch_word(data, MP3_FILTER, jal(0x44d840), jal(ps['mp3_filter_entry']), 'MP3 gapless PCM')
     patch_word(data, MP3_CLOSE, 0x48c394, ps['mp3_close'], 'MP3 gapless cleanup')
     patch_word(data, MP3_READ, jal(DEMUX_READ), jal(ps['mp3_read']), 'MP3 last frame')

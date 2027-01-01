@@ -2216,6 +2216,11 @@ def validate_assets(directory):
     from peq import MAIN_HI, MAIN_LO
     gates += [fileoff(old, a) for a, _ in (MAIN_HI, MAIN_LO)]
     hi, lo = (struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _ in (MAIN_HI, MAIN_LO))
+    from peq import MP4_TABLES
+    gates += [fileoff(old, a) for a, _, _ in MP4_TABLES]
+    assert [struct.unpack_from('<I', new, fileoff(old, a))[0] for a, _, _ in MP4_TABLES] == [jal(ps[v]) if isinstance(v, str) else v for _, _, v in MP4_TABLES]
+    from player_streams import check_mp4
+    check_mp4(old, new, ps)
     assert (hi >> 16, lo >> 16) == (0x3c04, 0x2484) and (hi << 16) + ((lo & 0xffff ^ 0x8000) - 0x8000) & 0xffffffff == ps['guarded_main']
     assert '__stack_chk_fail' in run('readelf', '-sW', directory/'peq/peq_player.c.o')
     # Lossy gapless: the window's room and the kept edit list.
