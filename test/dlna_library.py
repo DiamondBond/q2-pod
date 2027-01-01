@@ -57,6 +57,19 @@ static void text(const char *s) {
     hex(s, n);
 }
 static struct str string(char *p, unsigned n) { return (struct str){ p, n, { 0 } }; }
+static int looked;
+int getaddrinfo(void) { looked++; return -2; }  // the library's DNS lookups: EAI_NONAME
+static char *host;
+// libmicrohttpd's MHD_get_connection_values and MHD_get_connection_info, for a request with one header from an IPv4 address
+static int headers(void *connection, int kind, int (*each)(void *, int, char *, char *), void *request) {
+    if (kind == 1) each(request, kind, "HOST", host);
+    return 1;
+}
+static void *client(void) {
+    static unsigned short address[64] = { 2 };
+    static void *at = address;
+    return &at;
+}
 int main(int argc, char **argv) {
     char *base = (char *)parseDmrMetaData - 0xfab04, out[6][1024];
     unsigned head[2];  // the case's letter, and its length
@@ -123,6 +136,13 @@ int main(int argc, char **argv) {
             *(unsigned *)body->s = have;
             number(FN(0x15279c, int, void *, void *, char *, char *, char *, char *, unsigned *, void **)(0, 0, 0, 0, 0, malloc(add), &add, &transaction));
             number(body->n - have), number(add);
+        } else if (head[0] == 'L') {  // answer_to_connection: a request's first call, which reads its Host, and the lookups made for it
+            unsigned none = 0;
+            void *transaction = 0;
+            *(void **)(base + 0x2b997c) = headers, *(void **)(base + 0x2b9980) = client;
+            host = p, looked = 0;
+            number(FN(0x15279c, int, void *, void *, char *, char *, char *, char *, unsigned *, void **)(0, 0, "/", "POST", "HTTP/1.1", 0, &none, &transaction));
+            text(looked ? "looked up" : "");
         } else {  // '0' a song's metadata, '1' an entry of a playlist's
             for (int i = 0; i < 6; i++) out[i][0] = 0;
             number(parseDmrMetaData(head[0] - '0', p, out[0], out[1], out[2], out[3], out[4], out[5]));
@@ -170,6 +190,7 @@ def cases():
     yield 'body of the most', 'B', struct.pack('<2I', 2047990, 10), ('1', '10', '0')
     yield 'body a byte over', 'B', struct.pack('<2I', 2047990, 11), ('0', '0', '11')
     yield 'body, first part', 'B', struct.pack('<2I', 0, 100), ('1', '100', '0')
+    for host in 'player.example', 'player.example:49152', 'player', '192.0.2.7:49152', '[2001:db8::7]:49152', '': yield f'Host {host!r}', 'L', host.encode(), ('0', '')
     yield 'query', 'Q', b'a=b c', ('1', '1', 'a', 'b c')
     yield 'query, an empty value', 'Q', b'a=', ('1', '1', 'a', '')
     yield 'query, no value', 'Q', b'a', ('1', '0')
