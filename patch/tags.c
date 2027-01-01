@@ -246,10 +246,13 @@ void ringnav_kana(char *text) {
 
 /* toolsFixId3ErrorCode allocates two copies and converts to UTF-8 and back even when it will
  * keep TagLib's UTF-8. Only plausible GBK needs stock's length and round-trip checks. Keep its
- * in-place kana composition and 256-byte copy on the direct path too. */
+ * in-place kana composition and 256-byte copy on the direct path too.
+ * Stock's conversions take four and a half times the text's length from the stack: GBK_TAG_MAX
+ * bytes at most go there. A longer text, of which the first 255 bytes are kept, is copied. */
+#define GBK_TAG_MAX 0x10000
 void ringnav_tag_text(int latin, const char *latin1, char *utf8, char *out, int field) {
     if (!latin1 || !utf8) return;
-    if (latin && gbk_text(latin1)) {
+    if (latin && strlen(latin1) <= GBK_TAG_MAX && gbk_text(latin1)) {
         stock_tag_text_trampoline(latin, latin1, utf8, out, field);
         return;
     }
