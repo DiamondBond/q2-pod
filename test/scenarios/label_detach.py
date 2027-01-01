@@ -92,3 +92,38 @@ for at in (0,1):  # before the labels' handlers, and after them
     if at: m.do('widget_on',view,O['EVT_BLUR'],0x1000020,0)
     m.focus(row); m.focus(view,0); m.idles()
     assert ran==[1] and m.handlers_of(view)==[(O['EVT_BLUR'],0,0)]; passed()
+
+class TextMachine(WidgetMachine):
+    """With the C library's strings, and a block's new bytes spoilt as well."""
+    LIBC=('wcslen','wcscmp','wcsncpy','strncmp')
+    def __init__(self,patched=True):
+        super().__init__(patched); self.handlers.update({syms[n+'@GLIBC_2.0']:'libc:'+n for n in self.LIBC})
+    def wide(self,a):
+        out=[]
+        while c:=self.get(a+4*len(out)): out.append(c)
+        return out
+    def hook(self,u,address,size,_):
+        name=self.handlers.get(address,''); a,b,c=(u.reg_read(r) for r in REGS[:3])
+        if name=='heap:tk_realloc':
+            old=bytes(u.mem_read(a,min(self.blocks[a],b))) if a else b''
+            ret=self.alloc(b+16); self.blocks[ret]=b; u.mem_write(ret,old+b'\xa5'*((b-len(old))//4*4))
+            if a: self.free(a)
+        elif name=='libc:wcslen': ret=len(self.wide(a))
+        elif name=='libc:wcscmp': ret=self.wide(a)!=self.wide(b)
+        elif name=='libc:wcsncpy':
+            text=(self.wide(b)+[0]*c)[:c]; u.mem_write(a,struct.pack(f'<{c}I',*text)); ret=a
+        elif name=='libc:strncmp': ret=self.raw(a)[:c]!=self.raw(b)[:c]
+        else: return super().hook(u,address,size,_)
+        self.returns(int(ret),clobber=True)
+    def say(self,label,text):
+        at=self.alloc(len(text)+1); self.u.mem_write(at,text+b'\0'); self.do('widget_set_text_utf8',label,at)
+        return self.wide(self.get(label+0x40))
+
+# A label shows a text up to the first byte that isn't UTF-8, and nothing after it.
+for patched in (False,True):
+    for text,shown in ((b'Cafe!','Cafe!'),(b'Caf\xe9s','Caf'),(b'Cafe\xc3','Cafe'),('歌🎧'.encode(),'歌🎧'),('歌a'.encode()+b'\xff','歌a'),(b'\xff'*4,''),(b'A'*254+b'\xe3','A'*254)):
+        m=TextMachine(patched); label=m.make('label'); assert m.say(label,b'x'*len(text))==[120]*len(text)
+        got=m.say(label,text); want=[ord(c) for c in shown]
+        if patched or text==shown.encode() or not shown: assert got==want,(text,got)
+        else: assert got[:len(want)]==want and 0xa5a5a5a5 in got
+        passed()
