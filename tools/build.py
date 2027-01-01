@@ -3612,7 +3612,45 @@ def patch_id3_frames(raw):
                          (0x9d448, 0x00408825, 0x0043102b), (0x9d44c, 0x0051102b, 0)):           # sltu v0,v0,v1; nop
         patch_word(image, at, old, new, 'APEv2 tag: 30 MB at most')
     patch_lengths(image)
+    patch_counts(image)
     return bytes(image)
+
+def patch_counts(image):
+    """How many parts of a file's tags TagLib keeps. Each took memory many times its size in the file, 8 bytes for the smallest, with no
+    limit but the file's, or the 30 MB of a tag: some MB of empty ones filled the player's RAM. Real files have some hundreds at most, and
+    an M4A in fragments some ten thousands of atoms. At a limit the parts before it are kept, but a FLAC or an MP4 is then read as damaged."""
+    from ipod import patch_word
+    for name, words in (
+        # ID3v2::Tag::parse: the frame just read is dropped, and the tag ends, when the list of frames (d + 0x24) has 16,384
+        ('ID3v2 frames', ((0x62d00, 0x8f998868, 0x8e420008), (0x62d04, 0x0320f809, 0x8c420024),    # lw v0,8(s2); lw v0,36(v0)
+                          (0x62d08, 0x02002025, 0x8c42000c), (0x62d0c, 0, 0x2c424000),             # lw v0,12(v0); sltiu v0,v0,16384, patch_id3_frames' nop
+                          (0x62d10, 0x8fbc0010, 0x1040005b))),                                     # beqz v0,0x62e80
+        # ByteVectorList::split: a caller that gives no maximum, an ID3v2 text frame or an APEv2 item, gets 4,096 values, the last with the rest
+        ('values of a text', ((0xae128, 0x10400007, 0x34031000), (0xae12c, 0x00401825, 0x0042180b))),  # ori v1,zero,4096; movn v1,v0,v0
+        # APE::Tag::parse: 16,384 items
+        ('APEv2 items', ((0x9d040, 0x0282102b, 0x0282182b), (0x9d044, 0x10400087, 0x10600087),     # sltu v1,s4,v0; beqz v1,0x9d264
+                         (0x9d04c, 0x8f99921c, 0x00162382), (0x9d050, 0x0320f809, 0x14800084))),   # srl a0,s6,14; bnez a0,0x9d264
+        # RIFF::File::read, a WAV's or an AIFF's chunks: 16,384 of 24 bytes. The room is the first of two checks of the file's length.
+        ('RIFF chunks', ((0xc2d4c, 0x8f9990f0, 0x8e220008), (0xc2d50, 0x0320f809, 0x8c430010),     # lw v0,8(s1); lw v1,16(v0)
+                         (0xc2d54, 0x02202025, 0x8c420014), (0xc2d58, 0x26050007, 0x00431023),     # lw v0,20(v0); subu v0,v0,v1
+                         (0xc2d5c, 0x00602025, 0x00021102), (0xc2d68, 0x0064302a, 0x2c426000),     # srl v0,v0,4; sltiu v0,v0,24576
+                         (0xc2d6c, 0x10c000c2, 0x10400027))),                                      # beqz v0,0xc2e0c
+        # FLAC::File::scan: 4,096 blocks, counted at 52(sp). A block's header is read once, not twice.
+        ('FLAC blocks', ((0xb8e98, 0, 0xafa00034), (0xb906c, 0, 0xafa00034),                       # sw zero,52(sp)
+                         (0xb8fb0, 0x00002825, 0x8fa30034), (0xb8fb8, 0x02202025, 0x24640001),     # lw v1,52(sp); addiu a0,v1,1
+                         (0xb8fbc, 0x8f998ed0, 0xafa40034), (0xb8fc0, 0x0320f809, 0x00031b02),     # sw a0,52(sp); srl v1,v1,12
+                         (0xb8fc8, 0x8fbc0018, 0x14600013))),                                      # bnez v1,0xb9018
+        # Ogg::FLAC::File::scan: a block to a packet, up to packet 1,023
+        ('Ogg FLAC blocks', ((0x969c4, 0x00002825, 0x2ea30400), (0x969cc, 0x02602025, 0x1060ffa0),  # sltiu v1,s5,1024; beqz v1,0x96850
+                             (0x969d4, 0x0320f809, 0))),
+        # MP4::Atoms and MP4::Atom: 65,535 atoms, counted in the two unused bytes of the open file's private data. Shanling limits
+        # their depth and those at the top. The room is a new list's check that nobody shares it.
+        ('MP4 atoms', ((0xde4f8, 0x8c420004, 0x8e020004), (0xde4fc, 0x28420002, 0xa4400006), (0xde500, 0x10400065, 0),  # lw v0,4(s0); sh zero,6(v0)
+                       (0xdd31c, 0x8c420004, 0x8e220004), (0xdd320, 0x28420002, 0x94440006),       # lw v0,4(s1); lhu a0,6(v0)
+                       (0xdd324, 0x10400079, 0x10000079), (0xdd328, 0x8f998054, 0x24840001),       # b 0xdd50c; addiu a0,a0,1
+                       (0xdd50c, 0x2739d030, 0x00042c02), (0xdd510, 0x0411fec7, 0x14a0ffe6),       # srl a1,a0,16; bnez a1,0xdd4ac: the depth's way out
+                       (0xdd514, 0x26640014, 0xa4440006)))):                                       # sh a0,6(v0)
+        for at, old, new in words: patch_word(image, at, old, new, f'TagLib: {name} have a limit')
 
 def assemble(src, base, *defines):
     """tools/{src}.S linked at base, with clang's defines (-DNAME=value): its bytes and symbols."""

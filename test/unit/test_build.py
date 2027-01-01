@@ -1937,8 +1937,9 @@ def test_patch_id3_frames_changes_only_the_two_empty_frame_checks_the_pic_size_t
     monkeypatch.setattr(build, 'TAGLIB_SHA', build.sha(raw))
     lengths = []
     monkeypatch.setattr(build, 'patch_lengths', lengths.append)  # the test below
+    monkeypatch.setattr(build, 'patch_counts', lengths.append)   # and the one after
     out = build.patch_id3_frames(bytes(raw))
-    assert isinstance(out, bytes) and out == expected == lengths[0]
+    assert isinstance(out, bytes) and out == expected == lengths[0] and lengths[1] is lengths[0]
 
 
 def test_patch_libmad_changes_only_the_branch_to_its_assertion(monkeypatch):
@@ -1971,6 +1972,29 @@ def test_patch_lengths_changes_only_its_30_words():
             image[at-0x91000:at-0x91000+len(text.split())*4] = b''.join(int(w, 16).to_bytes(4, 'little') for w in text.split())
     build.patch_lengths(raw)
     assert raw == expected
+
+
+def test_patch_counts_changes_only_its_38_words():
+    raw = program((1, 0x1000, 0x62000, 0x62000, 0x7d000, 0x7d000, 5, 0x1000), size=0x7e000)
+    expected = raw.copy()
+    words = {  # loaded address: what is there once the other two have run, ours
+        0x62d00: ('8f998868 0320f809 02002025 00000000 8fbc0010', '8e420008 8c420024 8c42000c 2c424000 1040005b'),
+        0x969c4: ('00002825', '2ea30400'), 0x969cc: ('02602025', '1060ffa0'), 0x969d4: ('0320f809', '00000000'),
+        0x9d040: ('0282102b 10400087', '0282182b 10600087'), 0x9d04c: ('8f99921c 0320f809', '00162382 14800084'),
+        0xae128: ('10400007 00401825', '34031000 0042180b'),
+        0xb8e98: ('00000000', 'afa00034'), 0xb906c: ('00000000', 'afa00034'),
+        0xb8fb0: ('00002825', '8fa30034'), 0xb8fb8: ('02202025 8f998ed0 0320f809', '24640001 afa40034 00031b02'), 0xb8fc8: ('8fbc0018', '14600013'),
+        0xc2d4c: ('8f9990f0 0320f809 02202025 26050007 00602025', '8e220008 8c430010 8c420014 00431023 00021102'),
+        0xc2d68: ('0064302a 10c000c2', '2c426000 10400027'),
+        0xdd31c: ('8c420004 28420002 10400079 8f998054', '8e220004 94440006 10000079 24840001'),
+        0xdd50c: ('2739d030 0411fec7 26640014', '00042c02 14a0ffe6 a4440006'),
+        0xde4f8: ('8c420004 28420002 10400065', '8e020004 a4400006 00000000'),
+    }
+    for at, (old, new) in words.items():
+        for image, text in (raw, old), (expected, new):
+            image[at-0x61000:at-0x61000+len(text.split())*4] = b''.join(int(w, 16).to_bytes(4, 'little') for w in text.split())
+    build.patch_counts(raw)
+    assert raw == expected and sum(len(new.split()) for _, new in words.values()) == 38
 
 
 RANGES = ['#define BOLD_RANGES {0x20,0x7e}', '#define CLASSIC_LIGHT_RANGES {0x20,0x7e,0x2013,0x2014}']

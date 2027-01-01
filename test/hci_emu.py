@@ -127,6 +127,7 @@ def scratch(build, work, root, aud):
 
 
 class Emu:
+    quantum = 300000  # us of real time a thread runs before the others have their turn
     def __init__(self, exe, root, work, env=(), fsmap=None, log=None, verbose=False, argv=('hciplayer', '-ao', 'alsa'), auth_off=False):
         self.exe, self.root = pathlib.Path(exe), pathlib.Path(root)
         self.fsmap = fsmap or {}
@@ -890,7 +891,7 @@ class Emu:
             else:
                 pc = t.pc
             try:
-                u.emu_start(pc, 0xfffffff0, timeout=300000)
+                u.emu_start(pc, 0xfffffff0, timeout=self.quantum)
             except UcError as e:
               # A stale error status comes back on any stop (hook or quantum): a real fault repeats at one PC.
               cpc = u.reg_read(UC_MIPS_REG_PC)
