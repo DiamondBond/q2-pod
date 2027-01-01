@@ -1391,6 +1391,60 @@ def check_reply_sizes(stock, daemon):
     assert gatt(daemon, 7, 15) == [(0xe7e60, 9, answer + 1, 14, 7)] + refused
     for size in (0, 1): assert gatt(daemon, size, 2) == gatt(daemon, size, 9) == refused, size
 
+def check_device_list(stock, library):
+    """btctl_get_device_list, run: demo's copy of the devices is as stock's, and never longer than what was counted."""
+    from mips import HEAP, STUBS, helpers, player, stub_calls
+    used, block, out = bt_call_registers(), HEAP + 0x4000, HEAP + 0x20000
+    def devices(image, nodes, counted=None, controller=True, gone=False):
+        """The answer, the count, the entries (address, name, paired) and whether nothing after them was written. gone: the controller is, once the block is there."""
+        u, texts, room = player(image), [HEAP + 0x10000], [0]
+        w, r, _, _, cstr, call = helpers(u)
+        def text(value):
+            at, texts[0] = texts[0], texts[0] + len(value) + 1
+            u.mem_write(at, value + b'\0')
+            return at
+        def answer(at, a, b, c, d):
+            result = 0
+            if at == length: result = len(nodes) if counted is None else counted
+            if at == malloc:
+                room[0], result = a, block
+                u.mem_write(block, b'\xa5' * (a + 0x2000))
+            if at == memset:
+                u.mem_write(a, bytes([b]) * c)
+                if gone: w(0x45938, 0)
+            if at in (memset, first): result = a
+            if at == get:
+                value = nodes[a - 1].get(cstr(b))
+                if value is not None: w(c, value if isinstance(value, int) else text(value))
+                result = value is not None
+            if at == basic: w(b, r(a))
+            if at == strdup: result = text(cstr(a))
+            for reg in used: u.reg_write(reg, 0x5a5a5a5a)
+            return result
+        stubs = length, malloc, memset, first, get, basic, strdup, quit = [STUBS + 8 * i for i in range(8)]
+        for slot, at in zip((0x456f4, 0x455cc, 0x45460, 0x45484, 0x4550c, 0x45830, 0x457a8, 0x453ac), stubs): w(slot, at)
+        stub_calls(u, stubs, answer)
+        w(0x45938, HEAP + 0x100 if controller else 0), w(HEAP + 0x10c, HEAP + 0x1000 if nodes else 0)
+        for i in range(len(nodes)): w(HEAP + 0x1000 + 12 * i, i + 1, HEAP + 0x1000 + 12 * (i + 1) if i + 1 < len(nodes) else 0)
+        w(out, 0x77777777, 0x77777777)
+        result, count = call(0x111f8, out, out + 4), r(out + 4)
+        assert not room[0] or (room[0], r(out)) == (12 * count, block)
+        entries = [tuple(cstr(p) if p else None for p in (r(block + 12 * i), r(block + 12 * i + 4))) + (r(block + 12 * i + 8),) for i in range(count)] if room[0] else r(out)
+        return result, count, entries, bytes(u.mem_read(block + room[0], 64)) == b'\xa5' * 64 if room[0] else True
+    phones = [{b'Address': b'00:11:22:33:44:%02X' % i, b'Alias': b'phone %d' % i, b'Paired': i & 1} for i in range(50)]
+    odd = [{b'Alias': b'no address', b'Paired': 1}, {b'Address': b'AA'}, {b'Address': b'BB', b'Alias': 'Кухня 🎧'.encode()}, {b'Address': b'CC', b'Alias': b'', b'Paired': 1}]
+    for nodes in phones[:1], phones[:2], phones, odd, odd[::-1], odd[:1]:
+        whole = devices(library, nodes)
+        assert whole == devices(stock, nodes) and whole[:2] == (0, len(nodes)) and whole[3], nodes
+        assert devices(library, nodes, len(nodes) + 2) == devices(stock, nodes, len(nodes) + 2) and devices(library, nodes, len(nodes) + 2)[2][-2:] == [(None, None, 0)] * 2
+    assert devices(library, phones[:2])[2] == [(b'00:11:22:33:44:00', b'phone 0', 0), (b'00:11:22:33:44:01', b'phone 1', 1)]
+    assert devices(library, []) == devices(stock, []) == (0, 0, 0, True)
+    assert devices(library, phones[:1], controller=False) == devices(stock, phones[:1], controller=False)
+    for nodes, counted in (phones[:3], 2), (phones, 1), (odd, 3), (odd[:2], 1):  # one more since the count
+        assert devices(library, nodes, counted) == (0, counted, devices(library, nodes[:counted])[2], True)
+        assert not devices(stock, nodes, counted)[3]
+    assert devices(library, phones[:2], gone=True) == (0, 2, [(None, None, 0)] * 2, True)
+
 def check_codec_record(stock, daemon):
     """store_remote_sep, run: a headphone's codec record of any length stays inside its text's 256 bytes."""
     from unicorn import UC_HOOK_CODE
@@ -1794,12 +1848,12 @@ def validate_assets(directory):
     upper = next(n for n in walk(t9) if n[2].get('name') == 'upper')
     assert [n[2].get('style:normal:bg_image') for n in walk(upper) if n[2].get('name') == 'page:lower'] == ['keyboard_upper']
     patched_ui = set(UI_ASSETS)
-    from build import CSTL, patch_deque, SYNCLINK_LIBRARIES
+    from build import CSTL, patch_deque, SYNCLINK_LIBRARIES, BTCTL, patch_device_list
     assert set(changed) == set(SYNCLINK_LIBRARIES) | {ui+p for p in patched_ui | set(STOCK_ROWS) | chinese} | {
         'release/assets/default/raw/styles/'+p for p in AUDIT['styles']} | {
         xx+n for n in SETTINGS_ICONS | QUIET_ICONS | STATUS_ICONS | ART_PLACEHOLDERS} | {'release/assets/default/raw/strings/en_US.bin', FONT, TAG_C, TAGLIB, DAC_CODEC, AIC, MSC, PTHRES, BLUEALSA_APLAY, 'usr/bin/shairport', *WEB} | {
         'usr/share/web/cgi-bin/%s.cgi' % n for n in ('create', 'delete', 'list', 'download', 'upload')} | {
-        xx+n for n in STOCK_NAMED_ICONS} | {DLNA, CSTL}
+        xx+n for n in STOCK_NAMED_ICONS} | {DLNA, CSTL, BTCTL}
     master = (ROOT/'assets/icons/default_album_home.png').read_bytes()
     for name, size in ART_PLACEHOLDERS.items():
         old, new = read('stock.squashfs', xx+name), read('rootfs.squashfs', xx+name)
@@ -1846,6 +1900,10 @@ def validate_assets(directory):
     assert old.count(boosted) == new.count(boosted) == 2
     assert read('rootfs.squashfs', DAC_NO_BOOST) == new.replace(boosted, quiet)
     dac_filter(new)
+    old, new = read('stock.squashfs', BTCTL), read('rootfs.squashfs', BTCTL)
+    assert changed[BTCTL] == dict(original_sha256=sha(old), sha256=sha(new))
+    assert new == zero_pdr(patch_device_list(old), BTCTL) and len(new) == len(old)
+    check_device_list(old, new)
     old, new = read('stock.squashfs', DLNA), read('rootfs.squashfs', DLNA)  # test/dlna_library.py runs it
     assert changed[DLNA] == dict(original_sha256=sha(old), sha256=sha(new))
     assert new == patch_dlna(old) and len(new) == len(old)

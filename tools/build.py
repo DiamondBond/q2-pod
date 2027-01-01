@@ -3299,6 +3299,39 @@ def patch_lengths(image):
                          (0xefce0, 0x8fbc0010, 0x26060010)):                                    # addiu a2,s0,16
         patch_word(image, at, old, new, 'MP4 data atom: no text under 16 bytes')
 
+# Stock's copy of the Bluetooth devices for demo, btctl_get_device_list: a block for as many as it counted, then every one of a list another
+# thread adds to. It stops where the block ends (docs/internals.md#bluetooth-device-list).
+BTCTL = 'usr/lib/libbtctl.so'
+BTCTL_SHA = 'e2f44ff0ef579b4f7096da251daf0a92bdca91b9d37d3adf9d976a261151d81f'
+DEVICE_LIST = ((0x112b0, 0x00408025, 0x000330c0),  # move $s0, $v0 -> sll $a2, $v1, 3: the block's size, kept
+               (0x112b4, 0x00033040, 0x0003b880),  # sll $a2, $v1, 0x1 -> sll $s7, $v1, 2
+               (0x112b8, 0x00c33021, 0x02e6b821),  # addu $a2, $a2, $v1 -> addu $s7, $s7, $a2
+               (0x112c4, 0x00063080, 0x02e03025),  # sll $a2, $a2, 0x2 -> move $a2, $s7
+               (0x112cc, 0x8e425938, 0x00408025),  # lw $v0, 0x5938($s2) -> move $s0, $v0
+               (0x112d0, 0x8f998354, 0x02e2b821),  # lw $t9, -0x7cac($gp)   -> addu $s7, $s7, $v0: and its end
+               (0x112d4, 0x8c44000c, 0x8e425938),  # lw $a0, 0xc($v0) -> lw $v0, 0x5938($s2)
+               (0x112d8, 0x0320f809, 0x10400046),  # jalr $t9 -> beqz $v0, 0x113f4: the controller gone since
+               (0x112e0, 0x8fbc0010, 0x8c42000c),  # lw $gp, 0x10($sp) -> lw $v0, 0xc($v0)
+               (0x112fc, 0x8f97802c, 0x26b5c110),  # lw $s7, -0x7fd4($gp)   -> addiu $s5, $s5, -0x3ef0
+               (0x11300, 0x26b5c110, 0x10000005),  # addiu $s5, $s5, -0x3ef0   -> b 0x11318
+               (0x11304, 0x10000004, 0x2694c338),  # b 0x11318 -> addiu $s4, $s4, -0x3cc8
+               (0x11308, 0x2694c338, 0x1217003a),  # addiu $s4, $s4, -0x3cc8   -> beq $s0, $s7, 0x113f4: the block is full
+               (0x11340, 0x1040fff2, 0x1040fff1),  # beqz $v0, 0x1130c -> beqz $v0, 0x11308
+               (0x11388, 0x26e31678, 0x26c31678),  # addiu $v1, $s7, 0x1678   -> addiu $v1, $s6, 0x1678
+               (0x113c0, 0x1040ffd2, 0x1040ffd1),  # beqz $v0, 0x1130c -> beqz $v0, 0x11308
+               (0x113dc, 0x1040ffcb, 0x1040ffca),  # beqz $v0, 0x1130c -> beqz $v0, 0x11308
+               (0x113e4, 0x8e520004, 0x24020001),  # lw $s2, 0x4($s2) -> addiu $v0, $zero, 1
+               (0x113e8, 0x24020001, 0x1000ffc7),  # addiu $v0, $zero, 0x1 -> b 0x11308
+               (0x113ec, 0x1640ffca, 0xae02fffc))  # bnez $s2, 0x11318 -> sw $v0, -4($s0)
+
+def patch_device_list(raw):
+    from ipod import patch_word
+    check(sha(raw) == BTCTL_SHA, 'Unexpected Bluetooth control library')
+    image = bytearray(raw)
+    for at, old, new in DEVICE_LIST:
+        patch_word(image, at, old, new, 'Bluetooth device list')
+    return bytes(image)
+
 # The DLNA library reads requests from the network as root, inside demo: each of these ended the UI, or wrote past a buffer
 # (docs/internals.md#dlna-requests).
 DLNA = 'usr/lib/libdmr.so'
@@ -4870,8 +4903,8 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     check(word(raw_demo, 0x5c3cdc) == word(raw_demo, 0x5beb90) == 0x24060600,  # addiu a2, zero, 0x600: the memset of each
           "playback: stock's player no longer copies a song's path into 0x600 bytes, which player_no_room's bound rests on")
     (out/'libc-2.28.so').write_bytes(cat('lib/libc-2.28.so'))
-    btctl = cat('usr/lib/libbtctl.so')
-    check(sha(btctl) == 'e2f44ff0ef579b4f7096da251daf0a92bdca91b9d37d3adf9d976a261151d81f',
+    btctl = cat(BTCTL)
+    check(sha(btctl) == BTCTL_SHA,
           'Unexpected Bluetooth control library for the pairing reply loop')
     (out/'libbtctl.so').write_bytes(btctl)
     # Every allowlisted context must be a window name. The runtime name is the root "name"
@@ -5111,6 +5144,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     p = p[:line.start(2)]+b'755'+p[line.end(2):]
     for path, fix, name in ((TAG_C, lambda d: zero_pdr(patch_m4b_cover(d), TAG_C), 'libtag_c.so.2.0.1'), (TAGLIB, patch_id3_frames, 'libtag.so.2.0.1'), (FONT, lambda d: cjk_default, 'default.ttf'),
                             (BLUEALSA_APLAY, patch_bt_receive, 'bluealsa-aplay'),
+                            (BTCTL, lambda d: zero_pdr(patch_device_list(d), BTCTL), 'libbtctl.so'),
                             *((p, lambda d, p=p: patch_synclink(d, p), p.rsplit('/', 1)[-1]) for p in SYNCLINK_LIBRARIES),
                             (AIC, patch_aic_clocks, 'soc_aic.ko'),
                             (MSC, patch_msc_remove, 'soc_msc.ko'),
