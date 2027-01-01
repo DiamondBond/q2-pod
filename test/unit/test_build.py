@@ -1936,13 +1936,22 @@ def test_patch_id3_frames_changes_only_the_two_empty_frame_checks_the_pic_size_t
         build.patch_id3_frames(bytes(raw))
     monkeypatch.setattr(build, 'TAGLIB_SHA', build.sha(raw))
     # Each reader has its own test below. All must patch the same image.
-    calls = {name: [] for name in ('patch_genre_codes', 'patch_field_count', 'patch_lengths', 'patch_counts', 'patch_read_size', 'patch_dff_chunks', 'patch_ogg_pages')}
+    calls = {name: [] for name in ('patch_genre_codes', 'patch_field_count', 'patch_lengths', 'patch_counts', 'patch_read_size', 'patch_dff_chunks', 'patch_ogg_pages', 'patch_timed_frames')}
     for name, seen in calls.items():
         monkeypatch.setattr(build, name, seen.append)
     out = build.patch_id3_frames(bytes(raw))
     image = calls['patch_lengths'][0]
     assert isinstance(out, bytes) and out == expected == image
     assert all(len(seen) == 1 and seen[0] is image for seen in calls.values())
+
+
+def test_patch_timed_frames_changes_only_the_two_readers_first_branch():
+    raw = program((1, 0x1000, 0x72000, 0x72000, 0x7000, 0x7000, 5, 0x1000), size=0x8000)
+    expected = raw.copy()
+    for at, old, new in (0x78a98, 0x1040000d, 0), (0x72324, 0x1840004f, 0x1000004f):
+        struct.pack_into('<I', raw, at - 0x71000, old), struct.pack_into('<I', expected, at - 0x71000, new)
+    build.patch_timed_frames(raw)
+    assert raw == expected
 
 
 def test_patch_libmad_changes_only_the_branch_to_its_assertion(monkeypatch):

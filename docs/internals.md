@@ -471,6 +471,8 @@ TagLib's reader (`libtag.so`, `patch_id3_frames` in `tools/build.py`) ends a tag
 
 The frames inside a chapter (`CHAP`) or a table of contents (`CTOC`) aren't read. TagLib read each by calling its reader again, to any depth, so a tag under 1 MB of chapters inside chapters ran demo's stack to its end, at each scan. Two words (`0x83ff0`, `0x87550`) take the readers' own way out for a frame with nothing inside. The chapter keeps its id and times; nothing asks TagLib for the title inside, as the Chapters page has ffmpeg read them (`patch/chapters.c`).
 
+The entries of timed lyrics (`SYLT`) and of event times (`ETCO`) aren't read either. TagLib keeps an object many times its size for each, in any number. Two words (`patch_timed_frames`: `0x78a98`, `0x72324`) take those readers' way out for a frame of too few bytes. Nothing asks TagLib for them: lyrics come from `USLT`, `LYRICS` and `.lrc` files.
+
 A genre may be written as codes, `(17)(4)`, and TagLib cut each off the front by copying the whole text after it, so a long text of codes took hours at each scan. Codes are read in a text of up to 4,096 characters (`0x5c388`, 7 words); a longer one stays as written, as any genre without a code does.
 
 An APEv2 tag, at the end of an MP3, APE, WavPack or Musepack file, is read into RAM whole, and stock bounded the size its footer claims by the file's length alone: on a 110 MB file a footer could ask for nearly all of it, in demo, on a player with 128 MB. Four more words in `APE::Tag::read` (`0x9d440` to `0x9d44c`) take a tag over 30 MB as none, the size over which Shanling's TagLib already skips an ID3v2 tag. The file's other tags are read as before.

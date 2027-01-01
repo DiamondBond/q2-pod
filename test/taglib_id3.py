@@ -17,6 +17,10 @@ class Emu(hci_emu.Emu):
         if size > 64 << 20: raise RuntimeError(f'{size >> 20} MB at once')
         super().ensure(at, size)
 
+    def sys_brk(self, at, *rest):  # and so do as many small ones
+        if at - self.__dict__.setdefault('heap', self.brk) > 64 << 20: raise RuntimeError('64 MB in small blocks')
+        return super().sys_brk(at, *rest)
+
 
 ARGS = [a for a in sys.argv[1:] if a != '--stock']
 BUILD = pathlib.Path(ARGS[0]) if ARGS else None
@@ -224,6 +228,10 @@ def length_cases():
         yield f'FLAC, a comment of {name}', 'a.flac', comment(block), ('', '')
     yield 'MP4', 'a.m4a', m4a(lambda data: data(b'Song') + data(b'')), ('Song, ', 'Art')
     yield 'MP4, a data atom of 12 bytes', 'a.m4a', m4a(lambda data: data(b'Song') + SHORT_ATOM * 2), ('Song, , ', 'Art')
+    song, art = text(4, 'TIT2', 'Song'), text(4, 'TPE1', 'Art')  # timed lyrics and event times are left alone, whatever they hold
+    for fid, body in ((b'SYLT', b''), (b'SYLT', b'\0eng\2\1\0La\0\0\0\0\1'), (b'SYLT', b'\1eng\2\1' + bytes(6 << 20)),
+                      (b'ETCO', b'\2'), (b'ETCO', b'\2\3\0\0\0\1'), (b'ETCO', b'\2' + bytes(15 << 20))):
+        yield f'{fid.decode()} of {len(body)} bytes', 'a.mp3', tag(4, [song, frame(4, fid, body), art]) + AUDIO, ('Song', 'Art')
 
 
 def count_cases():
