@@ -28,6 +28,7 @@
   - A request with an incomplete address no longer crashes the Q2 over **DLNA**.
   - A **SyncLink** app can no longer turn the volume past **Max Volume**.
   - A phone that connects to **SyncLink** over Bluetooth receives only its own replies.
+  - A malformed **SyncLink** request over Bluetooth no longer crashes the Q2.
   - A **Bluetooth** device found while the Q2 makes its list of devices no longer crashes it.
   - **Bluetooth** stays on when a device lists a service twice or has a very long name with Chinese characters or emoji.
   - A damaged sound packet no longer stops **Bluetooth** from receiving audio.

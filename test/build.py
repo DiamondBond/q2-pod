@@ -748,6 +748,52 @@ def pressure_filter(module):
             assert read(dev) is None  # the remote's extra BTN_TOUCH release
             assert u.mem_read(dev+36, 4) == b'XXXX'
 
+def synclink_setting(raw, stock=False):
+    """SyncLink over Bluetooth LE, a phone's setting for replies, which the library keeps: it is written and read back whole and in parts as on
+    stock, and a write may make it longer. A request that starts past the end of what is stored gets error 7, except an empty write."""
+    import struct, tempfile
+    from mips import HEAP, STACK, STUBS, helpers, player, stub_calls
+    with tempfile.NamedTemporaryFile() as library:
+        library.write(raw), library.flush()
+        listing = [line.split() for line in run('readelf', '-AW', library.name).splitlines()]
+    imports = {int(s[0], 16): s[-1].split('@')[0] for s in listing if 'UND' in s and re.fullmatch('[0-9a-f]{8}', s[0])}
+    u, setting, source, blocks, told, user = player(raw), HEAP, HEAP + 0x800, [HEAP + 0x1000], [], 0x1234
+    w, r, _, _, _, call = helpers(u)
+    def stored(): return bytes(u.mem_read(r(setting + 0x24), r(setting + 0x20) & 0xffff)) if r(setting + 0x24) else b''
+    def realloc(_, n, *rest):
+        kept = stored()
+        blocks.append(blocks[-1] + 0x1000)
+        u.mem_write(blocks[-1], kept[:n].ljust(n, b'\xee'))
+        return blocks[-1]
+    def memcpy(p, q, n, *_): u.mem_write(p, bytes(u.mem_read(q, n))); return p
+    def memset(p, c, n, *_): u.mem_write(p, bytes([c]) * n); return p
+    bound = {STUBS + 8 * i: dict(realloc=realloc, memcpy=memcpy, memset=memset).get(name, lambda *_: 0) for i, name in enumerate(imports.values())}
+    for place, stub in zip(imports, bound): w(place, stub)
+    answered = STUBS + 0xff8
+    bound[answered] = lambda *args: told.append(args[1:])
+    stub_calls(u, bound, lambda at, *args: bound[at](*args) or 0, nargs=5)
+    def ask(fn, *args):
+        w(STACK + 16, *args[4:])
+        return call(fn, *args[:4])
+    def write(offset, data):
+        told[:] = []
+        u.mem_write(source, data)
+        assert ask(0x11ac0, setting, offset, source if data else 0, len(data), 0x18, 0, answered, user) == 1
+        (error, who, *_), = told
+        assert who == user
+        return error, stored()
+    def read(offset):
+        told[:] = []
+        ask(0x11748, setting, offset, 0x0c, 0, answered, user)
+        (error, value, size, who), = told
+        assert who == user and (not error or not value and not size), told
+        return error, bytes(u.mem_read(value, size)) if size and size < 1 << 16 else size
+    refused = lambda kept, *at: stock or [(read(n), write(n, b'x')) for n in at] == [((7, 0), (7, kept))] * len(at)
+    assert read(0) == (0, 0) and write(5, b'') == (0, b'') and refused(b'', 1, 5, 507, 65535)
+    assert write(0, b'\1\0') == (0, b'\1\0') and [read(n) for n in (0, 1, 2)] == [(0, b'\1\0'), (0, b'\0'), (0, 0)] and refused(b'\1\0', 3, 507, 65535)
+    assert write(0, b'\2') == (0, b'\2\0') and write(1, b'abc') == (0, b'\2abc')
+    assert write(4, b'd' * 18) == (0, b'\2abc' + b'd' * 18) and write(22, b'e' * 18)[1][-20:] == b'dd' + b'e' * 18
+
 def synclink_messages(raw, make, receive, revents, handle, state):
     """SyncLink's server in its library, its socket stood in for (a Bluetooth LE write is an argument, and revents is 0): what a phone
     sends in pieces of any size comes out as its messages, a length of 1 MiB or more is refused before memory is taken for it, and a
@@ -2131,6 +2177,7 @@ def validate_assets(directory):
         assert changed[path] == dict(original_sha256=sha(old), sha256=sha(new))
         assert new == patch_synclink(old, path) and len(new) == len(old)
         for server in servers: synclink_messages(new, *server)
+        if path.endswith('libSL.so'): synclink_setting(old, stock=True), synclink_setting(new)
     from build import SHAIRPORT, patch_airplay_items
     old, new = read('stock.squashfs', SHAIRPORT), read('rootfs.squashfs', SHAIRPORT)
     airplay_requests(old, new)
