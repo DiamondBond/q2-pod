@@ -8,7 +8,7 @@ import pytest
 
 import faults
 
-from conftest import O, Deques, Files, block, libc, rgba, text, opus
+from conftest import O, Deques, Files, block, heap, libc, rgba, text, opus
 from test_tidal import Au  # tidal.c's URL queue: its generation and lyrics folder
 
 FAR = 0x7fffffff
@@ -886,6 +886,24 @@ def test_a_failed_open_keeps_nothing(fw):
     lrc_open(fw)
     File(fw, None)
     assert lrc_open(fw) is None and not fw.var('lyrics__lrc_file', C.c_void_p).value
+
+
+def test_the_kept_text_stays_whole_until_the_next_one_is_read(fw, mcl, stock_words):
+    """Another thread can take it at any moment, and the next file's read from the card is a long one."""
+    File(fw, b'[00:01.00]old\n')
+    lrc_open(fw)
+    kept, seen = fw.var('lyrics__lrc_file', C.c_void_p), []
+    def fread(buf, size, n, f, *_):
+        seen.append(C.string_at(kept.value) if kept.value else None)
+        C.memmove(buf, b'[00:02.00]new\n', 14)
+        return 14
+    fw.mock('fw_fread', fread)
+    before = heap()
+    for _ in range(4): lrc_open(fw)
+    assert seen == [b'[00:01.00]old\n'] + [b'[00:02.00]new\n'] * 3 and C.string_at(kept.value) == b'[00:02.00]new\n'
+    assert heap() - before < TAG_MAX  # each one freed as the next took its place
+    Loader(fw, mcl).load()  # a song without a .lrc
+    assert not kept.value and heap() < before
 
 
 def test_the_lrc_text_stops_at_the_tag_limit(fw):

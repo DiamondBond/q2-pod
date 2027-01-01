@@ -260,8 +260,11 @@ static void lrc_push(const lrc_line *l, unsigned n, int clear) {
 /* Stock's .lrc loader (0x5bf8c8, in mclLoadExLyric) opens the file it parses here (LYRIC_OPEN in
  * tools/build.py), a UTF-8 copy when it was in another code page: its first LYRIC_TAG_MAX bytes
  * wait for ringnav_lyric, which reads them again as a tag's, with their milliseconds and word
- * stamps and without blank lines. */
+ * stamps and without blank lines. A stream that starts late loads its lyrics on a thread of its
+ * own, beside the UI's: each text is taken out of here in one step, so only one of them frees
+ * it. */
 static char *lrc_file;
+#define LRC_SWAP(text) __atomic_exchange_n(&lrc_file, text, __ATOMIC_ACQ_REL)
 /* A file's text, NUL-ended, its first LYRIC_TAG_MAX bytes; 0 when it can't be read. Not
  * scrobble.c's read_head, sized to the file: always LYRIC_TAG_MAX + 1 bytes, so the 3-byte BOM
  * tests in ringnav_lyric stay inside a file shorter than that. */
@@ -275,8 +278,7 @@ static char *file_text(const char *path) {
 
 void *ringnav_lrc_open(const char *path, const char *mode) {
     void *f = fopen(path, mode);
-    free(lrc_file);
-    lrc_file = f ? file_text(path) : 0;
+    free(LRC_SWAP(f ? file_text(path) : 0));
     return f;
 }
 
@@ -296,15 +298,13 @@ int ringnav_lrc_utf8(const char *path) {
 }
 
 int ringnav_lyric(void) {
-    free(lrc_file);
-    lrc_file = 0;
+    free(LRC_SWAP(0));
     int ret = stock_lyric_trampoline(), n = 0, plain = 0;
     lrc_line *l = 0;
     lrc_mark *m = 0;
-    char *file = lrc_file, **v = 0;
+    char *file = LRC_SWAP(0), **v = 0;
     unsigned lib = 0;
     void *q = P(mcl_pdeqplaylist, 0), *r = 0, *f = 0;
-    lrc_file = 0;
     if (file) { /* synced lines replace stock's; plain ones wait for the tags' when it read none */
         int stock_has = mclGetLyricSize() > 0, timed, cut = file[LYRIC_TAG_MAX - 1] != 0;
         n = lrc_parse(file + 3 * !memcmp(file, "\xef\xbb\xbf", 3), &l, &m);
