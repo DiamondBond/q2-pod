@@ -3438,6 +3438,9 @@ def patch_device_list(raw):
 DLNA = 'usr/lib/libdmr.so'
 DLNA_SHA = 'ab84f9a9ef558917d4f277ed8608cf91d650b6a7ce114e061d4d46ae8920ef3c'
 DLNA_REQUESTS = (
+    # libmicrohttpd's MHD_start_daemon, which npupnp gives no number: 64 connections at once, and the next waits for a place. Each has a thread
+    # of its own, whose stack is 8 MB of demo's 2 GB of addresses, so the 1,018 it allowed never fitted
+    (0x1aacf0, 0x240d03fa, 0x240d0040),  # addiu $t5, $zero, 1018 -> addiu $t5, $zero, 64
     # JSON strings (cJSON): a backslash at the end of the text is refused, and an escape without its four digits is no longer stepped over, closing quote and all
     (0xec184, 0x00000000, 0x8fc20018),  # nop -> lw $v0, 0x18($fp)
     (0xec188, 0x8fc20018, 0x80430000),  # lw $v0, 0x18($fp) -> lb $v1, 0x0($v0)

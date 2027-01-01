@@ -19,6 +19,27 @@ int printf(const char *, ...); int fflush(void *); void *malloc(unsigned); int o
 int parseDmrMetaData(int, const char *, char *, char *, char *, char *, char *, char *);
 struct str { char *p; unsigned n; char s[16]; };  // libstdc++'s std::string
 struct track { struct str text[9]; int hq, sq; };
+static int threads, *server;
+static long long full[40];  // a jmp_buf
+static void *(*listener)(void *), *listens;
+int _setjmp(long long *) __attribute__((returns_twice)); void longjmp(long long *, int) __attribute__((noreturn));
+int pipe2(int *ends, int flags) { return ends[0] = 600, ends[1] = 601, 0; }
+int bind(void) { return 0; }
+static int thread(void *id, void *attributes, void *(*run)(void *), void *with) {  // the first is the one that listens; none runs
+    if (!threads++) listener = run, listens = with;
+    return 0;
+}
+int accept4(int fd, unsigned char *from, unsigned *size, int flags) {  // from 192.0.2.9
+    for (int i = 0; i < 16; i++) from[i] = i == 0 ? 2 : i == 4 ? 192 : i == 6 ? 2 : i == 7 ? 9 : 0;
+    return *size = 16, 500;
+}
+int select(int top, unsigned *in, unsigned *out, unsigned *odd, void *time) {  // a client is always there
+    int fd = server[0x90 / 4];
+    if (!(in[fd / 32] >> fd % 32 & 1)) longjmp(full, 1);  // the server no longer asks for one
+    for (int i = 0; i < 32; i++) in[i] = 0;
+    in[fd / 32] = 1u << fd % 32;
+    return 1;
+}
 #define GUARD 64
 #define FN(at, ret, ...) ((ret (*)(__VA_ARGS__))(base + at))
 static struct { unsigned char *p; unsigned n; } made[256];
@@ -123,6 +144,11 @@ int main(int argc, char **argv) {
             void **item = FN(0xecf44, void **, char *)(p);
             number(item != 0), number(whole() && (!item || linked(item)));
             if (item) text(item[4] ? item[4] : "none");
+        } else if (head[0] == 'C') {  // MHD_start_daemon as npupnp's StartMiniServer calls it, then the thread it makes, until it takes no more
+            *(void **)(base + 0x2bcd78) = thread;  // its pthread_create
+            server = FN(0x1ac860, int *, unsigned, int, void *, void *, void *, void *, ...)(0xd, 49152, 0, 0, base + 0x15279c, 0, 4, base + 0x1525a0, 0, 3, 30, 0);
+            if (server && !_setjmp(full)) listener(listens);
+            number(threads - 1);
         } else if (head[0] == 'T') {  // a QPlay track list
             struct track *list[3] = { 0 };  // a std::vector
             void *parser[2] = { &s, list };
@@ -240,6 +266,7 @@ def cases():
         for room in 4000, 1500, 100:
             yield f'headers, {room} bytes left, value {value}', 'H', struct.pack('<2I', room, value) + bytes(32) + b'\r\nabc', ('34', 'abc')
     for text, n in ('200', 200), ('-1', -1), (' 7x', 7), ('', 0), ('x', 0), ('99999999999', 2**31 - 1): yield f'number {text!r}', 'I', text.encode(), (str(n),)
+    yield 'clients at once', 'C', b'', ('64',)
     song = ('Lied & Sång 歌', 'Künstler', 'Album', 'http://192.0.2.1/a.jpg')
     full, bare, none = didl(f'<item id="1">{TAGS}{RES}</item>'), didl(f'<item id="1">{TAGS}</item>'), ('-1', *[''] * 6)
     for kind in '01':

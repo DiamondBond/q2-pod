@@ -2645,6 +2645,7 @@ An AP's Transition Disable makes its network SAE only, with frame protection req
 
 `libdmr.so` answers DLNA and QPlay requests from the network inside demo, so a fault there ends the UI. `patch_dlna` in `tools/build.py` applies the changes listed in `DLNA_REQUESTS`.
 
+- The server takes 64 connections at once. Each has a thread with 8 MB of addresses for its stack, so the library's own limit of 1,018 was past what demo has. One more waits until a place is free.
 - A request's body ends at 2,048,000 bytes, the size the library is set to but never compared with. The connection is closed.
 - The server still accepts local IPv4 and IPv6 addresses in the `Host` header. A name no longer triggers a DNS lookup.
 - An XML text with a `DOCTYPE` is refused: SOAP, DIDL-Lite and UPnP's events have none. A list of entities could take a thread's whole stack.
