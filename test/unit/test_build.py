@@ -1922,11 +1922,11 @@ def test_the_bluetooth_library_is_the_known_one_and_only_its_device_list_changes
     assert build.patch_device_list(bytes(raw)) == bytes(expected)
 
 
-def test_patch_id3_frames_changes_only_the_two_empty_frame_checks_the_pic_size_the_chapters_and_the_ape_tag_s(monkeypatch):
+def test_patch_id3_frames_changes_only_the_two_empty_frame_checks_the_pic_size_the_chapters_the_encrypted_frame_and_the_ape_tag_s(monkeypatch):
     raw = program((1, 0x1000, 0x50000, 0x50000, 0x4f000, 0x4f000, 5, 0x1000), size=0x50000)
-    # The nine instructions in the file, at a different offset from their loaded addresses.
+    # The ten instructions in the file, at a different offset from their loaded addresses.
     words = [(0xe2a0, 0x0040b825, 0x24570001), (0x13d0c, 0x1040005c, 0), (0x215d4, 0x00402825, 0x2445fffc),
-             (0x34ff0, 0x1440ffa3, 0x1000ffa3), (0x38550, 0x1440ff70, 0x1000ff70),
+             (0x34ff0, 0x1440ffa3, 0x1000ffa3), (0x38550, 0x1440ff70, 0x1000ff70), (0xe4fc, 0x1440000c, 0),
              (0x4e440, 0x8f998f5c, 0x2442ffdf), (0x4e444, 0x0320f809, 0x3c0301e0), (0x4e448, 0x00408825, 0x0043102b), (0x4e44c, 0x0051102b, 0)]
     expected = raw.copy()
     for offset, old, new in words:
