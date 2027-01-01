@@ -1644,7 +1644,7 @@ def bluealsa():
     raw = image(0x4e000, 0x400000, null=True)
     for caller, _ in build.BT_PCM_CALLERS:
         struct.pack_into('<I', raw, build.fileoff(raw, caller - 8), 0x0c10516c)  # jal io_poll_and_read_pcm, 0x4145b0
-    for address, old, *_ in build.BT_SILENCE_SITES + build.BT_SUSPEND_SITES:
+    for address, old, *_ in build.BT_SILENCE_SITES + build.BT_SUSPEND_SITES + build.BT_PACKET_SITES:
         struct.pack_into('<I', raw, build.fileoff(raw, address), old)
     struct.pack_into('<I', raw, build.fileoff(raw, build.BT_SINK_DEFAULT[0]), build.BT_SINK_DEFAULT[1])
     struct.pack_into('<I', raw, build.fileoff(raw, 0x4176e4), 0x02203025)  # AAC: move a2,s1
@@ -1675,10 +1675,16 @@ def test_patch_bluealsa_payload(silence):
     suspend = build.BT_SUSPEND - build.BT_DROP_PAYLOAD
     code, symbols = build.assemble('bt_suspend', build.BT_SUSPEND)
     assert data[fill:suspend] == (b'\x11' * 24).ljust(suspend - fill, b'\0')
-    assert data[suspend:] == code
+    packets = build.BT_PACKETS - build.BT_DROP_PAYLOAD
+    assert data[suspend:packets] == code.ljust(packets - suspend, b'\0')
     for address, _, name in build.BT_SUSPEND_SITES:
         assert build.BT_SUSPEND <= symbols[name] < build.BT_SUSPEND + len(code)
         assert build.word(out, address) == build.j(symbols[name])
+    code, symbols = build.assemble('bt_packets', build.BT_PACKETS)
+    assert data[packets:] == code
+    for address, _, name in build.BT_PACKET_SITES:
+        assert build.BT_PACKETS <= symbols[name] < build.BT_PACKETS + len(code)
+        assert build.word(out, address) == build.jal(symbols[name])
     # tools/bt_drop.S, zero-padded to BT_SILENCE: the words patch_bluealsa listed before it
     assert build.sha(data[:fill]) == 'd01ae08d18eb2ea6bf055f2ce2337573c20262ad5c204ee5667ff7a574235886'
 
@@ -1729,6 +1735,23 @@ def test_patch_bluealsa_refuses_a_moved_suspend_site(silence, site):
     struct.pack_into('<I', raw, build.fileoff(raw, site[0]), 0xdead)
     with pytest.raises(ValueError, match=r'^0x\w+: unexpected instruction \(Bluetooth suspend site\)$'):
         build.patch_bluealsa(bytes(raw))
+
+
+@pytest.mark.parametrize('site', build.BT_PACKET_SITES)
+def test_patch_bluealsa_refuses_a_moved_packet_site(silence, site):
+    raw = bytearray(bluealsa())
+    struct.pack_into('<I', raw, build.fileoff(raw, site[0]), 0xdead)
+    with pytest.raises(ValueError, match=r'^0x\w+: unexpected instruction \(Bluetooth packet site\)$'):
+        build.patch_bluealsa(bytes(raw))
+
+
+def test_patch_bluealsa_suspend_must_fit(silence, monkeypatch):
+    size = len(build.assemble('bt_suspend', build.BT_SUSPEND)[0])
+    monkeypatch.setattr(build, 'BT_PACKETS', build.BT_SUSPEND + size)
+    assert build.patch_bluealsa(bluealsa())
+    monkeypatch.setattr(build, 'BT_PACKETS', build.BT_SUSPEND + size - 4)
+    with pytest.raises(ValueError, match='^Bluetooth suspend payload too long$'):
+        build.patch_bluealsa(bluealsa())
 
 
 def test_patch_bluealsa_silence_must_fit(silence, monkeypatch):
