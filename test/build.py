@@ -1900,6 +1900,61 @@ def check_avrcp(daemon):
     assert freed == [session] and not timers
 
 
+def check_names(stock, daemon):
+    """The names of a phone's folders and of its player, from the daemon's own handlers to what goes to D-Bus: every whole character, and nothing after the name."""
+    import struct
+    from unicorn import UC_HOOK_CODE
+    from unicorn.mips_const import UC_MIPS_REG_PC, UC_MIPS_REG_RA, UC_MIPS_REG_V0
+    from mips import DONE, helpers, player
+    base = 0x3000000
+    calls = {0x1377d4: 'zeros', 0x1378ec: 'strdup', 0x1365a8: 'memdup', 0x137414: 'path', 0x137808: 'strndup', 0x1379dc: 'valid'}
+    def run(image, entry, end, args, memory):
+        """What g_build_pathv is given, and the player's name after the call."""
+        u = player(image)
+        w, r, arg, _, cstr, call = helpers(u)
+        heap, parts = [base + 0x4000], []
+        for i, at in enumerate(calls): w(at, 0x2800000 + 8 * i)
+        for at, data in memory: u.mem_write(at, data)
+        def block(data):  # another block's bytes right behind it
+            at = heap[0]
+            heap[0] += len(data) + 8
+            u.mem_write(at, data + b'another\0')
+            return at
+        def hook(u, pc, size, _):
+            if entry <= pc < end or 0x141100 <= pc < 0x141200 or pc == DONE: return
+            name = [*calls.values()][(pc - 0x2800000) // 8] if pc >= 0x2800000 else ''
+            result = base + 0x3000
+            if name == 'zeros': result = block(bytes(arg(0) * arg(1)))
+            elif name == 'strdup': result = block(cstr(arg(0)) + b'\0')
+            elif name == 'memdup': result = block(bytes(u.mem_read(arg(0), arg(1))))
+            elif name == 'strndup': result = block(bytes(u.mem_read(arg(0), arg(1))).split(b'\0')[0] + b'\0')
+            elif name == 'valid':
+                data = cstr(arg(0))
+                good = len(data.decode(errors='ignore').encode())
+                w(arg(2), arg(0) + good)
+                result = good == len(data)
+            elif name == 'path':
+                while r(arg(1) + 4 * len(parts)): parts.append(cstr(r(arg(1) + 4 * len(parts))))
+            u.reg_write(UC_MIPS_REG_V0, result)
+            u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
+        u.hook_add(UC_HOOK_CODE, hook)
+        call(entry, *args)
+        return parts, r(base + 4) and cstr(r(base + 4))
+    def folders(image, *names):
+        body = bytes(3) + b'\4' + bytes(2) + struct.pack('>I', 5) + b'\0\x6a' + bytes([len(names)]) + b''.join(bytes([len(n)]) + n for n in names)
+        memory = (base + 0x1000, body), (base + 0x10, struct.pack('<I', base + 0x100)), (base + 0x100, struct.pack('<I', base + 0x200))
+        return run(image, 0x37ef8, 0x380e8, (base + 0x800, base + 0x1000, len(body), base), memory)[0]
+    def named(image, name):
+        return run(image, 0x42d68, 0x42e48, (base, base + 0x1000), ((base + 0x1000, name + b'\0'), (base + 4, struct.pack('<I', base + 0x300))))[1]
+    whole = lambda data: data.decode(errors='ignore').encode()
+    title = 'Žizň – 歌🎧'.encode()
+    for n in range(1, len(title) + 1):
+        assert folders(daemon, b'Music', title[:n], b'Rock') == [b'/Filesystem', b'Music', whole(title[:n]), b'Rock'], n
+        assert named(daemon, title[:n]) == whole(title[:n]) and named(stock, title[:n]) == title[:n], n
+    assert folders(daemon) == folders(stock) == [b'/Filesystem'] and folders(stock, b'Music') == [b'/Filesystem', b'Musicanother']
+    for name in (b'', b'n' * 253, b'n' * 254, ('歌' * 85).encode()[:254]): assert named(daemon, name) == whole(name)
+
+
 def check_replies(stock, daemon):
     """The handlers of another player's messages, run: a whole message is handled as stock does it, any other no further than its own bytes."""
     import struct
@@ -2347,6 +2402,7 @@ def validate_assets(directory):
     check_avrcp(installed)
     check_device_name(daemon, installed)
     check_replies(daemon, installed)
+    check_names(daemon, installed)
     check_codec_record(daemon, installed)
     check_link_loss(daemon, installed)
     check_reply_sizes(daemon, installed)
