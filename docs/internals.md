@@ -1762,6 +1762,8 @@ hciplayer tries its file readers by content. libavformat handles MP4 and M4A. St
 
 A WAV can also carry pictures for old toy players (an `SMV0` chunk), which libavformat read for ever when they had no size. The player shows none, so the chunk is skipped like any other it doesn't know, and the sound plays.
 
+The AIFF and IFF readers ask for as many whole frames as fit 4,096 bytes, or for 1,024. When a frame is larger than that, or has no channels, that is a packet of 0 bytes. They took the empty one for a good one, and a song without a sample rate never stopped opening. `some_packet` in `patch/peq_player.c` refuses a packet of no bytes, as FFmpeg does now.
+
 ## Large MP3s
 
 Stock `hciplayer` reads an MP3's Xing or VBRI header for its frame count, as MPlayer does, and then, when it found one, walks every frame of the file before playing (`0x4a390c`, called from `demux_audio_open` at `0x492990`): it recounts the frames for the duration, stores the first `0x5000` frame offsets (about 8 minutes) in a table at `0xd42290` and sets MPlayer's `hr_mp3_seek` (`0xb26698`). That reads the whole file off the card, 140 MB for a two-hour yt-dlp mix and 700 MB for a six-hour one, so the track starts late or seems not to start, and the gapless preload of the next track does it again. A seek past the table walks frames from its last entry, as slowly. An `Info` (CBR) header skips all of it.

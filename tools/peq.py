@@ -272,7 +272,9 @@ SONG_TABLES = ((0x597324, 0x0440006b, 0x00021bc2),  # bltz $v0, 0x5974d4 -> srl 
 PACKET_SIZES = ((0x595740, 0x0062182b, 0x0062182a),  # sltu $v1, $v1, $v0 -> slt: av_packet_split_side_data, a place before the packet's start is outside it
                 (0x6177b8, 0x10e00083, 0x18e00083),  # beqz $a3, 0x6179c8 -> blez: avcodec_decode_audio4, samples to skip: none below 0
                 (0x617d2c, 0x14e00073, 0x1ce00073),  # bnez $a3, 0x617efc -> bgtz: the same, with a count for the end too
-                (0x528960, 0x0440001a, 0x16a0001a))  # bltz $v0, 0x5289cc -> bnez $s5: pmt_cb, the first descriptor list fills the 16 places; $v0 is always 0
+                (0x528960, 0x0440001a, 0x16a0001a),  # bltz $v0, 0x5289cc -> bnez $s5: pmt_cb, the first descriptor list fills the 16 places; $v0 is always 0
+                (0x57a9e8, 0x0c159873, 'some_packet'),  # jal 0x5661cc, av_get_packet: aiff_read_packet, a frame larger than its 4096 bytes is no packet,
+                (0x507cf4, 0x0c159873, 'some_packet'))  # as above: iff_read_packet, nor is a frame of no channels
 # The rest that can run on the thread: a base from a hook in place of the first lui, the second lui gone. The fill's own.
 STOP_SITES = ((0x479030, 0x3c0200b1, 'stop_iso'), (0x480d34, 0x3c0200b1, 'stop_aac'), (0x483254, 0x3c0200b1, 'stop_asf'))
 STOP_NOPS = ((0x479040, 0x3c0200b1, 0), (0x480d40, 0x3c0200b1, 0), (0x483260, 0x3c0200b1, 0))

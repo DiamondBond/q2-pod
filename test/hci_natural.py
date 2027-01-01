@@ -238,6 +238,12 @@ def setup():
     for name, more in ('rf64', b''), ('smv', pictures):
         (aud/f'{name}.wav').write_bytes(b'RF64' + b'\xff' * 4 + b'WAVEds64' + struct.pack('<IQQQI', 28, 72 + len(tone) + len(more), len(tone), RATE, 0) +
                                         b'fmt ' + struct.pack('<IHHIIHH', 16, 1, 2, RATE, RATE * 4, 4, 16) + b'data' + b'\xff' * 4 + tone + more)
+    # an AIFF of 4096 channels, and Amiga sound (MAUD) of none at a DSD's rate: neither has a sample that fits a packet
+    chunk = lambda tag, data: tag + struct.pack('>I', len(data)) + data
+    wide = chunk(b'COMM', struct.pack('>HIHHQ', 4096, 1000, 16, 0x400e, 0)) + chunk(b'SSND', bytes(65536))
+    maud = chunk(b'MHDR', struct.pack('>IHHIHHHH', 1000, 16, 16, 2822400, 1, 0, 0, 0) + bytes(12)) + chunk(b'MDAT', bytes(4096))
+    (aud/'wide.aiff').write_bytes(chunk(b'FORM', b'AIFF' + wide))
+    (aud/'maud.wav').write_bytes(chunk(b'FORM', b'MAUD' + maud))
     # DSD: a DSF whose header states half its samples
     def dsf(name, samples, head=28):
         body = random.Random(3).randbytes(4096 * 2 * 690)  # 5 s
@@ -980,6 +986,8 @@ if __name__ == '__main__':
     damaged('bits.wav')
     plain = damaged('rf64.wav').pcm
     check(len(plain) == RATE * 4 and plain == damaged('smv.wav').pcm, 'a WAV with pictures sounds as without them')
+    damaged('wide.aiff')
+    damaged('maud.wav')
     for name, other in ('hls.m4a', 'a.flac'), ('idx.m4a', 'idx.sub'):
         check(not damaged(name).opened(other), f'{name}: {other} beside it never opened')
     music_info_no_stream()

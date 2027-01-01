@@ -2317,6 +2317,12 @@ unsigned long long iff_size(void *io) {
     unsigned long long left = (unsigned long long)(size - pos);
     return n < left ? n : left;
 }
+/* av_get_packet for libavformat's AIFF and IFF readers (PACKET_SIZES, tools/peq.py): a packet of no
+ * bytes came back empty every time, and the song never opened. It is a bad file now. */
+int some_packet(void *io, void *packet, int size) {
+    if (size <= 0) return -0x41444e49; /* AVERROR_INVALIDDATA */
+    return ((int (*)(void *, void *, int))0x5661ccu)(io, packet, size);
+}
 /* An MP4 fragment's run of samples (mov_read_trun): each has a byte of the file at least, which all
  * the tracks share with what they have so far, and the fields its flags name. A stream of unknown
  * length has what came, and 1 MB more for the samples of a run without fields, whose loop reads
