@@ -84,7 +84,7 @@ static void text(const char *s) {
 static struct str string(char *p, unsigned n);
 static int now = 1000000;
 int time(int *t) { return t ? *t = now : now; }
-static char *asked[5], granted[64];  // a SUBSCRIBE's headers, and the time the answer gives it
+static char *asked[5], granted[64], *events;  // a SUBSCRIBE's headers, the time the answer gives it, and where its events go
 static int subscribing(void *connection, int kind, int (*each)(void *, int, char *, char *), void *request) {
     static char *names[] = { "HOST", "NT", "CALLBACK", "TIMEOUT", "SID" };
     if (kind == 1) for (int i = 0; i < 5; i++) if (asked[i]) each(request, kind, names[i], asked[i]);
@@ -104,7 +104,7 @@ static void *subscriber(void) {  // 192.0.2.9
 static int subscribe(char *base, char *path, char *time, char *sid) {
     unsigned no = 0;
     void *transaction = 0;
-    asked[0] = "192.0.2.7:49152", asked[1] = sid ? 0 : "upnp:event", asked[2] = sid ? 0 : "<http://192.0.2.9:49152/cb>", asked[3] = time, asked[4] = sid;
+    asked[0] = "192.0.2.7:49152", asked[1] = sid ? 0 : "upnp:event", asked[2] = sid ? 0 : events, asked[3] = time, asked[4] = sid;
     granted[0] = 0;
     FN(0x15279c, int, void *, void *, char *, char *, char *, char *, unsigned *, void **)(0, 0, path, "SUBSCRIBE", "HTTP/1.1", 0, &no, &transaction);
     FN((sid ? 0x1826a4 : 0x180784), void, void *)(transaction);
@@ -126,6 +126,7 @@ static int subscriptions(char *base, char *p) {
     list[1] = (unsigned)service[1], service[0][1] = (unsigned)list, service[1][1] = (unsigned)service[0];
     *(void **)(base + 0x2befb4) = device, *(void **)(base + 0x2b997c) = subscribing, *(void **)(base + 0x2b9980) = subscriber, *(void **)(base + 0x2b998c) = answered;
     int refused = 0;
+    events = renew == 3 ? "<http://player.example:49152/cb>" : "<http://192.0.2.9:49152/cb>";
     for (int half = 0; half < 2; half++) {
         for (int k = 0; k < before[2 * half]; k++) {
             refused += subscribe(base, "/a", half ? "Second-300" : "Second-1800", 0) != 200;
@@ -269,6 +270,20 @@ int main(int argc, char **argv) {
             host = p, looked = 0;
             number(FN(0x15279c, int, void *, void *, char *, char *, char *, char *, unsigned *, void **)(0, 0, "/", "POST", "HTTP/1.1", 0, &none, &transaction));
             text(looked == 2 ? "resolved" : looked ? "unknown" : "");
+        } else if (head[0] == 'U') {  // parse_uri, for a request's path and the address a controller wants its events at
+            unsigned uri[0x134 / 4] = { 0 };
+            for (unsigned at = 1; at < 0xb4 / 4; at += at == 7 || at == 38 ? 1 : 6)  // its texts, with a word after the first and the sixth
+                if (at != 7 && at != 38) *(struct str *)(uri + at) = string((char *)(uri + at + 2), 0);
+            looked = 0;
+            int bad = FN(0x16a664, int, struct str *, void *)(&s, uri);
+            number(bad ? bad : *(unsigned short *)(uri + 0xb4 / 4));  // the address's family, 0 for a name
+            text(looked ? "looked up" : "");
+            hex(*(char **)(uri + 0x68 / 4), uri[0x6c / 4]);
+        } else if (head[0] == 'W') {  // the reader of a search packet
+            char *packet[0x84 / 4] = { (char *)2 }, *job[2] = { 0, (char *)packet };
+            packet[0x80 / 4] = p, looked = 0;
+            FN(0x195100, void, void *)(job);
+            number(looked);
         } else {  // '0' a song's metadata, '1' an entry of a playlist's
             for (int i = 0; i < 6; i++) out[i][0] = 0;
             number(parseDmrMetaData(head[0] - '0', p, out[0], out[1], out[2], out[3], out[4], out[5]));
@@ -326,6 +341,11 @@ def cases():
     yield 'body a byte over', 'B', struct.pack('<2I', 2047990, 11), ('0', '0', '11')
     yield 'body, first part', 'B', struct.pack('<2I', 0, 100), ('1', '100', '0')
     yield from hosts()
+    for uri, family, host in (('http://player.example:49152/cb', 0, 'player.example:49152'), ('//player.example/evt', 0, 'player.example'), ('http://192.0.2.7:49152/cb', 2, '192.0.2.7:49152'),
+                              ('http://[2001:db8::7]:49152/cb', 10, '[2001:db8::7]:49152'), ('/evt?a=b', 0, '')):
+        yield f'address {uri}', 'U', uri.encode(), (str(family), '', host)
+    for host in 'player.example:1900', '239.255.255.250:1900':
+        yield f'search at {host}', 'W', f'M-SEARCH * HTTP/1.1\r\nHOST: {host}\r\nMAN: "ssdp:discover"\r\nMX: 3\r\nST: upnp:rootdevice\r\n\r\n'.encode(), ('0',)
     yield 'query', 'Q', b'a=b c', ('1', '1', 'a', 'b c')
     yield 'query, an empty value', 'Q', b'a=', ('1', '1', 'a', '')
     yield 'query, no value', 'Q', b'a', ('1', '0')
@@ -341,6 +361,7 @@ def cases():
     yield G('the 65th', 64, 0, 0, 0, 'Second-1800', '500', '64, ')
     yield G('renew at the limit', 64, 1799, 0, 0, 'Second-7200', '200', '64, Second-1801', what=1)
     yield G('the first of another service', 64, 0, 0, 0, 'Second-1800', '200', '64, Second-1800', what=2)
+    yield G('events at a name', 0, 0, 0, 0, 'Second-1800', '412', '0, ', what=3)
     yield G('64 whose time is over', 64, 1801, 0, 0, 'Second-1800', '200', '1, Second-1800')
     yield G('32 over, 32 not', 32, 1600, 32, 250, 'Second-1800', '200', '33, Second-1800')
     yield G('32 not over, 32 over', 32, 0, 32, 400, 'Second-1800', '200', '33, Second-1800')
