@@ -304,6 +304,23 @@ def test_the_battery_percent_follows_the_battery_setting(fw, mcl, now, battery, 
     assert [a[0] for n, a in g.win.calls('widget_set_visible') if n == 'battery'][-1] == shown
 
 
+@pytest.mark.parametrize('style', ['0', '1', '2', '3'])
+@pytest.mark.parametrize('queue', [0, 1])  # picture or song
+@pytest.mark.parametrize('info', [0, 1])
+def test_the_battery_percent_clears_the_top_corner(fw, mcl, now, style, queue, info):
+    from test_glass import inside_bezel
+    g = Glance(fw, mcl, picture=WALLS[AURORA], queue=queue, info=info, BATTERY='1', LOCKSLIDER=style, LOCKWHEEL='1')
+    boxes = g.boxes()
+    inside_bezel([boxes['battery']])
+    if info:
+        lines = [boxes[name] for name in ('battery', 'day', 'date')]
+        assert len({x + w for x, _, w, _ in lines}) == 1
+        px = 19 if style == '3' else 15
+        assert all(upper[1] + px <= lower[1] for upper, lower in zip(lines, lines[1:]))
+        bottom = boxes['date'][1] + boxes['date'][3]
+        assert bottom <= (boxes['view_playinfo'][1] + boxes['scrlabel_title'][1] if queue else 88)
+
+
 @pytest.mark.parametrize('theme', THEMES)
 @pytest.mark.parametrize('queue, alpha', [(1, 209), (0, 220)])  # beside the small clock, under the large one
 @pytest.mark.parametrize('light', ['0', '1'])

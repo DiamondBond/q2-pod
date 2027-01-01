@@ -245,6 +245,7 @@ static void clock_place(void) {
     const char *month = tm ? tr(time_months[tm[4] % 12]) : "";
     /* the date's order: a language puts its day first by translating "MD" as "DM" */
     int dm = *tr("MD") == 'D';
+    int battery = gl.battery && ipod_battery();
     if (big) {
         int x = (GL_W - tw - (pm ? pm + 6 : 0)) / 2;
         put(gl.time, x - 4, LOOK.big_y, tw + 8, px + 8, px, ROLE_NP, "center", 0xff);
@@ -271,15 +272,24 @@ static void clock_place(void) {
         if (gl.date) widget_set_text_utf8(gl.date, tm ? s : "");
         int left = G.right - 170, end = G.x + tw + (pm ? pm + 6 : 0) + 8;
         if (gl.glass && end > left) left = end;
-        put(gl.day, left, LOOK.date_y, G.right - left, LOOK.date_px + 5, LOOK.date_px, ROLE_INFO,
+        /* At G.right the 92 px corner clears the percent from y 20 down. Keep the
+         * three lines together. Alone, inset it instead so the picture band stays short. */
+        int day_y = LOOK.date_y, gap = LOOK.date_gap, pct_right = G.right;
+        if (!gl.clock)
+            pct_right = GL_W - (gl.glass ? 92 : 64);
+        else if (battery) {
+            if (gl.glass) gap = 21;
+            day_y = 20 + gap;
+        }
+        put(gl.day, left, day_y, G.right - left, LOOK.date_px + 5, LOOK.date_px, ROLE_INFO, "right",
+            0xff);
+        put(gl.date, left, day_y + gap, G.right - left, LOOK.date_px + 5, LOOK.date_px, ROLE_INFO,
             "right", 0xff);
-        put(gl.date, left, LOOK.date_y + LOOK.date_gap, G.right - left, LOOK.date_px + 5,
-            LOOK.date_px, ROLE_INFO, "right", 0xff);
-        put(gl.battery, G.right - 170, LOOK.date_y - LOOK.date_gap, 170, LOOK.date_px + 5,
-            LOOK.date_px, ROLE_INFO, "right", GL_TEXT_A);
+        put(gl.battery, pct_right - 170, day_y - gap, 170, LOOK.date_px + 5, LOOK.date_px,
+            ROLE_INFO, "right", GL_TEXT_A);
     }
     if (gl.battery) { /* put wrote it white: sync's lock_battery_ink looks again */
-        widget_set_visible(gl.battery, ipod_battery() != 0, 0);
+        widget_set_visible(gl.battery, battery, 0);
         widget_set_prop_int(gl.battery, "_charging", 0);
     }
     gl.minute = now ? hour * 60 + min : -1;
