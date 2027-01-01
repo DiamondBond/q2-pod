@@ -1608,7 +1608,7 @@ def test_a_folder_of_0x400_bytes_lists_nothing_and_stock_never_sees_it(fw):
     """No folder, or one of 0x400 bytes or more, empties the list and is 0, as stock's hidden folders are; a byte
     shorter is stock's to list."""
     keep = []
-    deques, dq, load = listing(fw, [record(keep, kind=8)])
+    deques, dq, load = listing(fw, [record(keep, b'/a.flac', kind=8)])
     for folder in (None, b'/' + b'd' * 0x3ff, b'/' + b'd' * 0x5ff):
         deques[dq][:] = [1]
         assert load(folder) == 0 and deques[dq] == []
@@ -1616,20 +1616,21 @@ def test_a_folder_of_0x400_bytes_lists_nothing_and_stock_never_sees_it(fw):
     assert load(b'/' + b'd' * 0x3fe) == 1 and len(deques[dq]) == 1
 
 
-def test_a_subfolder_stock_gave_no_path_leaves_its_listing(fw):
-    """A folder record stock gave no path (its folder, '/', name as on the card and NUL came to 0x400 bytes or more) goes,
-    however short its listed name, which stock's merge of kana marks can shorten; songs, with a path or not, and the other
-    folders stay, in order, in the original deque without copying their strings."""
+def test_a_row_stock_gave_no_path_leaves_its_listing(fw):
+    """A folder, song or playlist record stock gave no path (its folder, '/', name as on the card and NUL came to 0x400 bytes or more) goes,
+    however short its listed name, which stock's merge of kana marks can shorten; the other rows stay, in order, in the
+    original deque without copying their strings."""
     keep, folder, low = [], b'/' + b'm' * 0x3e8, 0x10000000
     rows = [record(keep, b'/a.flac', kind=8), record(keep, b'/m/n', name=b'n' * 0x200, kind=4), record(keep, kind=4),
-            record(keep, kind=8), record(keep, b'/m/c', name=b'c', kind=4), record(keep, kind=4)]
+            record(keep, kind=8), record(keep, b'/m/c', name=b'c', kind=4), record(keep, kind=1), record(keep, b'/m/l.m3u', kind=1),
+            record(keep, kind=4)]
     # The last is a folder of 'a' and seven marks on the card (22 bytes), 'a' once stock merged them. Its name sits
     # below 4 GB, so P() reads the path's word, that pointer's high half here, as 0.
     with mapped((low, 0x1000)):
         C.memmove(low, b'a\0', 2)
-        C.c_uint64.from_address(rows[5] + REC_NAME).value = low
+        C.c_uint64.from_address(rows[7] + REC_NAME).value = low
         deques, dq, load = listing(fw, rows)
-        expected = [C.string_at(rows[i], O['REC_SIZE']) for i in (0, 1, 3, 4)]
+        expected = [C.string_at(rows[i], O['REC_SIZE']) for i in (0, 1, 4, 6)]
         assert load(folder) == 4 and deques[dq] == rows[:4]
         assert [C.string_at(r, O['REC_SIZE']) for r in deques[dq]] == expected
     assert not any(fw.calls(n) for n in ('fw__create_deque', 'fw__deque_push_back', 'fw_deque_assign'))

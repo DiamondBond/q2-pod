@@ -2803,12 +2803,13 @@ int ringnav_checkfw(widget_t *win, void *ctx) {
 /* Stock's folder listing (toolsLoadDirectory), hooked at its entry, so every caller comes here:
  * Folders, its walk to the next or previous folder, SyncLink and the payload's own. A folder that
  * is missing or 0x400 bytes or longer is refused as stock refuses the folders it hides: the list
- * emptied, 0. After stock, a subfolder it gave no path (folder, '/', name and NUL 0x400 bytes or
- * more, its own test; folder_enter won't open it either) is taken out, so the folder walks' copies
- * and joins of a subfolder's path fit. A listing with none is left as stock made it.
+ * emptied, 0. After stock, a row it gave no path (folder, '/', name and NUL 0x400 bytes or more,
+ * its own test) is taken out: a subfolder's wouldn't open, a playlist's or a song's was read from
+ * address 0 at a tap, and the folder walks' copies and joins of a path fit. A listing with none is
+ * left as stock made it.
  * ponytail: the folder is bounded; each name in it is listed as stock lists it. */
 extern int stock_load_directory_trampoline(const char *dir);
-static int reachable(void *r) { return I(r, REC_TYPE) != 4 || P(r, REC_PATH); }
+static int reachable(void *r) { return P(r, REC_PATH) != 0; }
 int ringnav_load_directory(const char *dir) {
     if (!dir || strlen(dir) >= 0x400) {
         deque_clear(P(tools_pdeq_directory, 0));
@@ -2821,7 +2822,7 @@ int ringnav_load_directory(const char *dir) {
 }
 
 /* Folder view and the recursive scan both count a slash even when the directory
- * already ends in one. A row keeps its name but no path if the join is too long. */
+ * already ends in one. A row has no path if the join is too long; Folder view then drops it. */
 char *ringnav_listing_path(const char *dir, const char *name, char *buf, unsigned len) {
     unsigned n = strlen(dir);
     if (n + len + 2 >= 0x400) return 0;

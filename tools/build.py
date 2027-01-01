@@ -1237,6 +1237,9 @@ SACD_LIST = (0x5d8220, 0x0320f809)
 CUE_TEXT = (0x5d72d8, 0x5d739c, 0x5d7454, 0x5d7510, 0x5d77d0, 0x5d7b8c, 0x5d7f14)
 # ... and its strrchr for the last ':' of an INDEX's time (jalr) becomes jal ringnav_cue_colon (lyrics.c)
 CUE_COLON = 0x5d8034
+# ... and a track whose folder and audio name are over a path's 0x400 bytes was listed with no path, which the listing's sort read from
+# address 0: the parser frees it and reads on, as after any other track.
+CUE_NO_PATH = (0x5d7888, 0x1240002e, 0x12400089)  # beqz s2, 0x5d7944 -> 0x5d7ab0
 # dialog_modal (0x6566cc) ends by queueing its dialog's close (0x65618c) with idle_add(close, dialog): a
 # bare pointer, so a dialog freed before that idle ran was read from freed memory. Its bal (the close in
 # its delay slot) becomes jal ringnav_dialog_close (system.c), which closes only a dialog still open.
@@ -5060,6 +5063,7 @@ def patch_demo(raw_demo, ps, syms, lw):  # pragma: no mutate block
     patch_word(patched, *TAG_YEAR, 0x02602825, 'year tag: TagLib file to a1')  # or a1,s3,zero
     patch_word(patched, TAG_YEAR[0] + 4, 0x0320f809, jal(ps['ringnav_tag_year']), 'year tag keeps a full date')
     patch_word(patched, CUE_COLON, 0x0320f809, jal(ps['ringnav_cue_colon']), "a CUE time without a ':'")
+    patch_word(patched, *CUE_NO_PATH, "a CUE track whose path doesn't fit")
     for address in CUE_TEXT:
         patch_word(patched, address, branch(0x04110000, address, syms['toolsIconvConvert']),
                    jal(ps['ringnav_cue_text']), 'CUE text read as UTF-8, GBK or Windows-1252')
