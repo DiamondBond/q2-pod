@@ -454,6 +454,15 @@ def test_pressure_filter_requires_the_exact_stock_library(monkeypatch):
     assert struct.unpack_from('<I', patched, 0x968)[0] == 0x24040024  # allocate 36 bytes per reader
 
 
+def test_patch_read_size_changes_only_its_6_words():
+    raw = program((1, 0x1000, 0xb3000, 0xb3000, 0x1000, 0x1000, 5, 0x1000), size=0x2000)
+    expected = raw.copy()
+    struct.pack_into('<6I', raw, 0x1fd4, 0, 0x8f998b8c, 0x0320f809, 0, 0x0052102b, 0x1440003e)
+    struct.pack_into('<6I', expected, 0x1fd4, 0x3c0201e0, 0x0052102b, 0x14400033, 0x2e420401, 0x1040003f, 0)
+    build.patch_read_size(raw)
+    assert raw == expected
+
+
 @pytest.mark.parametrize('path', build.SYNCLINK_LIBRARIES)
 def test_a_synclink_library_is_the_known_one_and_only_its_words_change(monkeypatch, path):
     words = build.SYNCLINK_LIBRARIES[path][1]
@@ -1882,6 +1891,7 @@ def test_patch_id3_frames_changes_only_the_two_empty_frame_checks_the_pic_size_t
     words = [(0xe2a0, 0x0040b825, 0x24570001), (0x13d0c, 0x1040005c, 0), (0x215d4, 0x00402825, 0x2445fffc),
              (0x34ff0, 0x1440ffa3, 0x1000ffa3), (0x38550, 0x1440ff70, 0x1000ff70),
              (0x4e440, 0x8f998f5c, 0x2442ffdf), (0x4e444, 0x0320f809, 0x3c0301e0), (0x4e448, 0x00408825, 0x0043102b), (0x4e44c, 0x0051102b, 0)]
+    monkeypatch.setattr(build, 'patch_read_size', lambda image: None)  # the test of its own
     expected = raw.copy()
     for offset, old, new in words:
         struct.pack_into('<I', raw, offset, old)

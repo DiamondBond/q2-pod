@@ -3372,6 +3372,7 @@ def patch_id3_frames(raw):
     from ipod import patch_word
     check(sha(raw) == TAGLIB_SHA, 'Unexpected TagLib library')
     image = bytearray(raw)
+    patch_read_size(image)
     patch_word(image, 0x5d2a0, 0x0040b825, 0x24570001, 'ID3v2 frame: a zero-size frame is accepted')
     patch_word(image, 0x62d0c, 0x1040005c, 0, 'ID3v2 tag: a zero-size frame no longer ends the tag')
     # ponytail: a data-length frame of 4 bytes is read as empty (stock refuses it); a converted PIC under 4 bytes
@@ -3403,6 +3404,15 @@ def assemble(src, base, *defines):
         return (d/'s.bin').read_bytes(), symbols(d/'s.elf')
 
 CSTL = 'usr/lib/libcstl.so.2.2.0'
+
+def patch_read_size(image):
+    """TagLib's FileStream::readBlock: one read over 30 MB, the most an ID3v2 or APEv2 tag has, gives nothing, as at the file's end. It took memory for
+    all the bytes asked for, and for a size over the file's all of the file, so a few wrong bytes in a large file ended demo."""
+    from ipod import patch_word
+    for at, old, new in ((0xb3fd4, 0, 0x3c0201e0), (0xb3fd8, 0x8f998b8c, 0x0052102b),           # lui v0,0x1e0; sltu v0,v0,s2
+                         (0xb3fdc, 0x0320f809, 0x14400033), (0xb3fe0, 0, 0x2e420401),           # bnez v0,0xb40ac; sltiu v0,s2,1025: 1,024 was bufferSize()'s, a call
+                         (0xb3fe4, 0x0052102b, 0x1040003f), (0xb3fe8, 0x1440003e, 0)):          # beqz v0,0xb40e4
+        patch_word(image, at, old, new, 'TagLib: one read is 30 MB at most')
 
 def patch_deque(raw):
     """V1.39's deque_size and deque_at, each a leaf in its original slot."""
