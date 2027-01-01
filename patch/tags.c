@@ -92,14 +92,20 @@ static int ogg_music_info(int a, char *info, const char *path) {
 /* toolsGetMusicInfo (the library scan and the player's tag reads): crash_note first, an Ogg file
  * with an oversized comment header read by ogg_music_info, then an empty album artist falls back
  * to flac_album_artist. A change in what it answers for a file raises library_scan.c's
- * SCAN_VERSION. */
+ * SCAN_VERSION.
+ * TagLib's C library keeps every text it returns in one list, which stock's body empties when it is
+ * done: the player reading a song's tags while the library scan reads another's freed the texts the
+ * scan was still copying. So the body runs under a lock of its own, which nests with none. */
 int ringnav_music_info(int a, char *info, const char *path) {
+    static int lock[6] __attribute__((section(".scratch"))); /* MIPS glibc's zeroed mutex */
     if (path) crash_note(path, "/tmp/q2-scan-file", "/tmp/q2-scan.log", 500, scan_counts);
     if (path && ogg_music_info(a, info, path)) {
         if (a && !TAGGED(info)) scan_untagged();
         return 1;
     }
+    pthread_mutex_lock(lock);
     int r = stock_music_info_trampoline(a, info, path);
+    pthread_mutex_unlock(lock);
     if (path && !info[MUSIC_INFO_ALBUM_ARTIST])
         flac_album_artist(path, info + MUSIC_INFO_ALBUM_ARTIST);
     if (a && (r != 1 || !TAGGED(info))) scan_untagged();
