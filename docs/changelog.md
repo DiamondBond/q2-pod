@@ -1,44 +1,39 @@
 # Changelog
 
 - **2.1.8**:
-  - In **Prism** and other glass themes, the buttons on **TF card update** now sit at the same height as those on **Shut Down**.
-  - **More → Rename** saves long playlist names and names with apostrophes as typed.
-  - Lists and **Cover Flow** show a **%** in a title, artist or file name as written. It could crash the Q2.
-  - Playing a song during **Update Library** no longer mixes up tags between songs or crashes the Q2.
-  - **Update Library** no longer restarts the Q2 on a song with too many tags or a very long Chinese tag.
-  - **Update Library** skips tags that could restart the Q2 on a damaged **DFF**, **Ogg** or **Opus** file, or a song with an oversized cover or tag.
-  - A damaged **FLAC** or **Ogg** comment or a very long list of genre codes no longer holds up **Update Library**.
-  - A damaged **SACD** image, or one with more than 32 tracks, no longer restarts the Q2 when its folder opens or the library updates. The first 32 tracks are listed.
-  - An **SACD** image without its list of tracks is reported as unreadable. It crashed the player.
-  - A damaged **M4A** song no longer stops the player or fills its memory.
-  - A damaged **Ogg**, **APE**, **WavPack** or **TAK** song no longer stops the player or fills its memory.
-  - A damaged **MP3** with frames too large to decode no longer stops the player.
-  - A damaged **WAV** header no longer stops the player.
-  - A damaged **WMA** song whose packets have an impossible size no longer stops the player.
-  - An online song whose server answers with an address the player cannot read is reported as unreadable. It crashed the player.
-  - A reply from **Tidal** with an unusually long text or cover name no longer crashes the Q2.
-  - Grey album covers no longer use up memory each time one is shown, and are no longer stretched.
-  - A damaged **JPEG** in a theme or on the lock screen could crash the Q2. The Q2 now skips it.
-  - Covers from **AirPlay** no longer pile up in the Q2's memory while you listen.
-  - A damaged sound packet, or a session of impossible size, no longer stops the **AirPlay** receiver.
-  - The Q2 now waits less than a second before answering a **DLNA** search, even when the app allows a longer delay.
-  - **DLNA** requests no longer wait for DNS. If you set up a controller by hand, use its local IP address in the event callback URL to keep receiving playback updates.
-  - A request with lists nested very deep no longer crashes the Q2 over **DLNA** or **QPlay**.
-  - Long listening over **DLNA** or **QPlay** no longer uses up more and more memory.
-  - A request with an incomplete address no longer crashes the Q2 over **DLNA**.
-  - A **SyncLink** app can no longer turn the volume past **Max Volume**.
-  - A phone that connects to **SyncLink** over Bluetooth receives only its own replies.
-  - A malformed **SyncLink** request over Bluetooth no longer crashes the Q2.
-  - A **Bluetooth** device found while the Q2 makes its list of devices no longer crashes it.
-  - **Bluetooth** stays on when a device lists a service twice or has a very long name with Chinese characters or emoji.
-  - A damaged sound packet no longer stops **Bluetooth** from receiving audio.
-  - A damaged answer from another **Bluetooth** device no longer fills the memory.
-  - Losing the connection to **Bluetooth** headphones between two songs no longer leaves them silent until you turn Bluetooth off and on.
-  - With **Shuffle** or **Repeat** set in the hold menu, delete the queue's last song while it plays and **Previous** goes to the song before, instead of starting the same one again.
-  - After **Restore Previous Queue**, **Shuffle** leaves missing songs out of the count. If you played the same song on both sides of a missing one, **Previous** and **Next** visit it once.
-  - After restoring a shuffled queue, **Next** retraces **Previous** unless you chose a song with **Play Next**.
-  - With **Blur** on, the background stays visible behind the cover as it flips from **Cover Flow** into Now Playing.
-  - With **Shuffle** on, **Previous** still goes back through the songs you played after a card app removes one from the queue, or after you delete the song playing. The rest of the queue still plays, each song once.
+  - **DSE 1.0.2**
+    - **Smart Width** keeps the stereo image steadier when notes of similar pitch overlap in a busy mix.
+    - **Dynamics** is less likely to treat each swell in a held chord as a new hit. It boosts the upper mids and treble less on sharp hits.
+    - **Studio** has a smoother midrange around 500–800 Hz and a closer match between the left and right channels. [Studio and Spatial measurements](https://diamondbond.github.io/dse/reference/publications/studio-and-spatial.html)
+  - **Shuffle, queue and playlists**
+    - Deleting the playing song or removing one through a card app keeps your **Shuffle** history. **Previous** goes back in order and each remaining song plays once.
+    - With **Shuffle** or **Repeat** set in the hold menu, deleting the last song as it plays no longer makes **Previous** restart the same song.
+    - **Restore Previous Queue** skips missing songs in the shuffle count. If that puts two plays of the same song together, **Previous** and **Next** visit it once.
+    - After a restore, **Next** retraces **Previous** unless you picked a song with **Play Next**.
+    - **More → Rename** saves long playlist names and apostrophes as typed.
+  - **Library and tags**
+    - Playing music during **Update Library** no longer mixes up tags between songs or restarts the Q2.
+    - Scans handle oversized covers, files with too many tags, long Chinese text, lengthy genre lists and damaged DFF, FLAC, Ogg and Opus tags.
+    - Folders and **Update Library** list the first 32 tracks of larger **SACD** images. The Q2 reports images with no track list as unreadable.
+    - The Q2 keeps song lengths in memory if saving them would leave less than 2 MiB free for the library and settings.
+  - **Playback**
+    - The player can skip damaged M4A, Ogg, APE, WavPack, TAK, MP3, WAV and WMA files without stopping or running out of memory.
+    - The Q2 reports an online song as unreadable if it can’t follow the server’s redirect.
+    - A stream that starts late can load its `.lrc` lyrics without crashing the Q2.
+  - **Cover Flow and themes**
+    - With **Blur** on, the background stays visible as the cover flips from **Cover Flow** into Now Playing.
+    - Lists and Cover Flow display `%` in titles, artist names and filenames without crashing.
+    - Grey covers keep their proportions and no longer use more memory each time they appear. The Q2 skips damaged JPEGs in themes and on the lock screen.
+    - In **Prism** and other glass themes, **TF card update** and **Shut Down** buttons sit at the same height.
+  - **Tidal, AirPlay and DLNA**
+    - Long text and cover names in **Tidal** replies no longer crash the Q2.
+    - **AirPlay** clears old covers and handles damaged audio packets and invalid session sizes.
+    - **DLNA** waits less than a second to answer searches and skips DNS lookups. If you set up a controller by hand, use its local IP address in the event callback URL to keep receiving playback updates.
+    - **DLNA** handles incomplete addresses. **DLNA** and **QPlay** no longer leak memory in long sessions or crash on deeply nested requests.
+  - **Bluetooth and SyncLink**
+    - If headphones disconnect between songs, sound returns when they reconnect. You can leave **Bluetooth** on.
+    - Device scans handle long names with Chinese text or emoji. Duplicate services, damaged replies and short audio packets no longer disrupt **Bluetooth**.
+    - **SyncLink** respects **Max Volume**. Each phone receives only its own replies, and malformed Bluetooth requests no longer crash the Q2.
 - **2.1.7**:
   - With **Smart Width** on **Auto**, use **Playback → DSE → Auto Width Bias** to narrow or widen the sound as you listen. Studio and Spatial remember separate settings. Choose **0** for the original sound.
   - Save **Auto Width Bias** with an EQ under **Advanced → Presets → Save editor preset**. Choose **Keep current** to leave the bias alone when you recall the EQ.
