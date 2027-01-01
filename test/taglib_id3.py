@@ -167,6 +167,11 @@ def length_cases():
     yield 'FLAC', 'a.flac', flac(song, art), ('Song', 'Art')
     yield 'FLAC, a first block of 16 MB', 'a.flac', flac(song, art, first=0xffffff), None
     yield 'FLAC, a length that wraps', 'a.flac', flac(song, art, (0xfffffffc, b'TITLE=Again')), ('Song', 'Art')
+    # the vendor's length, then the count: of 5 to 7 bytes, the count is cut short, or read from a length that wraps
+    comment = lambda block: flac()[:42] + struct.pack('>I', 0x84 << 24 | len(block)) + block  # after flac()'s STREAMINFO
+    for name, block in (('5 bytes', b'\0\0\0\0\xff'), ('7 bytes', b'\0\0\0\0\xff\xff\xff'), ('7 bytes, a length that wraps', b'\xfe\xff\xff\xff\xff\x3f\0'),
+                        ('8 bytes', bytes(8)), ('8 bytes, a count of fields', bytes(4) + b'\1\0\0\0'), ('a negative count', bytes(4) + b'\xff' * 4 + bytes(40))):
+        yield f'FLAC, a comment of {name}', 'a.flac', comment(block), ('', '')
     yield 'MP4', 'a.m4a', m4a(lambda data: data(b'Song') + data(b'')), ('Song, ', 'Art')
     yield 'MP4, a data atom of 12 bytes', 'a.m4a', m4a(lambda data: data(b'Song') + SHORT_ATOM * 2), ('Song, , ', 'Art')
 

@@ -3388,6 +3388,7 @@ def patch_id3_frames(raw):
     for at, old, new in ((0x9d440, 0x8f998f5c, 0x2442ffdf), (0x9d444, 0x0320f809, 0x3c0301e0),  # addiu v0,v0,-33; lui v1,0x1e0
                          (0x9d448, 0x00408825, 0x0043102b), (0x9d44c, 0x0051102b, 0)):           # sltu v0,v0,v1; nop
         patch_word(image, at, old, new, 'APEv2 tag: 30 MB at most')
+    patch_field_count(image)
     patch_lengths(image)
     return bytes(image)
 
@@ -3415,6 +3416,15 @@ def patch_deque(raw):
         check(0 < len(body) <= end-start, 'Deque patch exceeds its slot')
         image[start:end] = body.ljust(end-start, b'\0')
     return bytes(image)
+
+def patch_field_count(image):
+    """TagLib's Ogg::XiphComment::parse, a FLAC's or an Ogg file's comment: its count of fields is at most a quarter of what follows the
+    two lengths, 8 bytes. Signed now, as a block of 5 to 7 bytes has room for none, where unsigned it had for a billion, each of them
+    looked for. A count over the largest int is none too."""
+    from ipod import patch_word
+    for at, old, new in ((0x92e24, 0x00031882, 0x00031883), (0x92e28, 0x007e182b, 0x007e182a),  # sra v1,v1,2; slt v1,v1,s8
+                         (0x92e34, 0x13c000be, 0x1bc000be)):                                    # blez s8,0x93130
+        patch_word(image, at, old, new, 'Xiph comment: no fields in a block under 8 bytes')
 
 def patch_pthres(raw):
     """V1.39 tslib: keep the last point and press in each reader, so a screen tap can't release the wheel."""

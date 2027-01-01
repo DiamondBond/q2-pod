@@ -471,7 +471,7 @@ An APEv2 tag, at the end of an MP3, APE, WavPack or Musepack file, is read into 
 
 - DSDIFF: a chunk's 64-bit size was checked by adding it to the position, so a negative one passed. It is now past any end, and the file is refused as one cut short is.
 - WavPack: a block with no samples skipped the check of its size, and one that wraps to 0 was read for ever. The size is checked first.
-- FLAC, Ogg Vorbis and Opus comments: a field's length was added to a 32-bit position and could wrap it. The field just cut out must be as long as it says, or it is the last.
+- FLAC, Ogg Vorbis and Opus comments: a field's length was added to a 32-bit position and could wrap it. The field just cut out must be as long as it says, or it is the last. A comment of 5 to 7 bytes passed the check of its count of fields, up to a billion of them: it has none now (`patch_field_count`).
 - MP4: a `data` atom under its own 16 bytes read as all that follows it in the item. It reads as an empty value.
 
 Shanling's FLAC reader stops at a metadata block over half the free memory (`GetMemFree`, `/proc/meminfo`), keeping the blocks before it. When that was the first block there were none before it, and demo crashed using one. A first block, STREAMINFO's 34 bytes, over 4 KB is now no FLAC's; a big picture block further on is left out as before.
