@@ -1,6 +1,26 @@
 # Changelog
 
 - **2.1.8**:
+  - A damaged **SACD** image, or one with more than 32 tracks, no longer restarts the Q2 when its folder opens or the library updates. The first 32 tracks are listed.
+  - An **SACD** image without its list of tracks is reported as unreadable. It crashed the player.
+  - A damaged **M4A** song no longer stops the player or fills its memory.
+  - A damaged **Ogg**, **APE**, **WavPack** or **TAK** song no longer stops the player or fills its memory.
+  - A damaged **MP3** with frames too large to decode no longer stops the player.
+  - A damaged **WAV** header no longer stops the player.
+  - A damaged **WMA** song whose packets have an impossible size no longer stops the player.
+  - An online song whose server answers with an address the player cannot read is reported as unreadable. It crashed the player.
+  - A reply from **Tidal** with an unusually long text or cover name no longer crashes the Q2.
+  - Grey album covers no longer use up memory each time one is shown, and are no longer stretched.
+  - Covers from **AirPlay** no longer pile up in the Q2's memory while you listen.
+  - A damaged sound packet, or a session of impossible size, no longer stops the **AirPlay** receiver.
+  - A request with lists nested very deep no longer crashes the Q2 over **DLNA** or **QPlay**.
+  - Long listening over **DLNA** or **QPlay** no longer uses up more and more memory.
+  - A request with an incomplete address no longer crashes the Q2 over **DLNA**.
+  - A **SyncLink** app can no longer turn the volume past **Max Volume**.
+  - A **Bluetooth** device found while the Q2 makes its list of devices no longer crashes it.
+  - A damaged sound packet no longer stops **Bluetooth** from receiving audio.
+  - A damaged answer from another **Bluetooth** device no longer fills the memory.
+  - Losing the connection to **Bluetooth** headphones between two songs no longer leaves them silent until you turn Bluetooth off and on.
   - With **Shuffle** or **Repeat** set in the hold menu, delete the queue's last song while it plays and **Previous** goes to the song before, instead of starting the same one again.
   - After **Restore Previous Queue**, the song count under **Shuffle** no longer counts played songs that are gone from the card.
   - With **Blur** on, the background stays visible behind the cover as it flips from **Cover Flow** into Now Playing.
