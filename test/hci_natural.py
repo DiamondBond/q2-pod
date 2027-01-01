@@ -154,20 +154,23 @@ def setup():
     for name in 'x.mp3', 'h.mp3', 'x.m4a', 'x.ogg', 'x.wv', 'x.flac', 'x.wav', 'x.wma':
         (aud/f'junk{name}').write_bytes((aud/name).read_bytes() + junk)
     uid = bytes.fromhex
-    def asf(tag, body, more=b'', channels=2, rate=RATE, align=None, kind='409e69f84d5bcf11a8fd00805f5c442b', size=None, last=b''):
-        # four packets of one payload, body. size: what the header says instead of how long the stream's data is
+    def asf(tag, body, more=b'', channels=2, rate=RATE, align=None, kind='409e69f84d5bcf11a8fd00805f5c442b', size=None, packet=None, length=None, first=b'', last=b''):
+        # four packets of one payload, body. size, packet, length: what the header says instead of how long the stream's data, a packet and all of them are
         obj = lambda g, b: uid(g) + struct.pack('<Q', len(b) + 24) + b
         form = struct.pack('<HHIIHHH', tag, channels, rate, 16000, len(body) if align is None else align, 16, len(more)) + more
         data = [b'\x82\0\0\0\x5d' + struct.pack('<IH', 40 * i, 40) + bytes([0x81, i]) + bytes(4) + b'\x08' + struct.pack('<II', len(body), 40 * i) + body for i in range(4)]
-        head = obj('a1dcab8c47a9cf118ee400c00c205365', bytes(16) + struct.pack('<QQQQQQIIII', 0, 0, 4, 40000000, 40000000, 0, 2, len(data[0]), len(data[0]), 128000))
+        head = first + obj('a1dcab8c47a9cf118ee400c00c205365', bytes(16) + struct.pack('<QQQQQQIIII', 0, 0, 4, 40000000, 40000000, 0, 2, len(data[0]), packet or len(data[0]), 128000))
         head += obj('9107dcb7b7a9cf118ee600c00c205365', uid(kind) + bytes(24) + struct.pack('<IIHI', size or len(form), 0, 1, 0) + form) + last
         return (uid('3026b2758e66cf11a6d900aa0062ce6c') + struct.pack('<QIH', 30 + len(head), 2, 0x201) + head +
-                uid('3626b2758e66cf11a6d900aa0062ce6c') + struct.pack('<Q', 50 + len(b''.join(data))) + bytes(16) + struct.pack('<QH', 4, 0x101) + b''.join(data))
+                uid('3626b2758e66cf11a6d900aa0062ce6c') + struct.pack('<Q', 50 + (len(b''.join(data)) if length is None else length)) + bytes(16) + struct.pack('<QH', 4, 0x101) + b''.join(data))
     wma2, own = (0x161, bytes(1485), bytes(10)), struct.pack('<HI', 16, 3) + bytes(8) + struct.pack('<HH', 0x40, 0)  # WMA 2 of silence; Pro's and Lossless's own data
     video = uid('9107dcb7b7a9cf118ee600c00c205365') + struct.pack('<Q', 78 + 51) + uid('c0ef19bc4d5bcf11a8fd00805f5c442b') + bytes(24) + struct.pack('<IIHI', 51, 0, 2, 0)
     video += struct.pack('<IIBHIiiHH4s', 320, 240, 2, 40, 40, 320, 240, 1, 24, b'WMV1') + bytes(20)
+    # a DRM text said to be longer than the header, before the stream, and the mark of a TV recording's sound, after it, with less behind it than was read
+    drm = uid('fbb3112223bdd211b4b700a0c955fc6e') + struct.pack('<QIII4sI', 0, 4, 0, 4, b'DRM', 0xf0000000) + bytes(32)
+    recording = uid('9d8c1731e1032845b5823df9db22f503') + bytes(8)
     first = lambda n, at, size: (n << size * 8 - at).to_bytes(size, 'big')  # a packet beginning with the at bits of n
-    for name, song in dict(plain=asf(*wma2), video=asf(*wma2, last=video), small=asf(*wma2, last=video.replace(struct.pack('<I', 51), struct.pack('<I', 4), 1)), type=asf(*wma2, size=0xffffffff), loop=asf(*wma2, kind='00' * 16, size=0xffffffb2),
+    for name, song in dict(plain=asf(*wma2), video=asf(*wma2, last=video), small=asf(*wma2, last=video.replace(struct.pack('<I', 51), struct.pack('<I', 4), 1)), drm=asf(*wma2, first=drm), recording=asf(*wma2, last=recording), type=asf(*wma2, size=0xffffffff), packet=asf(*wma2, packet=0xffffffff), live=asf(*wma2, length=0), loop=asf(*wma2, kind='00' * 16, size=0xffffffb2),
                            voice=asf(10, bytes(200), bytes(22) + sum(i % 8 << 3 * i for i in range(17)).to_bytes(24, 'little'), 1, 8000, 0),
                            lossless=asf(0x163, first(3 << 38 | 300000, 44, 65535), own), pro=asf(0x162, first(6 << 25 | 262143, 50, 40000), own)).items():
         (aud/f'{name}.wma').write_bytes(song)
@@ -983,10 +986,13 @@ if __name__ == '__main__':
     check(bytes(damaged('joined.flac').pcm[:RATE * 4]) == source('b')[:RATE * 4], 'joined.flac: its first song whole')
     eq_enable_no_stream()
     next_whole('x.wma', 8)  # float stereo
-    for name in 'type', 'loop', 'small', 'voice', 'lossless', 'pro':
+    for name in 'type', 'loop', 'small', 'packet', 'voice', 'lossless', 'pro':
         damaged(f'{name}.wma')
     plain = damaged('plain.wma').pcm
     check(plain and plain == damaged('video.wma').pcm, 'a WMA with a video stream sounds as without it')
+    check(damaged('live.wma').pcm == plain, 'a WMA that says no length, as one of web radio, sounds as one that does')
+    for name, reached in ('drm', (0x481d0c, 0x481d3c)), ('recording', (0x481e48,)):  # the searches' writes
+        check(damaged(f'{name}.wma', reached).pcm == plain, f'{name}.wma sounds as without it')
     next_whole('bigmeta.flac')
     for name, titles in ('good', 2), ('long', 1), ('past', 1), ('maker', 0), ('many', 1):
         flac_comments(name, titles)
