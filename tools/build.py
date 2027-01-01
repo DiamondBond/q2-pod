@@ -1011,6 +1011,18 @@ PNG_GUARDS = (
 # the rows' array after its malloc; and PNG_GRAY_FAIL's branch lands on fclose(the file) and the return of -1.
 PNG_GRAY_WORDS = ((0x5cf8d4, (0xafa20054,)), (0x5cf9a4, (0xafa2004c,)),
                   (0x5cf7d0, (0x8f99faac, 0x0320f809, 0x8fa40048, 0x1000ffec, 0x2402ffff)))
+# A grey JPEG cover went to a converter of its own (0x5cc6bc), which kept its two copies of the picture in RAM, up to 4 MB a
+# cover, and the finder's list of the folder. It goes to the thumbnailer colour ones use (0x5cdc58) instead, whose reader
+# (0x5cd5d8) asks libjpeg for its colours as RGB and has the thumbnailer write one already small enough again, not copy it:
+# the screens' loader takes no one-component file.
+GREY_COVER = ((0x5cd768, 0x00602025, 0x8fa403a8),  # move $a0, $v1 -> lw $a0, 0x3a8($sp): where the thumbnailer reads "write it again"
+              (0x5cd76c, 0x38430001, 0x2c420002),  # xori $v1, $v0, 1 -> sltiu $v0, $v0, 2: one component
+              (0x5cd770, 0x0083100b, 0xac820000),  # movn $v0, $a0, $v1 -> sw $v0, 0($a0)
+              (0x5cd77c, 0xafa20044, 0xafa30044),  # sw $v0 -> $v1, 0x44($sp): out_color_space, RGB for one component too
+              (0x5dbda0, 0x8f99f908, 0x1000003e),  # toolsGetExternCover: lw $t9, deque_at -> b 0x5dbe9c, a colour one's way
+              (0x5dbe18, 0x1000ffed, 0x10000014),  # b 0x5dbdd0 -> 0x5dbe6c: a PNG's end frees the list as well
+              (0x5dc0bc, 0x2739c6bc, 0x2739dc58),  # toolsTidalSpecCover (online, AirPlay): 0x5cc6bc -> 0x5cdc58
+              (0x5dc0c0, 0x0411c17e, 0x1000002d))  # bal -> b 0x5dc178, its call
 SCAN_REFRESH = (0x5e0488, 0x0411fd8d)  # toolsLoadAllFile's existing-song check, each song's
 # toolsLoadAllFile's call of itself for a subfolder (jalr) and its listing of the folder again after it (bal, its delay
 # slot's move harmless), in the one deque all folders shared: ringnav_scan_subfolder gives each subfolder its own.
@@ -4663,6 +4675,8 @@ def patch_demo(raw_demo, ps, syms, lw):  # pragma: no mutate block
         patch_word(patched, call, 0x0320f809, jal(ps[guard]), 'Album art: a PNG libpng refuses ends its read')
     check(all(struct.unpack_from('<%dI' % len(words), raw_demo, fileoff(raw_demo, at)) == words for at, words in PNG_GRAY_WORDS),
           'toolsGrayPngConvRgbPng: unexpected frame or ending')
+    for entry in GREY_COVER:
+        patch_word(patched, *entry, 'Album art: a grey JPEG is read as a colour one')
     patch_word(patched, *BT_CONNECT_START, jal(ps['ringnav_bt_connect_start']),
                'Bluetooth: Resume on connect')
     check(word(raw_demo, BT_INIT[0] - 4) == lw['btctl_create_daemon_thread'],

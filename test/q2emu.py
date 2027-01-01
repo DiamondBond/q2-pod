@@ -5024,6 +5024,71 @@ class PngMachine(Machine):
         except AssertionError as e: return str(e)=='Instruction limit reached' and [c[0] for c in self.png].count(self.fail)>10
         return False
 
+class CoverFileMachine(Machine):
+    """Stock's readers of a cover file, the folder's (toolsGetExternCover) and an online or AirPlay one (toolsTidalSpecCover), over a
+    libjpeg and libcstl of our own: `picture` is (components, width, height), its pixels follow from their place. written: what
+    each file got, as (components, width, height, the pixels); live: what is allocated, open or a list."""
+    IN,OUT=(('jpeg_'+n for n in s.split()) for s in ('CreateDecompress stdio_src read_header start_decompress read_scanlines finish_decompress destroy_decompress',
+        'CreateCompress stdio_dest set_defaults set_quality start_compress write_scanlines finish_compress destroy_compress'))
+    IN,OUT=[*IN],[*OUT]
+    FINDER,ONLINE,INFO=0x5db5f0,0x5dbecc,0x5db260
+    def __init__(self,patched,picture,name='cover.jpg'):
+        super().__init__(patched); self.picture=picture; self.name=name; self.live={}; self.written={}; self.copied=[]; self.lists={}; self.listing=[name]
+        lib=[n for n in syms if n.split('@')[0] in {*self.IN,*self.OUT,'jpeg_std_error','_setjmp','fopen','fclose','opendir','readdir','closedir','system','puts',
+             '_create_deque','deque_init','deque_clear','deque_size','deque_at','_deque_push_back','_deque_push_front','deque_destroy','toolsClearDeqItem'}]
+        for n in lib: self.handlers[syms[n]]='cover:'+n.split('@')[0]
+        for slot,n in ((0x9d4,'malloc'),(0x84c,'free')): self.word(GP-slot,0x1000020+slot); self.handlers[0x1000020+slot]='cover:'+n
+        self.handlers[self.INFO]='cover:info'; self.handlers[0x5cf74c]='cover:png'
+        for at in (self.FINDER,self.ONLINE): self.handlers.pop(at,None)
+        self.handlers[syms['strcpy@GLIBC_2.0']]='strcpy@GLIBC_2.0'
+        if patched: self.handlers[payload_syms['ringnav_cover_copy']]='cover:copy'
+    def put(self,at,*words): self.u.mem_write(at,struct.pack(f'<{len(words)}I',*words))
+    def pixel(self,x,y,c): return (3*x+5*y+(40*c if self.picture[0]>1 else 0))&255
+    def hook(self,u,address,size,unused):
+        name=self.handlers.get(address,'')
+        if not name.startswith('cover:'): return super().hook(u,address,size,unused)
+        name=name[6:]; a,b,c,d=(u.reg_read(r) for r in REGS); ret=0; sp=u.reg_read(UC_MIPS_REG_SP); parts,w,h=self.picture
+        if name in ('malloc','fopen','_create_deque'):
+            ret=self.alloc(a if name=='malloc' else 64); self.live[ret]=name
+            if name=='fopen': self.path=self.text(a)
+        elif name in ('free','fclose','deque_destroy'):
+            if a: del self.live[a]
+        elif name=='jpeg_std_error': ret=a
+        elif name=='opendir': ret=8 if self.text(a)=='/mnt/mmc/a' else 0
+        elif name=='readdir' and self.listing: ret=self.alloc(268); self.byte(ret+10,8); u.mem_write(ret+11,self.listing.pop().encode()+b'\0')
+        elif name in ('deque_init','deque_clear'): self.lists[a]=[]
+        elif name=='deque_size': ret=len(self.lists[a])
+        elif name=='deque_at': ret=self.lists[a][b]
+        elif name=='toolsClearDeqItem': self.lists[a].pop(b)
+        elif name.startswith('_deque_push'):
+            item=self.alloc(0x58); self.put(item,*(self.string(self.text(p)) if p else 0 for p in (self.get(b+4*i) for i in range(22))))
+            self.lists[a].insert(0 if 'front' in name else len(self.lists[a]),item)
+        elif name=='info':
+            self.word(b,1 if self.name.endswith('png') else 2); self.word(c,w); self.word(d,h); self.word(self.get(sp+16),1000); self.word(self.get(sp+20),parts); ret=1
+        elif name=='png': self.written[self.text(b)]='png'; ret=1
+        elif name=='copy': self.copied.append(self.text(d)); ret=1
+        elif name=='system' and self.text(a).startswith('cp '): self.copied.append(re.findall('"(.*?)"',self.text(a))[0])
+        elif name=='jpeg_CreateDecompress': self.live[a]='decoder'; self.put(a+0x30,1,1)
+        elif name=='jpeg_read_header': self.put(a+0x1c,w,h,parts); self.word(a+0x2c,{1:1,3:2,4:4}[parts]); self.word(a+0xd4,8); ret=1
+        elif name=='jpeg_start_decompress':
+            assert self.get(a+0x30)==1; n=self.get(a+0x34); self.scale=n
+            self.put(a+0x70,(w+n-1)//n,(h+n-1)//n); self.word(a+0x7c,{1:1,2:3,4:4}[self.get(a+0x2c)]); self.word(a+0x8c,0); ret=1
+        elif name=='jpeg_read_scanlines':
+            y=self.get(a+0x8c); u.mem_write(self.get(b),bytes(self.pixel(x*self.scale,y*self.scale,i) for x in range(self.get(a+0x70)) for i in range(self.get(a+0x7c)))); self.word(a+0x8c,y+1); ret=1
+        elif name=='jpeg_CreateCompress': self.live[a]='encoder'
+        elif name=='jpeg_start_compress': self.rows=[]; self.word(a+0x104,0)
+        elif name=='jpeg_write_scanlines': self.rows.append(bytes(u.mem_read(self.get(b),self.get(a+0x1c)*self.get(a+0x24)))); self.word(a+0x104,len(self.rows)); ret=1
+        elif name=='jpeg_finish_compress':
+            assert len(self.rows)==self.get(a+0x20); self.written[self.path]=(self.get(a+0x24),self.get(a+0x1c),self.get(a+0x20),b''.join(self.rows))
+        elif 'destroy' in name: del self.live[a]
+        self.returns(ret,clobber=True)
+    def cover(self,entry,w,h):
+        """What the call returns, the file it wrote (None: the source copied) and what it left behind."""
+        source={self.FINDER:'/mnt/mmc/a/01.mp3',self.ONLINE:'/tmp/dirairplay/'+self.name}[entry]
+        ret=self.call(address=entry,args=(self.string(source),self.string('/tmp/x0.jpg'),w,h),stack=(1,),gap=0,count=20_000_000)
+        assert set(self.written)|{None}=={'/tmp/x0.jpg',None} or self.copied==['/mnt/mmc/a/'+self.name if entry==self.FINDER else source],(self.written,self.copied)
+        return ret,self.written.get('/tmp/x0.jpg'),sorted(self.live.values())
+
 class ScanNoteMachine(TagMachine):
     STATM=b'30000 22750 1200 1 0 25000 0\n'  # 22,750 resident pages: 91,000 kB
     def __init__(self,files):

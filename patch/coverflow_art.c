@@ -229,8 +229,8 @@ int picture_size(const char *path, int *w, int *h) {
  * take (#216): a PNG over 1024 px either way (its reader, 0x5ccf8c, expands the image with
  * png_read_png before its own 1024 px test), a JPEG over 1024 px but one libjpeg decodes in one
  * pass in colour (picture_scan: libjpeg keeps full-size coefficient planes of any other at any
- * scale, and toolsGetExternCover's greyscale reader, 0x5cc6bc, decodes a one-component one
- * unscaled), and a PNG or a JPEG it can't size, which may be one (GHSA-w54x-mvfw-c7v3).
+ * scale, and stock's thumbnailer reads a one-component one only up to 1024 px, GREY_COVER in
+ * tools/build.py), and a PNG or a JPEG it can't size, which may be one (GHSA-w54x-mvfw-c7v3).
  * ponytail: ffmpeg 4.2 decodes no arithmetic or hierarchical frames, so such a JPEG over 1024 px
  * shows no art; a progressive cover ffmpeg's -xerror rejects (cut short) no longer falls back to
  * stock. */
