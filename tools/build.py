@@ -562,7 +562,24 @@ REPLY_SIZES = ((0xb31b4, 0x7c0318a0, 0x3065ffff),  # andi $a1, $v1, 0xffff: the 
                (0xe950c, 0x00001010, 0x24a50001),  # addiu $a1, $a1, 1 in the branch delay slot
                (0xe9510, 0x1440ffe9, 0x00d3001b),  # divu $zero, $a2, $s3
                (0xe9514, 0x8f998f64, 0x00001010),  # mfhi $v0
-               (0xe9518, 0x24a50001, 0x1440ffe7))  # bnez $v0, 0xe94b8
+               (0xe9518, 0x24a50001, 0x1440ffe7),  # bnez $v0, 0xe94b8
+               # read_device_name_cb: a device's name over 248 bytes is cut at a whole character, where the setter would cut it at 248 bytes
+               (0x43f2c, 0x14400051, 0x14400035),  # bnez $v0, 0x44074 -> 0x44004: a name that is UTF-8
+               (0x43f50, 0x10400046, 0x240600f9),  # beqz $v0, 0x4406c -> addiu $a2, $zero, 249: another, at most 249 bytes of it, without the detour
+               (0x43f5c, 0x3206ffff, 0x0202300b),  # andi $a2, $s0, 0xffff -> movn $a2, $s0, $v0
+               (0x44000, 0x8fb00120, 0x1000ffbe),  # lw $s0, 0x120($sp) -> b 0x43efc, where the same return is
+               (0x44004, 0x8fb10124, 0x2e0200f9),  # lw $s1, 0x124($sp) -> sltiu $v0, $s0, 249
+               (0x44008, 0x8fb20128, 0x1440001a),  # lw $s2, 0x128($sp) -> bnez $v0, 0x44074: short enough, as it is
+               (0x44010, 0x03e00008, 0x10000011),  # jr $ra -> b 0x44058
+               (0x44014, 0x27bd0130, 0x241000f8),  # addiu $sp, $sp, 0x130 -> addiu $s0, $zero, 248
+               (0x44054, 0x8fb00120, 0x1000ffa9),  # lw $s0, 0x120($sp) -> b 0x43efc
+               (0x44058, 0x8fb10124, 0x02301821),  # lw $s1, 0x124($sp) -> addu $v1, $s1, $s0: the first byte left out,
+               (0x4405c, 0x8fb20128, 0x80620000),  # lw $s2, 0x128($sp) -> lb $v0, 0($v1)
+               (0x44060, 0x8fbf012c, 0x2842ffc0),  # lw $ra, 0x12c($sp) -> slti $v0, $v0, -64: in the middle of a character,
+               (0x44064, 0x03e00008, 0x1440fffc),  # jr $ra -> bnez $v0, 0x44058
+               (0x44068, 0x27bd0130, 0x02028023),  # addiu $sp, $sp, 0x130 -> subu $s0, $s0, $v0: one byte less
+               (0x4406c, 0x1000ffba, 0x00000000),  # b 0x43f58 -> nop
+               (0x44070, 0x241000f9, 0x00000000))  # addiu $s0, $zero, 249 -> nop
 # Bluetooth → Receive Audio off (Q2POD BTRECEIVE=0) leaves out A2DP Sink, so a device that both plays and sends
 # (an Amazon Echo) can only take the Q2's audio; read at each start, which openBluetooth runs at every Bluetooth on.
 BT_KEEPALIVE = (b'bluealsa -c LDAC', b"grep -qx BTRECEIVE=0 /mnt/data/config.ini 2>/dev/null || sink='-p a2dp-sink'\n"

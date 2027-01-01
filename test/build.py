@@ -1432,6 +1432,59 @@ def check_codec_record(stock, daemon):
     for length in (0, 1, 126, 150, 255):  # what loading refuses, and no byte more
         assert now(length) == ((b'05', b'01:00:01:'), 10), length
 
+def check_device_name(stock, daemon):
+    """read_device_name_cb, run: every name of up to 248 bytes goes on as stock's does, and a longer one is cut at a whole character."""
+    from unicorn import UC_HOOK_CODE
+    from unicorn.mips_const import UC_MIPS_REG_PC, UC_MIPS_REG_RA, UC_MIPS_REG_V0
+    from mips import player, helpers
+    used = bt_call_registers()
+    sent, data, heap = 0x3000000, 0x3001000, 0x3002000
+    # g_utf8_validate, g_strndup, g_strdup, memset, strncpy, g_strchug, g_strchomp, g_free
+    slots = 0x1379dc, 0x137808, 0x1378ec, 0x137870, 0x1378b8, 0x137608, 0x13763c, 0x1379d0
+    def reader(image):
+        u = player(image)
+        w, r, arg, _, _, call = helpers(u)
+        for i, slot in enumerate(slots): w(slot, 0x2800000 + 4 * i)
+        names, blocks = [], []
+        text = lambda p: bytes(u.mem_read(p, 600)).split(b'\0')[0]
+        def put(at, b): u.mem_write(at, b); return at
+        def copy(b): blocks.append(heap + 1024 * len(blocks)); return put(blocks[-1], b + b'\0')
+        def valid(b):
+            try: return int(b'\0' not in b and b.decode() is not None)
+            except UnicodeDecodeError: return 0
+        answers = (lambda: valid(bytes(u.mem_read(arg(0), arg(1)))), lambda: copy(bytes(u.mem_read(arg(0), arg(1))).split(b'\0')[0]), lambda: copy(text(arg(0))),
+                   lambda: put(arg(0), bytes([arg(1)]) * arg(2)), lambda: put(arg(0), bytes(u.mem_read(arg(1), arg(2)))),
+                   lambda: put(arg(0), text(arg(0)).lstrip(b' ') + b'\0'), lambda: put(arg(0), text(arg(0)).rstrip(b' ') + b'\0'), lambda: blocks.remove(arg(0)) or 0)
+        def stub(u, pc, size, _):
+            if pc == 0x95080: result = names.append(text(arg(1))[:248]) or 0  # btd_device_device_set_name: its strncpy keeps so much
+            elif pc == 0x50a58: result = 0  # btd_debug
+            elif 0x2800000 <= pc < 0x2800000 + 4 * len(slots): result = answers[pc - 0x2800000 >> 2]()
+            else: return
+            u.reg_write(UC_MIPS_REG_V0, result)
+            u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
+            for reg in used: u.reg_write(reg, 0x5a5a5a5a)
+        u.hook_add(UC_HOOK_CODE, stub)
+        def run(name, success=1, debug=0):
+            names.clear()
+            w(r(0x136448) + 0x5414, debug)  # the failure's debug line, wanted or not
+            u.mem_write(sent, name.ljust(600, b'\xbf'))  # what follows the name isn't part of it
+            w(0x50f0010, data)
+            call(0x43ecc, success, 0, sent, len(name))
+            assert not blocks, name
+            return names[:]
+        return run
+    was, now = reader(stock), reader(daemon)
+    whole = [b'', b'a', 'Köpfhörer 耳机 🎧'.encode(), b' spaces ', b'a' * 247, b'a' * 248, ('é' * 124).encode(), ('耳' * 82).encode() + b'ab', ('🎧' * 62).encode()]
+    other = [b'caf\xe9', b'\xbf' * 20, b'a\0b', b'caf\xe9' + b'a' * 244, b'caf\xe9' + b'a' * 245, b'caf\xe9' * 128]  # not UTF-8: each byte over 127 becomes a space
+    for name in whole + other: assert now(name) == was(name), name
+    assert now(whole[2]) == [whole[2]] and now(whole[5]) == [whole[5]] and now(b'') == was(b'a', 0) == now(b'a', 0) == now(b'a', 0, 1) == []
+    for character in 'aéא耳🎧':
+        for lead in range(5):
+            name = (b'b' * lead + character.encode() * 512)[:512 - (512 - lead) % len(character.encode())]
+            for name in name, name[:lead + -(-(249 - lead) // len(character.encode())) * len(character.encode())]:  # a full answer, and the first that is too long
+                assert len(name) > 248
+                assert now(name) == [name[:248].decode(errors='ignore').encode()], (character, lead, len(name))
+
 def airplay_queries(stock, program):
     """The receiver answers complete questions as stock does, using only the bytes received this time."""
     import struct
@@ -2002,6 +2055,7 @@ def validate_assets(directory):
         installed = read('rootfs.squashfs', BLUETOOTHD)
         assert installed == expected and BT_GRACE[1] in installed
     check_avrcp(installed)
+    check_device_name(daemon, installed)
     check_replies(daemon, installed)
     check_codec_record(daemon, installed)
     check_link_loss(daemon, installed)

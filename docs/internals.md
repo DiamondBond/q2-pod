@@ -1388,6 +1388,10 @@ Auto already uses Sony's native ABR controller, including the intermediate 492 a
 
 When the Q2 connects to headphones, `bluetoothd` (BlueZ 5.66) keeps each codec they offer in its cache, as text, so that the next connection can skip the question. `store_remote_sep` (`0x16d54`) wrote two characters for each byte the headphones sent into 256 bytes on its stack. A record can be 253 bytes and only the first 123 fit. BlueZ made room for more in June 2026. Here (`CODEC_RECORD` in `tools/build.py`) a longer one is stored without its bytes, which loading refuses, so the Q2 asks again. Real records are 4 to about 40 bytes.
 
+## Bluetooth device names
+
+A device can also give its name over GATT, and such an answer can hold 512 bytes, more than the 248 a name may have. `btd_device_device_set_name` (`0x95080`) cut it at 248 bytes, inside a character if one was there, and sent the cut text over D-Bus, whose library ends a program that hands it text that isn't UTF-8. `read_device_name_cb` (`0x43ecc`) now cuts it first, before the character that doesn't fit, as BlueZ does (the last rows of `REPLY_SIZES` in `tools/build.py`). Names of up to 248 bytes, and longer ones in ASCII, read as before.
+
 ## Bluetooth AAC
 
 A headset that opens the A2DP stream itself (AirPods taken out of the case) picks its rate from what `bluealsa` offers. Stock's AAC source capability, `c0 00 84 84 e2 00` (object type, sampling frequencies, channels, VBR and bitrate), offers 48 kHz alone, the rate bluealsa is fed: octet 1, 8 to 44.1 kHz, is `00`. `ZIP_SHA` pins the stock binary, and `test/build.py` audits the allowed byte changes and checks the manifest's `bluealsa_sha256`.
