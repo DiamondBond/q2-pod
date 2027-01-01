@@ -52,6 +52,7 @@ int lavf_hls(void *stream) {
             number */
 #define MAX_PRIMING 16383 /* lavf's own bound on iTunSMPB's */
 #define MAX_PRE_SKIP 24000
+#define MAX_TIME (1LL << 48) /* samples, over 20 years at 384 kHz: sums of these fit 64 bits */
 
 enum { OFF, ON, ON_AAC };
 typedef struct {
@@ -74,8 +75,11 @@ static void lavf_window(window *w, char *fc, int id, int rate, long long first) 
     char *st = AT(fc, 0x1c, char **)[id], *cc = AT(st, 8, char *);
     void *format = AT(fc, 4, void *);
     int codec = AT(cc, 0x30, int);
-    long long from = AT(st, 0x30, long long), length = AT(st, 0x38, long long), end = from + length;
-    if (AT(st, 0x28, int) != 1 || AT(st, 0x2c, int) != rate || from == NOPTS || length <= 0) return;
+    long long from = AT(st, 0x30, long long), length = AT(st, 0x38, long long), end;
+    if (AT(st, 0x28, int) != 1 || AT(st, 0x2c, int) != rate) return;
+    /* An Ogg page's place is any 64 bits the file has. NOPTS is outside these too. */
+    if (from < -MAX_TIME || from > MAX_TIME || length <= 0 || length > MAX_TIME) return;
+    end = from + length;
     if (format == OGG_FORMAT && codec == CODEC_VORBIS) {
         /* The last page's granule, which ogg_get_length read: lavf shortens the last packet's
          * duration by it but the decoder hears nothing of that. With all the audio on one page (a
