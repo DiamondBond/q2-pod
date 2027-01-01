@@ -296,3 +296,12 @@ for old,sites in SYNCLINK_ROWS.items():
                 for reg,value in ((old>>21&31,row),(old>>16&31,rows)): u.reg_write(UC_MIPS_REG_ZERO+reg,value&0xffffffff)
                 u.emu_start(site,site+4,count=1); assert u.reg_read(UC_MIPS_REG_V0)==inside,(hex(site),row,rows)
     passed()
+# A Full Factory Reset, System settings' and the factory command's (RESET_CALLS), forgets the four secrets and then runs stock's
+# init_database; the library reset alone still calls that itself.
+from build import GP, RESET_CALLS
+for site,_ in RESET_CALLS:
+    m=Machine(); m.mock('unlink@GLIBC_2.0','init_database'); stack=m.alloc(0x1000)+0x800; m.word(stack+0x10,GP)
+    m.u.reg_write(UC_MIPS_REG_SP,stack); m.u.reg_write(UC_MIPS_REG_GP,GP); m.u.emu_start(site-4,site+8)
+    assert [m.text(c[1]) if c[0].startswith('unlink') else c[0] for c in m.calls]==[
+        '/mnt/data/wpa_supplicant.conf','/mnt/data/tidal.conf','/mnt/data/baidu_token.conf','/mnt/data/q2remote.key','init_database'],m.calls
+assert m.get(0x4cecd0)==0x0320f809; passed()

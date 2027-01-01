@@ -861,6 +861,9 @@ ROW_TEXT_CALLS = (0x4949f0, 0x494a24, 0x496800, 0x49d79c, 0x49eae0, 0x4a52b0, 0x
 SEARCH_TEXT_CALL = 0x49ff10
 # mclNextSong's shuffle pick; the payload calls the stock pick, then applies a pending Play next.
 SHUFFLE_CALL = (0x5c43a4, 0x0411e7ca)  # bal mcl_shuffle_pick; its delay slot (a0=1) stays
+# init_database in a Full Factory Reset, System settings' (jalr) and the factory command's (bal): ringnav_factory_reset forgets the
+# logins first. The library reset alone calls it at 0x4cecd0, which stays stock's.
+RESET_CALLS = ((0x4cedd4, 0x0320f809), (0x4fb018, 0x04112a2e))
 # mclLoadPlayList has assigned the queue. Only the separate shuffle pool grows.
 # Keep deque_size's result in s3 (the source list, last used by deque_assign).
 SHUFFLE_FILL = ((0x5c0b58, 0x0222102b, 0x00409825),  # move s3,v0
@@ -2759,6 +2762,7 @@ FUNCTIONS = {
  'mclLoadPlayList': ('int', 'void *, int, int'),
  'mcl_shuffle_pick': ('int', 'int'),
  'getAllAlbum': ('int', 'void'),
+ 'init_database': ('void', 'void'),  # both resets' last step (app_user.c)
  # Shuffle Songs (library_lists.c): every song, shuffle saved as the play-mode setting does, a random start
  'getAllMusic': ('int', 'int'),
  # Top-level Library lists (library_pages.c class_load)
@@ -3182,6 +3186,7 @@ def compile_payload(out):  # pragma: no mutate block
         '--undefined=ringnav_name_150', '--undefined=ringnav_name_300',
         '--undefined=addon_m3u_at', *[f'--undefined={e}' for _, e, *_ in M3U_IO],
         '--undefined=ringnav_export',
+        '--undefined=ringnav_factory_reset',
         '--undefined=ringnav_tidal_urls',
         '--undefined=ringnav_tidal_item', '--undefined=ringnav_tidal_id', '--undefined=ringnav_tidal_image',
         f'--undefined={WM_PAINT_LEAF[2]}', f'--undefined={QUEUE_LEAF[2]}', f'--undefined={FONT_GLYPH_LEAF[2]}', '--undefined=ringnav_glyph_added', '--undefined=ringnav_audio_extension', '--undefined=ringnav_record_sort', '--undefined=start_mute', '--undefined=start_sleep', '--undefined=lock_clock_format', '--undefined=ringnav_genre_copy', '--undefined=ringnav_lyric_save', '--undefined=ringnav_lyric_drop', '--undefined=ringnav_cover_copy','--undefined=ringnav_folder_rm','--undefined=ringnav_bootmode', '--undefined=lockscreen_access','--undefined=lockscreen_dark','--undefined=ringnav_ts_read',
@@ -5130,6 +5135,9 @@ def patch_demo(raw_demo, ps, syms, lw):  # pragma: no mutate block
     check(word(raw_demo, TABLE_LOAD_CALL-0x14) == 0x8e9900e4,
           "table load: expected on_load_data's callback")  # lw t9, 0xe4(s4)
     patch_word(patched, TABLE_LOAD_CALL, 0x0320f809, jal(ps['ringnav_table_load']), "a bound table row's faces")
+    for site, was in RESET_CALLS:
+        check(word(raw_demo, site - 4) == lw['init_database'], f'factory reset: expected init_database at {site:#x}')
+        patch_word(patched, site, was, jal(ps['ringnav_factory_reset']), 'a factory reset forgets the logins')
     for entry in FOLDER_NAME:
         patch_word(patched, *entry, 'folder names are literal text')
     for site in ROW_TEXT_CALLS:

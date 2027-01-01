@@ -411,6 +411,15 @@ def test_a_secret_already_root_s_alone_is_not_written_again_at_a_start(fw):
     assert [c for c in made if c[1] in SECRETS] == [(SYS_CHMOD, f, 0o600) for f in SECRETS[1:3]]
 
 
+def test_a_full_factory_reset_forgets_the_logins_before_the_library(fw):
+    """Every secret goes, there or not, and stock's own library reset still runs, once and last."""
+    made = []
+    fw.mock('fw_unlink', lambda path, *_: made.append(C.string_at(path)) or -1)
+    fw.mock('init_database', lambda *_: made.append(b'library') or 0)
+    fw.fn('ringnav_factory_reset', None)()
+    assert made == [*SECRETS, b'library']
+
+
 @pytest.mark.parametrize('manifest, owner, user', [
     (b'name=A\n', APP_UID, True),  # the default
     (b'name=A\nroot=1\n', APP_UID, False),  # system(), as before
