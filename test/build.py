@@ -2308,6 +2308,8 @@ def validate_assets(directory):
     from build import USB_MOUNT, USB_MOUNT_HOOK
     assert read('rootfs.squashfs', USB_MOUNT) == read('stock.squashfs', USB_MOUNT).replace(*USB_MOUNT_HOOK)
     assert read('rootfs.squashfs', WIFI_CONNECT) == read('stock.squashfs', WIFI_CONNECT).replace(*WPA_HOOK)
+    from build import DHCP_SCRIPT, SEARCH_HOOK
+    assert read('rootfs.squashfs', DHCP_SCRIPT) == read('stock.squashfs', DHCP_SCRIPT).replace(*SEARCH_HOOK)
     from build import THTTPD_CONF, THTTPD_HOOK
     conf = read('rootfs.squashfs', THTTPD_CONF)  # the transfer page's server: 16 requests at once, no log in RAM
     assert conf == read('stock.squashfs', THTTPD_CONF).replace(*THTTPD_HOOK)

@@ -708,6 +708,10 @@ WLAN_ON = f'''\t[ -e /sys/class/net/$INTERFACE ] && [ ! -e /tmp/q2-wlan.lock ] |
 '''.encode()
 WPA_HOOK = (b'\tifconfig $INTERFACE up\n\twpa_supplicant -Dnl80211 -i$INTERFACE -c$WPA_CONF -B\n',
             WLAN_ON + b'\tifconfig $INTERFACE up\n\tumask 077\n\tchmod 600 $WPA_CONF\n\twpa_supplicant -Dnl80211 -i$INTERFACE -c$WPA_CONF -B\n' + WIFI_RESCAN)
+# udhcpc's own script writes the network's search list to resolv.conf as it came. The C library has room for 256 bytes of that line, so
+# a longer list is left out. Whole names are looked up as before. ponytail: none of its domains complete a short name then; keeping the ones that fit would.
+DHCP_SCRIPT = 'usr/share/udhcpc/default.script'
+SEARCH_HOOK = (b'\t\t[ -n "$search_list" ] &&\n', b'\t\t[ -n "$search_list" ] && [ ${#search_list} -le 240 ] &&\n')
 # Power for the radio chip's Wi-Fi side alone (docs/internals.md#wi-fi-chip-power). off: its SDIO function, then its slot,
 # are unbound (MSC1, never the card's MSC2; patch_msc_remove makes that safe) and WL_DIS_N (PD01) goes low. on: the
 # reverse, until wlan0 is there, with one more try. Bluetooth's line (PD20) stays as it is.
@@ -5413,6 +5417,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
                        (PASSWD, PASSWD_HOOK), (GROUP, GROUP_HOOK)):
         (out/path.rsplit('/', 1)[-1]).write_bytes(once(cat(path), *hook, f'Unexpected {path}'))
     logo_data = logo.read_bytes()
+    (out/'default.script').write_bytes(once(cat(DHCP_SCRIPT), *SEARCH_HOOK, 'Unexpected default.script'))
     check(jpeg_size(logo_data) == (320, 375), 'Logo must be 320x375 like the stock splash')
     # Package exactly the validated bytes, even if the input is edited during compression.
     logo = out/'logo.jpg'
@@ -5427,6 +5432,7 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
                       (SD_MOUNT.encode(), out/'add_removesd.sh'), (USB_MOUNT.encode(), out/'add_removeusb.sh'), (WIFI_CONNECT.encode(), out/'wifi_connect.sh'),
                       (DAC_LOADER.encode(), out/'codec_cs43131.sh'), (THTTPD_CONF.encode(), out/'thttpd.conf'),
                       (PASSWD.encode(), out/'passwd'), (GROUP.encode(), out/'group'),
+                      (DHCP_SCRIPT.encode(), out/'default.script'),
                       (LOGO.encode(), logo)):
         p = swap_inode(p, path, src)
     # New inodes, each with its stock image's metadata: Home's Coverflow and Shortcut card icons (menu_music's,
