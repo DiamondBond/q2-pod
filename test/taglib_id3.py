@@ -3,7 +3,7 @@
 cover through the build's libtag_c and libtag, with the real ld.so and libc of the same image. The image is the build's
 rootfs.squashfs, whose libraries carry tools/build.py's patch_id3_frames; --stock reads stock.squashfs instead, which must
 fail. Each case's text and cover bytes must read as written; the frame orders are the issue's (#685), and an APEv2 tag over 30 MB is none.
-A length that leads back to bytes already read ends the read (patch_lengths); stock never ends it, or copies the rest again and again. Usage:
+More parts than patch_counts allows aren't read. A length that leads back to bytes already read ends the read (patch_lengths); stock never ends it, or copies the rest again and again. Usage:
 test/taglib_id3.py BUILD_DIR [--stock]"""
 import pathlib, struct, subprocess, sys, tempfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]/'tools'))
@@ -31,7 +31,9 @@ static void text(const char *s) {
     while (s[n]) n++;
     hex((const unsigned char *)s, n);
 }
+static void used(void) { volatile char a[16384]; for (unsigned i = 0; i < sizeof a; i++) a[i] = 0xa5; }  // a stack as a thread's own work leaves it
 int main(int argc, char **argv) {
+    used();
     void *f = taglib_file_new(argv[1]), *t = f ? taglib_file_tag(f) : 0;
     if (!t) return 3;
     void *p = taglib_complex_property_get(f, "PICTURE");
@@ -139,14 +141,14 @@ def flac(*fields, first=34):
     return b'fLaC' + struct.pack('>I', first) + info + struct.pack('>I', 0x84 << 24 | len(body)) + body
 
 
-def m4a(title):
-    """An M4A whose title item holds title, with a freeform item of a 3-letter name (its name atom is 15 bytes) and an artist."""
+def m4a(title, more=b''):
+    """An M4A whose title item holds title, with more atoms before its tags, with a freeform item of a 3-letter name (its name atom is 15 bytes) and an artist."""
     box = lambda name, body: struct.pack('>I', len(body) + 8) + name + body
     data = lambda text: box(b'data', struct.pack('>II', 1, 0) + text)
     free = box(b'----', box(b'mean', bytes(4) + b'com.apple.iTunes') + box(b'name', bytes(4) + b'BPM') + data(b'120'))
     ilst = box(b'ilst', box(b'\xa9nam', title(data)) + free + box(b'\xa9ART', data(b'Art')))
     meta = box(b'meta', bytes(4) + box(b'hdlr', bytes(8) + b'mdirappl' + bytes(9)) + ilst)
-    return box(b'ftyp', b'M4A \0\0\0\0M4A mp42isom') + box(b'moov', box(b'mvhd', bytes(100)) + box(b'udta', meta)) + box(b'mdat', bytes(16))
+    return box(b'ftyp', b'M4A \0\0\0\0M4A mp42isom') + box(b'moov', box(b'mvhd', bytes(100)) + more + box(b'udta', meta)) + box(b'mdat', bytes(16))
 
 
 SHORT_ATOM = struct.pack('>I', 12) + b'data' + struct.pack('>I', 1)  # a data atom without its last 4 bytes
@@ -169,6 +171,38 @@ def length_cases():
     yield 'FLAC, a length that wraps', 'a.flac', flac(song, art, (0xfffffffc, b'TITLE=Again')), ('Song', 'Art')
     yield 'MP4', 'a.m4a', m4a(lambda data: data(b'Song') + data(b'')), ('Song, ', 'Art')
     yield 'MP4, a data atom of 12 bytes', 'a.m4a', m4a(lambda data: data(b'Song') + SHORT_ATOM * 2), ('Song, , ', 'Art')
+
+
+def count_cases():
+    """As length_cases: each kind of part as often as patch_counts lets it be, the song's name last, then once more."""
+    song = text(4, 'TIT2', 'Song')
+    for n in 16384, 16385:
+        yield f'{n} ID3v2 frames', 'a.mp3', tag(4, [song, frame(4, b'WCOM', b'') * (n - 2), text(4, 'TPE1', 'Art')]) + AUDIO, ('Song', 'Art' if n == 16384 else '')
+    for n in 4096, 4097:  # the last has the rest, which ends at its first zero
+        yield f'{n} values of a text', 'a.mp3', tag(4, [text(4, 'TIT2', '\0'.join(['x'] * n))]) + AUDIO, (' / '.join(['x'] * 4096), '')
+    for n in 16384, 16385:
+        items = b''.join(struct.pack('<2I', 1, 0) + b'K%05d\0x' % i for i in range(n - 1)) + struct.pack('<2I', 4, 0) + b'Title\0Song'
+        yield f'{n} APEv2 items', 'a.mp3', AUDIO + items + b'APETAGEX' + struct.pack('<4I', 2000, len(items) + 32, n, 0) + bytes(8), ('Song' if n == 16384 else '', '')
+    items = struct.pack('<2I', 4, 0) + b'Title\0Song' + struct.pack('<2I', 4000, 0) + b'Title\0Long'
+    yield 'APEv2 items, the last longer than the tag', 'a.mp3', AUDIO + items + b'APETAGEX' + struct.pack('<4I', 2000, len(items) + 32, 2, 0) + bytes(8), ('Song', '')
+    part = lambda name, body: name + struct.pack('<I', len(body)) + body
+    for n in 16384, 16385:
+        body = b'WAVE' + part(b'fmt ', struct.pack('<HHIIHH', 1, 2, 44100, 176400, 4, 16)) + part(b'data', bytes(16)) + part(b'JUNK', b'') * (n - 3) + part(b'id3 ', tag(4, [song], pad=65))
+        yield f'{n} WAV chunks', 'a.wav', part(b'RIFF', body), ('Song' if n == 16384 else '', '')
+    whole, block = flac((10, b'TITLE=Song'), (10, b'ARTIST=Art')), struct.pack('>I', 3 << 24)  # an empty seek table
+    for n in 4096, 4097:
+        yield f'{n} FLAC blocks', 'a.flac', whole[:42] + block * (n - 2) + whole[42:], ('Song', 'Art') if n == 4096 else None
+    yield 'FLAC blocks behind an ID3v2 tag', 'a.flac', tag(4, [song]) + whole, ('Song', 'Art')
+    for n in 1024, 1025:
+        packets = [b'\x7fFLAC\1\0' + struct.pack('>H', n - 1) + b'fLaC' + whole[4:42], *[block] * (n - 2), whole[42:], bytes(8)]
+        pages = [packets[:1], *(packets[i:i+100] for i in range(1, n - 1, 100)), packets[n-1:]]
+        data = b''
+        for i, page in enumerate(pages):
+            laces = b''.join(b'\xff' * (len(p) // 255) + bytes([len(p) % 255]) for p in page)
+            data += b'OggS\0' + bytes([2 if not i else 4 if page is pages[-1] else 0]) + bytes(8) + struct.pack('<3IB', 1, i, 0, len(laces)) + laces + b''.join(page)
+        yield f'{n} Ogg FLAC blocks', 'a.oga', data, ('Song', 'Art') if n == 1024 else None
+    for n in 65535, 65536 + 11:  # 11 are m4a's own, seven of them after these
+        yield f'{n} MP4 atoms', 'a.m4a', m4a(lambda data: data(b'Song'), (struct.pack('>I', 8) + b'free') * (n - 11)), ('Song', 'Art') if n == 65535 else None
 
 
 def unpack(image, root):
@@ -198,7 +232,9 @@ def read(exe, root, work, data, tail=b'', name=None):
     (mmc/(name or 'a.mp3')).write_bytes(data if name else data + AUDIO + tail)
     log, mem = work/'out.log', work/'meminfo'
     mem.write_text('MemTotal:         118000 kB\nMemFree:           20480 kB\n')  # Shanling's FLAC reader asks for it
-    e = Emu(exe, root, work, log=log, fsmap={'/mnt/mmc': str(mmc), '/proc/meminfo': str(mem)}, argv=('driver', f'/mnt/mmc/{name or "a.mp3"}'), env=('LC_ALL=C',))
+    e = Emu(exe, root, work, log=log, fsmap={'/mnt/mmc': str(mmc), '/proc/meminfo': str(mem)}, argv=('driver', f'/mnt/mmc/{name or "a.mp3"}'),
+            env=('LC_ALL=C', 'GLIBC_TUNABLES=glibc.malloc.perturb=90:glibc.malloc.tcache_count=0'))  # no memory is 0 by chance
+    e.quantum = 10**8  # one thread: a stop inside a lock left it waiting for itself
     try:
         e.until(lambda: e.exited is not None, 20)
     except RuntimeError as crash:
@@ -238,7 +274,7 @@ def main():
             if got != (title, 'Art', '', b''):
                 failures += 1
                 print(f'FAIL {name}: read {got and got[:3]}, want {(title, "Art", "")}')
-        for name, file, data, want in length_cases():
+        for name, file, data, want in (*length_cases(), *count_cases()):
             cs.append(name)
             got = read(exe, root, work, data, name=file)
             if got != (want and (*want, '', b'')):

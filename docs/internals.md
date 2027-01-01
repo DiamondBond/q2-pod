@@ -474,9 +474,11 @@ An APEv2 tag, at the end of an MP3, APE, WavPack or Musepack file, is read into 
 - FLAC, Ogg Vorbis and Opus comments: a field's length was added to a 32-bit position and could wrap it. The field just cut out must be as long as it says, or it is the last.
 - MP4: a `data` atom under its own 16 bytes read as all that follows it in the item. It reads as an empty value.
 
+**How many parts.** The smallest part of a tag is 8 to 11 bytes of the file, and TagLib keeps an object many times that size for each, with no limit but the file's length or a tag's 30 MB. So some MB of empty ones took the RAM demo has. `patch_counts` (38 words) limits them, far over what real files have: 16,384 ID3v2 frames, APEv2 items and WAV or AIFF chunks, 4,096 values in one text, 4,096 FLAC blocks, 1,024 in an Ogg FLAC and 65,535 MP4 atoms (a long M4A in fragments has some ten thousands). The parts before the limit are kept. A FLAC or an MP4 over it is read as a damaged one: it plays, without tags.
+
 Shanling's FLAC reader stops at a metadata block over half the free memory (`GetMemFree`, `/proc/meminfo`), keeping the blocks before it. When that was the first block there were none before it, and demo crashed using one. A first block, STREAMINFO's 34 bytes, over 4 KB is now no FLAC's; a big picture block further on is left out as before.
 
-Limits: a data-length frame of 4 bytes is read as empty, where stock refused it. In a DSDIFF file over 4 GB a size that ends past the file can pass the check, and the reader stops at the file's end instead. A `PIC` under 4 bytes wraps its size, and the reader still lands on the next frame. `test/taglib_id3.py BUILD_DIR` runs the built library's reader under Unicorn on the issue's frame orders and on APEv2 tags at and over the limit, and on a file with each of those lengths; `--stock` runs the unpatched one, which fails.
+Limits: a data-length frame of 4 bytes is read as empty, where stock refused it. In a DSDIFF file over 4 GB a size that ends past the file can pass the check, and the reader stops at the file's end instead. A `PIC` under 4 bytes wraps its size, and the reader still lands on the next frame. `test/taglib_id3.py BUILD_DIR` runs the built library's reader under Unicorn on the issue's frame orders and on APEv2 tags at and over the limit, and on a file with each of those lengths and at each of those limits; `--stock` runs the unpatched one, which fails.
 
 ## Arabic text
 
