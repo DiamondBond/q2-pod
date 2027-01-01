@@ -8,6 +8,7 @@
 - On-screen labels and Bluetooth track, player and folder names end on whole characters.
 - Wi-Fi ignores short DHCP replies and overly long lists of search domains.
 - Full Factory Reset also signs out of Tidal and Baidu.
+- **Upload Scrobbles** says the upload failed if the card won't read the log, not **Nothing to upload**. Your listens stay in the log for the next upload.
 
 - **2.1.8**:
   - **DSE 1.0.2**
@@ -29,8 +30,6 @@
     - The player can skip damaged M4A, Ogg, APE, WavPack, TAK, MP3, WAV and WMA files without stopping or running out of memory.
     - The Q2 reports an online song as unreadable if it can’t follow the server’s redirect.
     - A stream that starts late can load its `.lrc` lyrics without crashing the Q2.
-  - **Scrobbling**
-    - **Upload Scrobbles** says the upload failed if the card won't read the log, not **Nothing to upload**. Your listens stay in the log for the next upload.
   - **Cover Flow and themes**
     - With **Blur** on, the background stays visible as the cover flips from **Cover Flow** into Now Playing.
     - Lists and Cover Flow display `%` in titles, artist names and filenames without crashing.
