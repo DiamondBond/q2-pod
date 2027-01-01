@@ -3079,6 +3079,7 @@ An `http` song is read by MPlayer's own code and an `https` one by FFmpeg 3.0's,
 - **A redirect** to an address the player can't read, such as a relative one, crashed it. `web_redirect` in `patch/peq_player.c` makes it stock's own unsupported redirect, so the song is reported as unreadable. ponytail: a relative address is allowed in HTTP; resolve it against the old one if a server is found that sends it.
 - **What comes with a header** is read from its start after a seek too. Stock kept the place it had reached in the one before, which could be past the end of the new one.
 - **A chunk's size** (`https`) is a signed number, and only 0 ended the data. One under 0 does too, as in FFmpeg 3.0.5 (CVE-2016-10190).
+- **The server's keys** (`https`) are read by OpenSSL 1.0.1, before anything else it says, and FFmpeg takes any certificate. Three limits are OpenSSL's own later ones. An elliptic curve has a name: one written out in the certificate could hold it in a search without an end (CVE-2022-0778), and certificates may not have one (RFC 5480). A Diffie-Hellman prime has 10,000 bits at most, as larger ones take minutes (CVE-2018-0732). The issuer's name isn't copied for each revocation list a certificate names (CVE-2026-35189); the player reads none of those lists.
 
 `test/hci_http.py` plays songs from a stand-in server.
 

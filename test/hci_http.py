@@ -3,7 +3,7 @@
 file does, a seek goes on from the new place, and a reply that can't be true (tools/peq.py WEB_REPLIES, docs/internals.md#web-replies)
 ends the song and leaves the player running.
 Usage: test/hci_http.py BUILD_DIR [PLAYER]  (PLAYER: another hciplayer, to see old code fail)"""
-import gzip, pathlib, re, shutil, struct, subprocess, sys
+import errno, gzip, pathlib, random, re, shutil, ssl, struct, subprocess, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from unicorn.mips_const import UC_MIPS_REG_A1
 from hci_emu import Emu, scratch
@@ -35,7 +35,11 @@ class Web(Emu):
     def sys_write(self, fd, buf, n, _):
         s = self.web(fd)
         if s is None: return super().sys_write(fd, buf, n, _)
-        s['request'] += bytes(self.u.mem_read(buf, n))
+        self.take(s, bytes(self.u.mem_read(buf, n)))
+        return n
+    def take(self, s, data):
+        """What the player sent on connection s: a whole request gets its reply."""
+        s['request'] += data
         if s['request'].endswith(b'\r\n\r\n'):
             path = s['request'].split()[1].decode()
             start = int((re.search(rb'Range: bytes=(\d+)-', s['request']) or [0, 0])[1])
@@ -46,7 +50,6 @@ class Web(Emu):
                 reply = (f'HTTP/1.1 206 Partial Content\r\nContent-Type: audio/mpeg\r\nContent-Range: bytes {start}-{len(body) - 1}/{len(body)}\r\n'
                          f'Content-Length: {len(body) - start}\r\n\r\n').encode() + body[start:]
             s.update(request=b'', reply=reply)
-        return n
     def sys_recv(self, fd, buf, n, flags):
         s = self.web(fd)
         if s is None: return super().sys_recv(fd, buf, n, flags)
@@ -82,6 +85,70 @@ class Web(Emu):
         done = self.until(over, limit)
         self.run_for(0.5)
         return bytes(self.sound), done
+
+
+class Secure(Web):
+    """The same site over TLS: server is an ssl.SSLContext, and each connection its own end of it, in memory."""
+    def __init__(self, site, server):
+        self.server = server
+        super().__init__(site)
+    def sys_socket(self, dom, ty, proto, _):
+        fd = super().sys_socket(dom, ty, proto, _)
+        if dom != 1:
+            there, back = ssl.MemoryBIO(), ssl.MemoryBIO()
+            self.fds[fd]['web'].update(there=there, back=back, tls=self.server.wrap_bio(there, back, server_side=True), met=False)
+        return fd
+    def take(self, s, data):
+        s['there'].write(data)
+        try:
+            if not s['met']: s['tls'].do_handshake()
+            s['met'] = True
+            plain = {'request': s['request'], 'reply': b''}
+            super().take(plain, s['tls'].read(1 << 16))
+            s['request'] = plain['request']
+            if plain['reply']: s['tls'].write(plain['reply'])
+        except ssl.SSLWantReadError: pass
+        s['reply'] += s['back'].read()
+    def load_elf(self, b, base=0):
+        """OpenSSL's hashes and ciphers are straight runs of up to 5,000 instructions, too long for Unicorn: split like libmad's."""
+        top = super().load_elf(b, base)
+        if base: return top
+        lo, n = 0x6f0000, 0x130000 // 4
+        code = struct.unpack(f'<{n}I', self.u.mem_read(lo, 4 * n))
+        def turns(w): return w >> 26 in (1, 2, 3, 4, 5, 6, 7, 20, 21, 22, 23) or w >> 21 == 0x228 or (w >> 26 == 0 and w & 0x3f in (8, 9))
+        ends = [turns(w) for w in code]
+        aimed = {i + 1 + ((w & 0xffff) ^ 0x8000) - 0x8000 for i, w in enumerate(code) if w >> 26 in (1, 4, 5, 6, 7, 20, 21, 22, 23) or w >> 21 == 0x228}
+        at, run = 0xfe00000, 0  # where a j from there reaches
+        self.ensure(at, 0x10000)
+        for i in range(n - 3):
+            run = 0 if ends[i] or i in aimed else run + 1
+            if run < 150 or any(ends[i - 1:i + 3]) or i + 1 in aimed or i + 2 in aimed: continue
+            self.u.mem_write(at, struct.pack('<3I', code[i], 0x08000000 | (lo + 4 * i + 8) >> 2, code[i + 1]))
+            self.u.mem_write(lo + 4 * i, struct.pack('<2I', 0x08000000 | at >> 2 & 0x3ffffff, 0))
+            at, run = at + 12, -1
+        return top
+    def chance(self, fd): return self.fds.get(fd, {}).get('dev', '').endswith('random')  # OpenSSL reads /dev/urandom until it has enough
+    def sys_4108(self, fd, *_): return 0 if self.chance(fd) else -errno.ENOSYS  # fstat
+    def sys_poll(self, fds, n, timeout, _):
+        fd, events = struct.unpack('<iH', self.u.mem_read(fds, 6))
+        if n != 1 or not self.chance(fd): return super().sys_poll(fds, n, timeout, _)
+        self.u.mem_write(fds + 6, struct.pack('<H', events & 1))
+        return 1
+    def sys_read(self, fd, buf, n, _):
+        if self.chance(fd):
+            self.u.mem_write(buf, random.randbytes(n))
+            return n
+        return super().sys_read(fd, buf, n, _) if self.web(fd) is None else self.sys_recv(fd, buf, n, 0)
+
+
+def https(key, ciphers, *about):
+    """A TLS 1.2 server with a new key of this kind, such as rsa:2048, and its certificate; about: more of openssl req's arguments."""
+    subprocess.run(['openssl', 'req', '-x509', '-nodes', '-newkey', *key.split(), '-keyout', aud/'key.pem', '-out', aud/'cert.pem', '-days', '30', *about], check=True, stderr=subprocess.DEVNULL)
+    server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    server.maximum_version = ssl.TLSVersion.TLSv1_2
+    server.set_ciphers(ciphers)
+    server.load_cert_chain(aud/'cert.pem', aud/'key.pem')
+    return server
 
 
 def check(ok, what):
@@ -133,6 +200,19 @@ if __name__ == '__main__':
     e.sound.clear()
     e.run_for(SECONDS)
     check(len(e.sound) > RATE * 4 and e.asked[-1][1], f'a seek plays on from the new place: {len(e.sound) // 4} frames ({e.asked})')
+    # an ordinary server's keys: RSA, an elliptic curve, a Diffie-Hellman prime of 2,048 bits, and a list of revocation lists
+    site['/a.wav'] = reply('audio/wav', wav)
+    lists = ['-subj', '/O=' + 'x' * 60 + '/CN=127.0.0.1', '-addext', 'crlDistributionPoints=' + ','.join(f'URI:http://127.0.0.1/{i}' for i in range(4))]
+    for what, key, ciphers, more in (('RSA', 'rsa:2048', 'ECDHE-RSA-AES128-GCM-SHA256', lists), ('a curve', 'ec -pkeyopt ec_paramgen_curve:prime256v1', 'ECDHE-ECDSA-AES128-GCM-SHA256', lists[:2]),
+                                     ('Diffie-Hellman', 'rsa:2048', 'DHE-RSA-AES128-SHA256', lists[:2])):
+        server = https(key, ciphers, *more)
+        if what == 'Diffie-Hellman':
+            subprocess.run(['openssl', 'genpkey', '-genparam', '-algorithm', 'DH', '-pkeyopt', 'group:ffdhe2048', '-out', aud/'dh.pem'], check=True, stderr=subprocess.DEVNULL)
+            server.load_dh_params(aud/'dh.pem')
+        e = Secure(site, server)
+        e.start('https://127.0.0.1/a.wav')  # not play(): asked for its status while it connects, the emulated player never gets on
+        done = e.until(lambda: b'exit' in b''.join(e.replies), SECONDS + 3)
+        check(done and e.sound == wav[-SECONDS * RATE * 4:], f'https, {what}: plays, {len(e.sound) // 4} frames ({e.asked})')
     for name in '/short', '/none', '/closed', '/relative', '/endless', '/below':
         e = Web(site)
         pcm, done = e.play('http://127.0.0.1' + name)

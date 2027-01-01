@@ -344,8 +344,45 @@ def check_packets(old, new):
     for counts in (1,), (16,), (0, 3), (0, 0): assert lists(new, *counts) == lists(old, *counts) == [(0, 16)] * len(counts)
 
 
+def check_server_keys(old, new):
+    """OpenSSL's limits on a server's keys: a curve by its name only, a prime of 1,024 to 10,000 bits, no name built for a revocation list."""
+    from unicorn.mips_const import UC_MIPS_REG_GP, UC_MIPS_REG_S0, UC_MIPS_REG_S3
+    a, b, c = (HEAP + 0x1000 * i for i in range(3))
+    def reached(u, start, ends):
+        found = []
+        u.reg_write(UC_MIPS_REG_SP, STACK), u.reg_write(UC_MIPS_REG_GP, HEAP + 0x10000), u.mem_write(STACK + 0x18, struct.pack('<I', HEAP + 0x10000))
+        for end in ends: u.hook_add(UC_HOOK_CODE, lambda u, at, *_: found.append(at) or u.emu_stop(), None, end, end)
+        u.emu_start(start, 0, count=100)
+        return found
+    def curve(image, kind):
+        """Where d2i_ECPKParameters goes for a key's parameters: a name (0), a curve written out (1), the issuer's (2)."""
+        u = player(image)
+        u.mem_write(a, struct.pack('<I', kind)), u.reg_write(UC_MIPS_REG_V0, a)
+        return reached(u, 0x826eb4, (0x826f28, 0x826fe4, 0x827070, 0x826ed4))
+    assert [curve(old, k) for k in range(3)] == [[0x826f28], [0x826fe4], [0x826ed4]]
+    assert [curve(new, k) for k in range(3)] == [[0x826f28], [0x827070], [0x826ed4]]
+    def prime(image, bits):
+        u = player(image)  # $s3 is the connection, +0x58 its state, +0x344 the cipher, +0x20 whether it's for export
+        u.mem_write(a + 0x58, struct.pack('<I', b)), u.mem_write(b + 0x344, struct.pack('<I', c)), u.mem_write(c + 0x20, struct.pack('<I', 0x81))
+        for reg, v in (UC_MIPS_REG_V0, bits), (UC_MIPS_REG_S3, a): u.reg_write(reg, v)
+        return reached(u, 0x781c40, (0x781a08, 0x781b68)) == [0x781a08]
+    sizes = (0, 512, 1023, 1024, 2048, 8192, 10000, 10001, 16384, 500000)
+    assert [n for n in sizes if prime(old, n)] == [1024, 2048, 8192, 10000, 10001, 16384, 500000]
+    assert [n for n in sizes if prime(new, n)] == [1024, 2048, 8192, 10000]
+    def point(image, kind):
+        """DIST_POINT_set_dpname: its answer, and whether it copied the issuer's name."""
+        u, copied = player(image), []
+        w, r, _, _, _, call = helpers(u)
+        w(0x7f5df8 + 0x321d98 - 0x7c10, 0x2800000), w(a, kind, b), w(a + 8, 0)
+        stub_calls(u, (0x2800000,), lambda *_: copied.append(1) or 0)
+        return call(0x7f5df8, a, c), copied
+    assert [point(old, k) for k in range(2)] == [(1, []), (0, [1])]
+    assert [point(new, k) for k in range(2)] == [(1, [])] * 2
+
+
 def check_web(old, new, ps):
-    """What came with a web reply's header, kept for the first reads; and a redirect to an address url_new can't read."""
+    """What came with a web reply's header, kept for the first reads; a redirect to an address url_new can't read; and a server's keys."""
+    check_server_keys(old, new)
     from unicorn.mips_const import UC_MIPS_REG_S0, UC_MIPS_REG_S1, UC_MIPS_REG_S5
     kept, body, http, stream = (HEAP + 0x1000 * i for i in range(1, 5))
     def image(raw, given=HEAP + 0x8000):
