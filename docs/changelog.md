@@ -9,7 +9,7 @@
 - On-screen labels and Bluetooth track, player and folder names end on whole characters.
 - Wi-Fi ignores short DHCP replies and overly long lists of search domains.
 - Full Factory Reset also signs out of Tidal and Baidu.
-- **Upload Scrobbles** says the upload failed if the card won't read the log, not **Nothing to upload**. Your listens stay in the log for the next upload.
+- If the card can't read the log, **Upload Scrobbles** reports the failure and keeps your listens for the next try. A new listen gets its own line even if the player can't read the end of the previous one.
 
 - **2.1.8**:
   - **DSE 1.0.2**

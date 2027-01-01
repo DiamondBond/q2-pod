@@ -384,14 +384,13 @@ def test_a_log_whose_last_line_can_t_be_ended_is_left_as_it_was(fw):
     fw.mock('fw_fwrite', lambda data, size, n, f, *_: card.fwrite(data, size, n, f) if size * n > 1 else 0)  # its end alone
     assert append(second, len(second)) == 0 and card.files[LOG] == HEADER + first[:-1]
     fw.mock('fw_fwrite', card.fwrite)
-    fw.mock('fw_fread', lambda *_: 0)  # its last byte can't be read: taken as whole, as before
-    assert append(second, len(second)) == 1 and card.files[LOG] == HEADER + first[:-1] + second
+    fw.mock('fw_fread', lambda *_: 0)  # the card won't read the last byte
+    assert append(second, len(second)) == 1 and card.files[LOG] == HEADER + first + second
 
 
 @pytest.mark.parametrize('end', (b'\n', b''), ids=('whole', 'torn'))
 def test_a_listen_that_fails_at_any_card_call_leaves_the_earlier_ones(fw, end):
-    """Whichever one call fails, the earlier listens stay, and a listen that is refused leaves nothing. ponytail: a torn end
-    that can't be looked at takes the listen onto its line (scrobble_append), where no upload reads it."""
+    """A refused listen leaves the log intact. An accepted one uploads on its own line even after a failed tail check."""
     old, entry = HEADER + line(title='One') + line(title='Two')[:-1] + end, line(title='Three')
     whole = old + (b'' if end else b'\n') + entry
     append = fw.fn('scrobble_append', C.c_int, C.c_char_p, C.c_uint)
@@ -404,7 +403,12 @@ def test_a_listen_that_fails_at_any_card_call_leaves_the_earlier_ones(fw, end):
         if count[0] < nth:
             break
         answers.add(took)
-        assert card.files[LOG] in ((whole, old + entry) if took else (old,)), nth
+        if took:
+            assert card.files[LOG] in (whole, old + b'\n' + entry), nth
+            result, _, net = upload(fw, card.files[LOG], LB_ONLY)
+            assert result == (1, 1, 3) and [x[2] for x in net.listens()[0]] == ['One', 'Two', 'Three'], nth
+        else:
+            assert card.files[LOG] == old, nth
     assert took == 1 and card.files[LOG] == whole and 0 in answers
 
 

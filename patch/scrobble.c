@@ -175,8 +175,8 @@ int scrobble_append(const char *line, unsigned n) {
     if (missing) data_parent(paths);
     void *f = fopen(paths->file, "a+b");
     long at = f && !fseek(f, 0, 2) ? ftell(f) : -1;
-    char last; /* one that can't be read is taken as a line's end */
-    int torn = at > 0 && !fseek(f, -1, 2) && fread(&last, 1, 1, f) == 1 && last != '\n';
+    char last; /* Uploads skip blank lines. Joining two listens can lose both. */
+    int torn = at > 0 && (fseek(f, -1, 2) || fread(&last, 1, 1, f) != 1 || last != '\n');
     if (at > 0) fseek(f, 0, 2); /* C wants one between a read and a write */
     /* Only the open log's length tells us it is empty. A failed lookup can precede a good open. */
     int ok = at >= 0 && (at > 0 || fwrite(header, sizeof header - 1, 1, f) == 1) &&
