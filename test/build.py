@@ -1324,6 +1324,85 @@ def check_link_loss(stock, daemon):
         assert answered(daemon, session, *rest) == answered(stock, session, *rest), rest
         assert answered(daemon, 0, *rest) == (0, rest[0], []), rest
 
+def check_service_list(stock, daemon):
+    """A device's services read into BlueZ's own list, run with a heap whose freed blocks hold no address: none is used or freed again."""
+    import struct
+    from unicorn import UC_HOOK_CODE, UcError
+    from unicorn.mips_const import UC_MIPS_REG_PC, UC_MIPS_REG_RA, UC_MIPS_REG_V0
+    from mips import player, helpers
+    used = bt_call_registers()
+    uuid, client, heap, done = 0x3000000, 0x3000100, 0x3010000, 0x2800100
+    slots = 0x137600, 0x1377cc, 0x137870, 0x1376e8, 0x1378bc, 0x137984  # malloc, free, memset, memcpy, calloc, memcmp
+    def discovered(image, *answers, success=0, error=14):
+        """Each answer a discovery of its own: the services known after it is read, and once it has ended; the uses of freed blocks; and how many are left."""
+        u = player(image)
+        w, r, arg, _, _, call = helpers(u)
+        for i, slot in enumerate(slots): w(slot, 0x2800000 + 4 * i)
+        sizes, freed, faults, top, left = {}, {}, [], [heap], []
+        def allocate(n, fill=b'\x5a'):
+            at, top[0] = top[0], top[0] + (n + 31 & ~15)
+            sizes[at] = n
+            u.mem_write(at, fill * n)
+            return at
+        def free(at):
+            if at and at not in sizes: faults.append('freed twice')
+            elif at:
+                freed[at] = sizes.pop(at)
+                u.mem_write(at, b'\xee' * freed[at])
+            return 0
+        def service():  # bt_gatt_iter_next_service(iterator, &start, &end, uuid)
+            if not left: return 0
+            start, end = left.pop(0)
+            u.mem_write(arg(1), struct.pack('<H', start)), u.mem_write(arg(2), struct.pack('<H', end))
+            u.mem_write(arg(3), bytes(range(16)))
+            return 1
+        answer = {0x2800000: lambda: allocate(arg(0)), 0x2800004: lambda: free(arg(0)), 0x2800008: lambda: u.mem_write(arg(0), bytes([arg(1)]) * arg(2)) or arg(0),
+                  0x280000c: lambda: u.mem_write(arg(0), bytes(u.mem_read(arg(1), arg(2)))) or arg(0), 0x2800010: lambda: allocate(arg(0) * arg(1), b'\0'),
+                  0x2800014: lambda: int(u.mem_read(arg(0), arg(2)) != u.mem_read(arg(1), arg(2))),
+                  0xe8438: service, done: lambda: 0, 0xd0410: lambda: 0, 0xc78c0: lambda: 0, 0xba9ac: lambda: 0}  # the last: read_db_hash, bt_crypto_new, bt_uuid_to_string
+        def stub(u, pc, size, _):
+            if pc not in answer: return
+            u.reg_write(UC_MIPS_REG_V0, answer[pc]())
+            u.reg_write(UC_MIPS_REG_PC, u.reg_read(UC_MIPS_REG_RA))
+            for reg in used: u.reg_write(reg, 0x5a5a5a5a)
+        u.hook_add(UC_HOOK_CODE, stub)
+        def services_known():
+            out, entry = [], r(r(db + 0x20) + 4)  # a queue's first entry: its data, the next
+            while entry: out.append(r(entry)); entry = r(entry + 4)
+            return out
+        def known(): return [(r(r(r(one + 8)) + 4) & 0xffff, r(one + 4) >> 16, r(one + 4) & 255) for one in services_known()]  # first handle, how many, active
+        db, seen = call(0xd9970), []
+        w(client + 0x30, db)
+        try:
+            for services in answers:
+                operation = call(0xcf32c, client, 1, 0xffff, done)
+                left[:] = services
+                assert call(0xcf794, operation, 1, uuid) == 1
+                seen.append(known())
+                if success:  # every service read: active, which takes it out of the list
+                    for one in services_known(): call(0xda364, r(r(one + 8)), 1)
+                call(0xd053c, operation, success, error)
+                seen.append(known())
+        except UcError: faults.append('used after free')
+        if any(u.mem_read(at, n) != b'\xee' * n for at, n in freed.items()): faults.append('written after free')
+        return seen, sorted(set(faults)), len(sizes)
+    whole = [(1, 5), (6, 9), (10, 10)], [(1, 1)], [(0xff00, 0xffff)], [(3, 8), (20, 30)]
+    for services in whole:
+        for end in (0, 14), (0, 0), (1, 0):  # refused, cut short, and read to the end
+            for again in services, services[:1], [(s + 1, e + 1) for s, e in services[:-1]] + [(40, 50)]:
+                was = discovered(stock, services, again, success=end[0], error=end[1])
+                now = discovered(daemon, services, again, success=end[0], error=end[1])
+                assert now == was and not now[1], (services, again, end, was, now)
+    assert discovered(daemon, whole[0])[0][0] == [(1, 5, 0), (6, 4, 0), (10, 1, 1)]
+    for services in ([(1, 5), (3, 8)], [(1, 5), (1, 5)], [(1, 5)] * 3, [(1, 5), (3, 8), (1, 5)], [(1, 5), (3, 3)], [(4, 4), (4, 4)], [(1, 9), (2, 3), (4, 5), (1, 9)]):
+        for end in (0, 14), (0, 0), (1, 0):
+            seen, faults, _ = discovered(daemon, services, services, success=end[0], error=end[1])
+            assert not faults, (services, end, faults)
+            assert seen[0] == discovered(stock, services, success=end[0], error=end[1])[0][0], (services, seen)  # read as stock reads them
+    for end in (0, 14), (0, 0), (1, 0):  # named twice, it is in the list once, and nothing of it stays behind
+        once, twice = (discovered(daemon, [(1, 5)] * n, success=end[0], error=end[1]) for n in (1, 2))
+        assert once == twice, (end, once, twice)
+
 def check_reply_sizes(stock, daemon):
     """sdp_extract_attr and read_by_type_cb accept the same good answers as stock and refuse impossible sizes."""
     import struct
@@ -2006,6 +2085,7 @@ def validate_assets(directory):
     check_codec_record(daemon, installed)
     check_link_loss(daemon, installed)
     check_reply_sizes(daemon, installed)
+    check_service_list(daemon, installed)
     old, new = read('stock.squashfs', BLUEALSA_APLAY), read('rootfs.squashfs', BLUEALSA_APLAY)
     assert new == patch_bt_receive(old)
     assert changed[BLUEALSA_APLAY] == dict(original_sha256=sha(old), sha256=sha(new))
