@@ -121,6 +121,36 @@ class Card:
         return 0
 
 
+def give_out(fw, card, nth, once):
+    """The nth call on the card fails, and every later one unless once: a read or a write stops halfway, a flush, a sync or
+    a close loses the last byte written (the file is closed all the same). The calls counted."""
+    count = [0]
+
+    def half(call):
+        return lambda data, size, n, f, *_: call(data, 1, size * n // 2, f) // size
+
+    def lose(f, *_):
+        path, _, written = card.open[f]
+        if len(written or b'') > len(card.files.get(path, b'')):
+            card.open[f][2] = written[:-1]
+        return -1
+
+    def wrap(name, call, failed):
+        def go(*args):
+            count[0] += 1
+            return failed(*args) if count[0] == nth or (count[0] > nth and not once) else call(*args)
+        fw.mock('fw_' + name, go)
+    wrap('fopen', card.fopen, lambda *_: 0)
+    wrap('fread', card.fread, half(card.fread))
+    wrap('fwrite', card.fwrite, half(card.fwrite))
+    wrap('fclose', card.fclose, lambda f, *_: min(lose(f), card.fclose(f)))
+    for name in 'fseek', 'ftruncate', 'rename':
+        wrap(name, getattr(card, name), lambda *_: -1)
+    for name in 'fflush', 'fsync':
+        wrap(name, lambda *_: 0, lose)
+    return count
+
+
 class Net:
     """demo's libcurl: each request's options, headers and body as sent; the reply handed to the write callback in
     two chunks, with its HTTP code. reply(url, body) -> (code, text), code None for no connection."""
@@ -352,6 +382,51 @@ def test_a_log_whose_last_line_can_t_be_ended_is_left_as_it_was(fw):
     assert append(second, len(second)) == 1 and card.files[LOG] == HEADER + first[:-1] + second
 
 
+@pytest.mark.parametrize('end', (b'\n', b''), ids=('whole', 'torn'))
+def test_a_listen_that_fails_at_any_card_call_leaves_the_earlier_ones(fw, end):
+    """Whichever one call fails, the earlier listens stay, and a listen that is refused leaves nothing. ponytail: a torn end
+    that can't be looked at takes the listen onto its line (scrobble_append), where no upload reads it."""
+    old, entry = HEADER + line(title='One') + line(title='Two')[:-1] + end, line(title='Three')
+    whole = old + (b'' if end else b'\n') + entry
+    append = fw.fn('scrobble_append', C.c_int, C.c_char_p, C.c_uint)
+    answers = set()
+    for nth in range(1, 100):
+        card = Card(fw, {LOG: old})
+        count = give_out(fw, card, nth, once=True)
+        took = append(entry, len(entry))
+        assert not card.open, nth
+        if count[0] < nth:
+            break
+        answers.add(took)
+        assert card.files[LOG] in ((whole, old + entry) if took else (old,)), nth
+    assert took == 1 and card.files[LOG] == whole and 0 in answers
+
+
+@pytest.mark.parametrize('undo', ('open', 'cut'))
+def test_part_of_a_listen_the_card_won_t_take_back_is_ended_before_the_next(fw, undo):
+    config(fw, LB_ONLY)
+    first, lost, after = line(title='One'), line(title='Two'), line(title='Three')
+    card = Card(fw, {LOG: HEADER + first})
+    append = fw.fn('scrobble_append', C.c_int, C.c_char_p, C.c_uint)
+
+    def half(data, size, count, f, *_):
+        card.fwrite(data, size * count // 2, 1, f)
+        return 0
+    fw.mock('fw_fwrite', half)
+    if undo == 'open':
+        fw.mock('fw_fopen', lambda path, mode, *_: 0 if C.string_at(mode) == b'r+b' else card.fopen(path, mode))
+    else:
+        fw.mock('fw_ftruncate', lambda *_: -1)
+    assert append(lost, len(lost)) == 0 and not card.open
+    assert card.files[LOG] == HEADER + first + lost[:len(lost) // 2]
+    fw.mock('fw_fwrite', card.fwrite)
+    fw.mock('fw_fopen', card.fopen)
+    assert append(after, len(after)) == 1
+    net = Net(fw)
+    assert Upload(fw).run() == (1, 1, 2)
+    assert [listen[2] for listen in net.listens()[0]] == ['One', 'Three']
+
+
 @pytest.mark.parametrize('files', ({}, {LOG: b''}), ids=('missing', 'empty'))
 @pytest.mark.parametrize('fault', (f'write:{LOG}', f'write+:{LOG}', 'close'), ids=('header', 'entry', 'close'))
 def test_a_first_listen_the_card_can_t_take_leaves_no_log(fw, files, fault):
@@ -392,11 +467,13 @@ def test_read_all_is_the_bytes_and_a_nul(fw):
     assert read_all(fw, '/empty', 3) == (b'\0', 0)
 
 
-@pytest.mark.parametrize('why', ('missing', 'over', 'short'))
+@pytest.mark.parametrize('why', ('missing', 'over', 'short', 'length'))
 def test_read_all_of_what_it_can_t_have_whole_is_nothing(fw, why):
     card = Card(fw, {'/f': b'abcd'})
     if why == 'short':
         card.fail.add('short')  # a card error part-way
+    if why == 'length':
+        fw.mock('fw_fseek', lambda f, offset, whence, *_: -1 if whence == 2 else card.fseek(f, offset, whence))
     assert read_all(fw, '/g' if why == 'missing' else '/f', 3 if why == 'over' else 9) == (None, 0)
     assert not card.open  # closed whatever happened
 
@@ -905,6 +982,36 @@ def test_a_failed_retirement_rolls_back_the_archive_before_retry(fw, fault, prev
     card.fail.clear()
     assert job.run() == (1, 1, 45)
     assert card.files == {LOG: HEADER, archive: (previous or b'') + rows}
+
+
+@pytest.mark.parametrize('once', (True, False), ids=('once', 'from then on'))
+@pytest.mark.parametrize('previous', (None, line('Already sent')), ids=('first', 'later'))
+def test_a_rewrite_that_fails_at_any_card_call_loses_no_listen(fw, previous, once):
+    """Until the new log is in place the old one is whole, and the next try moves what was sent. With one failed call .sent
+    is as it was too."""
+    sent, pending, archive = line('Sent'), line('Pending'), LOG + '.sent'
+    before = {LOG: HEADER + sent + pending} | ({archive: previous} if previous else {})
+    after = {LOG: HEADER + pending, archive: (previous or b'') + sent}
+    retire = fw.fn('scrobble__retire', C.c_int, C.c_uint)
+    answers = set()
+    for nth in range(1, 100):
+        card = Card(fw, before)
+        count = give_out(fw, card, nth, once)
+        done = retire(len(HEADER + sent))
+        assert not card.open, nth
+        if count[0] < nth:
+            break
+        answers.add(done)
+        if done:
+            assert card.files == after, nth
+            continue
+        assert card.files[LOG] == before[LOG] and LOG + '.tmp' not in card.files, nth
+        if once:
+            assert card.files.get(archive, b'') == (previous or b''), nth
+        give_out(fw, card, 0, once=True)  # the card is back
+        assert retire(len(HEADER + sent)) == 1 and card.files[LOG] == after[LOG], nth
+        assert card.files[archive].startswith(previous or b'') and card.files[archive].endswith(sent), nth
+    assert done == 1 and card.files == after and answers == {0, 1}  # 1: it failed past the rename, or closing the log it read
 
 
 def at_most(size):
