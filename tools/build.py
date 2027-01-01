@@ -3544,6 +3544,9 @@ DLNA_REQUESTS = (
     (0xfb18c, 0x00402025, 0x10430075),  # move $a0, $v0 -> beq $v0, $v1, 0xfb364
     (0xfb190, 0x8f82a5ec, 0),  # lw $v0, -0x5a14($gp)   -> nop
     (0xfb198, 0x041114ef, 0),  # bal 0x100558 -> nop
+    # npupnp's ssdp_handle_device_request: the answer to a search waits under a second, as for an MX of 1, where it waited up to the time
+    # the search gave, 24 days at most, and was kept for that long
+    (0x193090, 0x0011102a, 0x00001025),  # slt $v0, $zero, $s1 -> move $v0, $zero: movz $s1, $s0, $v0 follows, and $s0 is 1
     # std::stoi: what strtol gives, where text without digits and a number out of range threw past every handler
     (0xa2228, 0x14620006, 0x10000006),  # bne $v1, $v0, 0xa2244 -> b 0xa2244
     (0xa229c, 0x10400006, 0x10000006),  # beqz $v0, 0xa22b8 -> b 0xa22b8
