@@ -1034,6 +1034,10 @@ static void commit(unsigned next, int replay) {
  * it jumped; an ordered queue's in place, so the tracks after it follow. A pick inside a pending
  * Play Next takes only its entry off the list, the rest stay pending. */
 #define VIEW_QUEUE_RET 0x53e818 /* playerqueue_row_on_click: View Queue's row, past its checks */
+/* delete_playqueue_file (Now Playing's Delete): it takes the playing row out of the queue alone,
+ * then starts the row now in its place, or the last. The position still names the row gone. */
+#define DELETE_RET 0x504d10
+static void row_gone(unsigned at);
 int ringnav_start_queue(int at) {
     unsigned x = (unsigned)at;
     follow_queue();
@@ -1048,9 +1052,15 @@ int ringnav_start_queue(int at) {
         if (s.shuffle == 1 && pend_find(x) == s.npend) play_now(x);
         commit(x, 0);
     }
+    int gone = !s.active && __builtin_return_address(0) == (void *)DELETE_RET;
+    if (gone) {
+        row_gone((unsigned)M(MCL_POS));
+        heard.ahead = 0;
+    }
     if (playback_stock_shuffle()) {
-        heard_step();
-        if (x != (unsigned)M(MCL_POS)) back_to = 0;  /* a pick isn't the last Previous again */
+        if (!gone) heard_step();
+        /* a pick isn't the last Previous again, nor is the row after a deleted one */
+        if (gone || x != (unsigned)M(MCL_POS)) back_to = 0;
         if (at == shuffle_forced()) queue_force(-1); /* Play Next's song, picked by hand */
     }
     return stock_start_queue_trampoline(at);
@@ -1648,25 +1658,12 @@ unsigned playback_queue_insert(void *queue, void *add, int next) {
     playback_insert(at, n, next);
     return at;
 }
-/* A card app's remove (addon_player.c): the queue's row at, not the playing one, leaves it. The row
- * is turned to the end and popped, and every index after it moves down, as playback_queue_insert
- * moves them up: the position (with where Previous landed), the shuffle pool (at's own entry out),
- * the last pick, the previous index and the Shuffle button's history; the preload closes, as its
- * index may name at or one after it. Advanced play follows as it follows stock's own delete.
- * ponytail: stock's own delete under stock Shuffle moves the position but not where Previous
- * landed, so Next after Previous and such a delete draws anew; hooking stock's delete would carry
- * it. 0 when at is no row or the playing one.
- */
-int playback_queue_remove(unsigned at) {
-    void *q = queue(), *pool = P(MCL_POOL, 0);
-    unsigned size = q ? deque_size(q) : 0, pos = (unsigned)M(MCL_POS), k = 0;
-    if (at >= size || at == pos) return 0;
-    heard_step(); /* a start since the last pass ends the way forward before the rows move */
-    int forced = shuffle_forced(); /* the Shuffle button's Play Next, which moves with its row */
-    close_preload();
-    rotate_rows(q, at, 1, size - at - 1);
-    deque_pop_back(q);
-    unsigned n = pool ? deque_size(pool) : 0;
+/* The queue's row at has left it: what is kept beside the queue follows, every index after it down
+ * one, as playback_queue_insert moves them up. The shuffle pool (at's own entry out), the last
+ * pick, the previous index, and the Shuffle button's Play Next and history. */
+static void row_gone(unsigned at) {
+    void *pool = P(MCL_POOL, 0);
+    unsigned n = pool ? deque_size(pool) : 0, k = 0;
     for (unsigned i = 0; i < n; ++i) {
         int *slot = deque_at(pool, i);
         unsigned x = (unsigned)*slot;
@@ -1676,32 +1673,47 @@ int playback_queue_remove(unsigned at) {
         ++k;
     }
     for (; n > k; --n) deque_pop_back(pool);
-    if (pos > at && pos < size) {
-        M(MCL_POS) = (int)pos - 1;
-        if (back_at == (int)pos) back_at--;
-    }
     if (M(MCL_LASTPOS) != -1 && (unsigned)M(MCL_LASTPOS) >= at)
         M(MCL_LASTPOS) = (unsigned)M(MCL_LASTPOS) == at ? -1 : M(MCL_LASTPOS) - 1;
     if (back_to && (unsigned)back_to - 1 >= at)
         back_to = (unsigned)back_to - 1 == at ? 0 : back_to - 1;
-    if (!s.active) {
-        /* A replay on either side of the row leaves one entry, or Previous would restart it. */
-        unsigned played = heard.n, all = played + heard.ahead;
-        k = 0;
-        for (unsigned i = 0; i < all; ++i) {
-            unsigned x = heard.idx[i], to = x - (x > at);
-            if (x != at && (!k || heard.idx[k - 1] != to))
-                heard.idx[k++] = to;
-            else if (i >= played)
-                --heard.ahead;
-            else {
-                --heard.n;
-                --heard.count;
-            }
+    if (s.active) return;
+    queue_force_gone(at);
+    /* A replay on either side of the row leaves one entry, or Previous would restart it. */
+    unsigned played = heard.n, all = played + heard.ahead;
+    k = 0;
+    for (unsigned i = 0; i < all; ++i) {
+        unsigned x = heard.idx[i], to = x - (x > at);
+        if (x != at && (!k || heard.idx[k - 1] != to))
+            heard.idx[k++] = to;
+        else if (i >= played)
+            --heard.ahead;
+        else {
+            --heard.n;
+            --heard.count;
         }
-        --heard.size;
-        if (heard.ahead) back_to = (int)heard.idx[heard.n] + 1;
-        if (forced >= (int)at) queue_force(forced == (int)at ? -1 : forced - 1);
+    }
+    --heard.size;
+    if (heard.ahead) back_to = (int)heard.idx[heard.n] + 1;
+}
+/* A card app's remove (addon_player.c): the queue's row at, not the playing one, leaves it. The row
+ * is turned to the end and popped, and the indices after it follow (row_gone), with the position
+ * and where Previous landed; the preload closes, as its index may name at or one after it. Advanced
+ * play follows as it follows stock's own delete. 0 when at is no row or the playing one. */
+int playback_queue_remove(unsigned at) {
+    void *q = queue();
+    unsigned size = q ? deque_size(q) : 0, pos = (unsigned)M(MCL_POS);
+    if (at >= size || at == pos) return 0;
+    heard_step(); /* a start since the last pass ends the way forward before the rows move */
+    close_preload();
+    rotate_rows(q, at, 1, size - at - 1);
+    deque_pop_back(q);
+    if (pos > at && pos < size) {
+        M(MCL_POS) = (int)pos - 1;
+        if (back_at == (int)pos) back_at--;
+    }
+    row_gone(at);
+    if (!s.active) {
         up_next_changed();
         s.dirty = QUEUE_CHANGED;
         return 1;
@@ -2625,7 +2637,8 @@ int playback_stock_shuffle(void) {
     return !s.active && (M(MCL_MODE) == 2 || heard.walking) && local_class(M(MCL_TYPE));
 }
 /* Count from the song playing as Shuffle goes on or a list loads. A new draw or pick ends any
- * walk back. Stock's own delete, which remaps nothing, keeps only the current index. */
+ * walk back. A change of size row_gone or playback_queue_insert didn't follow keeps only the
+ * current index. */
 static void heard_step(void) {
     unsigned at = (unsigned)M(MCL_POS);
     unsigned size = playback_stock_shuffle() && queue() ? deque_size(queue()) : 0;

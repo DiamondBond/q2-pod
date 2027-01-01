@@ -27,6 +27,7 @@ void playback_added(void); /* also when an empty queue takes its first songs */
 void playback_pick_begin(void), playback_pick_end(void); /* also around a new shuffle's redraw */
 int playback_has_previous(void), playback_restore_previous(void);
 void queue_force(int at); /* queue_menu.c: stock Shuffle's Play Next, -1 clears it */
+void queue_force_gone(unsigned at);
 void playback_insert(unsigned at, unsigned n, int next); /* the advanced part alone */
 int playback_queue_remove(unsigned at); /* a row out, not the playing one; 0 when none goes */
 int playback_move(unsigned from); /* Up Next's hold: from plays next; its new index, else -1 */
