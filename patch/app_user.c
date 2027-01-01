@@ -61,6 +61,14 @@ void app_secrets(void) {
             cf_syscall(SYS_CHMOD, (long)secrets[i], 0600, 0);
 }
 
+/* Full Factory Reset, after stock has erased its settings (RESET_CALLS, tools/build.py): it left
+ * the Tidal and Baidu logins to whoever has the Q2 next. Then stock's own next step. */
+int unlink(const char *);
+void ringnav_factory_reset(void) {
+    for (unsigned i = 0; i < sizeof secrets / sizeof *secrets; ++i) unlink(secrets[i]);
+    init_database();
+}
+
 /* Whether the card is mounted for APP_UID, so an app can drop root and still write it. */
 int app_card(void) {
     unsigned st[36] = { 0 }; /* o32 struct stat: st_uid is word 7 (st_mtime 16, addon.c changed) */
