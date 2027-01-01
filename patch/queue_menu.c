@@ -272,6 +272,13 @@ void queue_force(int at) {
     st.qm_forced = at >= 0 && MCL(MCL_MODE) == 2 && !playback_option(0) ? at + 1 : 0;
     if (at >= 0) st.qm_forced_hash = rec_hash(deque_at(P(mcl_pdeqplaylist, 0), (unsigned)at));
 }
+/* The queue's row at has left it: Play Next's moves down with its row, or goes with it. */
+void queue_force_gone(unsigned at) {
+    if (st.qm_forced == at + 1)
+        st.qm_forced = 0;
+    else if (st.qm_forced > at + 1)
+        --st.qm_forced;
+}
 /* Insert at pos+1 or append; playback_queue_insert keeps every queue index right. Shuffle picks at
  * random, so the first inserted track is forced once (ringnav_shuffle). */
 void qm_insert(void *queue, void *add, int next) {

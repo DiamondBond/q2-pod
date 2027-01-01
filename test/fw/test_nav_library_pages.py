@@ -4507,6 +4507,19 @@ def test_a_folder_row_s_tracks_take_in_its_subfolders(fw, ui, song, qm):
                                                                               b'/mnt/mmc/Music/Album/CD2/2.flac']
 
 
+def test_a_folder_row_s_tracks_stop_eight_folders_down(fw, ui, song, qm):
+    """A folder in itself, as a damaged card can list: the walk ends."""
+    listed = []
+    def load(path, *_):
+        listed.append(C.string_at(path))
+        if len(listed) < 40:
+            ui.deques[fw.var('fw_ctx_tools_pdeq_directory', C.c_uint).value].extend([song(listed[-1] + b'/1.flac'), song(name=b'A', kind=4)])
+        return 0
+    fw.mock('toolsLoadDirectory', load)
+    fw.var('fw_ctx_g_folder_path', C.c_char * 1024).value = b'/mnt/mmc'
+    assert collect(fw, ui, qm, QM_FOLDER_, song(name=b'A', kind=4)) == [b'/mnt/mmc' + b'/A' * k + b'/1.flac' for k in range(1, 10)]
+
+
 def test_a_folder_is_queued_under_the_watchdog_s_long_span(fw, ui, qm, song, power):
     asked, seen = long_span(power), []
     fw.mock('toolsLoadDirectory', lambda *_: seen.append(asked()) or 0)

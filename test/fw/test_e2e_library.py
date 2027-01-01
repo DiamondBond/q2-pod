@@ -18,6 +18,7 @@ import pytest
 import host
 from conftest import NAVIGATION_SOURCE, O, Deques, Dirent, high_halves, libc
 from test_nav_library_pages import file_key
+from test_playback import stock_call  # noqa: F401 (fixture)
 
 FIXED = 0x100022  # MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE
 STRINGS = 'name path title album artist genre composer album_artist cover'.split()  # REC_NAME on, a word apart
@@ -1453,8 +1454,7 @@ def test_restore_brings_back_what_the_shuffle_button_played(q2, gone):
         heard, unheard = heard[:1] + heard[2:], unheard[1:]
     q.hold_playing(QA['RESTORE_QUEUE'])
     assert q.opened[-1] == heard[-2] and q.elapsed() == 4
-    if not gone:
-        assert q.now_playing()[0] == '4 of 7'
+    assert q.now_playing()[0] == ('3 of 5' if gone else '4 of 7')
     q.next_key()
     assert q.opened[-1] == heard[-1]
     for path in heard[-2::-1]:
@@ -1549,6 +1549,176 @@ def test_the_shuffle_button_retraces_listening_history_in_both_directions(q2, po
     assert q.pool_left() == pool and q.now_playing()[0] == '5 of 7'
     q.play_for(SONG)
     assert q.opened[-1] not in heard
+
+
+@pytest.mark.parametrize('gone, count', [(6, 3), (0, 2), (1, 2), (3, 3), (4, 3)], ids=[
+    'not played yet', 'the first played', 'the last before this one', 'the next to retrace', 'the last to retrace'])
+def test_an_apps_remove_keeps_the_shuffle_buttons_way_back_and_forward(q2, gone, count):
+    q = q2(*music_card())
+    q.update()
+    q.call('mclSetPlayMode', SHUFFLE)
+    q.songs()
+    q.pick('Dawn', SONGS)
+    for _ in range(4):
+        q.call('mclNextSong', 1)
+    q.previous_key()
+    q.previous_key()
+    q.ui_pass()
+    songs = lambda: [text_of(r, 'path') for r in q.deques[q.queue]]
+    heard = q.opened[:5]
+    song = (heard + [p for p in songs() if p not in heard])[gone]
+    assert q.now_playing()[0] == '3 of 7'
+    assert q.fw.fn('playback_queue_remove', C.c_int, C.c_uint)(songs().index(song))
+    q.ui_pass()
+    assert q.now_playing()[0] == f'{count} of 6'
+    back, ahead = [p for p in heard[:2] if p != song], [p for p in heard[3:] if p != song]
+    assert q.fw.fn('playback_held', C.c_int)() == songs().index(ahead[0])
+    n = len(q.opened)
+    for _ in back:
+        q.previous_key()
+    for _ in back + ahead:
+        q.next_key()
+    assert q.opened[n:] == back[::-1] + back[1:] + [heard[2]] + ahead
+    q.play_for(SONG)
+    assert q.opened[-1] not in heard + [song]
+
+
+def test_a_song_replayed_around_one_an_app_removes_is_gone_back_to_once(q2):
+    q = q2(*music_card())
+    q.update()
+    q.call('mclSetPlayMode', SHUFFLE)
+    q.songs()
+    q.pick('Dawn', SONGS)
+    at, pick = q.mcl.pos, q.fw.fn('player_start_queue', C.c_int, C.c_int)
+    first, second, third = [i for i in range(7) if i != at][:3]
+    for row in (first, second, third, second):
+        pick(row)
+        q.ui_pass()
+    was = q.opened[-4]
+    assert q.fw.fn('playback_queue_remove', C.c_int, C.c_uint)(third)
+    q.previous_key()
+    assert q.opened[-1] == was
+    q.ui_pass()
+    assert q.now_playing()[0] == '2 of 6'  # its place before the replay
+
+
+def test_an_apps_jump_and_remove_in_one_request_leave_the_shuffle_button_no_song_to_return_to(q2):
+    """Previous lands on row 1 from row 2. The app jumps to 2 and removes 1 before a display update, so the song playing
+    is on row 1, where Previous landed: Next still goes on to another song."""
+    q = q2(*music_card())
+    q.update()
+    q.call('mclSetPlayMode', SHUFFLE)
+    q.pick(q.songs()[4], SONGS)
+    for row in (1, 2):
+        q.fw.fn('queue_force', None, C.c_int)(row)
+        q.call('mclNextSong', 1)
+    q.previous_key()
+    q.ui_pass()
+    first, _, playing = q.opened[:3]
+    q.call('player_start_queue', 2)
+    assert q.fw.fn('playback_queue_remove', C.c_int, C.c_uint)(1)
+    q.call('mclNextSong', 1)
+    assert q.opened[-2] == playing != q.opened[-1]
+    for path in playing, first:
+        q.previous_key()
+        assert q.opened[-1] == path
+
+
+DELETE_RET = 0x504d10  # delete_playqueue_file's player_start_queue
+
+
+def shuffled(q, *rows):
+    """Songs under the Shuffle button, the queue's rows played in this order."""
+    q.update()
+    q.call('mclSetPlayMode', SHUFFLE)
+    q.pick(q.songs()[rows[0]], SONGS)
+    for row in rows[1:]:
+        q.fw.fn('queue_force', None, C.c_int)(row)
+        q.call('mclNextSong', 1)
+    q.ui_pass()
+    assert q.mcl.pos == rows[-1] and len(q.opened) == len(rows)
+
+
+def delete_playing(q, stock_call):
+    """Now Playing's Delete: the playing row leaves the queue alone, then the row now in its place, or the last, starts."""
+    queue = q.deques[q.queue]
+    del queue[q.mcl.pos]
+    stock_call(DELETE_RET, 'ringnav_start_queue', C.c_int, C.c_int)(min(q.mcl.pos, len(queue) - 1))
+    q.ui_pass()
+
+
+def test_deleting_the_song_previous_went_back_to_can_start_the_one_it_left_and_next_goes_on(q2, stock_call):  # noqa: F811
+    """Row 3 played after row 2, and Previous is back on 2. Row 2 deleted, the song it left starts in its place: Next
+    goes on to another song."""
+    q = q2(*music_card())
+    shuffled(q, 5, 2, 3)
+    q.previous_key()
+    q.ui_pass()
+    first, _, left = q.opened[:3]
+    delete_playing(q, stock_call)
+    assert q.opened[-1] == left
+    q.next_key()
+    assert q.opened[-1] not in (left, first)
+    for path in left, first:
+        q.previous_key()
+        assert q.opened[-1] == path
+
+
+def test_deleting_the_song_previous_went_back_to_ends_the_way_forward(q2, stock_call):  # noqa: F811
+    """Row 3, then 2, then 6, and Previous is back on 2. Row 2 deleted, 3 starts again in its place: like any pick, Next
+    then draws from the songs still to play (row 6's is taken out of them here) instead of going forward to row 6."""
+    q = q2(*music_card())
+    shuffled(q, 5, 3, 2, 6)
+    q.previous_key()
+    q.ui_pass()
+    again, left = q.opened[1], q.opened[3]
+    delete_playing(q, stock_call)
+    assert q.opened[-1] == again
+    q.deques[q.pool].pop(q.pool_left().index(5))
+    q.next_key()
+    assert q.opened[-1] not in (again, left)
+
+
+@pytest.mark.parametrize('back', [0, 1], ids=['at the newest', 'after Previous'])
+@pytest.mark.parametrize('rows', [(2, 5, 4, 0, 3), (2, 0, 5, 3, 6), (2, 1, 4, 6, 0)], ids=['first row', 'middle row', 'last row'])
+def test_deleting_the_playing_song_keeps_the_shuffle_buttons_way_back_and_its_pass(q2, stock_call, rows, back):  # noqa: F811
+    """The fourth of rows goes. The row that starts in its place wasn't heard yet."""
+    q = q2(*music_card())
+    shuffled(q, *rows[:4 + back])
+    for _ in range(back):
+        q.previous_key()
+        q.ui_pass()
+    assert q.now_playing()[0] == '4 of 7'
+    heard = q.opened[:3]
+    delete_playing(q, stock_call)
+    after = q.opened[-1]
+    assert q.now_playing()[0] == '4 of 6'
+    songs = [text_of(r, 'path') for r in q.deques[q.queue]]
+    owed = set(songs) - {*heard, after}
+    assert all(row < 6 for row in q.pool_left()) and sorted(songs[row] for row in q.pool_left()) == sorted({*owed, after})
+    n = len(q.opened)
+    for key in (q.previous_key, q.previous_key, q.next_key, q.next_key):
+        key()
+    assert q.opened[n:] == [heard[2], heard[1], heard[2], after]
+    n = len(q.opened)
+    for _ in owed:
+        q.call('mclNextSong', 1)
+    assert sorted(q.opened[n:]) == sorted(owed)  # the rest of the pass, each once, with the song Previous left
+
+
+@pytest.mark.parametrize('row', [1, 4, 6])
+def test_deleting_the_playing_song_keeps_play_next_under_the_shuffle_button(q2, stock_call, row):  # noqa: F811
+    q = q2(*music_card())
+    shuffled(q, 2, 3)
+    song = text_of(q.deques[q.queue][row], 'path')
+    q.fw.fn('queue_force', None, C.c_int)(row)
+    delete_playing(q, stock_call)
+    if q.opened[-1] != song:  # row 4 starts anyway, in place of the one deleted
+        assert text_of(q.deques[q.queue][q.fw.fn('playback_held', C.c_int)()], 'path') == song
+        q.next_key()
+    assert q.opened[-1] == song
+    q.next_key()
+    assert q.opened[-1] != song
 
 
 @pytest.mark.parametrize('gapless', [0, 1])

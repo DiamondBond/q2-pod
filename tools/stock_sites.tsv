@@ -295,6 +295,7 @@ demo	0x503318	0x4	batch_add_file	`addiu $2, $zero, 0x8` (2nd of 4 such), before 
 demo	0x503af0	0x4	remove_file	the only call to snprintf, after "sync"; tools/build.py FOLDER_RM_CALL, FOLDER_RM_FMT
 demo	0x503af4	0x4	remove_file	`addiu $6, $6, 0x7cd8, forming "rm -rf "%s""`, the delay slot of the only call to snprintf, after "sync"; tools/build.py FOLDER_RM_CALL, FOLDER_RM_FMT
 demo	0x504b50	0x4	delete_playqueue_file	`ori $2, $zero, 0xff13`, before 1st of 5 calls to deque_at; patch/playback.c PLAYLIST_QUEUE
+demo	0x504d10	0x4	delete_playqueue_file	`lw $gp, 0x10($sp)`, after the only call to player_start_queue; patch/playback.c DELETE_RET
 demo	0x5059f0	0x4	screen_action	the only call to disable_fb; tools/build.py LOCK_DARK_CALL
 demo	0x505e5c	0x4	device_standby	4th of 7 calls to system, after "/tmp/mmc_add"; tools/build.py CARD_UMOUNTS
 demo	0x505ed8	0x4	device_standby	the only call to awake_screen, after "rmmod soc_msc"; tools/build.py STANDBY_WAKE
@@ -622,6 +623,7 @@ demo	0x5d7b8c	0x4	tools_parse_cue_file	6th of 7 calls to toolsIconvConvert, afte
 demo	0x5d7e34	0x4	tools_parse_cue_file	`sw $2, 0x1420($sp)`, the delay slot of 10th of 10 calls to strcpy, after "utf-8"; patch/library_scan.c song_key
 demo	0x5d7f14	0x4	tools_parse_cue_file	7th of 7 calls to toolsIconvConvert, after "utf-8"; tools/build.py CUE_TEXT
 demo	0x5d8034	0x4	tools_parse_cue_file	the only call to strrchr, after "utf-8"; tools/build.py CUE_COLON
+demo	0x5d8220	0x4	sub_5d8160	the only call to scarletbook_open; tools/build.py SACD_LIST
 demo	0x5d8908	0xac	toolsLoadDirectory	the load of $25 for 1st of 15 calls to strlen, after "char *"; tools/build.py LISTING_SUFFIXES
 demo	0x5d89fc	0x10	toolsLoadDirectory	`lw $2, GOT[a page]` (3rd of 6 such), before 2nd of 2 calls to readdir, after "%s/%s"; tools/build.py CUE_MATCHES
 demo	0x5d8a0c	0x4	toolsLoadDirectory	the load of $25 for 2nd of 2 calls to readdir, after "%s/%s"; tools/build.py patch_listing_strings

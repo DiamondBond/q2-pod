@@ -438,6 +438,14 @@ static void playlist_covers_back(void) {
     s = slide(), view = &w[s->parent];
     assert(s->nkids == 2 && *(int *)(s->raw + SLIDE_INDEX) == 0 && !strcmp(album_caption(view), "Renamed"));
     assert(*(int *)((char *)coverflow_playlist(page) + REC_DISC) == 51);
+    static char again[0x60]; /* a rename alone, the same playlists in the same places */
+    memcpy(again, renamed, 0x60);
+    *(const char **)(again + REC_TITLE) = "Again";
+    pl_heads[0] = again;
+    foreground_fn(page, 0);
+    run();
+    s = slide(), view = &w[s->parent];
+    assert(s->nkids == 2 && !strcmp(album_caption(view), "Again"));
     pl_heads[0] = lists[2], pl_nheads = 1; /* the centre's own deleted: the cover at its place */
     foreground_fn(page, 0);
     run();

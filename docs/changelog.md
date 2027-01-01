@@ -21,7 +21,10 @@
   - A damaged sound packet no longer stops **Bluetooth** from receiving audio.
   - A damaged answer from another **Bluetooth** device no longer fills the memory.
   - Losing the connection to **Bluetooth** headphones between two songs no longer leaves them silent until you turn Bluetooth off and on.
+  - With **Shuffle** or **Repeat** set in the hold menu, delete the queue's last song while it plays and **Previous** goes to the song before, instead of starting the same one again.
+  - After **Restore Previous Queue**, the song count under **Shuffle** no longer counts played songs that are gone from the card.
   - With **Blur** on, the background stays visible behind the cover as it flips from **Cover Flow** into Now Playing.
+  - With **Shuffle** on, **Previous** still goes back through the songs you played after a card app removes one from the queue, or after you delete the song playing. The rest of the queue still plays, each song once.
 - **2.1.7**:
   - With **Smart Width** on **Auto**, use **Playback → DSE → Auto Width Bias** to narrow or widen the sound as you listen. Studio and Spatial remember separate settings. Choose **0** for the original sound.
   - Save **Auto Width Bias** with an EQ under **Advanced → Presets → Save editor preset**. Choose **Keep current** to leave the bias alone when you recall the EQ.

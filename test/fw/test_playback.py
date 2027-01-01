@@ -1405,6 +1405,29 @@ def test_stocks_delete_of_the_last_row_while_it_plays(fw, player, key):
         assert player.next(0) == -1 and fw.calls('mclStop')
 
 
+def test_previous_after_deleting_the_playing_last_row_goes_to_the_song_before_the_one_that_starts(fw, player):
+    """Stock's delete starts the row before the last. It played just before, so Previous neither starts it again nor asks."""
+    album(player, 4)
+    player.run(3)  # playing track 4, the last
+    delete(player, 3)
+    player.start_queue(2)
+    player.mcl.pos = 2
+    assert tracks(player, player.history()) == [1, 2, 3]
+    assert not fw.fn('playback__change_restarts', C.c_int, C.c_int)(0)
+    assert player.prev() == 0 and player.track(player.mcl.pos) == 2
+    assert tracks(player, player.run(5)) == [3]
+
+
+def test_a_pick_of_another_song_after_the_playing_last_row_is_deleted_is_gone_back_from(player):
+    album(player, 4)
+    player.run(3)
+    delete(player, 3)
+    player.start_queue(0)
+    player.mcl.pos = 0
+    assert tracks(player, player.history()) == [1, 2, 3, 1]
+    assert player.prev() == 0 and player.track(player.mcl.pos) == 3
+
+
 def test_a_pick_after_deleting_the_playing_last_row_plays_on(fw, player):
     """The cursor stays inside the order after the playing last row is deleted: Next ends the queue, and a pick
     plays the rows after it."""

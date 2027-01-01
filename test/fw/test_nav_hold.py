@@ -2859,7 +2859,7 @@ def test_an_artist_s_covers_have_no_sort(hold, recs, ui, fw):
     assert not [r for r in rows if r.startswith('Sort')]
 
 
-@pytest.mark.parametrize('text, word', [(b'Sort: Year', b'Year'), (b'Ordre : Album', b'Album'), (b'Par album', b'Par album')])
+@pytest.mark.parametrize('text, word', [(b'Sort: Year', b'Year'), (b'Ordre : Album', b'Album'), (b'Par album', b'Par album'), (b'Tri:Album', b'Tri:Album')])
 def test_a_choice_is_its_sort_text_past_the_colon(fw, text, word):
     assert fw.fn('after_colon', C.c_char_p, C.c_char_p)(text) == word
 
@@ -2936,11 +2936,13 @@ def test_more_clicks_now_playings_own_more(hold, recs, ui, st):
     assert ui.dispatched == [(more, EVT_CLICK)]
 
 
-@pytest.mark.parametrize('change', ['none', 'song', 'page', 'receiver', 'stream'])
+@pytest.mark.parametrize('change', ['none', 'song', 'page', 'receiver', 'stream', 'now playing gone', 'another page under it'])
 def test_song_options_replaces_more_with_the_playing_songs_menu(hold, recs, ui, st, fw, mcl, change):
     hold.now_playing([song(recs, i) for i in range(3)])
     st('np_win', C.c_void_p).value = hold.page
     ui.nodes[ui.child(hold.page, 'image')].name = 'img_more'
+    if change == 'another page under it':
+        ui.window('other_page')
     more = ui.window('playermore_page')
     view = ui.child(more, 'scroll_view')
     fw.fn('qm_more_row', None, C.c_void_p, C.c_void_p, C.c_int)(more, view, 0)
@@ -2957,8 +2959,10 @@ def test_song_options_replaces_more_with_the_playing_songs_menu(hold, recs, ui, 
         ui.window('other_page')
     if change == 'receiver':
         fw.mock('airplayGetFlag', lambda *_: 2)
+    if change == 'now playing gone':
+        st('np_win', C.c_void_p).value = None
     if change != 'none':
-        assert hold.menu() is None and not ui.closed
+        assert hold.menu() is None and ui.closed == [more] * (change == 'another page under it')
         return
     assert hold.menu() == PLAYING_ROWS + ['More…'] and hold.title() == 'Song 1'
     assert ui.closed == [more] and not st('qm_press', C.c_ulonglong).value
@@ -5473,6 +5477,16 @@ def test_a_long_track_stopped_in_its_first_seconds_starts_again_from_its_start(p
     assert player.seeks == []
 
 
+@pytest.mark.parametrize('manifest, logged', [(b'name=Foo\nscrobble=0\n', 0), (b'name=Foo\n', 1)])
+def test_an_apps_song_stays_out_of_the_scrobble_log_if_the_app_says_so(player, recs, manifest, logged):
+    player.card.files['/mnt/mmc/.foo/q2app'] = manifest
+    player.play([recs(path='/mnt/mmc/.foo/a.flac', artist='A')], total=100)
+    for sec in range(60):
+        player.poll(sec)
+    assert player.card.files.get('/mnt/mmc/.q2/data/scrobbler.log', b'').count(b'A\t') == logged
+    assert plays(player.card.files[PLAYS_FILE]) == [(key_of('/mnt/mmc/.foo/a.flac'), 1)]
+
+
 def test_a_gap_in_the_players_time_is_no_stop_to_come_back_from(player, recs):
     """player_playtime_and_length has none while stock loads or seeks, still playing: a restart from Now Playing stays
     at the start."""
@@ -5662,6 +5676,18 @@ def test_scrobble_percent_sends_at_its_share(player, recs, fw):
     assert '/mnt/mmc/.q2/data/scrobbler.log' not in player.card.files and PLAYS_FILE in player.card.files
     player.poll(181)
     assert '/mnt/mmc/.q2/data/scrobbler.log' in player.card.files  # 90% of all but its last 2 s
+
+
+@pytest.mark.parametrize('percent', [b'0', b'150', b'-20', b'half'])
+def test_a_scrobble_percent_that_is_no_share_sends_at_half(player, recs, fw, percent):
+    fw.mock('toolsReadConfig', lambda path, section, key, out, d, *_:
+            C.memmove(out, percent + b'\0', len(percent) + 1) if cstr(key) == 'PERCENT' else 0)
+    player.play([recs(path='/mnt/mmc/Music/a.flac', artist='A')], total=200)
+    for sec in range(101):
+        player.poll(sec)
+    assert '/mnt/mmc/.q2/data/scrobbler.log' not in player.card.files
+    player.poll(101)
+    assert player.card.files['/mnt/mmc/.q2/data/scrobbler.log'].count(b'A\t') == 1
 
 
 def test_an_untagged_song_counts_but_isnt_scrobbled(player, recs):
