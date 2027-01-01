@@ -571,7 +571,21 @@ BUSYBOX_UNLIKE = {'FEATURE_SH_STANDALONE': False, 'FEATURE_WGET_OPENSSL': False,
                   'FEATURE_LSMOD_PRETTY_2_6_OUTPUT': True, 'FEATURE_CHECK_TAINTED_MODULE': True}
 
 
+# udhcpc took a packet's length from its header after it had checked that a whole one came: upstream's fix after 1.38.0
+# (CVE-2026-88833). The edit's first text is there once, or the build stops: drop it with a release that has the fix.
+BUSYBOX_DHCP = ('bytes = ntohs(packet.ip.tot_len);', """bytes = ntohs(packet.ip.tot_len);
+	if (bytes < (int) (sizeof(packet.ip) + sizeof(packet.udp) + offsetof(struct dhcp_packet, options))) {
+		log1s("packet is too short, ignoring");
+		return -2;
+	}""")
+
+
 def build_busybox(src, stage, env, log):
+    dhcpc = src/'networking/udhcp/dhcpc.c'
+    source = dhcpc.read_text()
+    if source.count(BUSYBOX_DHCP[0]) != 1:
+        sys.exit('thirdparty: unexpected networking/udhcp/dhcpc.c')
+    dhcpc.write_text(source.replace(*BUSYBOX_DHCP))
     # defconfig (every applet, every feature) less the applets stock does not have: stock's set,
     # each with at least stock's features. Dynamically linked, as stock's.
     keep = set(BUSYBOX_APPLETS) | {'busybox'}  # its symbols are `busybox --list` itself and the ash switch BUSYBOX_UNLIKE turns off

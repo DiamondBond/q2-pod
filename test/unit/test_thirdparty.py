@@ -713,6 +713,7 @@ def test_ffmpeg(env, calls, cache, tmp_path):
 # keeps on though no stock applet is named busybox; DEFCONFIG starts it off, and each of BUSYBOX_UNLIKE's symbols the
 # other way from stock, and the tool forces the first on and those to stock's side.
 APPLETS = {
+    'networking/udhcp/dhcpc.c': thirdparty.BUSYBOX_DHCP[0],
     'busybox.c': '//applet:IF_BUSYBOX(APPLET_NOEXEC(busybox, busybox, BB_DIR_BIN, BB_SUID_DROP, busybox))\n',
     'coreutils/ls.c': '//applet:IF_LS(APPLET_NOEXEC(ls, ls, BB_DIR_BIN, BB_SUID_DROP, ls))\n',
     'archival/ar.c': '//applet: IF_AR(APPLET(ar, BB_DIR_USR_BIN, BB_SUID_DROP))\n/* (c) J\xf6rg, in Latin-1 */\n',
@@ -794,6 +795,41 @@ CONFIG_FEATURE_CHECK_TAINTED_MODULE=y
                      (['make', '-j7', 'busybox'], src, plain, log)]
     assert 'SOURCE_DATE_EPOCH' in plain and 'CC' not in plain
     assert (stage/'bin/busybox').read_text() == 'elf' and (stage/'busybox.config').read_text() == config
+    assert (src/'networking/udhcp/dhcpc.c').read_text() == thirdparty.BUSYBOX_DHCP[1]
+
+
+@pytest.mark.parametrize('copies', [0, 2])
+def test_busybox_stops_at_a_dhcp_client_it_does_not_know(env, tmp_path, monkeypatch, copies):
+    calls: list = []
+    src, _ = busybox_tree(tmp_path, monkeypatch, calls, ['ar', 'insmod', 'ls'])
+    (src/'networking/udhcp/dhcpc.c').write_text(thirdparty.BUSYBOX_DHCP[0] * copies)
+    with pytest.raises(SystemExit, match='unexpected networking/udhcp/dhcpc.c'):
+        thirdparty.build_busybox(src, tmp_path/'stage', env, None)
+    assert not calls
+
+
+def test_busybox_dhcp_length(tmp_path):
+    """The edit itself: a header's length under a DHCP message's fixed part (20 and 8 bytes of headers, 240 of its own) is refused."""
+    source = """
+#include <arpa/inet.h>
+#include <stddef.h>
+struct dhcp_packet { char fixed[240], options[308]; };
+struct { struct { unsigned short tot_len; char rest[18]; } ip; struct { char all[8]; } udp; struct dhcp_packet data; } packet;
+#define log1s(text) ((void)0)
+int length(int said) {
+    int bytes = sizeof packet;
+    packet.ip.tot_len = htons(said);
+    %s
+    return bytes;
+}
+""" % thirdparty.BUSYBOX_DHCP[1]
+    so = tmp_path/'dhcp.so'
+    subprocess.run(['clang', '-shared', '-fPIC', '-x', 'c', '-', '-o', so], input=source, text=True, check=True)
+    length = ctypes.CDLL(str(so)).length
+    for said in 0, 20, 28, 267:
+        assert length(said) == -2, said
+    for said in 268, 300, 576:
+        assert length(said) == said
 
 
 def test_busybox_stops_when_the_applets_differ(env, tmp_path, monkeypatch):
