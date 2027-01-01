@@ -1794,7 +1794,9 @@ A DSF's header can't understate here: the same file with its sample count halved
 
 ## File formats
 
-libavformat (FFmpeg 3.0, linked into hciplayer) knew 65 formats and tries all of them on a file's first bytes, whatever its name, so a file with a song's name could be opened as a game's sound, a subtitle list or a playlist. `FORMATS_OUT` in `tools/peq.py` leaves 45 out, by dropping their calls in `av_register_all` (`0x4cea40`). The 20 that stay are the songs' own (AAC in ADTS and LOAS, AC-3, AIFF, APE, ASF, DSF, DTS and DTS-HD, FLAC, DSDIFF, MP4, MP3, Ogg, S/PDIF, TAK, WAV and WavPack), and HLS with the MPEG-TS its parts come in.
+libavformat (FFmpeg 3.0, linked into hciplayer) knew 65 formats and tries all of them on a file's first bytes, whatever its name, so a file with a song's name could be opened as a game's sound, a subtitle list or a playlist. `FORMATS_OUT` in `tools/peq.py` leaves 46 out, by dropping their calls in `av_register_all` (`0x4cea40`). The 19 that stay are the songs' own (AAC in ADTS and LOAS, AC-3, AIFF, APE, ASF, DTS and DTS-HD, FLAC, DSDIFF, MP4, MP3, Ogg, S/PDIF, TAK, WAV and WavPack), and HLS with the MPEG-TS its parts come in.
+
+A DSF is the vendor's own reader's ([DSD lengths](#dsd-lengths)), which takes it by its first bytes. libavformat's only saw a file with a tag in front, and read the header from a fixed place inside that tag: none for a real DSF. Nothing checked the number of channels or the size of a block it found there.
 
 HLS playlists name other files that libavformat opens itself. Before it starts the network, `lavf_check` (`0x4afdbc`) calls `lavf_hls` in `patch/lavf_gapless.c`. This checks for an `http://` or `https://` scheme and the start of a host. A playlist on the card with a song's extension is reported as unsupported.
 

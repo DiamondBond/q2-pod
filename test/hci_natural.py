@@ -283,6 +283,10 @@ def setup():
     (aud/'even.dsf').write_bytes(whole[:84] + struct.pack('<Q', 12 + 8192 * 2) + whole[92:92 + 8192 * 2])
     (aud/'tail.dsf').write_bytes(whole[:84] + struct.pack('<Q', 12 + 8192 * 2 + 10) + whole[92:92 + 8192 * 2 + 10])
     (aud/'below.dsf').write_bytes(whole[:84] + struct.pack('<Q', 0xffffffff0001000c) + whole[92:92 + 0x12000])
+    # a tag in front with a DSF's format chunk in it, where libavformat's reader looked for one: of no channels, and of 8 MB a block
+    for name, channels, block, size in ('none.dsf', 0, 4096, 64), ('large.dsf', 2, 8 << 20, 18 << 20):
+        tag = b'ID3\3\0\0\0\0\0\x5a'.ljust(28, b'\0') + b'fmt ' + struct.pack('<QIIIIIIQII', 52, 1, 0, 2, channels, 2822400, 1, 1 << 20, block, 0) + b'data' + struct.pack('<Q', 12 + size)
+        (aud/name).write_bytes(tag.ljust(100, b'\0') + b'DSD ' + struct.pack('<QQQ', 28, 128 + size, 0) + random.Random(4).randbytes(size))
     dff('six.dff', 2822400)
     six = (aud/'six.dff').read_bytes()
     (aud/'six.dff').write_bytes(six.replace(b'CHNL' + struct.pack('>QH', 10, 2) + b'SLFTSRGT', b'CHNL' + struct.pack('>QH', 10, 6) + b'SLFTSRGT'))
@@ -1069,6 +1073,8 @@ if __name__ == '__main__':
     dsd()
     for name in 'cut.dsf', 'odd.dsf', 'below.dsf', 'six.dff', 'back.dff', 'prop.dff', 'diin.dff':
         damaged(name)
+    damaged('none.dsf')
+    damaged('large.dsf')
     check(damaged('tail.dsf').pcm == damaged('even.dsf').pcm, 'a DSF whose last block is 10 bytes ends before it')
     for case in SEEKS:
         seek_flac(*case)
