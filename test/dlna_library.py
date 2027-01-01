@@ -58,7 +58,17 @@ static void text(const char *s) {
 }
 static struct str string(char *p, unsigned n) { return (struct str){ p, n, { 0 } }; }
 static int looked;
-int getaddrinfo(void) { looked++; return -2; }  // the library's DNS lookups: EAI_NONAME
+int strcmp(const char *, const char *);
+int getaddrinfo(const char *name, const char *service, const void *hints, void **result) {
+    static unsigned char local[16] = { 2, 0, 0, 0, 192, 0, 2, 7 };  // sockaddr_in
+    static unsigned info[8] = { 0, 2, 1, 6, 16, (unsigned)local, 0, 0 };  // addrinfo
+    looked = 1;
+    if (strcmp(name, "player.example")) return -2;  // EAI_NONAME
+    *result = info;
+    looked = 2;
+    return 0;
+}
+void freeaddrinfo(void *result) {}
 static char *host;
 // libmicrohttpd's MHD_get_connection_values and MHD_get_connection_info, for a request with one header from an IPv4 address
 static int headers(void *connection, int kind, int (*each)(void *, int, char *, char *), void *request) {
@@ -152,7 +162,7 @@ int main(int argc, char **argv) {
             *(void **)(base + 0x2b997c) = headers, *(void **)(base + 0x2b9980) = client;
             host = p, looked = 0;
             number(FN(0x15279c, int, void *, void *, char *, char *, char *, char *, unsigned *, void **)(0, 0, "/", "POST", "HTTP/1.1", 0, &none, &transaction));
-            text(looked ? "looked up" : "");
+            text(looked == 2 ? "resolved" : looked ? "unknown" : "");
         } else {  // '0' a song's metadata, '1' an entry of a playlist's
             for (int i = 0; i < 6; i++) out[i][0] = 0;
             number(parseDmrMetaData(head[0] - '0', p, out[0], out[1], out[2], out[3], out[4], out[5]));
@@ -174,6 +184,13 @@ def didl(inside): return ('<?xml version="1.0" encoding="utf-8"?><DIDL-Lite xmln
 TAGS = ('<dc:title>Lied &amp; Sång 歌</dc:title><upnp:artist>Künstler</upnp:artist><upnp:album>Album</upnp:album>'
         '<upnp:albumArtURI>http://192.0.2.1/a.jpg</upnp:albumArtURI><upnp:class>object.item.audioItem.musicTrack</upnp:class>')
 RES = '<res protocolInfo="http-get:*:audio/flac:*" duration="0:03:20">http://192.0.2.1/a.flac</res>'
+
+
+def hosts(stock=False):
+    """The same POST is accepted or refused on both libraries. Only stock asks DNS, even for a name that resolves to the player."""
+    for host, lookup in (('player.example', 'resolved'), ('player.example:49152', 'resolved'), ('player', 'unknown'), ('', 'unknown'), ('198.51.100.1', '')):
+        yield f'Host {host!r}', 'L', host.encode(), ('0', lookup if stock else '')
+    for host in '192.0.2.7:49152', '[2001:db8::7]:49152': yield f'Host {host!r}', 'L', host.encode(), ('1', '')
 
 
 def cases():
@@ -200,8 +217,7 @@ def cases():
     yield 'body of the most', 'B', struct.pack('<2I', 2047990, 10), ('1', '10', '0')
     yield 'body a byte over', 'B', struct.pack('<2I', 2047990, 11), ('0', '0', '11')
     yield 'body, first part', 'B', struct.pack('<2I', 0, 100), ('1', '100', '0')
-    for host in 'player.example', 'player.example:49152', 'player', '', '198.51.100.1': yield f'Host {host!r}', 'L', host.encode(), ('0', '')
-    for host in '192.0.2.7:49152', '[2001:db8::7]:49152': yield f'Host {host!r}', 'L', host.encode(), ('1', '')
+    yield from hosts()
     yield 'query', 'Q', b'a=b c', ('1', '1', 'a', 'b c')
     yield 'query, an empty value', 'Q', b'a=', ('1', '1', 'a', '')
     yield 'query, no value', 'Q', b'a', ('1', '0')
@@ -299,14 +315,20 @@ def main():
         root = work/'root'
         unpack(BUILD/('stock.squashfs' if STOCK else 'rootfs.squashfs'), root)
         exe = driver(BUILD, root, work)
-        for some in [[c] for c in cs] if STOCK else [cs]:
-            got, end = answers(exe, root, work, some)
+        if STOCK:
+            groups = [(root, [c]) for c in cs]
+        else:
+            stock = work/'stock'
+            unpack(BUILD/'stock.squashfs', stock)
+            groups = [(root, cs), (stock, list(hosts(stock=True)))]
+        for image, some in groups:
+            got, end = answers(exe, image, work, some)
             for i, (name, kind, _, want) in enumerate(some):
                 have = shown(kind, got[i][1].split(',')[1:]) if i < len(got) else end
                 if have != want:
                     failures += 1
-                    print(f'FAIL {name}: {have}, want {want}')
-    print('stock' if STOCK else 'patched', 'failures', failures, 'of', len(cs))
+                    print(f'FAIL {image.name} {name}: {have}, want {want}')
+    print('stock' if STOCK else 'patched and stock Host comparison', 'failures', failures, 'of', sum(len(some) for _, some in groups))
     return 1 if failures else 0
 
 
