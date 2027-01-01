@@ -199,6 +199,68 @@ def test_a_seek_the_card_refuses_ends_the_walk(fw):
     assert tags_of(b'/mnt/mmc/a.opus', C.byref(t)) == 0 and t.size < CAP // 2 and not files.open
 
 
+def give_out(fw, files, nth, once):
+    """The nth read or seek on the card fails, and every later one unless once: a seek moves nothing, a read stops halfway.
+    The calls counted."""
+    count = [0]
+
+    def fails():
+        count[0] += 1
+        return count[0] == nth or (count[0] > nth and not once)
+    fw.mock('fw_fread', lambda out, size, n, f, *_: files.fread(out, 1, size * n // 2, f) // size if fails() else
+            files.fread(out, size, n, f))
+    fw.mock('fw_fseek', lambda *args: -1 if fails() else files.fseek(*args))
+    return count
+
+
+@pytest.mark.parametrize('once', (True, False), ids=('once', 'from then on'))
+def test_a_card_that_fails_at_any_read_or_seek_gives_no_wrong_tag(fw, once):
+    """A field is whole or empty wherever the card gives out, the fields before it stay, and the file is closed."""
+    data = opus(b'TITLE=Kept', BIG, b'ARTIST=The Artist', b'ALBUM=The Album')
+    tags_of = fw.fn('ogg_tags', C.c_int, C.c_char_p, C.c_void_p)
+    want, seen = ('Kept', 'The Artist', 'The Album'), set()
+    for nth in range(1, 2000):
+        files, t = Files(fw, {'/mnt/mmc/a.opus': data}), Tags()
+        count = give_out(fw, files, nth, once)
+        big = tags_of(b'/mnt/mmc/a.opus', C.byref(t))
+        got = tuple(text(t, k) for k in (TITLE, ARTIST, ALBUM))
+        assert not files.open, nth
+        if count[0] < nth:
+            break
+        kept = len([v for v in got if v])
+        assert got == want[:kept] + ('',) * (3 - kept), nth
+        assert t.kind == 1 if kept else t.kind in (0, 1), nth
+        seen.add((big, kept))
+    assert (big, t.kind, got) == (1, 1, want)  # nothing failed
+    assert seen >= {(0, 0), (1, 0), (1, 1), (1, 2)}
+
+
+@pytest.mark.parametrize('once', (True, False), ids=('once', 'from then on'))
+def test_a_flac_on_a_card_that_fails_gives_the_whole_album_artist_or_none(fw, once):
+    block_of = lambda kind, body: bytes([kind]) + len(body).to_bytes(3, 'big') + body
+    inside = block_of(4, comments(b'', b'ALBUM ARTIST=Wrong'))  # another block's bytes, for a walk that lost its place
+    data = b'fLaC' + block_of(0, bytes(34)) + block_of(2, inside) + block_of(0x84, comments(b'', b'TITLE=x', b'ALBUM ARTIST=Past'))
+    artist_of, answers = fw.fn('flac_album_artist', None, C.c_char_p, C.c_void_p), []
+    for nth in range(1, 100):
+        files, out = Files(fw, {'/mnt/mmc/a.flac': data}), C.create_string_buffer(0x100)
+        count = give_out(fw, files, nth, once)
+        artist_of(b'/mnt/mmc/a.flac', out)
+        assert not files.open, nth
+        answers.append(out.value)
+        if count[0] < nth:
+            break
+    assert answers[-1] == b'Past' and set(answers[:-1]) == {b''} and len(answers) > 10
+
+
+def test_a_broken_file_of_empty_pages_is_given_up_at_the_page_limit(fw):
+    page = b'OggS\0' + bytes(22)  # no lacing values: no packet ends in it
+    whole = opus(b'TITLE=x', BIG)
+    first = len(ogg([OPUS_HEAD]))
+    for empty, found in (0x10000 - 100, 1), (0x10000, 0):  # OGG_PAGES_MAX, which counts the comments' pages too
+        big, t = read(fw, whole[:first] + page * empty + whole[first:])
+        assert (big, t.kind, text(t, TITLE)) == (found, found, 'x' * found)
+
+
 def test_the_cap_itself_is_stock_s(fw):
     for size in (CAP, CAP + 1):
         head = comments(b'OpusTags', b'TITLE=x', b'COVERART=')
