@@ -2267,7 +2267,7 @@ ponytail: RAM only, and a scan ends the order: the queue then stops at its end. 
 
 ## Podcasts and Audiobooks
 
-Folder's row-name formatter treated names as printf formats, crashing on `99% Invisible` even with Folder Album Cover off. `FOLDER_NAME` in `tools/build.py` changes the call at `0x5367c0` to `tk_strncpy(buffer, name, 511)`, keeping its 512-byte buffer terminated and displaying percent signs literally in folder and file names. The real row callback is exercised in `test/patch.py` with percent signs, format directives and an overlong name.
+Folder's row-name formatter treated names as printf formats, crashing on `99% Invisible` even with Folder Album Cover off. `FOLDER_NAME` in `tools/build.py` changes the call at `0x5367c0` to `tk_strncpy(buffer, name, 511)`, keeping its 512-byte buffer terminated and displaying percent signs literally in folder and file names. The real row callback is exercised in `test/patch.py` with percent signs, format directives and an overlong name. Stock's other rows did the same with a title, an artist or a file name: Songs, the album, artist and class lists, Search, Go to Album, a Tidal list and Cover Flow's labels. Each of those calls (`ROW_TEXT_CALLS`) goes to `ringnav_row_text`, which copies the text.
 
 The cover thread copies a cover task's name, a folder's, a song's or an album's, into a buffer on its stack (`get_ablumcover_info`'s `strcpy`, `0x4f8548`), and a name of 416 bytes or more ran into the pointers after it. `COVER_NAME_CALL` makes the call `ringnav_cover_name`, which stops at 415. The name only goes into the cached cover's file name, as a hash, so one cut short has a cover of its own still, shared with a name alike in its first 415 bytes.
 

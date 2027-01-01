@@ -38,11 +38,23 @@ for boot,want in ((lambda k:classic_light_boot(k,'1'),''),(lambda k:classic_ligh
     title,meta,badge=(m.node('hscroll_label','scrlabel_name'),m.node('hscroll_label','scrlabel_artist'),m.node('image','img_pic'))
     view_info=m.node('view','view_info',[title,meta,badge]); button=m.node('button','',[view_info]); m.row_record=m.alloc(0x80)
     m.mock('list_get_img_pic'); m.word(m.row_record+8,m.string('Song')); m.word(m.row_record+12,m.string('/mnt/mmc/x.flac')); m.word(m.row_record+0x48,1)
-    for artist,text in (('Mac Quayle','Mac Quayle'),('',want),('Unknown','Unknown'),('',want)):
+    for artist,text in (('Mac Quayle','Mac Quayle'),('100% %s %n','100% %s %n'),('',want),('Unknown','Unknown'),('',want)):
         m.word(m.row_record+0x18,m.string(artist))
         rc=m.call(address=0x4ab378,args=(button,0,0,0)); assert rc==0,(rc,artist,[c[:2] for c in m.calls][-6:])
         assert m.nodes[meta].get('text')==text,(artist,m.nodes[meta].get('text'),want)
     assert m.formats==(['Unknown Artist']*2 if want else []),m.formats
+passed()
+# Every stock row that shows a title, an artist or a file name takes it as text (ROW_TEXT_CALLS): each site from its load of the
+# record's text to the call's return, the record and the row's buffer in whichever register it has them.
+from build import GP, ROW_TEXT_CALLS
+m=Machine(); m.mock('tk_snprintf'); rec,stack=m.alloc(0x200),m.alloc(0x1000)+0x800; m.word(stack+0x10,GP); m.word(stack+0x18,GP)
+for site in ROW_TEXT_CALLS:
+    load=next(a for a in range(site+4,site-36,-4) if m.get(a)&0xfc1fffff in (0x8c060008,0x8c060010,0x8c060018))
+    for text in ('99% Invisible','100% true %s %n.mp3','%s'*100):
+        for off in (8,16,24): m.word(rec+off,m.string(text))
+        for r in (UC_MIPS_REG_V0,UC_MIPS_REG_A0,UC_MIPS_REG_S8,*range(UC_MIPS_REG_S0,UC_MIPS_REG_S0+8)): m.u.reg_write(r,rec)
+        m.u.reg_write(UC_MIPS_REG_SP,stack); m.u.reg_write(UC_MIPS_REG_GP,GP); m.u.reg_write(UC_MIPS_REG_A1,0x80); m.u.emu_start(min(load,site),site+8)
+        assert m.text(rec) in (text,text[:0x7f]),(hex(site),m.text(rec))  # whole, or cut to a row's 128 bytes
 passed()
 # Library sorts: both name comparators skip a leading article (their entries' hooks here; stock's own bodies, on the
 # patched trim calls, in scenarios/name_sort.py).

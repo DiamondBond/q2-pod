@@ -4411,6 +4411,16 @@ def test_an_unknown_artist_reads_stocks_words_only_where_rows_keep_stocks_art(fw
     assert [(C.string_at(a[0]), a[2]) for _, a in fw.calls('getFormatString')] == ([(b'player_unknown', 64)] if asks else [])
 
 
+@pytest.mark.parametrize('text, shown', [
+    (b'99% Invisible', b'99% Invisible'), (b'100% true %s %n.mp3', b'100% true %s %n.mp3'), (b'%%', b'%%'), ('99% 歌'.encode(), '99% 歌'.encode()),
+    (b'%s' * 40, (b'%s' * 40)[:63]), (b'', b''), (None, b'')])
+def test_a_row_s_text_is_no_format(fw, text, shown):
+    """What stock's rows gave tk_snprintf as its format (ROW_TEXT_CALLS), cut to the row's own buffer."""
+    out = C.create_string_buffer(b'\xa5' * 80)
+    fw.fn('ringnav_row_text', C.c_int, C.c_char_p, C.c_uint, C.c_char_p)(out, 64, text)
+    assert out.value == shown and out.raw[64:80] == b'\xa5' * 16
+
+
 # Records: stSongInfo as stock's library fills them.
 FIELDS = {k: O['REC_' + k.upper()] for k in ('name', 'path', 'title', 'album', 'artist', 'album_artist')}
 
