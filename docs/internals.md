@@ -2048,6 +2048,7 @@ A WMA is an ASF file. MPlayer's own reader opens it and FFmpeg 3.0's decoders pl
 - **The packet size** decides the reader's buffer. One too large to allocate ends the song; stock wrote to address 0.
 - **DRM text and TV recordings**: two searches before the stream list are left out. The first only printed what it found (a protected WMA doesn't play either way) and wrote a zero byte at a place the file chose. The second looked for the sound of a DVR-MS recording, which the Q2 doesn't list, and copied it with no check of its size.
 - **A video stream** is skipped, as the player shows none. Its header had the same unchecked copies. The sound beside it plays as before.
+- **libavformat's own reader** gets a file that MPlayer's refuses. It took an extension's size as one that can be under 0, so its header could lead back to itself for ever, and added a chapter for each marker a header said it had, past the file's end too. The size counts as unsigned now, as in FFmpeg since 2020, and the markers aren't read: the player has no chapters.
 - **The decoders**: a WMA Voice file with blocks of 0 bytes ran for ever, a WMA Lossless frame too large for its buffer was decoded from none, and a WMA Pro one of the largest size ended the player by an assertion. FFmpeg fixed the last two in 2018 and 2019.
 
 ## Song packets
