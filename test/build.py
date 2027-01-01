@@ -511,15 +511,16 @@ logo_check()
 
 def mount_check():
     """q2mount (build.py Q2MOUNT_SH) and the mdev script's line before stock's under the host sh, ntfs-3g and mount
-    stand-ins on PATH: the card for APP_UID, else as stock mounts it, and a failure that leaves stock's lines to run."""
+    stand-ins on PATH: the card for APP_UID, else for root, never with devices or set-id programs, and a failure that
+    leaves stock's lines to run."""
     import os, subprocess, tempfile, pathlib
     from build import Q2MOUNT_SH, SD_MOUNT_HOOK, APP_UID
     with tempfile.TemporaryDirectory(prefix='q2-mount-') as tmp:
         tmp = pathlib.Path(tmp)
         (tmp/'bin').mkdir()
         log = tmp/'log'
-        for name, takes in (('ntfs-3g', '$NTFS'), ('mount', '$FAT')):  # the card's kind; OPT=0: the driver refuses -o
-            (tmp/'bin'/name).write_text(f'#!/bin/sh\necho "{name} $*" >> {log}\n[ "$1" = -o ] && [ "$OPT" = 0 ] && exit 1\n[ "{takes}" = 1 ]\n')
+        for name, takes in (('ntfs-3g', '$NTFS'), ('mount', '$FAT')):  # the card's kind; OPT=0: the driver refuses uid=
+            (tmp/'bin'/name).write_text(f'#!/bin/sh\necho "{name} $*" >> {log}\ncase "$*" in *,uid=*) [ "$OPT" = 0 ] && exit 1;; esac\n[ "{takes}" = 1 ]\n')
             (tmp/'bin'/name).chmod(0o755)
         parts = tmp/'partitions'  # /proc/partitions: one partition, as most cards
         parts.write_text('major minor  #blocks  name\n\n 179        0  62367744 mmcblk0\n 179        1  62351360 mmcblk0p1\n')
@@ -530,12 +531,13 @@ def mount_check():
             env = {**os.environ, 'PATH': f'{tmp}/bin:{os.environ["PATH"]}', 'NTFS': '0', 'FAT': '0', 'OPT': '1', **card}
             status = subprocess.run(['sh', '-c', script], env=env).returncode
             return status, log.read_text().splitlines()
-        o, dev = f'-o uid={APP_UID},gid={APP_UID}', '/dev/mmcblk0p1'
+        s, dev = '-o nosuid,nodev', '/dev/mmcblk0p1'
+        o = f'{s},uid={APP_UID},gid={APP_UID}'
         q2mount = f'{tmp}/q2mount {dev}'
         assert mounted(q2mount, NTFS='1') == (0, [f'ntfs-3g {o} {dev} /mnt/mmc'])
-        assert mounted(q2mount, NTFS='1', OPT='0') == (0, [f'ntfs-3g {o} {dev} /mnt/mmc', f'ntfs-3g {dev} /mnt/mmc'])
-        assert mounted(q2mount, FAT='1') == (0, [f'ntfs-3g {o} {dev} /mnt/mmc', f'ntfs-3g {dev} /mnt/mmc', f'mount {o} {dev} /mnt/mmc'])
-        assert mounted(q2mount, FAT='1', OPT='0')[1][-2:] == [f'mount {o} {dev} /mnt/mmc', f'mount {dev} /mnt/mmc']
+        assert mounted(q2mount, NTFS='1', OPT='0') == (0, [f'ntfs-3g {o} {dev} /mnt/mmc', f'ntfs-3g {s} {dev} /mnt/mmc'])
+        assert mounted(q2mount, FAT='1') == (0, [f'ntfs-3g {o} {dev} /mnt/mmc', f'ntfs-3g {s} {dev} /mnt/mmc', f'mount {o} {dev} /mnt/mmc'])
+        assert mounted(q2mount, FAT='1', OPT='0')[1][-2:] == [f'mount {o} {dev} /mnt/mmc', f'mount {s} {dev} /mnt/mmc']
         status, tried = mounted(q2mount)  # nothing mounts: nonzero, so stock's own lines run after it
         assert status and len(tried) == 4
         # The mdev script's add: q2mount, then stock's ntfs-3g and mount only if it failed, its $? the ntfs-3g's
@@ -553,7 +555,7 @@ def mount_check():
         assert mounted(q2mount, NTFS='1') == (0, [f'ntfs-3g {o} {dev} /mnt/mmc'])
         (tmp/'q2mount').write_text('#!/bin/sh\nexit 1\n')  # one that can't mount: stock's lines, as before
         assert mounted(hooked, FAT='1')[1] == [f'ntfs-3g {dev} /mnt/mmc', f'mount {dev} /mnt/mmc']
-    print('Card mount: for the card apps\' uid, else as stock mounts it, and stock\'s own lines after a failed q2mount, passed.')
+    print('Card mount: for the card apps\' uid, else for root, without devices or set-id programs, and stock\'s own lines after a failed q2mount, passed.')
 mount_check()
 
 def row_guards(path, stock, payload):

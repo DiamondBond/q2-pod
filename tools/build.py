@@ -648,6 +648,8 @@ SCROBBLE_CA = 'etc/scrobble-ca.pem'
 # stock's script mounts each partition at /mnt/mmc, so a card formatted on a Mac (GUID scheme) also had its 200 MB EFI
 # partition there, and that alone showed when the volume itself didn't mount. The largest is also the one USB storage
 # exports and remounts (patch/system.c ringnav_mountdev). awk's numbers are doubles: a 2 TB card's 1 KB blocks fit.
+# nosuid,nodev: nothing on a card makes its user root or is a device. NTFS keeps both kinds, and ntfs-3g, started by
+# root, leaves them on: there any program that can write the card could make a file the kernel takes for a device.
 APP_UID = 1000
 Q2MOUNT = 'usr/bin/q2mount'
 Q2MOUNT_SH = f'''#!/bin/sh
@@ -655,9 +657,10 @@ Q2MOUNT_SH = f'''#!/bin/sh
 p=${{1#/dev/}}
 [ "$(awk -v p=$p 'BEGIN {{ d = p; sub(/p[0-9]+$/, "", d) }} $4 == p {{ s = $3 }}
     $4 ~ "^" d "p[0-9]+$" && $3 > m {{ m = $3 }} END {{ if (s != "" && s < m) print 1 }}' /proc/partitions 2>/dev/null)" ] && exit 0
-o=uid={APP_UID},gid={APP_UID}
-ntfs-3g -o $o "$1" /mnt/mmc 2>/dev/null || ntfs-3g "$1" /mnt/mmc 2>/dev/null ||
-    mount -o $o "$1" /mnt/mmc 2>/dev/null || mount "$1" /mnt/mmc
+s=nosuid,nodev
+o=$s,uid={APP_UID},gid={APP_UID}
+ntfs-3g -o $o "$1" /mnt/mmc 2>/dev/null || ntfs-3g -o $s "$1" /mnt/mmc 2>/dev/null ||
+    mount -o $o "$1" /mnt/mmc 2>/dev/null || mount -o $s "$1" /mnt/mmc
 '''.encode()
 # The mdev script: q2mount first, then stock's own lines if it fails (its $? the ntfs-3g's, as before).
 SD_MOUNT = 'etc/mdev/add_removesd.sh'
