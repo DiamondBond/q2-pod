@@ -8,7 +8,15 @@ test/taglib_id3.py BUILD_DIR [--stock]"""
 import pathlib, struct, subprocess, sys, tempfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]/'tools'))
 from build import FLAGS
-from hci_emu import Emu
+import hci_emu
+
+
+class Emu(hci_emu.Emu):
+    """One block of over 64 MB ends the reader, as it would demo, which has little more."""
+    def ensure(self, at, size):
+        if size > 64 << 20: raise RuntimeError(f'{size >> 20} MB at once')
+        super().ensure(at, size)
+
 
 ARGS = [a for a in sys.argv[1:] if a != '--stock']
 BUILD = pathlib.Path(ARGS[0]) if ARGS else None
@@ -173,6 +181,12 @@ def length_cases():
         yield f'DSDIFF, a negative size in {name}', 'a.dff', body, None
     yield 'WavPack', 'a.flac', wavpack(24) + wavpack(64, 44100) + ape(), ('Ape song', '')
     yield 'WavPack, a size that wraps to 0', 'a.flac', wavpack(-8) + ape(), ('Ape song', '')
+    for n in 30 << 20, (30 << 20) + 2, 65 << 20:  # the first is all that one read may be; a size after the name ends the list
+        info = (b'INFOINAM' + struct.pack('<I', 4) + b'SongJUNK' + b'\xff' * 4).ljust(n, b'\0')
+        body = b'WAVEfmt ' + struct.pack('<IHHIIHH', 16, 1, 2, 44100, 176400, 4, 16) + b'LIST' + struct.pack('<I', n) + info + b'data' + struct.pack('<I', 16) + bytes(16)
+        yield f'WAV, a list of {n} bytes', 'a.wav', b'RIFF' + struct.pack('<I', len(body)) + body, ('Song' if n == 30 << 20 else '', '')
+    for n in 14, 1:  # a stream header, and one whose size is under its own 3 bytes
+        yield f'Musepack, a first packet of {n} bytes', 'a.mpc', b'MPCKSH' + bytes([n]) + bytes(4) + b'\x08\x80\0\x80\0\x33\x10' + b'RG\x0c\1' + bytes(65 << 20) + ape(), ('Ape song', '')
     song, art = (10, b'TITLE=Song'), (10, b'ARTIST=Art')
     yield 'FLAC', 'a.flac', flac(song, art), ('Song', 'Art')
     yield 'FLAC, a first block of 16 MB', 'a.flac', flac(song, art, first=0xffffff), None

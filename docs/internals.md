@@ -471,6 +471,8 @@ A genre may be written as codes, `(17)(4)`, and TagLib cut each off the front by
 
 An APEv2 tag, at the end of an MP3, APE, WavPack or Musepack file, is read into RAM whole, and stock bounded the size its footer claims by the file's length alone: on a 110 MB file a footer could ask for nearly all of it, in demo, on a player with 128 MB. Four more words in `APE::Tag::read` (`0x9d440` to `0x9d44c`) take a tag over 30 MB as none, the size over which Shanling's TagLib already skips an ID3v2 tag. The file's other tags are read as before.
 
+**One read.** TagLib takes memory for all it asks a file for at once, such as a cover or a WAV's list, and a size over the file's took the whole file. One read over 30 MB, the size over which an ID3v2 or APEv2 tag is none, now gives nothing (`patch_read_size`, 6 words): an M4A with a larger cover shows its text without it. The limit is for each read.
+
 **Lengths that lead back.** Four more of TagLib's readers took a length that sent them back over bytes they had read (`patch_lengths`, 30 words with the FLAC one below). They ended, if at all, with demo out of memory, and again at every Update Library until the file went:
 
 - DSDIFF: a chunk's 64-bit size was checked by adding it to the position, so a negative one passed. It is now past any end, and the file is refused as one cut short is.
