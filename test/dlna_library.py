@@ -41,6 +41,10 @@ static void hex(const char *s, unsigned n) {
     printf(",");
     for (unsigned i = 0; i < n; i++) printf("%02x", (unsigned char)s[i]);
 }
+static int waits;  // how long a search's answer waits, in ms: 0 when it goes out at once, -1 when there is none
+int rand(void) { return 2147482899; }
+static int later(void *timer, int kind, long long ms) { return waits = ms, 0; }
+static int at_once(void) { return waits = 0; }
 static void text(const char *s) {
     unsigned n = 0;
     while (s[n]) n++;
@@ -63,7 +67,16 @@ int main(int argc, char **argv) {
         struct str s = string(p, n);
         count = 0;
         printf("\n=%c", head[0]);
-        if (head[0] == 'J') {  // cJSON_Parse
+        if (head[0] == 'S') {  // ssdp_handle_device_request: a search whose MX is the text
+            unsigned device[0x300 / 4] = { 1 }, address[32] = { 2 };
+            char *search[25] = { 0 };
+            search[0x20 / 4] = "\"ssdp:discover\"", search[0x28 / 4] = p, search[0x48 / 4] = "upnp:rootdevice";
+            *(void **)(base + 0x2befb4) = device, *(void **)(base + 0x2bef4c) = base;  // the handle of the Q2's own device, and the timer
+            *(void **)(base + 0x2b9344) = later, *(void **)(base + 0x2b934c) = at_once;
+            waits = -1;
+            FN(0x192ce0, void, void *, void *)(search, address);
+            number(waits);
+        } else if (head[0] == 'J') {  // cJSON_Parse
             void **item = FN(0xecf44, void **, char *)(p);
             number(item != 0), number(whole());
             if (item) text(item[4] ? item[4] : "none");
@@ -119,6 +132,8 @@ RES = '<res protocolInfo="http-get:*:audio/flac:*" duration="0:03:20">http://192
 def cases():
     """(name, letter, text, the answer's fields)."""
     J = lambda name, text, want: (f'JSON, {name}', 'J', b'"' + text.encode() + b'"', ('1', '1', want))
+    for mx in '1', '3', '5', '6', '120', '2147483', '2147483647', '-1': yield f'search, MX {mx}', 'S', mx.encode(), ('99',)
+    yield 'search, MX 0', 'S', b'0', ('0',)
     yield J('plain text', r'Sång 歌 \"a\" \\ \/ \n\t', 'Sång 歌 "a" \\ / \n\t')
     yield J('escapes', r'\u00e9\u6B4C\ud83d\ude00\uFB01x', 'é歌😀ﬁx')
     yield J('null in text', r'Hi\u0000There', 'HiThere')

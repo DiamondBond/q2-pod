@@ -2589,6 +2589,8 @@ An AP's Transition Disable makes its network SAE only, with frame protection req
 
 `test/dlna_library.py` gives each of these to the built library, with the well-formed ones beside them.
 
+**Searches.** The answer to a search goes out within a second. Stock kept each for as long as the search allowed, up to 24 days.
+
 ## DLNA on Wi-Fi disconnect
 
 Stock's `on_wm_idle_status` polls the DLNA receiver through `dmr_mainscheduling` (`0x514bb4`). The network monitor can still say connected after the address has gone. Then `networkGetIPAddr` returns zero and writes `0.0.0.0`. Starting the receiver with that address can leave it looking for an interface for a minute. At `0x514d48` the poll now skips the start and the write to `dmr_serverflag` if the address lookup failed. The next poll tries again if still connected.
