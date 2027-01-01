@@ -3611,28 +3611,6 @@ DLNA_REQUESTS = (
     (0x182aa0, 0x0086302a, 0x0086302b),  # slt $a2, $a0, $a2 -> sltu $a2, $a0, $a2
 )
 
-def patch_dff_chunks(image):
-    """TagLib's DSDIFF::File::read, 30 words: 4,096 chunks at most in a file, in its PROP chunks and in its DIIN chunks. Each is kept in some hundred
-    bytes, for 12 of the file, so 10 MB of empty ones ended demo. With more it is a damaged file. Real ones have some tens, or some
-    hundreds with a marker for each track."""
-    from ipod import patch_word
-    # The three loops check the characters of a chunk's name alike. One unsigned compare does for their two, 0x20 to 0x7e, and with the call
-    # between, which got the character again, makes room for the size of the list, whose entries have 32 bytes.
-    for name, at, start, out in ('file', 0x10150c, 0x1c, 0x1016f0), ('PROP', 0x1020fc, 0x28, 0x1022d8), ('DIIN', 0x1026c8, 0x34, 0x1028a4):
-        leave = lambda word, i: word | out - at - 4 * i - 4 >> 2  # the word's branch, i words on, to where a damaged chunk ends
-        for i, (old, new) in enumerate((
-                (0x28420020, 0x2442ffe0),                          # addiu v0,v0,-32
-                (leave(0x14400000, 1), 0x2c42005f),                # sltiu v0,v0,95
-                (0x8fbc0020, leave(0x10400000, 2)),                # beqz v0,out
-                (0x8f998ed0, 0x8fbc0020),                          # lw gp,32(sp)
-                (0x02402825, 0x8e020008),                          # lw v0,8(s0)
-                (0x0320f809, 0x8c430000 + start),                  # lw v1,start(v0): the list's first
-                (0x02602025, 0x8c420004 + start),                  # lw v0,start+4(v0): its end
-                (0x80420000, 0x00431023),                          # subu v0,v0,v1
-                (0x2403007f, 0x00021442),                          # srl v0,v0,17
-                (leave(0x10430000, 9), leave(0x14400000, 9)))):    # bnez v0,out
-            patch_word(image, at + 4 * i, old, new, f'DSDIFF: 4,096 chunks at most in the {name}')
-
 def patch_dlna(raw):
     from ipod import patch_word
     check(sha(raw) == DLNA_SHA, 'Unexpected DLNA library')
@@ -3660,10 +3638,8 @@ def patch_id3_frames(raw):
     from ipod import patch_word
     check(sha(raw) == TAGLIB_SHA, 'Unexpected TagLib library')
     image = bytearray(raw)
-    patch_read_size(image)
     patch_word(image, 0x5d2a0, 0x0040b825, 0x24570001, 'ID3v2 frame: a zero-size frame is accepted')
     patch_word(image, 0x62d0c, 0x1040005c, 0, 'ID3v2 tag: a zero-size frame no longer ends the tag')
-    patch_ogg_pages(image)
     # ponytail: a data-length frame of 4 bytes is read as empty (stock refuses it); a converted PIC under 4 bytes
     # wraps its size, and the cursor still lands on the next frame.
     # In AttachedPictureFrameV22's constructor (0x704cc): move $a1, $v0, frameSize() into the APIC's setFrameSize
@@ -3674,7 +3650,6 @@ def patch_id3_frames(raw):
     # nothing asks TagLib for a chapter (chapters.c has ffmpeg's): bnez v0 is b.
     patch_word(image, 0x83ff0, 0x1440ffa3, 0x1000ffa3, 'ID3v2 chapter: no frames inside')
     patch_word(image, 0x87550, 0x1440ff70, 0x1000ff70, 'ID3v2 table of contents: no frames inside')
-    patch_dff_chunks(image)
     # APE::Tag::read (0x9d344) goes on when Footer::size(), 32, is under the footer's tagSize, in $v0 here. Now when
     # tagSize - 33 is under 30 MB, unsigned: the call's lw, jalr, delay slot and sltu make room, as 32 is a constant.
     for at, old, new in ((0x9d440, 0x8f998f5c, 0x2442ffdf), (0x9d444, 0x0320f809, 0x3c0301e0),  # addiu v0,v0,-33; lui v1,0x1e0
@@ -3683,7 +3658,53 @@ def patch_id3_frames(raw):
     patch_field_count(image)
     patch_lengths(image)
     patch_counts(image)
+    patch_read_size(image)
+    patch_dff_chunks(image)
+    patch_ogg_pages(image)
     return bytes(image)
+
+def patch_read_size(image):
+    """TagLib's FileStream::readBlock: one read over 30 MB, the most an ID3v2 or APEv2 tag has, gives nothing, as at the file's end. It took memory for
+    all the bytes asked for, and for a size over the file's all of the file, so a few wrong bytes in a large file ended demo."""
+    from ipod import patch_word
+    for at, old, new in ((0xb3fd4, 0, 0x3c0201e0), (0xb3fd8, 0x8f998b8c, 0x0052102b),           # lui v0,0x1e0; sltu v0,v0,s2
+                         (0xb3fdc, 0x0320f809, 0x14400033), (0xb3fe0, 0, 0x2e420401),           # bnez v0,0xb40ac; sltiu v0,s2,1025: 1,024 was bufferSize()'s, a call
+                         (0xb3fe4, 0x0052102b, 0x1040003f), (0xb3fe8, 0x1440003e, 0)):          # beqz v0,0xb40e4
+        patch_word(image, at, old, new, 'TagLib: one read is 30 MB at most')
+
+def patch_dff_chunks(image):
+    """TagLib's DSDIFF::File::read, 30 words: 4,096 chunks at most in a file, in its PROP chunks and in its DIIN chunks. Each is kept in some hundred
+    bytes, for 12 of the file, so 10 MB of empty ones ended demo. With more it is a damaged file. Real ones have some tens, or some
+    hundreds with a marker for each track."""
+    from ipod import patch_word
+    # The three loops check the characters of a chunk's name alike. One unsigned compare does for their two, 0x20 to 0x7e, and with the call
+    # between, which got the character again, makes room for the size of the list, whose entries have 32 bytes.
+    for name, at, start, out in ('file', 0x10150c, 0x1c, 0x1016f0), ('PROP', 0x1020fc, 0x28, 0x1022d8), ('DIIN', 0x1026c8, 0x34, 0x1028a4):
+        leave = lambda word, i: word | ((out - at - 4 * i - 4) >> 2)  # the word's branch, i words on, to where a damaged chunk ends
+        for i, (old, new) in enumerate((
+                (0x28420020, 0x2442ffe0),                          # addiu v0,v0,-32
+                (leave(0x14400000, 1), 0x2c42005f),                # sltiu v0,v0,95
+                (0x8fbc0020, leave(0x10400000, 2)),                # beqz v0,out
+                (0x8f998ed0, 0x8fbc0020),                          # lw gp,32(sp)
+                (0x02402825, 0x8e020008),                          # lw v0,8(s0)
+                (0x0320f809, 0x8c430000 + start),                  # lw v1,start(v0): the list's first
+                (0x02602025, 0x8c420004 + start),                  # lw v0,start+4(v0): its end
+                (0x80420000, 0x00431023),                          # subu v0,v0,v1
+                (0x2403007f, 0x00021442),                          # srl v0,v0,17
+                (leave(0x10430000, 9), leave(0x14400000, 9)))):    # bnez v0,out
+            patch_word(image, at + 4 * i, old, new, f'DSDIFF: 4,096 chunks at most in the {name}')
+
+def patch_ogg_pages(image):
+    """TagLib's Ogg::File::readPages, nine words: a page of its headers starts within 16 MB of the file, or it is a damaged file. It read on for as long
+    as a header took, up to all of the file, and then joined the pages in RAM. 16 MB is over the largest cover a FLAC has."""
+    from ipod import patch_word
+    # The room is a check that nobody else holds the list of pages, which nobody does.
+    for at, old, new in ((0x88c74, 0x8e030004, 0x8c430008), (0x88c78, 0x1060000a, 0x8c630008),  # lw v1,8(v0); lw v1,8(v1): the page just read
+                         (0x88c7c, 0, 0x8c630000), (0x88c80, 0x8c630004, 0x8c64000c),           # lw v1,0(v1); lw a0,12(v1): where it starts, 64 bits
+                         (0x88c84, 0x28630002, 0x8c630008), (0x88c88, 0x14600006, 0x00031e02),  # lw v1,8(v1); srl v1,v1,24
+                         (0x88c8c, 0, 0x00641825), (0x88c90, 0x02a0c825, 0x1460003a),           # or v1,v1,a0; bnez v1,0x88d7c: as at the file's end
+                         (0x88c94, 0x0411fd76, 0)):
+        patch_word(image, at, old, new, 'Ogg: header pages start within the first 16 MB')
 
 def patch_counts(image):
     """How many parts of a file's tags TagLib keeps. Each took memory many times its size in the file, 8 bytes for the smallest, with no
@@ -3748,15 +3769,6 @@ def data_stack(raw):
 
 CSTL = 'usr/lib/libcstl.so.2.2.0'
 
-def patch_read_size(image):
-    """TagLib's FileStream::readBlock: one read over 30 MB, the most an ID3v2 or APEv2 tag has, gives nothing, as at the file's end. It took memory for
-    all the bytes asked for, and for a size over the file's all of the file, so a few wrong bytes in a large file ended demo."""
-    from ipod import patch_word
-    for at, old, new in ((0xb3fd4, 0, 0x3c0201e0), (0xb3fd8, 0x8f998b8c, 0x0052102b),           # lui v0,0x1e0; sltu v0,v0,s2
-                         (0xb3fdc, 0x0320f809, 0x14400033), (0xb3fe0, 0, 0x2e420401),           # bnez v0,0xb40ac; sltiu v0,s2,1025: 1,024 was bufferSize()'s, a call
-                         (0xb3fe4, 0x0052102b, 0x1040003f), (0xb3fe8, 0x1440003e, 0)):          # beqz v0,0xb40e4
-        patch_word(image, at, old, new, 'TagLib: one read is 30 MB at most')
-
 def patch_deque(raw):
     """V1.39's deque_size and deque_at, each a leaf in its original slot."""
     check(sha(raw) == '91d6c02ceb93bea8eb1a7e980668223bdb89e8eadfb19ea15fb0b0ad73ae615a',
@@ -3792,18 +3804,6 @@ def patch_pthres(raw):
     for at, reg in ((0x86c, 21), (0x874, 23), (0x87c, 22)):
         struct.pack_into('<I', image, at, 0x26800000 | reg << 16 | ((24 - 0xbe0) & 0xffff))
     return bytes(image)
-
-def patch_ogg_pages(image):
-    """TagLib's Ogg::File::readPages, nine words: a page of its headers starts within 16 MB of the file, or it is a damaged file. It read on for as long
-    as a header took, up to all of the file, and then joined the pages in RAM. 16 MB is over the largest cover a FLAC has."""
-    from ipod import patch_word
-    # The room is a check that nobody else holds the list of pages, which nobody does.
-    for at, old, new in ((0x88c74, 0x8e030004, 0x8c430008), (0x88c78, 0x1060000a, 0x8c630008),  # lw v1,8(v0); lw v1,8(v1): the page just read
-                         (0x88c7c, 0, 0x8c630000), (0x88c80, 0x8c630004, 0x8c64000c),           # lw v1,0(v1); lw a0,12(v1): where it starts, 64 bits
-                         (0x88c84, 0x28630002, 0x8c630008), (0x88c88, 0x14600006, 0x00031e02),  # lw v1,8(v1); srl v1,v1,24
-                         (0x88c8c, 0, 0x00641825), (0x88c90, 0x02a0c825, 0x1460003a),           # or v1,v1,a0; bnez v1,0x88d7c: as at the file's end
-                         (0x88c94, 0x0411fd76, 0)):
-        patch_word(image, at, old, new, 'Ogg: its headers end within 16 MB')
 
 # SyncLink's servers, over Wi-Fi (libWL.so) and Bluetooth (libSL.so): a message's 12-byte header gives the length of what follows, which
 # each takes memory for before it comes. 1 MiB or more is refused now: a request holds names and numbers. A lost connection also emptied the

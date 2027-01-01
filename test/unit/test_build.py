@@ -440,15 +440,6 @@ def test_filter_page_keeps_the_four_keys_and_accepts_nos_at_boot():
         0x00122940, 0x24020005, 0x2e030005, 0x24020005, 0x2c440005]
 
 
-def test_patch_ogg_pages_changes_only_its_9_words():
-    raw = program((1, 0x1000, 0x88000, 0x88000, 0x1000, 0x1000, 5, 0x1000), size=0x2000)
-    expected = raw.copy()
-    struct.pack_into('<9I', raw, 0x1c74, 0x8e030004, 0x1060000a, 0, 0x8c630004, 0x28630002, 0x14600006, 0, 0x02a0c825, 0x0411fd76)
-    struct.pack_into('<9I', expected, 0x1c74, 0x8c430008, 0x8c630008, 0x8c630000, 0x8c64000c, 0x8c630008, 0x00031e02, 0x00641825, 0x1460003a, 0)
-    build.patch_ogg_pages(raw)
-    assert raw == expected
-
-
 def test_deque_reads_fit_their_two_stock_functions(monkeypatch):
     raw = b'x' * 0x40000
     with pytest.raises(ValueError, match='Unexpected libcstl'):
@@ -473,15 +464,6 @@ def test_pressure_filter_requires_the_exact_stock_library(monkeypatch):
     patched = build.patch_pthres(raw)
     assert len(patched) == len(raw)
     assert struct.unpack_from('<I', patched, 0x968)[0] == 0x24040024  # allocate 36 bytes per reader
-
-
-def test_patch_read_size_changes_only_its_6_words():
-    raw = program((1, 0x1000, 0xb3000, 0xb3000, 0x1000, 0x1000, 5, 0x1000), size=0x2000)
-    expected = raw.copy()
-    struct.pack_into('<6I', raw, 0x1fd4, 0, 0x8f998b8c, 0x0320f809, 0, 0x0052102b, 0x1440003e)
-    struct.pack_into('<6I', expected, 0x1fd4, 0x3c0201e0, 0x0052102b, 0x14400033, 0x2e420401, 0x1040003f, 0)
-    build.patch_read_size(raw)
-    assert raw == expected
 
 
 @pytest.mark.parametrize('path', build.SYNCLINK_LIBRARIES)
@@ -1918,18 +1900,6 @@ def test_patch_m4b_cover_names_itself_in_a_mapping_error(monkeypatch):
         build.patch_m4b_cover(bytes(raw))
 
 
-def test_patch_dff_chunks_changes_only_its_30_words():
-    raw = program((1, 0x1000, 0x101000, 0x101000, 0x2000, 0x2000, 5, 0x1000), size=0x3000)
-    expected = raw.copy()
-    stock = '28420020 144000{1} 8fbc0020 8f998ed0 02402825 0320f809 02602025 80420000 2403007f 104300{3}'
-    ours = '2442ffe0 2c42005f 104000{2} 8fbc0020 8e020008 8c4300{0} 8c4200{4} 00431023 00021442 144000{3}'
-    for at, *own in (0x10150c, '1c', '77', '76', '6f', '20'), (0x1020fc, '28', '75', '74', '6d', '2c'), (0x1026c8, '34', '75', '74', '6d', '38'):
-        for image, words in (raw, stock), (expected, ours):
-            struct.pack_into('<10I', image, at - 0x100000, *(int(w, 16) for w in words.format(*own).split()))
-    build.patch_dff_chunks(raw)
-    assert raw == expected
-
-
 def test_the_dlna_library_is_the_known_one_and_only_its_words_change(monkeypatch):
     raw = program((1, 0, 0, 0, 0x268000, 0x268000, 5, 0x1000), size=0x268000)
     expected = raw.copy()
@@ -1953,28 +1923,26 @@ def test_the_bluetooth_library_is_the_known_one_and_only_its_device_list_changes
 
 
 def test_patch_id3_frames_changes_only_the_two_empty_frame_checks_the_pic_size_the_chapters_and_the_ape_tag_s(monkeypatch):
-    monkeypatch.setattr(build, 'patch_ogg_pages', lambda image: None)  # the test of its own
     raw = program((1, 0x1000, 0x50000, 0x50000, 0x4f000, 0x4f000, 5, 0x1000), size=0x50000)
-    monkeypatch.setattr(build, 'patch_dff_chunks', lambda image: None)  # the test of its own
     # The nine instructions in the file, at a different offset from their loaded addresses.
     words = [(0xe2a0, 0x0040b825, 0x24570001), (0x13d0c, 0x1040005c, 0), (0x215d4, 0x00402825, 0x2445fffc),
              (0x34ff0, 0x1440ffa3, 0x1000ffa3), (0x38550, 0x1440ff70, 0x1000ff70),
              (0x4e440, 0x8f998f5c, 0x2442ffdf), (0x4e444, 0x0320f809, 0x3c0301e0), (0x4e448, 0x00408825, 0x0043102b), (0x4e44c, 0x0051102b, 0)]
-    monkeypatch.setattr(build, 'patch_read_size', lambda image: None)  # the test of its own
     expected = raw.copy()
     for offset, old, new in words:
         struct.pack_into('<I', raw, offset, old)
         struct.pack_into('<I', expected, offset, new)
-    monkeypatch.setattr(build, 'patch_genre_codes', lambda image: None)  # the test of its own
     with pytest.raises(ValueError, match='^Unexpected TagLib library$'):
         build.patch_id3_frames(bytes(raw))
     monkeypatch.setattr(build, 'TAGLIB_SHA', build.sha(raw))
-    monkeypatch.setattr(build, 'patch_field_count', lambda image: None)  # the test of its own
-    lengths = []
-    monkeypatch.setattr(build, 'patch_lengths', lengths.append)  # the test below
-    monkeypatch.setattr(build, 'patch_counts', lengths.append)   # and the one after
+    # Each reader has its own test below. All must patch the same image.
+    calls = {name: [] for name in ('patch_genre_codes', 'patch_field_count', 'patch_lengths', 'patch_counts', 'patch_read_size', 'patch_dff_chunks', 'patch_ogg_pages')}
+    for name, seen in calls.items():
+        monkeypatch.setattr(build, name, seen.append)
     out = build.patch_id3_frames(bytes(raw))
-    assert isinstance(out, bytes) and out == expected == lengths[0] and lengths[1] is lengths[0]
+    image = calls['patch_lengths'][0]
+    assert isinstance(out, bytes) and out == expected == image
+    assert all(len(seen) == 1 and seen[0] is image for seen in calls.values())
 
 
 def test_patch_libmad_changes_only_the_branch_to_its_assertion(monkeypatch):
@@ -1985,6 +1953,36 @@ def test_patch_libmad_changes_only_the_branch_to_its_assertion(monkeypatch):
         build.patch_libmad(bytes(raw))
     monkeypatch.setattr(build, 'LIBMAD_SHA', build.sha(raw))
     assert build.patch_libmad(bytes(raw)) == bytes(expected)
+
+
+def test_patch_read_size_changes_only_its_6_words():
+    raw = program((1, 0x1000, 0xb3000, 0xb3000, 0x1000, 0x1000, 5, 0x1000), size=0x2000)
+    expected = raw.copy()
+    struct.pack_into('<6I', raw, 0x1fd4, 0, 0x8f998b8c, 0x0320f809, 0, 0x0052102b, 0x1440003e)
+    struct.pack_into('<6I', expected, 0x1fd4, 0x3c0201e0, 0x0052102b, 0x14400033, 0x2e420401, 0x1040003f, 0)
+    build.patch_read_size(raw)
+    assert raw == expected
+
+
+def test_patch_dff_chunks_changes_only_its_30_words():
+    raw = program((1, 0x1000, 0x101000, 0x101000, 0x2000, 0x2000, 5, 0x1000), size=0x3000)
+    expected = raw.copy()
+    stock = '28420020 144000{1} 8fbc0020 8f998ed0 02402825 0320f809 02602025 80420000 2403007f 104300{3}'
+    ours = '2442ffe0 2c42005f 104000{2} 8fbc0020 8e020008 8c4300{0} 8c4200{4} 00431023 00021442 144000{3}'
+    for at, *own in (0x10150c, '1c', '77', '76', '6f', '20'), (0x1020fc, '28', '75', '74', '6d', '2c'), (0x1026c8, '34', '75', '74', '6d', '38'):
+        for image, words in (raw, stock), (expected, ours):
+            struct.pack_into('<10I', image, at - 0x100000, *(int(w, 16) for w in words.format(*own).split()))
+    build.patch_dff_chunks(raw)
+    assert raw == expected
+
+
+def test_patch_ogg_pages_changes_only_its_9_words():
+    raw = program((1, 0x1000, 0x88000, 0x88000, 0x1000, 0x1000, 5, 0x1000), size=0x2000)
+    expected = raw.copy()
+    struct.pack_into('<9I', raw, 0x1c74, 0x8e030004, 0x1060000a, 0, 0x8c630004, 0x28630002, 0x14600006, 0, 0x02a0c825, 0x0411fd76)
+    struct.pack_into('<9I', expected, 0x1c74, 0x8c430008, 0x8c630008, 0x8c630000, 0x8c64000c, 0x8c630008, 0x00031e02, 0x00641825, 0x1460003a, 0)
+    build.patch_ogg_pages(raw)
+    assert raw == expected
 
 
 def test_patch_lengths_changes_only_its_30_words():
