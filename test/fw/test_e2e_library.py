@@ -1454,8 +1454,7 @@ def test_restore_brings_back_what_the_shuffle_button_played(q2, gone):
         heard, unheard = heard[:1] + heard[2:], unheard[1:]
     q.hold_playing(QA['RESTORE_QUEUE'])
     assert q.opened[-1] == heard[-2] and q.elapsed() == 4
-    if not gone:
-        assert q.now_playing()[0] == '4 of 7'
+    assert q.now_playing()[0] == ('3 of 5' if gone else '4 of 7')
     q.next_key()
     assert q.opened[-1] == heard[-1]
     for path in heard[-2::-1]:

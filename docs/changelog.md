@@ -2,6 +2,7 @@
 
 - **2.1.8**:
   - With **Shuffle** or **Repeat** set in the hold menu, delete the queue's last song while it plays and **Previous** goes to the song before, instead of starting the same one again.
+  - After **Restore Previous Queue**, the song count under **Shuffle** no longer counts played songs that are gone from the card.
   - With **Blur** on, the background stays visible behind the cover as it flips from **Cover Flow** into Now Playing.
   - With **Shuffle** on, **Previous** still goes back through the songs you played after a card app removes one from the queue, or after you delete the song playing. The rest of the queue still plays, each song once.
 - **2.1.7**:
