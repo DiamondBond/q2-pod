@@ -323,16 +323,54 @@ def read(exe, root, work, data, tail=b'', name=None, genre=False):
     return title.decode('utf-8', 'replace'), artist.decode('utf-8', 'replace'), album.decode('utf-8', 'replace'), cover
 
 
+MP4_FACTORY_GOT = 0x158a70 - 0x69d8  # where libtag keeps the address of ItemFactory::factory
+MP4_NAMES = [27, 72]  # in TagLib's ItemFactory::nameHandlerMap and namePropertyMap
+
+
+class Tables(Emu):
+    """Notes, as the song is opened, how many names each of MP4::ItemFactory's tables holds: an atom's kind, and its property."""
+    names = None
+
+    def _mmap(self, addr, length, prot, flags, fd, off):
+        at = super()._mmap(addr, length, prot, flags, fd, off)
+        if prot & 4 and b'libtag.so' in (self.fds.get(fd) or {}).get('path', b''): self.libtag = at - off
+        return at
+
+    def sys_open(self, path, *rest):
+        if self.cstr(path).startswith(b'/mnt/mmc/'):
+            own = self.r32(self.r32(self.libtag + MP4_FACTORY_GOT) + 4)
+            self.names = [self.r32(self.r32(own + 8 * i) + 20) for i in range(2)]
+        return super().sys_open(path, *rest)
+
+
+def mp4_names(exe, root, work):
+    """Tables' two numbers for an MP3, so no M4A was read before, or how the driver crashed."""
+    mmc = work/'mmc'
+    mmc.mkdir(exist_ok=True)
+    (mmc/'a.mp3').write_bytes(AUDIO)
+    e = Tables(exe, root, work, log=work/'out.log', fsmap={'/mnt/mmc': str(mmc)}, argv=('driver', '/mnt/mmc/a.mp3'))
+    e.quantum = 10**8  # as in read
+    try:
+        e.until(lambda: e.exited is not None, 20)
+    except RuntimeError as crash:
+        return str(crash)
+    finally:
+        e.out.close()
+    return e.names
+
+
 def main():
     if BUILD is None:
         print(__doc__); return 2
     cs = list(cases())
-    failures = 0
     with tempfile.TemporaryDirectory(prefix='q2-taglib-') as scratch:
         work = pathlib.Path(scratch)
         root = work/'root'
         unpack(BUILD/('stock.squashfs' if STOCK else 'rootfs.squashfs'), root)
         exe = driver(BUILD, root, work)
+        names = mp4_names(exe, root, work)  # demo's threads share the tables: they are full as the library has loaded
+        failures = int(names != MP4_NAMES)
+        if failures: print(f'FAIL MP4 tables: {names} names, want {MP4_NAMES}')
         for name, data, want in cs:
             got = read(exe, root, work, data)
             if got != (want['title'], want['artist'], want['album'], want['cover']):
@@ -358,7 +396,7 @@ def main():
             if got != (want and (*want, '', b'')[:4]):
                 failures += 1
                 print(f'FAIL {name}: read {got}, want {want}')
-    print('stock' if STOCK else 'patched', 'failures', failures, 'of', len(cs))
+    print('stock' if STOCK else 'patched', 'failures', failures, 'of', len(cs) + 1)
     return 1 if failures else 0
 
 
