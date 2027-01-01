@@ -1,6 +1,11 @@
 # Changelog
 
 - **2.1.8**:
+  - **More → Rename** saves long playlist names and names with apostrophes as typed.
+  - Lists and **Cover Flow** show a **%** in a title, artist or file name as written. It could crash the Q2.
+  - Playing a song during **Update Library** no longer mixes up tags between songs or crashes the Q2.
+  - **Update Library** no longer restarts the Q2 on a song with too many tags or a very long Chinese tag.
+  - A damaged **FLAC** or **Ogg** comment or a very long list of genre codes no longer holds up **Update Library**.
   - A damaged **SACD** image, or one with more than 32 tracks, no longer restarts the Q2 when its folder opens or the library updates. The first 32 tracks are listed.
   - An **SACD** image without its list of tracks is reported as unreadable. It crashed the player.
   - A damaged **M4A** song no longer stops the player or fills its memory.
@@ -11,13 +16,16 @@
   - An online song whose server answers with an address the player cannot read is reported as unreadable. It crashed the player.
   - A reply from **Tidal** with an unusually long text or cover name no longer crashes the Q2.
   - Grey album covers no longer use up memory each time one is shown, and are no longer stretched.
+  - A damaged **JPEG** in a theme or on the lock screen could crash the Q2. The Q2 now skips it.
   - Covers from **AirPlay** no longer pile up in the Q2's memory while you listen.
   - A damaged sound packet, or a session of impossible size, no longer stops the **AirPlay** receiver.
   - A request with lists nested very deep no longer crashes the Q2 over **DLNA** or **QPlay**.
   - Long listening over **DLNA** or **QPlay** no longer uses up more and more memory.
   - A request with an incomplete address no longer crashes the Q2 over **DLNA**.
   - A **SyncLink** app can no longer turn the volume past **Max Volume**.
+  - A phone that connects to **SyncLink** over Bluetooth receives only its own replies.
   - A **Bluetooth** device found while the Q2 makes its list of devices no longer crashes it.
+  - **Bluetooth** stays on when a device lists a service twice or has a very long name with Chinese characters or emoji.
   - A damaged sound packet no longer stops **Bluetooth** from receiving audio.
   - A damaged answer from another **Bluetooth** device no longer fills the memory.
   - Losing the connection to **Bluetooth** headphones between two songs no longer leaves them silent until you turn Bluetooth off and on.
