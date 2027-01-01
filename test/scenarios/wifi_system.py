@@ -119,6 +119,17 @@ m=Dlna(); m.poll(1); m.poll(0); m.byte(syms['g_dlnaflag'],0)
 assert not m.poll(1); m.counted()
 assert not m.poll(1) and not m.get(syms['dmr_serverflag']); passed()  # switched off during the join
 
+# SyncLink's volume, through stock's own handler: no louder than Max Volume, whatever maximum the phone's message names.
+for patched in (True,False):
+    for most,level,ours,stock in ((100,30,30,30),(100,40,40,40),(100,100,40,100),(30,31,20,20),(60,80,20,20),(100,1000,20,20),(100,-5,20,251),(200,200,20,200),(1000,300,20,44)):
+        m=Machine(patched=patched); m.mock('device_set_volume','write_int_config','freeCommonDataStruct')
+        m.byte(syms['g_volume'],20); m.byte(syms['g_maxvolume'],40); request=m.alloc(0x20); m.word(request+0xc,most); m.word(request+0x10,level)
+        assert m.call(address=syms['responseSetVolume'],args=(request,0,0,0),gap=0)==1
+        want=ours if patched else stock
+        assert m.u.mem_read(syms['g_volume'],1)[0]==want and [c[1]&255 for c in m.calls if c[0] in ('device_set_volume','write_int_config')]==[want,want],(patched,most,level)
+        assert [c[1] for c in m.calls if c[0]=='freeCommonDataStruct']==[request] and m.u.mem_read(syms['g_volumeseting_flag'],1)==b'\1'
+    passed()
+
 # Boot logo: a card mount (boot, USB storage's end) starts a thread that keeps the card's logo as the
 # splash's /mnt/data copy; the poll toasts its failure. The thread is run here once the poll starts it.
 

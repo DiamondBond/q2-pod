@@ -121,6 +121,8 @@ HOOKS = {
     'window_manager_dispatch_input_event': (0x6849fc, 'ringnav_input', 'input'),
     # SyncLink's (Eddict Player's) play/pause, previous and next pass the Buttons lock (#113)
     'main_loop_post_key_event': (0x6a2b5c, 'ringnav_post_key', 'post_key'),
+    # ... and its volume stops at Max Volume
+    'responseSetVolume': (0x528778, 'ringnav_synclink_volume', 'synclink_volume'),
     # Key Tone: no click while music plays, and none on the buzzer while headphones or Bluetooth listen
     'buzzeer_switch': (0x501df8, 'ringnav_buzzer', 'buzzer'),
     # Artists (PLAYSET ARTISTTYPE) without a saved choice is Album Artist

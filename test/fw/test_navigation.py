@@ -3405,6 +3405,22 @@ def test_a_remote_key_s_release_passes_the_buttons_lock_too(fw, post, guard):
     assert seen == [0, 0, 1]
 
 
+def test_synclink_s_volume_stops_at_max_volume(fw):
+    """responseSetVolume's request: the phone's own maximum, then the level."""
+    fw.var('g_volume', C.c_ubyte).value, fw.var('g_maxvolume', C.c_ubyte).value = 20, 40
+    sent = []
+    fw.mock('stock_synclink_volume_trampoline', lambda request, *_: sent.append(struct.unpack('<2i', C.string_at(request + 0xc, 8))) or 1)
+    volume = fw.fn('ringnav_synclink_volume', C.c_int, C.c_void_p)
+    refused = -1, 0  # a level over its own maximum: stock leaves the volume, and answers
+    for most, level, want in ((100, 0, (100, 0)), (100, 30, (100, 30)), (100, 40, (100, 40)), (40, 40, (40, 40)), (100, 41, (100, 40)), (100, 100, (100, 40)),
+                              (30, 31, (30, 31)), (60, 80, (60, 80)), (100, -1, refused), (-5, -5, refused), (101, 101, refused), (1000, 300, refused),
+                              (2**31 - 1, 2**31 - 1, refused)):
+        assert volume(C.create_string_buffer(struct.pack('<12x2i', most, level))) == 1
+        assert sent.pop() == want, (most, level)
+    fw.var('g_maxvolume', C.c_ubyte).value = 100
+    assert volume(C.create_string_buffer(struct.pack('<12x2i', 100, 100))) == 1 and sent == [(100, 100)]
+
+
 def test_a_dropped_key_never_reaches_stock(fw, guard):
     fw.mock('time_now_ms', lambda *_: 1000)
     fw.fn('ringnav_input', C.c_int, C.c_void_p, C.c_void_p)(None, input_event(DOWN, KEY_RETURN, 1000))
