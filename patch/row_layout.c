@@ -32,6 +32,12 @@ void ringnav_song_unknown(const char *key, char *text, int size) {
     if (geom(G_TEXT_ART)) getFormatString(key, text, size);
 }
 
+/* ROW_TEXT_CALLS: a stock row's title, artist or file name, which stock gave tk_snprintf as the
+ * format: a % in one is only a character. */
+int ringnav_row_text(char *out, unsigned size, const char *text) {
+    return tk_snprintf(out, size, "%s", text ? text : "");
+}
+
 /* Under a set without text-row artwork (Classic's), a row no taller than the pitch is one
  * line: its leading children (artwork, the playing gif; stock's choice box stays) and the text's
  * second line hide, and the title, at the set's centred y, takes their width. Stock re-showing one

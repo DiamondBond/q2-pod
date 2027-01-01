@@ -812,6 +812,12 @@ TABLE_LOAD_CALL = 0x5e0d5c
 FOLDER_NAME = ((0x5367b0, 0x24050200, 0x240601ff),  # a2 = 511
                (0x5367bc, 0x8f99a7c8, 0x8f99b034),  # tk_snprintf -> tk_strncpy
                (0x5367c4, 0x8e260008, 0x8e250008))  # a1 = record->name
+# The other rows gave a song's title, artist or file name to tk_snprintf as its format too: each jalr becomes jal ringnav_row_text
+# (row_layout.c), with the row's buffer, its size and the text where they were. A Tidal list's rows, Baidu's, Search's songs and
+# albums, the album rows, an album's songs, Songs, an artist's albums and songs, the class rows and their songs, Cover Flow's labels
+# and Go to Album.
+ROW_TEXT_CALLS = (0x4949f0, 0x494a24, 0x496800, 0x49d79c, 0x49eae0, 0x4a52b0, 0x4a531c, 0x4a82ec, 0x4a8328, 0x4a8580, 0x4ab50c, 0x4ab550,
+                  0x4ab63c, 0x4aeaf4, 0x4b0060, 0x4b00a8, 0x4b27cc, 0x4b28f0, 0x4b298c, 0x4b29f8, 0x5326f8, 0x53274c, 0x53c01c, 0x53c060, 0x53c14c)
 # mclNextSong's shuffle pick; the payload calls the stock pick, then applies a pending Play next.
 SHUFFLE_CALL = (0x5c43a4, 0x0411e7ca)  # bal mcl_shuffle_pick; its delay slot (a0=1) stays
 # mclLoadPlayList has assigned the queue. Only the separate shuffle pool grows.
@@ -3146,6 +3152,7 @@ def compile_payload(out):  # pragma: no mutate block
         '--undefined=ringnav_transfer_open',
         '--undefined=ringnav_airplay_start',
         *[f'--undefined={name}' for *_, name in WIFI_NAME_CALLS],
+        '--undefined=ringnav_row_text',
         f'--undefined={WIFI_ROW_CALL[2]}',
         *nav,out/'trampoline.o',*extra,'-o',out/'patch.elf')
     run('llvm-objcopy','-O','binary','-R','.data',out/'patch.elf',out/'patch.bin')
@@ -4935,6 +4942,10 @@ def patch_demo(raw_demo, ps, syms, lw):  # pragma: no mutate block
     patch_word(patched, TABLE_LOAD_CALL, 0x0320f809, jal(ps['ringnav_table_load']), "a bound table row's faces")
     for entry in FOLDER_NAME:
         patch_word(patched, *entry, 'folder names are literal text')
+    for site in ROW_TEXT_CALLS:
+        check(any(word(raw_demo, site + d) & 0xfc1fffff in (0x8c060008, 0x8c060010, 0x8c060018) for d in range(-32, 8, 4)),
+              f"row text: expected a record's text as the format at {site:#x}")  # lw a2, 8, 16 or 24(the record)
+        patch_word(patched, site, 0x0320f809, jal(ps['ringnav_row_text']), "a row's text is literal")
     # The GOT loads Q2 Pod writes (FOLDER_NAME's, and tools/ipod.py's two): no stock word beside one names its slot.
     # Each loads its function's slot, or the build stops.
     for load, name in ((FOLDER_NAME[1][2], 'tk_strncpy'), (CLOSE_LOAD, 'navigator_close'), (DUMMY_LOAD, 'dummy_destroy')):
