@@ -7,7 +7,7 @@ import pytest
 
 from test_addon import Ap
 from test_nav_library_pages import PROMPT, Up, call, ui  # noqa: F401 (ui: a fixture)
-from test_scrobble import ACCOUNT, HEADER, INI, LB_ONLY, LOG, Card, Net, Upload, config, line
+from test_scrobble import ACCOUNT, HEADER, INI, LB_ONLY, LOG, Card, Net, Upload, config, give_out, line
 
 SOCK = b'/tmp/q2-vault.sock'
 S_IFSOCK, S_IFLNK = 0o140000, 0o120000
@@ -421,6 +421,20 @@ def test_a_remove_that_fails_leaves_the_file(fw, fail):
     result, card, net, vault = run(fw, FILE)
     card.fail.add(fail)
     assert strip(fw) == 0 and card.files[INI] == FILE and INI + '.tmp' not in card.files
+
+
+def test_a_remove_that_fails_at_any_card_call_leaves_the_old_file_or_the_new_one(fw):
+    answers = set()
+    for nth in range(1, 200):
+        _, card, _, _ = run(fw, FILE)
+        count = give_out(fw, card, nth, once=True)
+        removed = strip(fw)
+        assert not card.open and INI + '.tmp' not in card.files, nth
+        if count[0] < nth:
+            break
+        answers.add((removed, card.files[INI]))
+    assert removed == 1 and card.files[INI] == STRIPPED
+    assert answers == {(0, FILE), (0, STRIPPED), (1, STRIPPED)}  # never said to be done with the logins still there
 
 
 def test_remove_does_not_confirm_the_rewrite_after_a_failed_final_sync(fw):
