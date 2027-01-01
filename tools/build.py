@@ -3243,7 +3243,7 @@ def patch_avrcp(out, daemon):
                      jump(0x3c2a0, 0x3ec4c), 0x8fa7001c)
     obj = out/'btposition.o'
     payload = bytearray()
-    for name, start in [('disconnect', 0), ('subscribe', 0x100), ('tick', 0x500), ('change', 0x900), ('elements', 0xd00), ('items', 0xf00)]:
+    for name, start in [('disconnect', 0), ('subscribe', 0x100), ('tick', 0x500), ('change', 0x900), ('elements', 0xd00), ('items', 0xf00), ('text8', 0x1100)]:
         path = out/(name + '.bin')
         check('.rel.' + name not in run('readelf', '-rW', obj), name + ' needs relocation')
         run('llvm-objcopy', '-O', 'binary', '--only-section=.' + name, obj, path)
@@ -3284,6 +3284,7 @@ def patch_avrcp(out, daemon):
             (0x36b5c, 0x2442ba14, 0),  # addiu $v0, $v0, -0x45ec -> nop
             (0x3e538, 0x8f878548, 0x27872ae0),  # lw $a3, -0x7ab8($gp) -> addiu $a3, $gp, 0x2ae0: GetItemAttributes': items
             (0x3e548, 0x24e7b90c, 0),  # addiu $a3, $a3, -0x46f4 -> nop
+            (0x429d4, 0x8f9993e8, 0x27992ce0),  # lw $t9, -0x6c18($gp) -> addiu $t9, $gp, 0x2ce0: a song's text, copied as UTF-8: text8
             (0x3d474, 0x34440106, 0x34440126),  # capability masks
             (0x3d488, 0x34422106, 0x34422126)]:
         check(struct.unpack_from('<I', data, offset)[0] == old, 'position hook mismatch')

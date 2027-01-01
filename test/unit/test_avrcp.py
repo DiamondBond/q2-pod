@@ -11,10 +11,11 @@ from test_build import BLUETOOTHD_SHA, bluetooth_daemon, mips
 
 LOAD = 0x7700000  # bluetoothd is loaded anywhere
 STOCK = {0x37324: 'play_status', 0x351f0: 'send', 0x38c14: 'register', 0x36f38: 'attributes', 0x3ba14: 'elements', 0x3b90c: 'items'}  # V1.39's own functions
-GOT = {0x13749c: 'timeout_add', 0x137604: 'source_remove', 0x1379d0: 'free', 0x137570: 'list_prepend', 0x1378a0: 'list_free'}
+TEXT8 = 0x141100
+GOT = {0x137808: 'strndup', 0x1379dc: 'utf8_validate', 0x13749c: 'timeout_add', 0x137604: 'source_remove', 0x1379d0: 'free', 0x137570: 'list_prepend', 0x1378a0: 'list_free'}
 ITEM, DISCONNECT, SUBSCRIBE, TICK, CHANGE, ELEMENTS, ITEMS = 0x3bf74, 0x140000, 0x140100, 0x140500, 0x140900, 0x140d00, 0x140f00
 SCRATCH = 0x2000000
-STUBS, SESSION, PLAYER, LINK, CHANNEL, PDU, DONE, STACK = (SCRATCH + 0x400 * i for i in (0, 1, 2, 3, 4, 5, 6, 60))
+STUBS, SESSION, PLAYER, LINK, CHANNEL, PDU, DONE, TEXT, STACK = (SCRATCH + 0x400 * i for i in (0, 1, 2, 3, 4, 5, 6, 8, 60))
 LABEL, POSITION = 7, 32  # a request's transaction; EVENT_PLAYBACK_POS_CHANGED, 5, as a bit
 NONE = 0xffffffff
 STATUS, TRACK, RESET = 1, 2, 5  # change()'s events
@@ -84,6 +85,19 @@ class Receiver:
         self.timers[self.added] = ms
         return self.added
 
+    def strndup(self, value, size, *_):
+        self.u.mem_write(TEXT, bytes(self.u.mem_read(value, size)).split(b'\0')[0] + b'\0')
+        return TEXT
+
+    def utf8_validate(self, text, size, end, *_):
+        """GLib's: whether text is UTF-8, and where the first byte is that isn't."""
+        assert text == TEXT and size == NONE
+        value = bytes(self.u.mem_read(text, 0x800)).split(b'\0')[0]
+        try: good = len(value.decode().encode())
+        except UnicodeDecodeError as bad: good = bad.start
+        self.word(end, text + good)
+        return good == len(value)
+
     def source_remove(self, timer, *_): del self.timers[timer]; return 1
     def free(self, session, *_): self.freed.append((session, dict(self.timers))); return 0
 
@@ -109,6 +123,24 @@ def receiver(daemon):
 
 
 def told(at, label=LABEL): return label, bytes.fromhex('0019583100000505') + struct.pack('>I', at)
+
+
+# A song's text from the other side, for D-Bus
+
+@pytest.mark.parametrize('title', ['Plain', 'Любовь', '花になって', 'Señorita', '봄날', 'Emoji 🎧🎶', ''])
+def test_a_text_cut_anywhere_keeps_every_whole_character(receiver, title):
+    """Whole, it's the same bytes. Cut at any byte it's what was whole before the cut, and always UTF-8."""
+    data = title.encode()
+    for size in range(len(data) + 1):
+        receiver.u.mem_write(PDU, data + b'after')
+        got = bytes(receiver.u.mem_read(receiver.call(TEXT8, PDU, size), 0x100)).split(b'\0')[0]
+        assert got.decode() == data[:size].decode(errors='ignore')
+
+
+@pytest.mark.parametrize('data, kept', [(b'abc\x80def', b'abc'), (b'\xff', b''), (b'a\xc0\xafb', b'a'), (b'a\xed\xa0\x80b', b'a'), (b'Caf\xe9 \x93Hi\x94', b'Caf')])
+def test_a_text_that_is_not_utf_8_ends_before_its_first_bad_byte(receiver, data, kept):
+    receiver.u.mem_write(PDU, data)
+    assert bytes(receiver.u.mem_read(receiver.call(TEXT8, PDU, len(data)), 0x100)).split(b'\0')[0] == kept
 
 
 # The position
