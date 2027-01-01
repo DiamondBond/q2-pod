@@ -106,7 +106,7 @@ int main(int argc, char **argv) {
             *(unsigned *)body->s = have;
             number(FN(0x15279c, int, void *, void *, char *, char *, char *, char *, unsigned *, void **)(0, 0, 0, 0, 0, malloc(add), &add, &transaction));
             number(body->n - have), number(add);
-        } else if (head[0] == 'N') {  // answer_to_connection: a request's first call, which reads its Host, and the lookups made for it
+        } else if (head[0] == 'L') {  // answer_to_connection: a request's first call, which reads its Host, and the lookups made for it
             unsigned none = 0;
             void *transaction = 0;
             *(void **)(base + 0x2b997c) = headers, *(void **)(base + 0x2b9980) = client;
@@ -155,7 +155,7 @@ def cases():
     yield 'body of the most', 'B', struct.pack('<2I', 2047990, 10), ('1', '10', '0')
     yield 'body a byte over', 'B', struct.pack('<2I', 2047990, 11), ('0', '0', '11')
     yield 'body, first part', 'B', struct.pack('<2I', 0, 100), ('1', '100', '0')
-    for host in 'player.example', 'player.example:49152', 'player', '192.0.2.7:49152', '[2001:db8::7]:49152', '': yield f'Host {host!r}', 'N', host.encode(), ('0', '')
+    for host in 'player.example', 'player.example:49152', 'player', '192.0.2.7:49152', '[2001:db8::7]:49152', '': yield f'Host {host!r}', 'L', host.encode(), ('0', '')
     yield 'query', 'Q', b'a=b c', ('1', '1', 'a', 'b c')
     yield 'query, an empty value', 'Q', b'a=', ('1', '1', 'a', '')
     yield 'query, no value', 'Q', b'a', ('1', '0')
