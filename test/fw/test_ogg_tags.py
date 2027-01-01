@@ -111,6 +111,9 @@ def test_vorbis_takes_its_rate_from_its_identification_header(fw):
     ((b'DATE=1999-12-31T10:00', b'YEAR=1998'), (19991231, 0, 1000, 0)),  # a full date with a time after it
     ((b'DATE=2004-13-22',), (2004, 0, 1000, 0)),  # no 13th month: String::toInt's year
     ((b'DATE=2004-3-22',), (2004, 0, 1000, 0)),  # the month not two digits
+    ((b'DATE=2004-00-22',), (2004, 0, 1000, 0)), ((b'DATE=2004-03-00',), (2004, 0, 1000, 0)),  # a month or day not known
+    ((b'DATE=2004-03-32',), (2004, 0, 1000, 0)),  # no 32nd day
+    ((b'DATE=0000-03-22',), (0, 0, 1000, 0)),  # no year: 0, not a date in year 0
 ])
 def test_the_numbers_are_taglib_s_first_values_by_its_precedence(fw, items, want):
     big, t = read(fw, opus(BIG, *items))
