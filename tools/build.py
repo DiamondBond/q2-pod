@@ -3440,6 +3440,8 @@ DLNA_REQUESTS = (
     (0x1538f4, 0x8f99c4bc, 0x00008825),  # lw $t9, -0x3b44($gp)   -> move $s1, $zero
     # npupnp's queryvalues_cb: an argument without a value is skipped
     (0x154324, 0x10800069, 0x10e00069),  # beqz $a0, 0x1544cc -> beqz $a3, 0x1544cc
+    # libmicrohttpd's get_req_headers: with little room left it moved what follows the headers back to the end of the last argument's value, and an argument without one has none
+    (0x1a0444, 0x11600161, 0x10000161),  # beqz $t3, 0x1a09cc -> b 0x1a09cc
     # expat: no document has a DTD, as SOAP's and DIDL-Lite's never do: the keyword DOCTYPE has a byte no XML can hold
     (0x267994, 0x54434f44, 0x54434f01),  # ? -> .word 0x54434f01
     # libupnpp's start of an XML element: one more than 100 deep ends the reading (expat's own state for that, 2), where each held 170 bytes

@@ -2626,7 +2626,7 @@ An AP's Transition Disable makes its network SAE only, with frame protection req
 - Song metadata without an `<item>` is refused, and an item without a `<res>` has no length.
 - Song metadata of 256 KB or more is refused, and an `<item>` over eight levels deep is left out. Items in one another each kept a copy of everything inside them.
 - A QPlay track's field that is missing, or that is no text, is left empty. A number that is missing or out of range is what `strtol` gives.
-- A query argument without a `=` is skipped.
+- A query argument without a `=` is skipped, and what follows the headers stays where it was read. With under 1500 bytes left, stock moved it back over the last argument's value, or to address 0 without one.
 
 `test/dlna_library.py` gives each of these to the built library, with the well-formed ones beside them.
 
