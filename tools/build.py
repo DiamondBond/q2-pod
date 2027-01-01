@@ -3750,19 +3750,19 @@ def patch_ogg_pages(image):
         patch_word(image, at, old, new, 'Ogg: header pages start within the first 16 MB')
 
 def patch_mp4_tables(image):
-    """TagLib's MP4::ItemFactory has two tables of item names that demo's threads share. Its constructor fills them (17 words), which runs as the
-    library loads, so they are complete before any thread starts and only read after that. The calls are in the words patch_lengths left unused
-    at 0xefce4. The two empty tables made before them, 36 bytes each, are not given back."""
+    """Fill MP4::ItemFactory's two name maps as TagLib loads, before the player starts its threads.
+    The constructor builds each map in place at the call that allocated its empty one (13 words).
+    Keeping the calls here preserves the constructor's stack frame and its exception handlers."""
     from ipod import patch_word
-    for at, old, new in ((0xef984, 0x8fb10020, 0), (0xef9a4, 0x03e00008, 0x100000cf),               # nop; b 0xefce4
-                         (0xef9a8, 0x27bd0028, 0x8e220000), (0xefce4, 0x27b60020, 0x8c590018),      # lw v0,0(s1); lw t9,24(v0)
-                         (0xefce8, 0x02a02825, 0x8e240004), (0xefcec, 0xafb70018, 0x0320f809),      # lw a0,4(s1); jalr t9: nameHandlerMap
-                         (0xefcf0, 0x02c02025, 0x02202825), (0xefcf4, 0x8f998bb8, 0x8e220000),      # move a1,s1; lw v0,0(s1)
-                         (0xefcf8, 0x0320f809, 0x8e240004), (0xefcfc, 0xafa0001c, 0x8c590020),      # lw a0,4(s1); lw t9,32(v0)
-                         (0xefd00, 0x8fc20004, 0x24840008), (0xefd04, 0x10400005, 0x0320f809),      # addiu a0,a0,8; jalr t9: namePropertyMap
-                         (0xefd08, 0x8fbc0010, 0x02202825), (0xefd0c, 0x8c420004, 0x8fbf0024),      # move a1,s1; lw ra,36(sp)
-                         (0xefd10, 0x28420002, 0x8fb10020), (0xefd14, 0x10400019, 0x03e00008),      # lw s1,32(sp); jr ra
-                         (0xefd18, 0x8fb90040, 0x27bd0028)):                                        # addiu sp,sp,40
+    # s1 is the factory and s0 its private data. The map builders take their result in a0 and the factory in a1.
+    # Skip the two empty map initializers. The third map at s0 + 16 still uses operator new(36) at 0xef94c.
+    for at, old, new in ((0xef88c, 0x24040024, 0x8e230000), (0xef898, 0xac400000, 0xae220004),  # vtable in v1, private data at 4(s1)
+                         (0xef89c, 0xac400008, 0x02002025), (0xef8a0, 0xac40000c, 0x02202825),  # a0 = s0, a1 = s1
+                         (0xef8a8, 0x8f999654, 0x8c790018), (0xef8b8, 0x24030001, 0x8e230000),  # nameHandlerMap, reload vtable
+                         (0xef8bc, 0x24450010, 0x1000000e), (0xef8c0, 0xac400010, 0x8c790020),  # b 0xef8f8, namePropertyMap
+                         (0xef8f8, 0xae000008, 0x26040008), (0xef900, 0xac430000, 0x02202825),  # a0 = s0 + 8, a1 = s1
+                         (0xef908, 0x24030001, 0x1000000f), (0xef90c, 0x24450010, 0x8f999654),  # b 0xef948, operator new
+                         (0xef950, 0xac430000, 0x24040024)):                                    # a0 = 36
         patch_word(image, at, old, new, 'MP4 item names: filled as the library loads')
 
 def patch_counts(image):

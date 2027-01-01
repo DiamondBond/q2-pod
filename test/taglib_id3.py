@@ -376,7 +376,7 @@ class Tables(Emu):
         return at
 
     def sys_open(self, path, *rest):
-        if self.cstr(path).startswith(b'/mnt/mmc/'):
+        if self.names is None and self.cstr(path).startswith(b'/mnt/mmc/'):
             own = self.r32(self.r32(self.libtag + MP4_FACTORY_GOT) + 4)
             self.names = [self.r32(self.r32(own + 8 * i) + 20) for i in range(2)]
         return super().sys_open(path, *rest)
@@ -395,6 +395,8 @@ def mp4_names(exe, root, work):
         return str(crash)
     finally:
         e.out.close()
+    if e.exited is None: return 'no end'
+    if e.exited: return f'driver exit {e.exited}'
     return e.names
 
 
