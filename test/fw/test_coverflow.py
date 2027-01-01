@@ -14,7 +14,7 @@ import pytest
 import faults
 import host
 import test_playlist_art
-from conftest import O, POD, Card as BaseCard, Config, Deques, Dirent, Externpic, Files, Rows, ask_cover, block, c_enum, claim, fnv1a, high_halves, in_fork, libc, ogg as ogg_file
+from conftest import O, POD, Card as BaseCard, Config, Deques, Dirent, Externpic, Files, Rows, ask_cover, block, c_enum, claim, dir_readdir, fnv1a, high_halves, in_fork, libc, ogg as ogg_file
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CX, TOP, ART, ONE, MISS = 187, 13, 160, 65536, 99
@@ -2715,6 +2715,94 @@ def test_an_airplay_cover_name_reaches_stock_only_as_the_receiver_writes_it(fw):
     for name in taken:
         art(name)
     assert [args[0] for _, args in fw.calls('stock_airplay_art_trampoline')] == taken
+
+
+class AirplayFolder:
+    """/tmp/dirairplay: its files' sizes and times by name. The receiver writes a cover's file, again if it is there, before its name comes."""
+    def __init__(self, fw):
+        self.files, self.time, self.dirs, self.ents = {'now_playing': (0, 0), 'cover-x.jpg': (5, 0), 'other.jpg': (9, 0)}, 0, {}, []
+        self.others, self.there = dict(self.files), True
+        self.stock = []
+        fw.mock('stock_airplay_art_trampoline', lambda name, *_: self.stock.append(name))
+        fw.mock('fw_opendir', lambda path, *_: self.dirs.update({7: sorted(self.files)}) or 7 if self.there and C.string_at(path) == b'/tmp/dirairplay' else 0)
+        fw.mock('fw_readdir', lambda d, *_: dir_readdir(self, d))
+        fw.mock('fw_closedir', lambda d, *_: self.dirs.pop(d) is None)
+        fw.mock('fw_unlink', lambda path, *_: self.files.pop(self.name(path)) and 0)
+        fw.mock('ringnav_statx', self.statx)
+        self.art = fw.fn('ringnav_airplay_art', None, C.c_char_p)
+
+    def name(self, path):
+        folder, _, name = C.string_at(path).decode().rpartition('/')
+        assert folder == '/tmp/dirairplay'
+        return name
+
+    def statx(self, _, path, flags, mask, buf, *__):
+        size, time = self.files.get(self.name(path), (None, 0))
+        if size is None: return -1
+        C.memmove(buf, struct.pack('<28xI8xQ64xQI', 0o100600, size, time // 10, time % 10).ljust(256, b'\0'), 256)  # ten steps a second
+        return 0
+
+    def write(self, *names, size=1000):
+        for name in names:
+            self.time += 1
+            self.files[name] = size, self.time
+
+    def covers(self):
+        assert self.files.items() >= self.others.items() and not self.dirs
+        return self.files.keys() - self.others.keys()
+
+
+def cover_names(n, ext='jpg'):
+    return [f'cover-{i:032x}.{ext}' for i in range(n)]
+
+
+def test_airplay_s_folder_keeps_the_last_two_covers(fw):
+    card = AirplayFolder(fw)
+    (a, b, c), (d,) = cover_names(3), cover_names(1, 'png')
+    for name, left in ((a, {a}), (a, {a}), (b, {a, b}), (a, {a, b}), (b, {a, b}), (c, {b, c}), (c, {b, c}), (d, {c, d}), (a, {d, a})):
+        card.write(name)
+        card.art(name.encode())
+        assert card.covers() == left, name
+    for name in 'cover-x.jpg', '../a.jpg', cover_names(9)[8] + '/..', '':  # not a cover's name: not stock's either
+        card.art(name.encode())
+    assert card.covers() == {d, a} and len(card.stock) == 9
+    card.there = False
+    card.art(b.encode())
+    assert len(card.stock) == 10
+
+
+def test_an_airplay_cover_whose_name_is_on_the_way_stays(fw):
+    card, (a, b, c, d) = AirplayFolder(fw), cover_names(4)
+    card.write(a, b, c)
+    card.art(a.encode())
+    assert card.covers() == {a, b, c}
+    card.write(a)  # back again before c's name is read
+    card.art(b.encode()), card.art(c.encode())
+    assert card.covers() == {a, b, c}
+    card.write(d), card.art(d.encode())  # b's and a's are older now
+    assert card.covers() == {c, d}
+    card.files[a] = card.files[d]  # the clock's step holds more than one
+    card.art(d.encode())
+    assert card.covers() == {a, c, d}
+    card.time = 18
+    card.write(a, b), card.art(a.encode())  # b's is the next second's first
+    assert card.covers() == {a, b, d}
+
+
+def test_airplay_covers_that_are_never_named_do_not_fill_the_memory(fw):
+    card, (a, b, *more) = AirplayFolder(fw), cover_names(202)
+    card.write(*more[:9]), card.write(a), card.art(a.encode())
+    assert card.covers() == {a}
+    card.write(*more, size=1 << 20), card.art(a.encode())
+    assert len(card.covers()) == 1 + 7
+    card.write(b, size=0x7fffffff), card.write(more[0], size=0xfffff000), card.art(a.encode())
+    assert not card.covers() & {b, more[0]}
+    card.write(more[-1], *more[:20], size=1 << 20), card.art(more[-1].encode())  # the one shown stays, wherever the folder lists it
+    assert more[-1] in card.covers() and len(card.covers()) == 2 + 7
+    card.files.pop(more[-1])  # its own file gone: no time to go by, so the room alone counts
+    card.time = 0
+    card.write(*more[:20], size=1 << 20), card.art(more[-1].encode())
+    assert len(card.covers()) == 1 + 7
 
 
 def test_a_cover_task_s_name_stays_in_the_cover_thread_s_buffer(fw):

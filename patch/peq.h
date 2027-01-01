@@ -935,7 +935,8 @@ extern unsigned library_failed; /* library_query.c: failed library reads, as alb
 /* durations.c: cache-only reads for Cover Flow; no file probes on the UI thread. */
 int duration_seconds(void *song);
 const char *duration_text(char *text, unsigned size, void *song);
-void durations_scanned(void);  /* a library scan's end, on its thread */
+void durations_scanned(void);                         /* a library scan's end, on its thread */
+int duration_stat(const char *path, unsigned *stamp); /* size, mtime, its ns; any thread's */
 void favourites_scanned(void); /* playlist_repair.c: the same, My Fav repaired after it */
 void favourites_again(void);   /* its repair, about to be stopped by a write, goes again */
 int thread_lower(int idle);    /* coverflow_loader.c: a worker's nice 19 and its I/O class */

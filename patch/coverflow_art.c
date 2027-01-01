@@ -485,13 +485,45 @@ int ringnav_extern_cover(const char *track, const char *dst, int w, int h) {
  * covers, cover- then 32 lower-case hex digits then .jpg or .png; any other leaves the cover as it
  * was. ponytail: that shape alone; a receiver that names its covers otherwise shows no AirPlay
  * cover until this test follows it. */
+#define AIRPLAY_DIR "/tmp/dirairplay"
+#define AIRPLAY_UNREAD (8u << 20) /* the receiver's most for one request */
+static int airplay_cover(const char *name) {
+    unsigned i = 6; /* past cover- */
+    if (!name || strncmp(name, "cover-", 6)) return 0;
+    while (i < 38 && ((unsigned)(name[i] - '0') < 10 || (unsigned)(name[i] - 'a') < 6)) ++i;
+    return i == 38 && (!strcmp(name + i, ".jpg") || !strcmp(name + i, ".png"));
+}
+/* The receiver writes each cover to a file of its own and removes none, and stock removes them as
+ * AirPlay ends, so a long session filled /tmp, which is memory. Each new cover here clears the
+ * older ones, but for the one before it, which the screen may still be reading. A file written
+ * since has its name on the way and stays, up to AIRPLAY_UNREAD of them. Only names of a cover's
+ * shape go, as the folder is the receiver's and this is root: unlink follows no link. */
 extern void stock_airplay_art_trampoline(const char *name);
 void ringnav_airplay_art(const char *name) {
-    unsigned i = 6; /* past cover- */
-    if (!name || strncmp(name, "cover-", 6)) return;
-    while (i < 38 && ((unsigned)(name[i] - '0') < 10 || (unsigned)(name[i] - 'a') < 6)) ++i;
-    if (i == 38 && (!strcmp(name + i, ".jpg") || !strcmp(name + i, ".png")))
-        stock_airplay_art_trampoline(name);
+    static char kept[2][44] __attribute__((section(".scratch"))); /* this name, the one before */
+    char path[64];
+    unsigned now[3], at[3], unread = 0;
+    if (!airplay_cover(name)) return;
+    stock_airplay_art_trampoline(name);
+    if (strcmp(name, kept[0])) {
+        memcpy(kept[1], kept[0], sizeof kept[0]);
+        memcpy(kept[0], name, strlen(name) + 1);
+    }
+    tk_snprintf(path, sizeof path, AIRPLAY_DIR "/%s", name);
+    int known = duration_stat(path, now);
+    void *d = opendir(AIRPLAY_DIR);
+    for (struct dirent *e; d && (e = readdir(d));) {
+        if (!airplay_cover(e->d_name) || !strcmp(e->d_name, kept[0]) || !strcmp(e->d_name, kept[1]))
+            continue;
+        tk_snprintf(path, sizeof path, AIRPLAY_DIR "/%s", e->d_name);
+        if (duration_stat(path, at) &&
+            (!known || at[1] > now[1] || (at[1] == now[1] && at[2] >= now[2])) &&
+            at[0] < AIRPLAY_UNREAD - unread)
+            unread += (at[0] | 4095) + 1; /* whole pages, so never over */
+        else
+            unlink(path);
+    }
+    if (d) closedir(d);
 }
 
 /* COVER_NAME_CALL: get_ablumcover_info copies the name of a cover task, a folder row's or an
