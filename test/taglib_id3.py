@@ -5,7 +5,7 @@ rootfs.squashfs, whose libraries carry tools/build.py's patch_id3_frames; --stoc
 fail. Each case's text and cover bytes must read as written; the frame orders are the issue's (#685), and an APEv2 tag over 30 MB is none.
 More parts than patch_counts allows aren't read. A length that leads back to bytes already read ends the read (patch_lengths); stock never ends it, or copies the rest again and again. Usage:
 test/taglib_id3.py BUILD_DIR [--stock]"""
-import pathlib, struct, subprocess, sys, tempfile
+import itertools, pathlib, struct, subprocess, sys, tempfile
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]/'tools'))
 from build import FLAGS
 import hci_emu
@@ -154,7 +154,7 @@ def opus(pages):
     text = b'OpusTags' + struct.pack('<3I', 0, 2, 10) + b'TITLE=Song' + struct.pack('<I', 10) + b'ARTIST=Art'
     parts = [(2, b'OpusHead\1\2' + struct.pack('<HIHB', 312, 48000, 0, 0))]  # each page's flags (2 the first, 1 in the middle of a packet) and bytes
     parts += [(i > 0, text if not i else b'') for i in range(pages)]
-    data = b''
+    data = bytearray()
     for i, (flags, part) in enumerate(parts):
         size = len(part) if not i else 65025 - (i == pages)  # the last piece of 254 ends the packet
         laces = b'\xff' * (size // 255) + bytes([size % 255] if size % 255 else [])
@@ -205,9 +205,11 @@ def length_cases():
     yield 'WavPack', 'a.flac', wavpack(24) + wavpack(64, 44100) + ape(), ('Ape song', '')
     yield 'WavPack, a size that wraps to 0', 'a.flac', wavpack(-8) + ape(), ('Ape song', '')
     for n in 30 << 20, (30 << 20) + 2, 65 << 20:  # the first is all that one read may be; a size after the name ends the list
-        info = (b'INFOINAM' + struct.pack('<I', 4) + b'SongJUNK' + b'\xff' * 4).ljust(n, b'\0')
-        body = b'WAVEfmt ' + struct.pack('<IHHIIHH', 16, 1, 2, 44100, 176400, 4, 16) + b'LIST' + struct.pack('<I', n) + info + b'data' + struct.pack('<I', 16) + bytes(16)
-        yield f'WAV, a list of {n} bytes', 'a.wav', b'RIFF' + struct.pack('<I', len(body)) + body, ('Song' if n == 30 << 20 else '', '')
+        info = b'INFOINAM' + struct.pack('<I', 4) + b'SongJUNK' + b'\xff' * 4
+        body = b'WAVEfmt ' + struct.pack('<IHHIIHH', 16, 1, 2, 44100, 176400, 4, 16) + b'LIST' + struct.pack('<I', n)
+        audio = b'data' + struct.pack('<I', 16) + bytes(16)
+        wav = b'RIFF' + struct.pack('<I', len(body) + n + len(audio)) + body
+        yield f'WAV, a list of {n} bytes', 'a.wav', b''.join((wav, info.ljust(n, b'\0'), audio)), ('Song' if n == 30 << 20 else '', '')
     for n in 14, 1:  # a stream header, and one whose size is under its own 3 bytes
         yield f'Musepack, a first packet of {n} bytes', 'a.mpc', b'MPCKSH' + bytes([n]) + bytes(4) + b'\x08\x80\0\x80\0\x33\x10' + b'RG\x0c\1' + bytes(65 << 20) + ape(), ('Ape song', '')
     song, art = (10, b'TITLE=Song'), (10, b'ARTIST=Art')
@@ -332,7 +334,7 @@ def main():
             if got != (title, 'Art', '', b''):
                 failures += 1
                 print(f'FAIL {name}: read {got and got[:3]}, want {(title, "Art", "")}')
-        for name, file, data, want in (*length_cases(), *count_cases()):
+        for name, file, data, want in itertools.chain(length_cases(), count_cases()):
             cs.append(name)
             got = read(exe, root, work, data, name=file)
             if got != (want and (*want, '', b'')):
