@@ -72,7 +72,7 @@ static void hex(const char *s, unsigned n) {
     printf(",");
     for (unsigned i = 0; i < n; i++) printf("%02x", (unsigned char)s[i]);
 }
-static int waits;  // how long a search's answer waits, in ms: 0 when it goes out at once, -1 when there is none
+static long long waits;  // how long a search's answer waits, in ms: 0 when it goes out at once, -1 when there is none
 int rand(void) { return 2147482899; }
 static int later(void *timer, int kind, long long ms) { return waits = ms, 0; }
 static int at_once(void) { return waits = 0; }
@@ -84,7 +84,7 @@ static void text(const char *s) {
 static struct str string(char *p, unsigned n);
 static int now = 1000000;
 int time(int *t) { return t ? *t = now : now; }
-static char *asked[6], granted[64];  // a SUBSCRIBE's headers, and the time the answer gives it
+static char *asked[5], granted[64];  // a SUBSCRIBE's headers, and the time the answer gives it
 static int subscribing(void *connection, int kind, int (*each)(void *, int, char *, char *), void *request) {
     static char *names[] = { "HOST", "NT", "CALLBACK", "TIMEOUT", "SID" };
     if (kind == 1) for (int i = 0; i < 5; i++) if (asked[i]) each(request, kind, names[i], asked[i]);
@@ -115,10 +115,6 @@ static char says[96];  // how many subscriptions the first service has then, and
 static int subscriptions(char *base, char *p) {
     int *before = (int *)p, renew = before[4];
     unsigned device[0x300 / 4] = { 1, (unsigned)none }, *service[2], *list = device + 0x278 / 4;
-    unsigned char address[2][0x84] = { { 1, 0, 0, 0, 2, 0, 0, 0, 192, 0, 2, 7 }, { 1, 0, 0, 0, 2, 0, 0, 0, 255, 255, 255, 0 } };
-    void *addresses[2] = { address[0], address[1] }, *face[0x80 / 4] = { 0 }, *faces[1] = { face };
-    face[0x50 / 4] = addresses, face[0x54 / 4] = face[0x58 / 4] = addresses + 1, face[0x5c / 4] = addresses + 1, face[0x60 / 4] = face[0x64 / 4] = addresses + 2;
-    ((void **)(base + 0x2bef2c))[0] = faces, ((void **)(base + 0x2bef2c))[1] = ((void **)(base + 0x2bef2c))[2] = faces + 1;  // the Q2's own network, 192.0.2.7/24
     *(struct str *)(device + 0x174 / 4) = string("Q2", 2), device[0x284 / 4] = device[0x288 / 4] = -1, list[2] = 2;
     for (int i = 0; i < 2; i++) {  // its services: std::list nodes
         unsigned *node = service[i] = malloc(0x100);
@@ -126,7 +122,7 @@ static int subscriptions(char *base, char *p) {
         for (int k = 0; k < 6; k++) *(struct str *)(node + 2 + 6 * k) = string(i ? "/b" : "/a", 2);
         node[0x98 / 4] = 1, node[0xa0 / 4] = node[0xa4 / 4] = (unsigned)(node + 0xa0 / 4);
     }
-    list[0] = list[1] = (unsigned)service[0], service[0][0] = service[0][1] = (unsigned)service[1], service[1][0] = service[1][1] = (unsigned)list;
+    list[0] = (unsigned)service[0], service[0][0] = (unsigned)service[1], service[1][0] = (unsigned)list;
     list[1] = (unsigned)service[1], service[0][1] = (unsigned)list, service[1][1] = (unsigned)service[0];
     *(void **)(base + 0x2befb4) = device, *(void **)(base + 0x2b997c) = subscribing, *(void **)(base + 0x2b9980) = subscriber, *(void **)(base + 0x2b998c) = answered;
     int refused = 0;
@@ -138,13 +134,12 @@ static int subscriptions(char *base, char *p) {
         now += before[2 * half + 1];
     }
     char *sid = 0, *time = p[20] ? p + 20 : 0;
-    if (renew) {  // the last one made, by the name it was given
+    if (renew == 1) {  // the last one made, by the name it was given
         unsigned *last = (unsigned *)service[0][0xa4 / 4];
         sid = *(char **)((char *)last + 8);
     }
-    int status = subscribe(base, renew == 2 ? "/b" : "/a", time, renew == 1 ? sid : 0);
+    int status = subscribe(base, renew == 2 ? "/b" : "/a", time, sid);
     *(void **)(base + 0x2befb4) = 0;
-    for (int i = 0; i < 3; i++) ((void **)(base + 0x2bef2c))[i] = 0;
     sprintf(says, "%u, %s", service[0][0x9c / 4], refused ? "refused before" : granted);
     return status;
 }
@@ -210,7 +205,8 @@ int main(int argc, char **argv) {
             *(void **)(base + 0x2b9344) = later, *(void **)(base + 0x2b934c) = at_once;
             waits = -1;
             FN(0x192ce0, void, void *, void *)(search, address);
-            number(waits);
+            *(void **)(base + 0x2befb4) = 0;
+            printf(",%lld", waits);
         } else if (head[0] == 'J') {  // cJSON_Parse
             void **item = FN(0xecf44, void **, char *)(p);
             number(item != 0), number(whole() && (!item || linked(item)));
@@ -343,6 +339,7 @@ def cases():
     G = lambda name, first, wait, more, after, time, *want, what=0: (f'subscription, {name}', 'G', struct.pack('<5i', first, wait, more, after, what) + time.encode(), want)
     yield G('the 64th', 63, 0, 0, 0, 'Second-1800', '200', '64, Second-1800')
     yield G('the 65th', 64, 0, 0, 0, 'Second-1800', '500', '64, ')
+    yield G('renew at the limit', 64, 1799, 0, 0, 'Second-7200', '200', '64, Second-1801', what=1)
     yield G('the first of another service', 64, 0, 0, 0, 'Second-1800', '200', '64, Second-1800', what=2)
     yield G('64 whose time is over', 64, 1801, 0, 0, 'Second-1800', '200', '1, Second-1800')
     yield G('32 over, 32 not', 32, 1600, 32, 250, 'Second-1800', '200', '33, Second-1800')
