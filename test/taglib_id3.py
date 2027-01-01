@@ -17,6 +17,10 @@ class Emu(hci_emu.Emu):
         if size > 64 << 20: raise RuntimeError(f'{size >> 20} MB at once')
         super().ensure(at, size)
 
+    def sys_brk(self, at, *rest):  # and so do as many small ones
+        if at - self.__dict__.setdefault('heap', self.brk) > 64 << 20: raise RuntimeError('64 MB in small blocks')
+        return super().sys_brk(at, *rest)
+
 
 ARGS = [a for a in sys.argv[1:] if a != '--stock']
 BUILD = pathlib.Path(ARGS[0]) if ARGS else None
@@ -44,8 +48,9 @@ int main(int argc, char **argv) {
     used();
     void *f = taglib_file_new(argv[1]), *t = f ? taglib_file_tag(f) : 0;
     if (!t) return 3;
-    void *p = taglib_complex_property_get(f, "PICTURE");
+    void **p = taglib_complex_property_get(f, "PICTURE");
     struct pic d = { 0 };
+    while (p && *p && p[1]) p++;  // the last one
     if (p) taglib_picture_from_complex_property(p, &d);
     text(taglib_tag_title(t));
     text(taglib_tag_artist(t));
@@ -170,12 +175,12 @@ def flac(*fields, first=34):
     return b'fLaC' + struct.pack('>I', first) + info + struct.pack('>I', 0x84 << 24 | len(body)) + body
 
 
-def m4a(title, more=b''):
-    """An M4A whose title item holds title, with more atoms before its tags, with a freeform item of a 3-letter name (its name atom is 15 bytes) and an artist."""
+def m4a(title, more=b'', cover=None):
+    """An M4A whose title item holds title, with more atoms before its tags, with a freeform item of a 3-letter name (its name atom is 15 bytes) and an artist, and the data atoms of a cover."""
     box = lambda name, body: struct.pack('>I', len(body) + 8) + name + body
     data = lambda text: box(b'data', struct.pack('>II', 1, 0) + text)
     free = box(b'----', box(b'mean', bytes(4) + b'com.apple.iTunes') + box(b'name', bytes(4) + b'BPM') + data(b'120'))
-    ilst = box(b'ilst', box(b'\xa9nam', title(data)) + free + box(b'\xa9ART', data(b'Art')))
+    ilst = box(b'ilst', (box(b'covr', cover) if cover else b'') + box(b'\xa9nam', title(data)) + free + box(b'\xa9ART', data(b'Art')))
     meta = box(b'meta', bytes(4) + box(b'hdlr', bytes(8) + b'mdirappl' + bytes(9)) + ilst)
     return box(b'ftyp', b'M4A \0\0\0\0M4A mp42isom') + box(b'moov', box(b'mvhd', bytes(100)) + more + box(b'udta', meta)) + box(b'mdat', bytes(16))
 
@@ -256,6 +261,15 @@ def count_cases():
         yield f'{n} Ogg FLAC blocks', 'a.oga', data, ('Song', 'Art') if n == 1024 else None
     for n in 65535, 65536 + 11:  # 11 are m4a's own, seven of them after these
         yield f'{n} MP4 atoms', 'a.m4a', m4a(lambda data: data(b'Song'), (struct.pack('>I', 8) + b'free') * (n - 11)), ('Song', 'Art') if n == 65535 else None
+    wav = lambda *fields: part(b'RIFF', b'WAVE' + part(b'fmt ', struct.pack('<HHIIHH', 1, 2, 44100, 176400, 4, 16)) + part(b'LIST', b'INFO' + b''.join(fields)) + part(b'data', bytes(16)))
+    other = lambda n: [part(b'%04d' % i, b'') for i in range(n)]
+    for n in 4096, 4097:  # the last one has the artist, or the end of the title
+        yield f'{n} fields in a WAV list', 'a.wav', wav(part(b'INAM', b'Song'), *other(n - 2), part(b'IART', b'Art\0')), ('Song', 'Art' if n == 4096 else '')
+        yield f'{n} data atoms in an MP4 item', 'a.m4a', m4a(lambda data: data(b'Song') + data(b'') * (n - 2) + data(b'End')), ('Song' + ', ' * 4095 + 'End' * (n == 4096), 'Art')
+    yield 'a WAV list with a field twice', 'a.wav', wav(part(b'INAM', b'Old\0'), *other(4), part(b'INAM', b'Song'), part(b'IART', b'Art\0')), ('Song', 'Art')
+    picture = lambda body: struct.pack('>I4s2I', 16 + len(body), b'data', 13, 0) + body
+    for n in 2, 4096, 4097:
+        yield f'{n} pictures in an MP4 cover', 'a.m4a', m4a(lambda data: data(b'Song'), cover=picture(b'') * (n - 1) + picture(b'End')), ('Song', 'Art', '', b'End' * (n < 4097))
 
 
 def unpack(image, root):
@@ -337,7 +351,7 @@ def main():
         for name, file, data, want in itertools.chain(length_cases(), count_cases()):
             cs.append(name)
             got = read(exe, root, work, data, name=file)
-            if got != (want and (*want, '', b'')):
+            if got != (want and (*want, '', b'')[:4]):
                 failures += 1
                 print(f'FAIL {name}: read {got}, want {want}')
     print('stock' if STOCK else 'patched', 'failures', failures, 'of', len(cs))

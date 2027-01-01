@@ -2007,8 +2007,8 @@ def test_patch_lengths_changes_only_its_30_words():
     assert raw == expected
 
 
-def test_patch_counts_changes_only_its_38_words():
-    raw = program((1, 0x1000, 0x62000, 0x62000, 0x7d000, 0x7d000, 5, 0x1000), size=0x7e000)
+def test_patch_counts_changes_only_its_52_words():
+    raw = program((1, 0x1000, 0x62000, 0x62000, 0x90000, 0x90000, 5, 0x1000), size=0x91000)
     expected = raw.copy()
     words = {  # loaded address: what is there once the other two have run, ours
         0x62d00: ('8f998868 0320f809 02002025 00000000 8fbc0010', '8e420008 8c420024 8c42000c 2c424000 1040005b'),
@@ -2022,12 +2022,15 @@ def test_patch_counts_changes_only_its_38_words():
         0xdd31c: ('8c420004 28420002 10400079 8f998054', '8e220004 94440006 10000079 24840001'),
         0xdd50c: ('2739d030 0411fec7 26640014', '00042c02 14a0ffe6 a4440006'),
         0xde4f8: ('8c420004 28420002 10400065', '8e020004 a4400006 00000000'),
+        0xc7644: ('8e220004 10400005', '8e230000 8c630014'), 0xc7650: ('8c420004 28420002 10400040', '2c630fff 3c024000 0043800a'),
+        0xefc1c: ('8fc20004 10400005', '2e830fff 3c024000'), 0xefc28: ('8c420004', '0043880a'), 0xefc30: ('10400066', '00000000'),
+        0xf1ee0: ('8fa20024 10400005', '8fa20020 3c034000'), 0xf1eec: ('8c420004 28420002 10400023', '8c42000c 2c420fff 0062f00a'),
     }
     for at, (old, new) in words.items():
         for image, text in (raw, old), (expected, new):
             image[at-0x61000:at-0x61000+len(text.split())*4] = b''.join(int(w, 16).to_bytes(4, 'little') for w in text.split())
     build.patch_counts(raw)
-    assert raw == expected and sum(len(new.split()) for _, new in words.values()) == 38
+    assert raw == expected and sum(len(new.split()) for _, new in words.values()) == 52
 
 
 RANGES = ['#define BOLD_RANGES {0x20,0x7e}', '#define CLASSIC_LIGHT_RANGES {0x20,0x7e,0x2013,0x2014}']
