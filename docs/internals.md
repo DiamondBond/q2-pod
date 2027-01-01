@@ -2656,7 +2656,8 @@ An AP's Transition Disable makes its network SAE only, with frame protection req
 - Each of the four services keeps up to 64 event subscriptions (`0x180a9c`). It drops expired subscriptions before counting them. At the limit a new subscription gets HTTP 500, and a controller can still renew an existing one. Stock had no limit and only removed expired subscriptions when sending an event.
 - A new or renewed subscription lasts at most 1,801 seconds, the library's default when the controller supplies no timeout. The reply gives the actual timeout. Stock let a negative or infinite timeout keep a subscription indefinitely.
 - A request's body ends at 2,048,000 bytes, the size the library is set to but never compared with. The connection is closed.
-- The server still accepts local IPv4 and IPv6 addresses in the `Host` header. A name there, in a request's path, in a search or in a controller's address for its events no longer triggers a DNS lookup. Events need a number: a subscription that gives a name gets HTTP 412.
+- The server accepts local IPv4 and IPv6 addresses in the `Host` header. The shared `parse_hostport` parser skips DNS for that header, request URLs, discovery searches and event callbacks. This keeps a lookup from delaying playback controls.
+- A controller must give a local IP address in its event callback URL. A hostname gets HTTP 412 even if it would resolve to a local address. Playback controls still work without an event subscription.
 - An XML text with a `DOCTYPE` is refused: SOAP, DIDL-Lite and UPnP's events have none. A list of entities could take a thread's whole stack.
 - The text printed for each QPlay track, and for the reply that lists them, is freed. Stock kept every one.
 - Stock could copy past the closing quote of a JSON string with an incomplete Unicode escape. The reader now keeps the text after `\u`. It skips a complete `\u0000` as stock does. It rejects a trailing backslash.

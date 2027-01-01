@@ -22,6 +22,7 @@
   - Covers from **AirPlay** no longer pile up in the Q2's memory while you listen.
   - A damaged sound packet, or a session of impossible size, no longer stops the **AirPlay** receiver.
   - The Q2 now waits less than a second before answering a **DLNA** search, even when the app allows a longer delay.
+  - **DLNA** requests no longer wait for DNS. If you set up a controller by hand, use its local IP address in the event callback URL to keep receiving playback updates.
   - A request with lists nested very deep no longer crashes the Q2 over **DLNA** or **QPlay**.
   - Long listening over **DLNA** or **QPlay** no longer uses up more and more memory.
   - A request with an incomplete address no longer crashes the Q2 over **DLNA**.

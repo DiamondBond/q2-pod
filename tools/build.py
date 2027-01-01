@@ -3501,8 +3501,8 @@ DLNA_REQUESTS = (
     (0x152f3c, 0x3442ffff, 0x34424000),  # ori $v0, $v0, 0xffff -> ori $v0, $v0, 0x4000
     (0x1538f0, 0x8f848034, 0x1000fc80),  # lw $a0, -0x7fcc($gp)   -> b 0x152af4: MHD_NO, which closes the connection
     (0x1538f4, 0x8f99c4bc, 0x00008825),  # lw $t9, -0x3b44($gp)   -> move $s1, $zero
-    # npupnp's parse_hostport, for a request's Host header and path, a search's HOST and the address a controller wants its events at: a name is no
-    # longer looked up. None of them needs its address: a name is refused, or only its text is used
+    # Skip DNS in npupnp's shared parse_hostport for Host, request URLs, searches and event callbacks. Numeric addresses
+    # still parse normally. A callback hostname now gets HTTP 412 even if it would resolve to a local address.
     (0x16a0e8, 0x12a000fe, 0),  # beqz $s5, 0x16a4e4 -> nop: the way to getaddrinfo
     # npupnp's queryvalues_cb: an argument without a value is skipped
     (0x154324, 0x10800069, 0x10e00069),  # beqz $a0, 0x1544cc -> beqz $a3, 0x1544cc
