@@ -3658,7 +3658,7 @@ def patch_genre_codes(image):
         patch_word(image, at, old, new, 'ID3v2 genre: codes in 4,096 characters at most')
 
 def patch_id3_frames(raw):
-    """TagLib's tag readers, nine words. ID3v2, five: a zero-size frame is kept and the tag goes on past it (stock returned at
+    """TagLib's tag readers, ten words. ID3v2, six: a zero-size frame is kept and the tag goes on past it (stock returned at
     the frame's size check, and again at its size-zero check), and the frames inside a chapter aren't read. A v2.2 PIC converted to APIC keeps its payload size
     less 4, so its 10-byte v2.4 header plus that size is the 6-byte header plus payload on disk. APEv2, four: a tag
     over 30 MB is none, the size over which Shanling's TagLib skips an ID3v2 one, as it is read into RAM whole."""
@@ -3677,6 +3677,9 @@ def patch_id3_frames(raw):
     # nothing asks TagLib for a chapter (chapters.c has ffmpeg's): bnez v0 is b.
     patch_word(image, 0x83ff0, 0x1440ffa3, 0x1000ffa3, 'ID3v2 chapter: no frames inside')
     patch_word(image, 0x87550, 0x1440ff70, 0x1000ff70, 'ID3v2 table of contents: no frames inside')
+    # FrameFactory::prepareFrameHeader gave a frame with the encryption flag as an UnknownFrame, under its own name. Shanling's
+    # libtag_c takes the first APIC for a picture frame without asking, so it is one now, of the bytes as they are.
+    patch_word(image, 0x5d4fc, 0x1440000c, 0, 'ID3v2 frame: an encrypted one is of its own kind')
     # APE::Tag::read (0x9d344) goes on when Footer::size(), 32, is under the footer's tagSize, in $v0 here. Now when
     # tagSize - 33 is under 30 MB, unsigned: the call's lw, jalr, delay slot and sltu make room, as 32 is a constant.
     for at, old, new in ((0x9d440, 0x8f998f5c, 0x2442ffdf), (0x9d444, 0x0320f809, 0x3c0301e0),  # addiu v0,v0,-33; lui v1,0x1e0

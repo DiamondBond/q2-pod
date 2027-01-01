@@ -5,7 +5,7 @@ rootfs.squashfs, whose libraries carry tools/build.py's patch_id3_frames; --stoc
 fail. Each case's text and cover bytes must read as written; the frame orders are the issue's (#685), and an APEv2 tag over 30 MB is none.
 More parts than patch_counts allows aren't read. A length that leads back to bytes already read ends the read (patch_lengths); stock never ends it, or copies the rest again and again. Usage:
 test/taglib_id3.py BUILD_DIR [--stock]"""
-import itertools, pathlib, struct, subprocess, sys, tempfile
+import itertools, pathlib, struct, subprocess, sys, tempfile, zlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]/'tools'))
 from build import FLAGS
 import hci_emu
@@ -34,6 +34,7 @@ char *taglib_tag_title(void *), *taglib_tag_artist(void *), *taglib_tag_album(vo
 void *taglib_complex_property_get(void *, const char *);
 struct pic { char *mime, *desc, *type, *data; unsigned size; };
 void taglib_picture_from_complex_property(void *, struct pic *);
+int taglib_album_picture(const char *, const char *, int, int);
 static void hex(const unsigned char *p, unsigned n) {
     for (unsigned i = 0; i < n; i++) printf("%02x", p[i]);
     printf("\n");
@@ -46,6 +47,11 @@ static void text(const char *s) {
 static void used(void) { volatile char a[16384]; for (unsigned i = 0; i < sizeof a; i++) a[i] = 0xa5; }  // a stack as a thread's own work leaves it
 int main(int argc, char **argv) {
     used();
+    if (argc > 2) {  // the cover, as demo asks for it, a JPEG of 1 MB at most or a PNG of 6: 1 for a PNG, 2 for a JPEG, in /tmp/.tmp_picture
+        printf("%d\n", taglib_album_picture(argv[1], "", 1 << 20, 6 << 20));
+        fflush(0);
+        return 0;
+    }
     void *f = taglib_file_new(argv[1]), *t = f ? taglib_file_tag(f) : 0;
     if (!t) return 3;
     void **p = taglib_complex_property_get(f, "PICTURE");
@@ -188,6 +194,32 @@ def m4a(title, more=b'', cover=None):
 SHORT_ATOM = struct.pack('>I', 12) + b'data' + struct.pack('>I', 1)  # a data atom without its last 4 bytes
 
 
+JPG, PNG = b'\xff\xd8\xff\xe0' + IMG, b'\x89PNG\r\n\x1a\n' + IMG
+
+
+def art_cases():
+    """(name, file, bytes, kind and picture) for Shanling's cover reader: a picture with the encryption flag is read as it is, so a scrambled one is none."""
+    def cover(v, flags=0, image=JPG, packed=False, scrambled=False):
+        body = b'\0image/' + (b'png' if image is PNG else b'jpeg') + b'\0\3cover\0' + image
+        if packed: body = struct.pack('>I', len(body)) + zlib.compress(body)
+        if scrambled: body = bytes(b ^ 0x5a for b in body)
+        return b'APIC' + (syncsafe(len(body)) if v == 4 else struct.pack('>I', len(body))) + bytes([0, flags]) + body
+    part = lambda name, body, order='<': name + struct.pack(order + 'I', len(body)) + body + bytes(len(body) & 1)
+    def files(song):
+        yield 'a.mp3', song + AUDIO
+        yield 'a.wav', part(b'RIFF', b'WAVE' + part(b'fmt ', struct.pack('<HHIIHH', 1, 2, 44100, 176400, 4, 16)) + part(b'data', bytes(16)) + part(b'id3 ', song))
+        yield 'a.aiff', part(b'FORM', b'AIFF' + part(b'COMM', struct.pack('>HIHHQ', 2, 4, 16, 0x400e, 0xac44 << 48), '>') + part(b'SSND', bytes(24), '>') + part(b'ID3 ', song, '>'), '>')
+        about = b'fmt ' + struct.pack('<Q6IQ2I', 52, 1, 0, 2, 2, 2822400, 1, 32768, 4096, 0)
+        sound = b'data' + struct.pack('<Q', 12 + 8192) + bytes(8192)
+        at = 28 + len(about) + len(sound)
+        yield 'a.dsf', b'DSD ' + struct.pack('<3Q', 28, at + len(song), at) + about + sound + song
+    for what, v, frame, want in (('a JPEG', 4, cover(4), (2, JPG)), ('a PNG', 3, cover(3, image=PNG), (1, PNG)), ('a compressed one', 3, cover(3, 0x80, packed=True), (2, JPG)),
+                                 ('one marked as encrypted', 4, cover(4, 4), (2, JPG)), ('one marked as encrypted', 3, cover(3, 0x40), (2, JPG)),
+                                 ('an encrypted one', 4, cover(4, 4, scrambled=True), (0, b'')), ('an encrypted one', 3, cover(3, 0x40, scrambled=True), (0, b''))):
+        for file, data in files(tag(v, [text(v, 'TIT2', 'Song'), frame])):
+            yield f'{file}, a cover: {what}, v2.{v}', file, data, want
+
+
 def length_cases():
     """(name, file, bytes, title and artist), with None where the file is refused: a true length of each kind, then one that leads back."""
     prop = chunk(b'PROP', b'SND ' + chunk(b'FS  ', struct.pack('>I', 2822400)))
@@ -294,16 +326,18 @@ def driver(build, root, work):
     return work/'driver'
 
 
-def read(exe, root, work, data, tail=b'', name=None, genre=False):
+def read(exe, root, work, data, tail=b'', name=None, genre=False, art=False):
     """The title, artist, album and cover bytes the driver reads from one file, data before its frame and tail after it,
-    or data alone as name, or its genre alone; None when its output is short, 'no end' when it is still reading after 20 s, or how
+    or data alone as name, or its genre alone, or the kind and bytes of its cover as demo gets them; None when its output is short, 'no end' when it is still reading after 20 s, or how
     it crashed."""
     mmc = work/'mmc'
     mmc.mkdir(exist_ok=True)
     (mmc/(name or 'a.mp3')).write_bytes(data if name else data + AUDIO + tail)
-    log, mem = work/'out.log', work/'meminfo'
+    log, mem, made = work/'out.log', work/'meminfo', work/'tmp/.tmp_picture'
+    made.parent.mkdir(exist_ok=True), made.unlink(missing_ok=True)
     mem.write_text('MemTotal:         118000 kB\nMemFree:           20480 kB\n')  # Shanling's FLAC reader asks for it
-    e = Emu(exe, root, work, log=log, fsmap={'/mnt/mmc': str(mmc), '/proc/meminfo': str(mem)}, argv=('driver', f'/mnt/mmc/{name or "a.mp3"}'),
+    e = Emu(exe, root, work, log=log, fsmap={'/mnt/mmc': str(mmc), '/proc/meminfo': str(mem), '/tmp': str(made.parent)},
+            argv=('driver', f'/mnt/mmc/{name or "a.mp3"}', *['art'] * art),
             env=('LC_ALL=C', 'GLIBC_TUNABLES=glibc.malloc.perturb=90:glibc.malloc.tcache_count=0'))  # no memory is 0 by chance
     e.quantum = 10**8  # one thread: a stop inside a lock left it waiting for itself
     try:
@@ -314,6 +348,7 @@ def read(exe, root, work, data, tail=b'', name=None, genre=False):
         e.out.close()
     if e.exited is None: return 'no end'
     lines = log.read_bytes().decode('utf-8', 'replace').split('\n')
+    if art: return int(lines[0]), made.read_bytes() if made.exists() else b''
     if len(lines) < 6: return None
     try:
         title, artist, album, cover, kind = (bytes.fromhex(x) for x in lines[:5])
@@ -390,6 +425,12 @@ def main():
             if got != (title, 'Art', '', b''):
                 failures += 1
                 print(f'FAIL {name}: read {got and got[:3]}, want {(title, "Art", "")}')
+        for name, file, data, want in art_cases():
+            cs.append(name)
+            got = read(exe, root, work, data, name=file, art=True)
+            if got != want:
+                failures += 1
+                print(f'FAIL {name}: {got if isinstance(got, str) else (got[0], len(got[1]))}, want {(want[0], len(want[1]))}')
         for name, file, data, want in itertools.chain(length_cases(), count_cases()):
             cs.append(name)
             got = read(exe, root, work, data, name=file)
