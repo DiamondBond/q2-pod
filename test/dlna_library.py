@@ -192,20 +192,30 @@ int main(int argc, char **argv) {
         for (unsigned k = 0; k < n;) k += read(fd, p + k, n - k);
         p[n] = 0;
         if (head[0] == 'G') {
-            printf("\n=G,%d", subscriptions(base, p)), text(says), printf(";\n"), fflush(0);
+            looked = 0;
+            int status = subscriptions(base, p);
+            printf("\n=G,%d,%d", status, looked), text(says), printf(";\n"), fflush(0);
             continue;
         }
         struct str s = string(p, n);
         count = live = 0;
         printf("\n=%c", head[0]);
-        if (head[0] == 'S') {  // ssdp_handle_device_request: a search whose MX is the text
-            unsigned device[0x300 / 4] = { 1 }, address[32] = { 2 };
-            char *search[25] = { 0 };
-            search[0x20 / 4] = "\"ssdp:discover\"", search[0x28 / 4] = p, search[0x48 / 4] = "upnp:rootdevice";
+        if (head[0] == 'S' || head[0] == 'W') {
+            unsigned device[0x300 / 4] = { 1 };
             *(void **)(base + 0x2befb4) = device, *(void **)(base + 0x2bef4c) = base;  // the handle of the Q2's own device, and the timer
             *(void **)(base + 0x2b9344) = later, *(void **)(base + 0x2b934c) = at_once;
             waits = -1;
-            FN(0x192ce0, void, void *, void *)(search, address);
+            if (head[0] == 'S') {  // ssdp_handle_device_request: a search whose MX is the text
+                unsigned address[32] = { 2 };
+                char *search[25] = { 0 };
+                search[0x20 / 4] = "\"ssdp:discover\"", search[0x28 / 4] = p, search[0x48 / 4] = "upnp:rootdevice";
+                FN(0x192ce0, void, void *, void *)(search, address);
+            } else {  // a complete search packet, including its HOST
+                char *packet[0x84 / 4] = { (char *)2 }, *job[2] = { 0, (char *)packet };
+                packet[0x80 / 4] = p, looked = 0;
+                FN(0x195100, void, void *)(job);
+                number(looked);
+            }
             *(void **)(base + 0x2befb4) = 0;
             printf(",%lld", waits);
         } else if (head[0] == 'J') {  // cJSON_Parse
@@ -279,11 +289,6 @@ int main(int argc, char **argv) {
             number(bad ? bad : *(unsigned short *)(uri + 0xb4 / 4));  // the address's family, 0 for a name
             text(looked ? "looked up" : "");
             hex(*(char **)(uri + 0x68 / 4), uri[0x6c / 4]);
-        } else if (head[0] == 'W') {  // the reader of a search packet
-            char *packet[0x84 / 4] = { (char *)2 }, *job[2] = { 0, (char *)packet };
-            packet[0x80 / 4] = p, looked = 0;
-            FN(0x195100, void, void *)(job);
-            number(looked);
         } else {  // '0' a song's metadata, '1' an entry of a playlist's
             for (int i = 0; i < 6; i++) out[i][0] = 0;
             number(parseDmrMetaData(head[0] - '0', p, out[0], out[1], out[2], out[3], out[4], out[5]));
@@ -307,11 +312,25 @@ TAGS = ('<dc:title>Lied &amp; Sång 歌</dc:title><upnp:artist>Künstler</upnp:a
 RES = '<res protocolInfo="http-get:*:audio/flac:*" duration="0:03:20">http://192.0.2.1/a.flac</res>'
 
 
-def hosts(stock=False):
-    """The same POST is accepted or refused on both libraries. Only stock asks DNS, even for a name that resolves to the player."""
+def subscription(name, first, wait, more, after, time, status, reply, *, what=0, lookup=0):
+    data = struct.pack('<5i', first, wait, more, after, what) + time.encode()
+    return f'subscription, {name}', 'G', data, (status, str(lookup), reply)
+
+
+def addresses(stock=False):
+    """Only stock asks DNS. A name that resolves locally still gets the same POST refusal, but stock accepts it for events."""
     for host, lookup in (('player.example', 'resolved'), ('player.example:49152', 'resolved'), ('player', 'unknown'), ('', 'unknown'), ('198.51.100.1', '')):
         yield f'Host {host!r}', 'L', host.encode(), ('0', lookup if stock else '')
     for host in '192.0.2.7:49152', '[2001:db8::7]:49152': yield f'Host {host!r}', 'L', host.encode(), ('1', '')
+    for uri, family, host in (('http://player.example:49152/cb', 0, 'player.example:49152'), ('//player.example/evt', 0, 'player.example'),
+                              ('http://192.0.2.7:49152/cb', 2, '192.0.2.7:49152'), ('http://[2001:db8::7]:49152/cb', 10, '[2001:db8::7]:49152'), ('/evt?a=b', 0, '')):
+        resolved = stock and host.startswith('player.example')
+        yield f'address {uri}', 'U', uri.encode(), ('2' if resolved else str(family), 'looked up' if resolved else '', host)
+    for host, lookup, wait in ('player.example:1900', '2', '-1'), ('239.255.255.250:1900', '0', '99'):
+        packet = f'M-SEARCH * HTTP/1.1\r\nHOST: {host}\r\nMAN: "ssdp:discover"\r\nMX: 1\r\nST: upnp:rootdevice\r\n\r\n'
+        yield f'search at {host}', 'W', packet.encode(), (lookup if stock else '0', wait)
+    yield subscription('events at an address', 0, 0, 0, 0, 'Second-1800', '200', '1, Second-1800')
+    yield subscription('events at a name', 0, 0, 0, 0, 'Second-1800', '200' if stock else '412', '1, Second-1800' if stock else '0, ', what=3, lookup=2 if stock else 0)
 
 
 def cases():
@@ -340,12 +359,7 @@ def cases():
     yield 'body of the most', 'B', struct.pack('<2I', 2047990, 10), ('1', '10', '0')
     yield 'body a byte over', 'B', struct.pack('<2I', 2047990, 11), ('0', '0', '11')
     yield 'body, first part', 'B', struct.pack('<2I', 0, 100), ('1', '100', '0')
-    yield from hosts()
-    for uri, family, host in (('http://player.example:49152/cb', 0, 'player.example:49152'), ('//player.example/evt', 0, 'player.example'), ('http://192.0.2.7:49152/cb', 2, '192.0.2.7:49152'),
-                              ('http://[2001:db8::7]:49152/cb', 10, '[2001:db8::7]:49152'), ('/evt?a=b', 0, '')):
-        yield f'address {uri}', 'U', uri.encode(), (str(family), '', host)
-    for host in 'player.example:1900', '239.255.255.250:1900':
-        yield f'search at {host}', 'W', f'M-SEARCH * HTTP/1.1\r\nHOST: {host}\r\nMAN: "ssdp:discover"\r\nMX: 3\r\nST: upnp:rootdevice\r\n\r\n'.encode(), ('0',)
+    yield from addresses()
     yield 'query', 'Q', b'a=b c', ('1', '1', 'a', 'b c')
     yield 'query, an empty value', 'Q', b'a=', ('1', '1', 'a', '')
     yield 'query, no value', 'Q', b'a', ('1', '0')
@@ -356,12 +370,11 @@ def cases():
     yield 'clients at once', 'C', b'', ('64',)
     song = ('Lied & Sång 歌', 'Künstler', 'Album', 'http://192.0.2.1/a.jpg')
     full, bare, none = didl(f'<item id="1">{TAGS}{RES}</item>'), didl(f'<item id="1">{TAGS}</item>'), ('-1', *[''] * 6)
-    G = lambda name, first, wait, more, after, time, *want, what=0: (f'subscription, {name}', 'G', struct.pack('<5i', first, wait, more, after, what) + time.encode(), want)
+    G = subscription
     yield G('the 64th', 63, 0, 0, 0, 'Second-1800', '200', '64, Second-1800')
     yield G('the 65th', 64, 0, 0, 0, 'Second-1800', '500', '64, ')
     yield G('renew at the limit', 64, 1799, 0, 0, 'Second-7200', '200', '64, Second-1801', what=1)
     yield G('the first of another service', 64, 0, 0, 0, 'Second-1800', '200', '64, Second-1800', what=2)
-    yield G('events at a name', 0, 0, 0, 0, 'Second-1800', '412', '0, ', what=3)
     yield G('64 whose time is over', 64, 1801, 0, 0, 'Second-1800', '200', '1, Second-1800')
     yield G('32 over, 32 not', 32, 1600, 32, 250, 'Second-1800', '200', '33, Second-1800')
     yield G('32 not over, 32 over', 32, 0, 32, 400, 'Second-1800', '200', '33, Second-1800')
@@ -443,7 +456,7 @@ def answers(exe, root, work, cs):
 
 def shown(kind, fields):
     """An answer's fields, its text from hex."""
-    numbers = {'J': 2, 'T': 5, 'Q': 2, 'B': 3}.get(kind, 1)
+    numbers = {'J': 2, 'T': 5, 'Q': 2, 'B': 3, 'G': 2, 'W': 2}.get(kind, 1)
     return *fields[:numbers], *[bytes.fromhex(f).decode('utf-8', 'replace') for f in fields[numbers:]]
 
 
@@ -461,7 +474,7 @@ def main():
         else:
             stock = work/'stock'
             unpack(BUILD/'stock.squashfs', stock)
-            groups = [(root, cs), (stock, list(hosts(stock=True)))]
+            groups = [(root, cs), (stock, list(addresses(stock=True)))]
         for image, some in groups:
             got, end = answers(exe, image, work, some)
             for i, (name, kind, _, want) in enumerate(some):
@@ -469,7 +482,7 @@ def main():
                 if have != want:
                     failures += 1
                     print(f'FAIL {image.name} {name}: {have}, want {want}')
-    print('stock' if STOCK else 'patched and stock Host comparison', 'failures', failures, 'of', sum(len(some) for _, some in groups))
+    print('stock' if STOCK else 'patched and stock address comparison', 'failures', failures, 'of', sum(len(some) for _, some in groups))
     return 1 if failures else 0
 
 
