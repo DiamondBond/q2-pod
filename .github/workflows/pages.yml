@@ -1,0 +1,49 @@
+name: Publish Q2 Pod site
+
+on:
+  push:
+    branches: [gh-pages]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Assemble site and preserve original DSE downloads
+        shell: bash
+        run: |
+          mkdir _site
+          git archive HEAD -- . ':(exclude).github' ':(exclude)dse' | tar -x -C _site
+          archive=403012e246d95d168dadd6c960873cf387b00eb4
+          git fetch --no-tags --depth=1 origin "$archive"
+          git archive "$archive" dse/diamond-sound-engine.pdf dse/studio-and-spatial.{pdf,zip} | tar -x -C _site
+          mv _site/src/study-moved.html _site/dse/studio-and-spatial.html
+          cd _site
+          sha256sum -c <<'SUMS'
+          4d2c07392398d23be3e7e57e60bf015e0bd512dabe03d67e3b8964565b782ee4  dse/diamond-sound-engine.pdf
+          cd6f4a77eac1ae5ef1f435ec69640f3fb86b51ac36cee2364afd1119dfde1eab  dse/studio-and-spatial.pdf
+          d7aa068adf022aa95bb1bf97cf647a21cdb77527eeb3304dba793b5d4cae2ee7  dse/studio-and-spatial.zip
+          SUMS
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        id: deployment

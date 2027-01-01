@@ -1,6 +1,6 @@
 # Q2 Pod website
 
-The page at https://diamondbond.github.io/q2-pod/, published from this `gh-pages` branch.
+The page at https://diamondbond.github.io/q2-pod/, published by the Pages workflow on each push to this `gh-pages` branch.
 
 `index.html` is the page. `src/main.js` is the 3D Q2 and the page's script; build it into `app.js` with `npm install && npm run build`.
 
@@ -22,9 +22,11 @@ To refresh the renders, use [test/rooms.py](https://github.com/DiamondBond/q2-po
 
 ## Publications
 
-`publications/index.html` lists the reports and guides. For a new one, add its file to this branch and an `<li>` to the list, newest first.
+`publications/index.html` lists the reports and guides. For a new Q2 guide, add its file to this branch and an `<li>` to the list, newest first.
 
-The [DSE publications](https://diamondbond.github.io/dse/reference/publications/) page lists the Studio and Spatial study and the archived DSE 1.0 paper. Keep the DSE row here linked to the demo, specification and publications. Existing links into `dse/` still serve the original reports.
+The [DSE publications](https://diamondbond.github.io/dse/reference/publications/) page lists the Studio and Spatial study and the archived DSE 1.0 paper. Keep the DSE row here linked to the demo, specification and publications. Edit the reports in [libdse](https://github.com/DiamondBond/libdse/tree/main/docs/publications) and regenerate the DSE reference site.
+
+The [Pages workflow](.github/workflows/pages.yml) builds the old `dse/` paths only in the published site. [The study redirect](src/study-moved.html) carries query parameters and bookmarks to DSE. Direct PDF and ZIP requests still return the original files from [the frozen site revision](https://github.com/DiamondBond/q2-pod/tree/403012e246d95d168dadd6c960873cf387b00eb4/dse). The build checks all three hashes before deploying.
 
 ## Web emulator
 
