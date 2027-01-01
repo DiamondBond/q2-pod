@@ -23,15 +23,15 @@ builtins = {
     "classic-modern": ("Classic Modern", "device/cm-home.png", "device/cm-playing.png"),
 }
 # Editorial picks. A new theme appears automatically, even before it has a caption.
-featured = "core q2-prism q2-midnight vinyl-shelf after cupertino-32 carbon sorbet atelier marquee luminous-var unix dial vinyl-strobe winamp neo cassette classic bunny-bow".split()
+featured = "tape-studio tape-glass core q2-prism q2-midnight vinyl-shelf after cupertino-32 carbon sorbet atelier marquee luminous-var unix dial vinyl-strobe winamp neo cassette classic bunny-bow".split()
 categories = {
     "contemporary": "cupertino cupertino-32 atelier neo q2-midnight q2-prism core".split(),
-    "retro": "walkman zune winamp luna-xp cassette".split(),
+    "retro": "walkman zune winamp luna-xp cassette tape-studio tape-glass".split(),
     "type": "oled terminus paper bunny-bow atelier sorbet marquee carbon".split(),
     "records": "cd-noir dial liquid-disc vinyl-strobe luminous-var vinyl-shelf carbon after monodeck".split(),
 }
 # The first firmware that shows a collection as its screenshots do, when that is after 2.0.8.
-needs = {"vinyl-shelf": "2.1.0"}
+needs = {"vinyl-shelf": "2.1.0", "tape-studio": "2.1.7", "tape-glass": "2.1.7"}
 captions = {
     "minimal": "Fine lettering and a small dot beside the selected row.",
     "modern": "A solid selection bar, coloured icons and square album covers.",
@@ -75,6 +75,25 @@ captions = {
     "zune": "Oversized lowercase lettering on black.",
     "walkman": "Orange accents on black.",
     "cassette": "A cream and brown tape deck.",
+    "tape-studio-night": "Gold reels and a small square cover on a coffee-brown tape.",
+    "tape-studio-studio": "A single reel beside an ivory label with the cover above the track title.",
+    "tape-studio-chrome": "A chrome cassette with a blue stripe and a brushed steel surround.",
+    "tape-studio-sunset": "A pink sunset behind the reels, with palm trees and a neon grid.",
+    "tape-studio-lofi": "A paper mixtape with the cover clipped to the label.",
+    "tape-studio-cyber": "A black shell with turquoise reels and a hanging ID card for the cover.",
+    "tape-studio-herb": "Fern leaves and a postage stamp frame on an olive background.",
+    "tape-studio-walkman": "A sports-yellow tape with black reels and a matching progress bar.",
+    "tape-studio-dmg01": "A pale grey cartridge with a green display and a raspberry play mode button.",
+    "tape-studio-braun": "An off-white deck with a perforated grille and orange details.",
+    "tape-studio-blue": "A cyanotype drawing with fine white lines on a blue grid.",
+    "tape-studio-obi": "A crimson cassette with gold reels, diagonal stripes and a narrow paper band.",
+    "tape-glass": "Smoked charcoal with a cream label over the colours of your album cover.",
+    "tape-glass-light": "The same smoked shell with a light background and dark menu text.",
+    "tape-glass-reeded": "Vertical ribs in the clear shell catch the light around the reels.",
+    "tape-glass-y2k": "Clear acrylic with a rainbow label and the cover on the right.",
+    "tape-glass-skeleton": "A silver frame with cutouts that reveal the tape behind it.",
+    "tape-glass-split": "A frosted left half and a dark translucent right half.",
+    "tape-glass-ceramic": "White ceramic guides below the reels on a clear shell.",
     "luna-xp": "A blue title bar above a white desktop.",
     "winamp": "Bright green text in a midnight blue frame.",
     "luminous-var-black": "Silver lettering on black with a dark record and a fine silver rim.",
@@ -127,7 +146,7 @@ def image(path, side, title):
 
 def cards(key):
     credit, link, bundle = "Q2 Pod", "", False
-    colours = []
+    variant_names = []
     groups = [k for k, items in categories.items() if key in items]
     looks = []
     spins = locked = False
@@ -152,9 +171,9 @@ def cards(key):
             sys.exit(f"Check the level and variants for {key}")
         if bundle:  # its first look is the default variant in dark mode, then the same in light mode
             dark, light = "Dark", "Light"
-            if key == "core":
-                colours = [label for _, label in looks]
-                dark, light = f"{colours[0]} (dark)", f"{colours[0]} (light)"
+            if key in ("core", "tape-glass"):
+                variant_names = [label for _, label in looks]
+                dark, light = f"{variant_names[0]} (dark)", f"{variant_names[0]} (light)"
             looks = [("dark", dark), ("light", light), *looks[1:]]
         url = f"https://github.com/DiamondBond/q2-pod-themes/releases/download/{key}-{version}/{key}.zip"
         if url in releases:
@@ -217,7 +236,8 @@ def cards(key):
             notes.append("This preview shows Q2 Pod 2.1.2. Earlier versions leave out the blur and raised controls.")
         if key == "unix":
             notes.append("For this terminal layout, choose <b>Appearance → Home Screen → Layout → Full</b>.")
-        count = f'{len(colours)} colours' if colours else f'{len(looks)} {"looks" if bundle else "variants"}'
+        unit = "colours" if key == "core" else "variants"
+        count = f'{len(variant_names)} {unit}' if variant_names else f'{len(looks)} {"looks" if bundle else "variants"}'
         tag = f'<span class="variants">{count}</span>' if looks else ""
         if key in builtins:
             tag = '<span class="included">Built-in</span>'
@@ -231,10 +251,14 @@ def cards(key):
                 else:
                     one = f'One {escape(name)} download will include {what}.'
                 one += f' Choose <b>{escape(name)}</b> in <b>Appearance → Theme</b>, then switch in <b>Appearance → {"Light Mode" if bundle else "Variant"}</b>.'
-                if colours:
-                    one += f' For any of the {len(colours)} colours, select <b>Appearance → Variant</b> and confirm <b>Restart</b>. The default is {escape(colours[0])}.'
+                if variant_names:
+                    one += f' For any of the {len(variant_names)} {unit}, select <b>Appearance → Variant</b> and confirm <b>Restart</b>. The default is {escape(variant_names[0])}.'
                 elif bundle and len(looks) > 2:
                     one += f' Choose {" or ".join(f"<b>{escape(label)}</b>" for _, label in looks[2:])} in <b>Appearance → Variant</b>.'
+                if key == "tape-studio":
+                    one += ' Confirm <b>Restart</b> after choosing a tape. Night Espresso is the default. Split Home starts with <b>Full Cover</b> on.'
+                if key == "tape-glass":
+                    one += ' Choose one of seven colours in <b>Appearance → Accent</b>. To fill the right side of Split Home, turn on <b>Appearance → Home Screen → Full Cover</b>.'
                 package = f'<div class="package"><p>{one}</p>{link}</div>'
             elif link:
                 package = f'<div class="package">{link}</div>'
