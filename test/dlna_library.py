@@ -78,6 +78,16 @@ int main(int argc, char **argv) {
     if (base[0] != 0x7f || base[1] != 'E') return 3;
     *(void **)(base + 0x2b8e90) = guarded, *(void **)(base + 0x2b8e94) = kept;
     *(void **)(base + 0x2beed0) = &upnp;  // libupnpp's own object, which demo makes at start: here only its word that it is up
+    // One local interface with both kinds of address. Without an interface even a numeric Host is refused.
+    unsigned iface[26] = { 3 }, *one = iface;
+    void *ips[2], *masks[2], *interfaces[3] = { &one, &one + 1, &one + 1 };
+    FN(0x163aac, void, void *, const char *)(&ips[0], "192.0.2.7");
+    FN(0x163aac, void, void *, const char *)(&ips[1], "2001:db8::7");
+    FN(0x163aac, void, void *, const char *)(&masks[0], "255.255.255.0");
+    FN(0x163aac, void, void *, const char *)(&masks[1], "ffff:ffff:ffff:ffff::");
+    iface[20] = (unsigned)ips, iface[21] = iface[22] = (unsigned)(ips + 2);
+    iface[23] = (unsigned)masks, iface[24] = iface[25] = (unsigned)(masks + 2);
+    *(void **)(base + 0x2b935c) = interfaces;
     while (read(fd, head, 8) == 8) {
         unsigned n = head[1];
         char *p = malloc(n + 1);
@@ -190,7 +200,8 @@ def cases():
     yield 'body of the most', 'B', struct.pack('<2I', 2047990, 10), ('1', '10', '0')
     yield 'body a byte over', 'B', struct.pack('<2I', 2047990, 11), ('0', '0', '11')
     yield 'body, first part', 'B', struct.pack('<2I', 0, 100), ('1', '100', '0')
-    for host in 'player.example', 'player.example:49152', 'player', '192.0.2.7:49152', '[2001:db8::7]:49152', '': yield f'Host {host!r}', 'L', host.encode(), ('0', '')
+    for host in 'player.example', 'player.example:49152', 'player', '', '198.51.100.1': yield f'Host {host!r}', 'L', host.encode(), ('0', '')
+    for host in '192.0.2.7:49152', '[2001:db8::7]:49152': yield f'Host {host!r}', 'L', host.encode(), ('1', '')
     yield 'query', 'Q', b'a=b c', ('1', '1', 'a', 'b c')
     yield 'query, an empty value', 'Q', b'a=', ('1', '1', 'a', '')
     yield 'query, no value', 'Q', b'a', ('1', '0')

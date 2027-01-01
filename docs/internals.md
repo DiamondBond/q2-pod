@@ -2641,10 +2641,10 @@ An AP's Transition Disable makes its network SAE only, with frame protection req
 
 ## DLNA requests
 
-`libdmr.so` answers DLNA and QPlay requests from the network inside demo, so a fault there ends the UI. `patch_dlna` in `tools/build.py` changes 49 instructions and one keyword in the library.
+`libdmr.so` answers DLNA and QPlay requests from the network inside demo, so a fault there ends the UI. `patch_dlna` in `tools/build.py` applies the changes listed in `DLNA_REQUESTS`.
 
 - A request's body ends at 2,048,000 bytes, the size the library is set to but never compared with. The connection is closed.
-- A `Host` header that is a name isn't looked up: the server takes none, and the answer waited for the network's DNS.
+- The server still accepts local IPv4 and IPv6 addresses in the `Host` header. A name no longer triggers a DNS lookup.
 - An XML text with a `DOCTYPE` is refused: SOAP, DIDL-Lite and UPnP's events have none. A list of entities could take a thread's whole stack.
 - The text printed for each QPlay track, and for the reply that lists them, is freed. Stock kept every one.
 - Stock could copy past the closing quote of a JSON string with an incomplete Unicode escape. The reader now keeps the text after `\u`. It skips a complete `\u0000` as stock does. It rejects a trailing backslash.
