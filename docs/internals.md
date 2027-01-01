@@ -2943,6 +2943,8 @@ SyncLink's phone app reaches the Q2 through a server in `libWL.so` (Wi-Fi) or `l
 - A length of 1 MiB or more is refused before memory is taken for it: a request holds names and numbers. Wi-Fi and Bluetooth Classic close the connection, as for a read that fails, and Bluetooth LE drops the message.
 - A lost connection leaves the received messages in their list. Stock emptied it, but each message has an event of its own waiting, which then took one from the empty list. The messages reach demo in order now, the server's own "disconnected" last.
 
+Bluetooth LE sends a reply 180 bytes at a time, as the link has room. A phone that left in the middle of one left behind how much was still to send, and the next phone was sent that much from where the reply had been, its memory already freed. One more word in `libSL.so` (`0x8430`, in `ble_server_run`) sets what is left to 0 as the old reply is freed. The same phone back again asks anew, as it did.
+
 ## Headset controls and volume
 
 **Headset Button Test** intercepts AVRCP key presses in `headset_command` before the repeat filter. The row in Bluetooth Options counts each press and shows the last key name and code. Selecting the row again or destroying it ends the test. If another window covers Bluetooth Options, the next key ends the test and goes through normal dispatch.

@@ -749,14 +749,14 @@ def pressure_filter(module):
 def synclink_messages(raw, make, receive, revents, handle, state):
     """SyncLink's server in its library, its socket stood in for (a Bluetooth LE write is an argument, and revents is 0): what a phone
     sends in pieces of any size comes out as its messages, a length of 1 MiB or more is refused before memory is taken for it, and a
-    connection reset right after a message keeps that one before the server's own last."""
+    connection reset right after a message keeps that one before the server's own last. Over Bluetooth LE, a phone is sent only its own replies."""
     import struct, tempfile
     from mips import HEAP, STUBS, helpers, player, stub_calls
     with tempfile.NamedTemporaryFile() as library:
         library.write(raw), library.flush()
         listing = [line.split() for line in run('readelf', '-AW', library.name).splitlines()]
     imports = {int(s[0], 16): s[-1].split('@')[0] for s in listing if 'UND' in s and re.fullmatch('[0-9a-f]{8}', s[0])}
-    u, left, cut, sizes, write = player(raw), [b''], [0], [0], HEAP + 0x1f00000
+    u, left, cut, sizes, freed, write = player(raw), [b''], [0], [0], [], HEAP + 0x1f00000
     w, r, _, _, _, call = helpers(u)
     def new(size, *_):
         sizes.append(size)
@@ -773,7 +773,8 @@ def synclink_messages(raw, make, receive, revents, handle, state):
         assert n <= 1 << 20, hex(n)
         u.mem_write(p, bytes(u.mem_read(q, n)))
         return p
-    answers = dict(_Znwj=new, _Znaj=new, recv=recv, memset=memset, memcpy=memcpy, _ZNSt8__detail15_List_node_base7_M_hookEPS0_=hook)
+    def free(p, *_): freed.append(p), u.mem_write(p, b'\xee' * 4096)
+    answers = dict(_Znwj=new, _Znaj=new, malloc=new, free=free, recv=recv, memset=memset, memcpy=memcpy, _ZNSt8__detail15_List_node_base7_M_hookEPS0_=hook)
     bound = {STUBS + 8 * i: answers.get(name, lambda *_: 0) for i, name in enumerate(imports.values())}
     for place, stub in zip(imports, bound): w(place, stub)
     stub_calls(u, bound, lambda at, *args: bound[at](*args) or 0)
@@ -809,6 +810,33 @@ def synclink_messages(raw, make, receive, revents, handle, state):
         for size in 0x100000, 0xffffffff: assert serve(message(b'', size), 7) == ([], 0x18), hex(size)
     first, last = serve(message(b''), 64, reset=True)[0]  # the server's own has a kind, 2, after a word that Bluetooth's leaves as it finds it
     assert first == message(b'') and last[4:] == struct.pack('<2I', 2, 0)
+    if revents: return
+    from unicorn.mips_const import UC_MIPS_REG_SP, UC_MIPS_REG_T9
+    # Replies go out 180 bytes at a time (ble_send_event's 0x7718), until the link's queue has 26 pieces; the rest waits for the next event.
+    u.mem_write(0x83c4, raw[0x83c4:0x83cc])
+    sent, queued, replies, take, done = [], [], [], STUBS + 0xff0, STUBS + 0xff8
+    def reply(_, data, size, *rest):
+        body = replies.pop(0) if replies else b''
+        w(data, new(len(body))), w(size, len(body)), u.mem_write(r(data), body)
+    own = {take: reply, done: lambda *_: 0, 0x15a60: lambda *_: queued.pop(0) if queued else 0,  # bt_gatt_write_queue_length
+           0x154f0: lambda _, handle, p, n: sent.append(bytes(u.mem_read(p, n)))}                # bt_gatt_server_send_notification
+    stub_calls(u, own, lambda at, *args: own[at](*args) or 0)
+    def event(*full):
+        sent[:], queued[:] = [], full
+        call(0x7718, 5, 1, HEAP)
+        return b''.join(sent)
+    for finished in True, False:
+        sizes[:] = [0]
+        w(0x38d78, take), w(0x38d74, done)  # get_protobuf_msg, buffer_free_func
+        long, short = bytes(range(250)) * 8, b'next' * 100
+        replies[:] = [long]
+        assert event(0, 26, 26) == long[:900]
+        if finished: assert event() == long[900:]
+        freed[:] = []
+        u.reg_write(UC_MIPS_REG_SP, HEAP + 0x1ff0000), u.reg_write(UC_MIPS_REG_T9, 0x83c4)
+        u.emu_start(0x83c4, 0x8448)  # ble_server_run, for the next phone, up to where it takes its socket
+        replies[:] = [short]
+        assert event() == short and len(freed) == 1, (finished, sent, freed)
 
 def aic_clocks(module):
     """Run the packaged aic_startup and aic_shutdown with the kernel clock calls recorded."""
