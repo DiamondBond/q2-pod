@@ -748,15 +748,18 @@ def pressure_filter(module):
             assert read(dev) is None  # the remote's extra BTN_TOUCH release
             assert u.mem_read(dev+36, 4) == b'XXXX'
 
-def synclink_setting(raw, stock=False):
-    """SyncLink over Bluetooth LE, a phone's setting for replies, which the library keeps: it is written and read back whole and in parts as on
-    stock, and a write may make it longer. A request that starts past the end of what is stored gets error 7, except an empty write."""
-    import struct, tempfile
-    from mips import HEAP, STACK, STUBS, helpers, player, stub_calls
+def synclink_imports(raw):
+    import tempfile
     with tempfile.NamedTemporaryFile() as library:
         library.write(raw), library.flush()
         listing = [line.split() for line in run('readelf', '-AW', library.name).splitlines()]
-    imports = {int(s[0], 16): s[-1].split('@')[0] for s in listing if 'UND' in s and re.fullmatch('[0-9a-f]{8}', s[0])}
+    return {int(s[0], 16): s[-1].split('@')[0] for s in listing if 'UND' in s and re.fullmatch('[0-9a-f]{8}', s[0])}
+
+def synclink_setting(raw, stock=False):
+    """Reads and writes to the Bluetooth LE reply setting work as on stock, including writes that extend it. Starting past
+    the end gives error 7, except for an empty write, which succeeds without changing the setting."""
+    from mips import HEAP, STACK, STUBS, helpers, player, stub_calls
+    imports = synclink_imports(raw)
     u, setting, source, blocks, told, user = player(raw), HEAP, HEAP + 0x800, [HEAP + 0x1000], [], 0x1234
     w, r, _, _, _, call = helpers(u)
     def stored(): return bytes(u.mem_read(r(setting + 0x24), r(setting + 0x20) & 0xffff)) if r(setting + 0x24) else b''
@@ -791,19 +794,20 @@ def synclink_setting(raw, stock=False):
     refused = lambda kept, *at: stock or [(read(n), write(n, b'x')) for n in at] == [((7, 0), (7, kept))] * len(at)
     assert read(0) == (0, 0) and write(5, b'') == (0, b'') and refused(b'', 1, 5, 507, 65535)
     assert write(0, b'\1\0') == (0, b'\1\0') and [read(n) for n in (0, 1, 2)] == [(0, b'\1\0'), (0, b'\0'), (0, 0)] and refused(b'\1\0', 3, 507, 65535)
+    assert write(5, b'') == (0, b'\1\0') and read(0) == (0, b'\1\0')
     assert write(0, b'\2') == (0, b'\2\0') and write(1, b'abc') == (0, b'\2abc')
-    assert write(4, b'd' * 18) == (0, b'\2abc' + b'd' * 18) and write(22, b'e' * 18)[1][-20:] == b'dd' + b'e' * 18
+    extended = b'\2abc' + b'd' * 18
+    assert write(4, b'd' * 18) == (0, extended)
+    assert write(len(extended), b'e' * 18) == (0, extended + b'e' * 18)
+    assert read(len(extended)) == (0, b'e' * 18) and read(len(extended) + 18) == (0, 0)
 
 def synclink_messages(raw, make, receive, revents, handle, state):
     """SyncLink's server in its library, its socket stood in for (a Bluetooth LE write is an argument, and revents is 0): what a phone
     sends in pieces of any size comes out as its messages, a length of 1 MiB or more is refused before memory is taken for it, and a
     connection reset right after a message keeps that one before the server's own last. Over Bluetooth LE, a phone is sent only its own replies."""
-    import struct, tempfile
+    import struct
     from mips import HEAP, STUBS, helpers, player, stub_calls
-    with tempfile.NamedTemporaryFile() as library:
-        library.write(raw), library.flush()
-        listing = [line.split() for line in run('readelf', '-AW', library.name).splitlines()]
-    imports = {int(s[0], 16): s[-1].split('@')[0] for s in listing if 'UND' in s and re.fullmatch('[0-9a-f]{8}', s[0])}
+    imports = synclink_imports(raw)
     u, left, cut, sizes, freed, write = player(raw), [b''], [0], [0], [], HEAP + 0x1f00000
     w, r, _, _, _, call = helpers(u)
     def new(size, *_):
