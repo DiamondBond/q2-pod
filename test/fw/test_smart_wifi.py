@@ -5,6 +5,7 @@ import ctypes as C
 
 import pytest
 
+import faults
 import host
 from conftest import Config, Files, O
 from test_addon import Ap, Pg, card  # each file keeps its own state's mirror
@@ -1012,6 +1013,25 @@ def test_a_qplay_removal_takes_the_tracks_the_queue_has_now(fw, size, start, end
     fw.mock('dmrRenderQplayQueueRemoveRange', lambda a, b, *_: done.append((a, b)))
     fw.fn('ringnav_qplay_remove', None, C.c_int, C.c_int)(start, end)
     assert done == [taken] * (taken is not None)
+
+
+class TestDlnaTexts(faults.NoRoom):
+    @pytest.mark.parametrize('texts', [(b'http://192.0.2.1/a.flac', b'<DIDL-Lite/>'), (None, b'100'), (b'a', None), (None, None)])
+    def test_a_messages_are_freed_once_it_is_queued(self, fw, texts):
+        made = [text and fw.fn('__wrap_strdup', C.c_void_p, C.c_char_p)(text) for text in texts]
+        sent, held = [], faults.held(fw)
+        fw.mock('stock_dmr_message_trampoline', lambda kind, n, *two: sent.append((kind, C.c_int(n).value, *(C.string_at(p) if p else None for p in two[:2]))))
+        fw.fn('ringnav_dmr_message', None, C.c_int, C.c_int, C.c_void_p, C.c_void_p)(9, -1, *made)
+        assert sent == [(9, -1, *texts)] and faults.held(fw) == held - sum(text is not None for text in texts)
+
+    @pytest.mark.parametrize('missing', [(), (0,), (8,), range(9)])
+    def test_a_listed_tracks_are_freed_once_the_list_has_it(self, fw, missing):
+        texts = [None if i in missing else b'text %d' % i for i in range(9)]
+        track = (C.c_void_p * 11)(*(fw.fn('__wrap_strdup', C.c_void_p, C.c_char_p)(text) if text else None for text in texts), 1, 2)
+        put, held = [], faults.held(fw)
+        fw.mock('fw__deque_push_back', lambda at, new, *_: put.append((at, [C.string_at(p) if p else None for p in (C.c_void_p * 9).from_address(new)])))
+        fw.fn('ringnav_dmr_track', None, C.c_void_p, C.c_void_p)(0x1234, track)
+        assert put == [(0x1234, texts)] and faults.held(fw) == held - 9 + len(missing)
 
 
 @pytest.mark.parametrize('page,pressed,held', [('playermore_page', 'top', 1), ('playermore_page', 'home', 0), ('playing_page', 'top', 0)])

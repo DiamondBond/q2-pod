@@ -2202,6 +2202,12 @@ def validate_assets(directory):
         off = fileoff(stock, address)
         assert struct.unpack_from('<2I', stock, off) == (old, 0x8fa4006c)
         assert struct.unpack_from('<2I', demo, off) == (jal(payload_symbols[name]), 0x8fa4006c)
+    # QPlay's listed track (_deque_push_back, jalr $25) is netservice.c's, which frees its texts; a removal makes no copy of the queue's name.
+    from build import QPLAY_NAME, QPLAY_TRACK
+    for address, new in ((QPLAY_TRACK, jal(payload_symbols['ringnav_dmr_track'])), (QPLAY_NAME, 0x10000006)):
+        off = fileoff(stock, address)
+        assert struct.unpack_from('<I', stock, off)[0] == 0x0320f809
+        assert struct.unpack_from('<I', demo, off)[0] == new
     # Standby's and USB storage's unmount of the card (system, jalr $25) is system.c's, which waits for it.
     for address in CARD_UMOUNTS:
         off = fileoff(stock, address)

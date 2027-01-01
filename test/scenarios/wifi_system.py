@@ -19,6 +19,63 @@ m.advance(500); assert m.labels(np)[4]=='Connecting…'
 m.poll(); assert 'fork' not in [c[0] for c in m.calls]
 m.link=1; m.poll(); assert [c[0] for c in m.calls].count('fork')==1; passed()
 
+# The receiver's requests, over a libcstl and heap of our own: a queued message is stock's own copy (0x5c9be4), a listed track nine
+# texts and two numbers. The queue and the list hold what a request made, and nothing else is left of it. Stock left its own texts.
+class DlnaTexts(Machine):
+    COPY,DESTROY=0x5c9be4,0x5c9648; QUEUE,TRACKS,ANSWER=0x11110,0x22220,0x33330
+    def __init__(self,patched,tracks=()):
+        super().__init__(patched); self.live={}; self.queue=[]; self.answer=[]; self.tracks=[self.words(*(self.string(t) if t is not None else 0 for t in x),7,9) for x in tracks]
+        for n in ('_deque_push_back','deque_size','deque_at',*(n+'@GLIBC_2.0' for n in ('strlen','strcpy','memset','sprintf','strstr'))): self.handlers[syms[n]]='dlna:'+n.split('@')[0]
+        for slot,at,n in ((0xa3f74c,0x1000014,'malloc'),(0xa3f8d4,0x1000010,'free')): self.word(slot,at); self.handlers[at]='dlna:'+n
+        self.mock('dlnaRenderAddQPlayList','dlnaRenderClearQueueId','dlnaRenderSetQueueId'); del self.handlers[syms['dmrRenderQplayQueueSize']]
+        for n,at in (('deq_dmrcommandmsg',self.QUEUE),('pdeq_qplaylist',self.TRACKS)): self.word(syms[n],at)
+    def words(self,*w): a=self.alloc(4*len(w)); self.u.mem_write(a,struct.pack(f'<{len(w)}I',*w)); return a
+    def made(self,n): a=self.alloc(n); self.live[a]=n; return a
+    def copied(self,a): text=self.raw(a); ret=self.made(len(text)+1); self.u.mem_write(ret,text+b'\0'); return ret
+    def hook(self,u,address,size,unused):
+        name=self.handlers.get(address,'')
+        if not name.startswith('dlna:'): return super().hook(u,address,size,unused)
+        name=name[5:]; a,b,c,_=(u.reg_read(r) for r in REGS); ret=0
+        if name=='malloc': ret=self.made(a)
+        elif name=='free':
+            if a: u.mem_write(a,b'\xdd'*self.live.pop(a))  # so a copy made too late shows
+        elif name=='strlen': ret=len(self.raw(a))
+        elif name=='strcpy': u.mem_write(a,self.raw(b)+b'\0'); ret=a
+        elif name=='memset': u.mem_write(a,bytes([b&255])*c); ret=a
+        elif name=='sprintf': assert self.text(b)=='%d'; u.mem_write(a,b'%d\0'%signed(c))
+        elif name=='strstr': ret=self.strstr(a,b)
+        elif name=='deque_size': ret={self.TRACKS:len(self.tracks),self.ANSWER:5}[a]
+        elif name=='deque_at': assert a==self.TRACKS; ret=self.tracks[b]
+        elif a==self.QUEUE: at=self.words(0,0,0,0); self.nested(self.COPY,at,b,self.words(0)); self.queue.append(at)
+        else: assert a==self.ANSWER; self.answer.append([self.copied(p) if i<9 and p else p for i,p in enumerate(struct.unpack('<11I',u.mem_read(b,44)))])
+        self.returns(ret,clobber=True)
+    def request(self,name,*args):
+        """What it returned, the message it queued as (kind, number, both texts), and how many texts are left once stock has destroyed that."""
+        ret=signed(self.call(address=syms[name],args=(*(self.string(x) if isinstance(x,str) else x for x in args),0,0,0)[:4],gap=0)); got=[]
+        for at in self.queue:
+            kind,n,*two=(self.get(at+4*i) for i in range(4)); got.append((kind,signed(n),*(self.text(p) if p else None for p in two)))
+            self.call(address=self.DESTROY,args=(at,self.words(0),0,0),gap=0)
+        left=len(self.live); self.queue=[]; self.live={}; return ret,got,left
+
+full=[f'{n} é' for n in 'uris title creator album art id duration protocol link'.split()]; some=[*full[:3],None,None,'id',None,'',None]
+for patched in (True,False):
+    m=DlnaTexts(patched,(full,some,[None]*9)); left=lambda n: 0 if patched else n; uri,meta='http://192.0.2.1/é.flac','<DIDL-Lite>歌</DIDL-Lite>'
+    assert m.request('dmrActionSetPlayURI',uri,meta)[1:]==([(9,0,uri,meta)],left(2)); passed()
+    assert m.request('dmrActionSetPlayURI','qplay://a',meta)[1:]==([],0); passed()
+    assert m.request('dmrActionSetQPlayQueue',m.ANSWER,'queue',2)==(5,[(13,2,None,'queue')],left(1)); passed()
+    assert m.request('dmrActionInsertTracksQPlayQueue','queue',3,m.ANSWER)==(5,[(15,3,None,'queue')],left(1)); passed()
+    assert m.request('dmrActionInsertTracksQPlayQueue','queue',4,m.ANSWER)==(-1,[],0); passed()
+    for start,count,end in ((0,2,2),(1,9,3),(1,-1,3)):
+        assert m.request('dmrActionRemoveQPlayQueue','queue',start,count)==(end-start,[(14,start,None,str(end))],left(2)); passed()
+    assert m.request('dmrActionSetMute',1)[1:]==([(0,1,None,None)],0); passed()
+    m.word(syms['deq_dmrcommandmsg'],0); assert m.request('dmrActionSetPlayURI',uri,meta)[1:]==([],left(2)); passed()
+    m.call(address=syms['dmrActionGetTracksInfoQPlayQueue'],args=(0,3,m.ANSWER,0),gap=0)
+    assert [[m.text(p) if p else None for p in t[:9]]+t[9:] for t in m.answer]==[[*full,7,9],[*some,7,9],[*[None]*9,7,9]]
+    for t in m.answer:
+        for p in t[:9]:
+            if p: del m.live[p]
+    assert len(m.live)==left(sum(t is not None for t in full+some)); passed()
+
 # Run stock's DLNA scheduler and service wrappers, stopping at the renderer library.
 class Dlna(SmartMixin,MsgMachine):
     def __init__(self):
