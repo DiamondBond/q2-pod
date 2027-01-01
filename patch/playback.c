@@ -2093,6 +2093,7 @@ void playback_pick_end(void) {
     previous = leaving;
     leaving = 0;
 }
+static int keep_draw(unsigned at, unsigned x, unsigned n);
 static void restore_shuffle(unsigned *map, unsigned n) {
     if (!previous->heard.n) return;
     void *pool = P(MCL_POOL, 0);
@@ -2124,11 +2125,14 @@ static void restore_shuffle(unsigned *map, unsigned n) {
     heard_step();
     back_at = M(MCL_POS);
     back_to = heard.ahead ? (int)heard.idx[heard.n] + 1 : 0;
-    /* A draw already shown in View Queue goes before any new draw. A walk back has its own
-     * return track, unless the listener chose Play Next. */
-    unsigned next = (unsigned)previous->held;
-    if ((!heard.ahead || previous->forced >= 0) && next < n && map[next] != ~0u)
+    /* Keep a draw shown in View Queue for this song. Only an explicit Play Next goes before
+     * the return from Previous, including a Previous pressed after the restore. */
+    unsigned next = (unsigned)previous->held, at = (unsigned)back_at;
+    if (next >= n || map[next] == ~0u) return;
+    if (previous->forced >= 0)
         queue_force((int)map[next]);
+    else if (!old->ahead && at < heard.size && at != map[next])
+        keep_draw(at, map[next], heard.size);
 }
 void playback_save(void) {
     /* Without advanced play a local queue (folder or library, as Play Next grows) is kept plain,
@@ -2619,6 +2623,11 @@ static int peek_holds(unsigned at) {
     return peek.now && peek.at == at && peek.size == n && peek.loads == playback_loads && at < n &&
            peek.index < n && deque_at(q, at) == peek.now && deque_at(q, peek.index) == peek.next;
 }
+static int keep_draw(unsigned at, unsigned x, unsigned n) {
+    peek.at = at, peek.index = x, peek.size = n, peek.loads = playback_loads;
+    peek.now = deque_at(queue(), at), peek.next = deque_at(queue(), x);
+    return (int)x;
+}
 static int shuffle_peek(unsigned at) {
     if (peek_holds(at)) return (int)peek.index;
     void *pool = P(MCL_POOL, 0);
@@ -2626,11 +2635,7 @@ static int shuffle_peek(unsigned at) {
     peek.now = 0;
     for (int tries = 0; k >= 2 && tries < 8; ++tries) {
         unsigned x = *(unsigned *)deque_at(pool, rand_below(k));
-        if (x != at && x < n) {
-            peek.at = at, peek.index = x, peek.size = n, peek.loads = playback_loads;
-            peek.now = deque_at(queue(), at), peek.next = deque_at(queue(), x);
-            return (int)x;
-        }
+        if (x != at && x < n) return keep_draw(at, x, n);
     }
     return -2;
 }

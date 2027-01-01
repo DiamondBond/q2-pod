@@ -1429,6 +1429,27 @@ def test_restore_the_shuffle_buttons_history_pool_and_held_draw(q2, previous):
     assert q.opened[-1] == here
 
 
+@pytest.mark.parametrize('forced', [False, True], ids=['a draw', 'Play Next'])
+def test_only_play_next_takes_precedence_over_previous_after_restoring_shuffle(q2, forced):
+    q = q2(*music_card())
+    shuffled(q, 0, 1, 2)
+    if forced:
+        q.fw.fn('queue_force', None, C.c_int)(6)
+    held = q.fw.fn('playback_held', C.c_int)()
+    assert held >= 0
+    q.albums()
+    q.open_album('Second', 'Beta')
+    q.pick('Rise')
+    q.hold_playing(QA['RESTORE_QUEUE'])
+    q.previous_key()
+    assert q.mcl.pos == 1
+    q.next_key()
+    if not forced:
+        assert q.mcl.pos == 2
+        q.next_key()
+    assert q.mcl.pos == held
+
+
 @pytest.mark.parametrize('gone', [False, True], ids=['all there', 'two gone'])
 def test_restore_brings_back_what_the_shuffle_button_played(q2, gone):
     """Previous goes back through the songs heard before the other list, and Next retraces them. A song gone from the card

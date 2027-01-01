@@ -31,6 +31,7 @@
   - Losing the connection to **Bluetooth** headphones between two songs no longer leaves them silent until you turn Bluetooth off and on.
   - With **Shuffle** or **Repeat** set in the hold menu, delete the queue's last song while it plays and **Previous** goes to the song before, instead of starting the same one again.
   - After **Restore Previous Queue**, **Shuffle** leaves missing songs out of the count. If you played the same song on both sides of a missing one, **Previous** and **Next** visit it once.
+  - After restoring a shuffled queue, **Next** retraces **Previous** unless you chose a song with **Play Next**.
   - With **Blur** on, the background stays visible behind the cover as it flips from **Cover Flow** into Now Playing.
   - With **Shuffle** on, **Previous** still goes back through the songs you played after a card app removes one from the queue, or after you delete the song playing. The rest of the queue still plays, each song once.
 - **2.1.7**:
