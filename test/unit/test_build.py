@@ -1909,6 +1909,18 @@ def test_patch_m4b_cover_names_itself_in_a_mapping_error(monkeypatch):
         build.patch_m4b_cover(bytes(raw))
 
 
+def test_patch_dff_chunks_changes_only_its_30_words():
+    raw = program((1, 0x1000, 0x101000, 0x101000, 0x2000, 0x2000, 5, 0x1000), size=0x3000)
+    expected = raw.copy()
+    stock = '28420020 144000{1} 8fbc0020 8f998ed0 02402825 0320f809 02602025 80420000 2403007f 104300{3}'
+    ours = '2442ffe0 2c42005f 104000{2} 8fbc0020 8e020008 8c4300{0} 8c4200{4} 00431023 00021442 144000{3}'
+    for at, *own in (0x10150c, '1c', '77', '76', '6f', '20'), (0x1020fc, '28', '75', '74', '6d', '2c'), (0x1026c8, '34', '75', '74', '6d', '38'):
+        for image, words in (raw, stock), (expected, ours):
+            struct.pack_into('<10I', image, at - 0x100000, *(int(w, 16) for w in words.format(*own).split()))
+    build.patch_dff_chunks(raw)
+    assert raw == expected
+
+
 def test_the_dlna_library_is_the_known_one_and_only_its_words_change(monkeypatch):
     raw = program((1, 0, 0, 0, 0x268000, 0x268000, 5, 0x1000), size=0x268000)
     expected = raw.copy()
@@ -1933,6 +1945,7 @@ def test_the_bluetooth_library_is_the_known_one_and_only_its_device_list_changes
 
 def test_patch_id3_frames_changes_only_the_two_empty_frame_checks_the_pic_size_the_chapters_and_the_ape_tag_s(monkeypatch):
     raw = program((1, 0x1000, 0x50000, 0x50000, 0x4f000, 0x4f000, 5, 0x1000), size=0x50000)
+    monkeypatch.setattr(build, 'patch_dff_chunks', lambda image: None)  # the test of its own
     # The nine instructions in the file, at a different offset from their loaded addresses.
     words = [(0xe2a0, 0x0040b825, 0x24570001), (0x13d0c, 0x1040005c, 0), (0x215d4, 0x00402825, 0x2445fffc),
              (0x34ff0, 0x1440ffa3, 0x1000ffa3), (0x38550, 0x1440ff70, 0x1000ff70),

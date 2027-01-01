@@ -475,7 +475,7 @@ An APEv2 tag, at the end of an MP3, APE, WavPack or Musepack file, is read into 
 
 **Lengths that lead back.** Four more of TagLib's readers took a length that sent them back over bytes they had read (`patch_lengths`, 30 words with the FLAC one below). They ended, if at all, with demo out of memory, and again at every Update Library until the file went:
 
-- DSDIFF: a chunk's 64-bit size was checked by adding it to the position, so a negative one passed. It is now past any end, and the file is refused as one cut short is.
+- DSDIFF: a chunk's 64-bit size was checked by adding it to the position, so a negative one passed. It is now past any end, and the file is refused as one cut short is. A file has 4,096 chunks at most, and as many in its `PROP` and in its `DIIN` (`patch_dff_chunks`, 30 more words), or it is refused too: a real one has some tens, and TagLib keeps some hundred bytes for each, the smallest of which has 12 in the file.
 - WavPack: a block with no samples skipped the check of its size, and one that wraps to 0 was read for ever. The size is checked first.
 - FLAC, Ogg Vorbis and Opus comments: a field's length was added to a 32-bit position and could wrap it. The field just cut out must be as long as it says, or it is the last. A comment of 5 to 7 bytes passed the check of its count of fields, up to a billion of them: it has none now (`patch_field_count`).
 - MP4: a `data` atom under its own 16 bytes read as all that follows it in the item. It reads as an empty value.
