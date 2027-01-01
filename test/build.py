@@ -1157,8 +1157,9 @@ def airplay_frames(stock, program):
     import struct
     from mips import HEAP, helpers
     size, room = 352, 64
-    def decode(image, packet):
-        """The frame, what its size is given as, and whether anything around the decoder's buffers was written."""
+    def decode(image, packet, rice=(40, 10, 14)):
+        """The frame, what its size is given as, and whether nothing around the decoder's buffers was written and its place is in the
+        packet. rice: the session's history multiplier, first history and limit for a coded number's bits."""
         blocks = []
         def malloc(n, *_):
             blocks.append(((blocks[-1][0]+blocks[-1][1]+2*room+7)//8*8 if blocks else HEAP+room, n))
@@ -1166,16 +1167,17 @@ def airplay_frames(stock, program):
         def calloc(n, each, *_):
             u.mem_write(malloc(n*each), bytes(n*each))
             return blocks[-1][0]
-        u, _, _ = airplay_machine(image, {-0x7c44: malloc, -0x7c1c: calloc})
+        u, _, _ = airplay_machine(image, {-0x7c44: malloc, -0x7c1c: calloc, -0x7d64: lambda to, value, n, *_: u.mem_write(to, bytes([value])*min(n, 0x10000)) or to,
+                                          -0x7c38: lambda to, text, n, *_: u.mem_write(to, bytes(u.mem_read(text, n))) or to})
         w, r, _, _, _, call = helpers(u)
         u.mem_write(HEAP, b'\xa5'*0x10000)
         alac = call(0x40c114, 16, 2)
-        w(alac+0x2c, size), u.mem_write(alac+0x31, b'\x10')  # as player_play sets them
+        w(alac+0x2c, size), u.mem_write(alac+0x31, bytes([16, *rice]))  # as player_play sets them
         call(0x40ae38, alac)
         out, sent, length = malloc(4*size), malloc(len(packet)+8), malloc(4)
         u.mem_write(sent, packet.ljust(len(packet)+8, b'\0'))
         call(0x40af7c, alac, sent, out, length)
-        clean = all(bytes(u.mem_read(at, room)) == b'\xa5'*room for p, n in blocks for at in (p-room, p+n))
+        clean = all(bytes(u.mem_read(at, room)) == b'\xa5'*room for p, n in blocks for at in (p-room, p+n)) and sent <= r(alac) <= sent+len(packet)+1
         return bytes(u.mem_read(out, 4*size)), r(length), clean
     def packet(channels, count=None, sent=size):
         """An uncompressed packet of a sound that climbs, with its own number of samples or without."""
@@ -1193,6 +1195,36 @@ def airplay_frames(stock, program):
             assert decode(program, packet(channels, count, count)) == (full[:4*count].ljust(4*size, b'\0'), 4*size, True)
         for count in size+1, 2*size, 4096:
             assert decode(program, packet(channels, count, count)) == (bytes(4*size), 4*size, True), count
+    def packed(channels, *sounds, rice=(40, 10, 14), modifier=4, longer=None):
+        """A compressed packet of each channel's samples, every number coded whole, with no prediction. longer: the last run of zeros says this many."""
+        multiplier, history, _ = rice
+        bits = f'{channels-1:03b}' + '0'*16 + '0' + '00' + '0' + '0'*16 + ('0'*8 + f'{modifier:03b}' + '0'*5)*channels
+        for sound in sounds:
+            level, at, after = history, 0, 0
+            while at < size:
+                number = 2*sound[at] if sound[at] >= 0 else -2*sound[at]-1
+                bits += '1'*9 + f'{number-after:0{15+channels}b}'
+                level = level + number*(multiplier*modifier//4) - (((level*(multiplier*modifier//4)+2**31) % 2**32 - 2**31) >> 9)
+                level, at, after = level % 2**32, at+1, 0
+                if level < 128 and at < size:
+                    zeros = next((i for i in range(at, size) if sound[i]), size)-at
+                    bits += '1'*9 + f'{longer if longer and at+zeros == size else zeros:016b}'
+                    level, at, after = 0, at+zeros, 1
+        return int(bits.ljust(-len(bits) % 8 + len(bits), '0'), 2).to_bytes((len(bits)+7)//8, 'big')
+    climb, rests, quiet = [i*7-1000 for i in range(size)], [0]*5 + [300, -300] + [0]*200 + [9] + [0]*(size-208), [0]*size
+    ends = [500]*20 + [0]*(size-20)
+    def frame(left, right=None): return b''.join(struct.pack('<2h', a, b) for a, b in zip(left, right or quiet))
+    for sound in climb, rests, quiet, ends:
+        assert decode(program, packed(1, sound)) == (frame(sound), 4*size, True)
+        assert decode(stock, packed(1, sound))[0][::4] == frame(sound)[::4]
+        assert decode(program, packed(2, sound, climb)) == decode(stock, packed(2, sound, climb)) == (frame(sound, climb), 4*size, True)
+    for longer in size, 1000, 0xffff:  # a run past the frame's end
+        assert decode(program, packed(1, ends, longer=longer)) == (frame(ends), 4*size, True), longer
+        assert decode(program, packed(2, ends, rests, longer=longer)) == (frame(ends, rests), 4*size, True), longer
+        assert not decode(stock, packed(1, ends, longer=longer))[2], longer
+    loud = [32767 - i % 3 for i in range(size)]  # and a session whose numbers take the history below 0
+    assert decode(program, packed(1, loud, rice=(255, 10, 14), modifier=7), (255, 10, 14)) == (frame(loud), 4*size, True)
+    assert decode(stock, packed(1, loud, rice=(255, 10, 14), modifier=7), (255, 10, 14)) != (frame(loud), 4*size, True)
 
 def dac_loader(stock, installed):
     """Run S11's codec script with insmod reporting the module and its arguments."""
@@ -1240,12 +1272,12 @@ def airplay_setup(stock, program):
             -0x7cac: lambda p, c, *_: p+cstr(p).index(bytes([c])), -0x7d84: lambda *_: 0, -0x7d6c: lambda *_: 7, -0x7d80: lambda *_: 0,
             -0x7cc0: lambda *_: 0, 0x404ae4: lambda *_: 0, 0x407b90: lambda *_: 0, **more})  # 0x404ae4 takes the player
         return u, reg, run
-    def setup(image, bits, rate, transport):
+    def setup(image, bits, rate, transport, samples=352):
         """The answer's code and the ports the session is given."""
         calls = []
         u, _, _ = machine(image, {0x40857c: lambda *a: calls.append(a[1:]) or 6000, 0x40a008: lambda *a: calls.append(a[0]) or 0, 0x4049bc: lambda *_: 0})
         w, r, _, _, _, call = helpers(u)
-        w(conn+0x28, 352, 0, bits), w(conn+0x50, rate)
+        w(conn+0x28, samples, 0, bits), w(conn+0x50, rate)
         w(answer+0x9c, 400)  # the request loop sets this before dispatch at 0x4058ec
         w(request, 2, text, text+16), w(request+0x44, text+32, text+48)
         for at, value in (0, b'CSeq'), (16, b'Transport'), (32, b'3'), (48, transport):
@@ -1259,6 +1291,9 @@ def airplay_setup(stock, program):
     assert good[0] == 200 and good[1][0][:2] == (6001, 6002) and good[1][1:] == [conn+4]
     for bits, rate in (0, 0), (24, 44100), (16, 48000), (16, 0), (0, 44100):
         assert setup(program, bits, rate, usual) == (400, [])
+    for samples in 0, 1, 31, 32, 352, 512, 513, 4096, 0x40000000, 0xffffffff:
+        assert setup(stock, 16, 44100, usual, samples) == good
+        assert setup(program, 16, 44100, usual, samples) == (good if 32 <= samples <= 512 else (400, [])), samples
     def numbers(image, line):
         u, reg, run = machine(image, {})
         u.mem_write(text, line + b'\0'), word(u, conn, text)
