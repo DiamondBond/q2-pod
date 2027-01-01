@@ -50,7 +50,13 @@ WEB_REPLIES = ((0x4c0bb8, 0x2406000a, 0x10400056),  # addiu $a2, $zero, 0xa -> b
                (0x4c2a38, 0x24c6ee70, 0x02001025),  # addiu $a2, $a2, -0x1190 -> move $v0, $s0
                (0x4c2a3c, 0x0c11197b, 0x1000fff6),  # jal 0x4465ec -> b 0x4c2a18
                (0x4c2a40, 0x2404001f, 0xae200018),  # addiu $a0, $zero, 0x1f -> sw $zero, 0x18($s1)
-               (0x5034fc, 0x0c1bc8a7, 0x046000dd))  # jal 0x6f229c -> bltz $v1, 0x503874: FFmpeg's reader (https): a chunk of a size under 0 ends the data (CVE-2016-10190)
+               (0x5034fc, 0x0c1bc8a7, 0x046000dd),  # jal 0x6f229c -> bltz $v1, 0x503874: FFmpeg's reader (https): a chunk of a size under 0 ends the data (CVE-2016-10190)
+               (0x826ec4, 0x10430047, 0x1043006a),  # beq $v0, $v1, 0x826fe4 -> 0x827070: d2i_ECPKParameters, a key has a curve with a name; one written out is no key
+               (0x781c4c, 0x30640002, 0x2442fc00),  # andi $a0, $v1, 2 -> addiu $v0, $v0, -1024: ssl3_check_cert_and_algorithm, a Diffie-Hellman prime of 1,024
+               (0x781c50, 0x10800009, 0x2c422311),  # beqz $a0, 0x781c78 -> sltiu $v0, $v0, 8977: to 10,000 bits, where stock had another least for the export ciphers,
+               (0x781c58, 0x28420200, 0x1440ff6b),  # slti $v0, $v0, 512 -> bnez $v0, 0x781a08: which it never offers
+               (0x781c5c, 0x1040ff98, 0),           # beqz $v0, 0x781ac0 -> nop
+               (0x7f5e2c, 0x10620008, 0))           # beq $v1, $v0, 0x7f5e50 -> nop: DIST_POINT_set_dpname, no copy of the issuer's name for each revocation list
 # HTTP's response recv and the single-socket select for later bytes. Wrap the retry
 # loop's load of mpctx->stop_play too, so a skip needn't wait out five reconnects.
 STREAM_HOOKS = ((0x4c2570, jal(0xadd130), 'hci_stream_header'),
