@@ -1932,6 +1932,7 @@ def test_patch_id3_frames_changes_only_the_two_empty_frame_checks_the_pic_size_t
     for offset, old, new in words:
         struct.pack_into('<I', raw, offset, old)
         struct.pack_into('<I', expected, offset, new)
+    monkeypatch.setattr(build, 'patch_genre_codes', lambda image: None)  # the test of its own
     with pytest.raises(ValueError, match='^Unexpected TagLib library$'):
         build.patch_id3_frames(bytes(raw))
     monkeypatch.setattr(build, 'TAGLIB_SHA', build.sha(raw))
@@ -1999,6 +2000,17 @@ def test_patch_counts_changes_only_its_38_words():
 
 
 RANGES = ['#define BOLD_RANGES {0x20,0x7e}', '#define CLASSIC_LIGHT_RANGES {0x20,0x7e,0x2013,0x2014}']
+
+
+def test_patch_genre_codes_changes_only_its_7_words():
+    raw = program((1, 0x1000, 0x5c000, 0x5c000, 0x1000, 0x1000, 5, 0x1000), size=0x2000)
+    expected = raw.copy()
+    stock = '8f99859c 0320f809 02002025 1840ffe6 8fbc0010 8f9988c8 00002825 0320f809 02002025 8c420000 24030028 1443ffde 8fbc0010'
+    ours = '8e020000 8c430004 2463ffff 2c631000 1060ffe5 8c420000 00002825 00000000 02002025 8c420000 24030028 1443ffde 8fbc0010'
+    for image, words in (raw, stock), (expected, ours):
+        struct.pack_into('<13I', image, 0x1388, *(int(w, 16) for w in words.split()))
+    build.patch_genre_codes(raw)
+    assert raw == expected
 
 
 def test_playlist_import_checks_the_parser_before_deleting_a_list():

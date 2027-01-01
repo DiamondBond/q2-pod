@@ -3587,6 +3587,17 @@ def patch_dlna(raw):
         patch_word(image, at, old, new, 'DLNA request')
     return bytes(image)
 
+def patch_genre_codes(image):
+    """TagLib's ID3v2 FrameFactory::createFrame, a genre's codes, "(17)(4)Rock": each was cut off the front by copying all the text after
+    it, hours of work for a text of codes as large as a tag may be. A text over 4,096 characters keeps its codes as written. The length
+    and the characters are read in place, where stock's two calls were: the room for the check. Stock's test for a "(" follows."""
+    from ipod import patch_word
+    for at, old, new in ((0x5c388, 0x8f99859c, 0x8e020000), (0x5c38c, 0x0320f809, 0x8c430004),  # lw v0,0(s0); lw v1,4(v0): its length
+                         (0x5c390, 0x02002025, 0x2463ffff), (0x5c394, 0x1840ffe6, 0x2c631000),  # addiu v1,v1,-1; sltiu v1,v1,4096
+                         (0x5c398, 0x8fbc0010, 0x1060ffe5), (0x5c39c, 0x8f9988c8, 0x8c420000),  # beqz v1,0x5c330; lw v0,0(v0): its characters
+                         (0x5c3a4, 0x0320f809, 0)):
+        patch_word(image, at, old, new, 'ID3v2 genre: codes in 4,096 characters at most')
+
 def patch_id3_frames(raw):
     """TagLib's tag readers, nine words. ID3v2, five: a zero-size frame is kept and the tag goes on past it (stock returned at
     the frame's size check, and again at its size-zero check), and the frames inside a chapter aren't read. A v2.2 PIC converted to APIC keeps its payload size
@@ -3601,6 +3612,7 @@ def patch_id3_frames(raw):
     # wraps its size, and the cursor still lands on the next frame.
     # In AttachedPictureFrameV22's constructor (0x704cc): move $a1, $v0, frameSize() into the APIC's setFrameSize
     patch_word(image, 0x705d4, 0x00402825, 0x2445fffc, 'ID3v2 converted PIC: size less 4, its v2.2 header is 6 bytes')
+    patch_genre_codes(image)
     # ChapterFrame's and TableOfContentsFrame's parseFields read the frames inside by the call that read them, so a chapter in
     # a chapter in a chapter took demo's stack to its end. Their return for too few bytes left is now always taken, as
     # nothing asks TagLib for a chapter (chapters.c has ffmpeg's): bnez v0 is b.

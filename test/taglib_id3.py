@@ -18,7 +18,7 @@ AUDIO = b'\xff\xfb\x90\0' + bytes(400)  # one MPEG frame: the file is an MP3, no
 DRIVER = r'''
 int printf(const char *, ...); int fflush(void *);
 void *taglib_file_new(const char *); void *taglib_file_tag(void *);
-char *taglib_tag_title(void *), *taglib_tag_artist(void *), *taglib_tag_album(void *);
+char *taglib_tag_title(void *), *taglib_tag_artist(void *), *taglib_tag_album(void *), *taglib_tag_genre(void *);
 void *taglib_complex_property_get(void *, const char *);
 struct pic { char *mime, *desc, *type, *data; unsigned size; };
 void taglib_picture_from_complex_property(void *, struct pic *);
@@ -43,6 +43,7 @@ int main(int argc, char **argv) {
     text(taglib_tag_artist(t));
     text(taglib_tag_album(t));
     hex((const unsigned char *)d.data, d.size);
+    text(taglib_tag_genre(t));
     fflush(0);
     return 0;
 }
@@ -109,6 +110,13 @@ def ape(size=0):
     if size: items.append(item(b'Rest', bytes(size - 32 - len(items[0]) - len(item(b'Rest', b''))), 2))
     body = b''.join(items)
     return body + b'APETAGEX' + struct.pack('<4I', 2000, len(body) + 32, len(items), 0) + bytes(8)
+
+
+def genres():
+    """A genre as written, and as read: codes in brackets are ID3v1's genres, in a text of 4,096 characters at most."""
+    for written, read in (('Rock', 'Rock'), ('(17)', 'Rock'), ('(17)Rock', 'Rock'), ('(4)(17)', 'Disco / Rock'), ('((text)', ''), ('Rock (17)', 'Rock (17)'), ('', ''),
+                          ('(17)' * 1024, 'Rock'), ('(17)' * 1024 + '(', '(17)' * 1024 + '('), ('x' * 5000, 'x' * 5000)):
+        yield f'genre {written[:12]!r} of {len(written)}', tag(4, [text(4, 'TCON', written)]), read
 
 
 APE_MAX = (30 << 20) + 32  # a tag's items and its footer
@@ -228,9 +236,9 @@ def driver(build, root, work):
     return work/'driver'
 
 
-def read(exe, root, work, data, tail=b'', name=None):
+def read(exe, root, work, data, tail=b'', name=None, genre=False):
     """The title, artist, album and cover bytes the driver reads from one file, data before its frame and tail after it,
-    or data alone as name; None when its output is short, 'no end' when it is still reading after 20 s, or how
+    or data alone as name, or its genre alone; None when its output is short, 'no end' when it is still reading after 20 s, or how
     it crashed."""
     mmc = work/'mmc'
     mmc.mkdir(exist_ok=True)
@@ -248,11 +256,12 @@ def read(exe, root, work, data, tail=b'', name=None):
         e.out.close()
     if e.exited is None: return 'no end'
     lines = log.read_bytes().decode('utf-8', 'replace').split('\n')
-    if len(lines) < 5: return None
+    if len(lines) < 6: return None
     try:
-        title, artist, album, cover = (bytes.fromhex(x) for x in lines[:4])
+        title, artist, album, cover, kind = (bytes.fromhex(x) for x in lines[:5])
     except ValueError:
         return None
+    if genre: return kind.decode('utf-8', 'replace')
     return title.decode('utf-8', 'replace'), artist.decode('utf-8', 'replace'), album.decode('utf-8', 'replace'), cover
 
 
@@ -272,6 +281,12 @@ def main():
                 failures += 1
                 shown = got[:3] + (len(got[3]),) if isinstance(got, tuple) else got
                 print(f'FAIL {name}: read {shown}, want {(want["title"], want["artist"], want["album"], len(want["cover"]))}')
+        for name, data, want in genres():
+            cs.append(name)
+            got = read(exe, root, work, data, genre=True)
+            if got != want:
+                failures += 1
+                print(f'FAIL {name}: read {got and got[:60]!r}, want {want[:60]!r}')
         artist = tag(4, [text(4, 'TPE1', 'Art')])  # the file's ID3v2 tag still reads
         for name, tail, title in ape_cases():
             cs.append(name)
