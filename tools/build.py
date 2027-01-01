@@ -3833,6 +3833,13 @@ SYNCLINK_LIBRARIES = {
         (0x1b1e0, 0x8f998348, 0x10800087),  # lw $t9, -0x7cb8($gp)   -> beqz $a0, 0x1b400
         (0x1b1e4, 0x2484000c, 0x8f998348),  # addiu $a0, $a0, 0xc -> lw $t9, -0x7cb8($gp)
         (0x1b1e8, 0xaa040003, 0x2444000c),  # swl $a0, 0x3($s0) -> addiu $a0, $v0, 0xc
+        # the phone's setting for replies, which the library keeps: a write or a read that doesn't fit what is stored gets the library's own error 7
+        (0x11b84, 0x1080000a, 0),           # beqz $a0, 0x11bb0 -> nop: the check that follows is for every write
+        (0x11b90, 0x00a2182b, 0x0045182b),  # sltu $v1, $a1, $v0 -> sltu $v1, $v0, $a1
+        (0x11b94, 0x10600007, 0x14600066),  # beqz $v1, 0x11bb4 -> bnez $v1, 0x11d30
+        (0x117b0, 0, 0x8fa20054),           # nop -> lw $v0, 0x54($sp): what the error's way out has there
+        (0x118d4, 0x12270003, 0x00f1182b),  # beq $s1, $a3, 0x118e4 -> sltu $v1, $a3, $s1
+        (0x118d8, 0x00003025, 0x14600019),  # move $a2, $zero -> bnez $v1, 0x11940
         (0x1d850, 0xba320004, 0x8e220010),  # swr $s2, 0x4($s1) -> lw $v0, 0x10($s1): recvBlueMsg, as libWL.so's
         (0x1d854, 0x8a220013, 0x3c030010),  # lwl $v0, 0x13($s1) -> lui $v1, 0x10
         (0x1d858, 0x9a220010, 0x0043182b),  # lwr $v0, 0x10($s1) -> sltu $v1, $v0, $v1

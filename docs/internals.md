@@ -2973,6 +2973,7 @@ SyncLink's phone app reaches the Q2 through a server in `libWL.so` (Wi-Fi) or `l
 
 - A length of 1 MiB or more is refused before memory is taken for it: a request holds names and numbers. Wi-Fi and Bluetooth Classic close the connection, as for a read that fails, and Bluetooth LE drops the message.
 - A lost connection leaves the received messages in their list. Stock emptied it, but each message has an event of its own waiting, which then took one from the empty list. The messages reach demo in order now, the server's own "disconnected" last.
+- Over Bluetooth LE alone: a request to write or read the phone's setting for replies, which the library stores itself, must fit what is stored. One that doesn't gets the library's own error 7, "invalid offset".
 
 Bluetooth LE sends a reply 180 bytes at a time, as the link has room. A phone that left in the middle of one left behind how much was still to send, and the next phone was sent that much from where the reply had been, its memory already freed. One more word in `libSL.so` (`0x8430`, in `ble_server_run`) sets what is left to 0 as the old reply is freed. The same phone back again asks anew, as it did.
 
