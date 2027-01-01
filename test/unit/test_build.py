@@ -1935,6 +1935,7 @@ def test_patch_id3_frames_changes_only_the_two_empty_frame_checks_the_pic_size_t
     with pytest.raises(ValueError, match='^Unexpected TagLib library$'):
         build.patch_id3_frames(bytes(raw))
     monkeypatch.setattr(build, 'TAGLIB_SHA', build.sha(raw))
+    monkeypatch.setattr(build, 'patch_field_count', lambda image: None)  # the test of its own
     lengths = []
     monkeypatch.setattr(build, 'patch_lengths', lengths.append)  # the test below
     monkeypatch.setattr(build, 'patch_counts', lengths.append)   # and the one after
@@ -2060,6 +2061,15 @@ def test_stock_header_versions(dev, beta, repo, version, tag, flag, monkeypatch)
 
 
 @pytest.mark.skipif(not shutil.which('clang'), reason='no clang')
+def test_patch_field_count_changes_only_its_three_words():
+    raw = program((1, 0x1000, 0x92000, 0x92000, 0x1000, 0x1000, 5, 0x1000), size=0x2000)
+    expected = raw.copy()
+    struct.pack_into('<2I', raw, 0x1e24, 0x00031882, 0x007e182b), struct.pack_into('<2I', expected, 0x1e24, 0x00031883, 0x007e182a)
+    struct.pack_into('<I', raw, 0x1e34, 0x13c000be), struct.pack_into('<I', expected, 0x1e34, 0x1bc000be)
+    build.patch_field_count(raw)
+    assert raw == expected
+
+
 def test_stock_header_is_c(tmp_path, monkeypatch):
     """stock.h as the payload's C reads it: built into a host library whose data ctypes reads back."""
     monkeypatch.setattr(build, 'BETA', 0)
