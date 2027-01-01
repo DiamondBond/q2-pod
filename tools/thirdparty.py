@@ -588,10 +588,10 @@ BUSYBOX_UNLIKE = {'FEATURE_SH_STANDALONE': False, 'FEATURE_WGET_OPENSSL': False,
                   'FEATURE_LSMOD_PRETTY_2_6_OUTPUT': True, 'FEATURE_CHECK_TAINTED_MODULE': True}
 
 
-# udhcpc took a packet's length from its header after it had checked that a whole one came: upstream's fix after 1.38.0
-# (CVE-2026-88833). The edit's first text is there once, or the build stops: drop it with a release that has the fix.
+# As in BusyBox fd19720 and 56e9d36 (CVE-2026-88833), check the IP length after trimming the packet.
+# DHCP needs at least one byte after the cookie for the end option. Drop this edit once BusyBox includes the fix.
 BUSYBOX_DHCP = ('bytes = ntohs(packet.ip.tot_len);', """bytes = ntohs(packet.ip.tot_len);
-	if (bytes < (int) (sizeof(packet.ip) + sizeof(packet.udp) + offsetof(struct dhcp_packet, options))) {
+	if (bytes < (int) (sizeof(packet.ip) + sizeof(packet.udp) + offsetof(struct dhcp_packet, options) + 1)) {
 		log1s("packet is too short, ignoring");
 		return -2;
 	}""")

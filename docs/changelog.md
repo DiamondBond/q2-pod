@@ -1,5 +1,14 @@
 # Changelog
 
+**Unreleased**
+
+- Seeking to a point before the first frame of a clipped FLAC starts playback at that frame. The player handles damaged AIFF, IFF, WMA and Ogg files more reliably.
+- Library scans skip oversized fields in WAV and M4A tags and ignore embedded lists of timed lyrics and events. M4A tags load consistently. A cover marked as encrypted no longer crashes the player.
+- Search history keeps percent signs. Folders skips songs and playlists whose paths are too long to open.
+- On-screen labels and Bluetooth track, player and folder names end on whole characters.
+- Wi-Fi ignores short DHCP replies and overly long lists of search domains.
+- Full Factory Reset also signs out of Tidal and Baidu.
+
 - **2.1.8**:
   - **DSE 1.0.2**
     - **Smart Width** keeps the stereo image steadier when notes of similar pitch overlap in a busy mix.

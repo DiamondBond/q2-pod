@@ -712,8 +712,8 @@ WLAN_ON = f'''\t[ -e /sys/class/net/$INTERFACE ] && [ ! -e /tmp/q2-wlan.lock ] |
 '''.encode()
 WPA_HOOK = (b'\tifconfig $INTERFACE up\n\twpa_supplicant -Dnl80211 -i$INTERFACE -c$WPA_CONF -B\n',
             WLAN_ON + b'\tifconfig $INTERFACE up\n\tumask 077\n\tchmod 600 $WPA_CONF\n\twpa_supplicant -Dnl80211 -i$INTERFACE -c$WPA_CONF -B\n' + WIFI_RESCAN)
-# udhcpc's own script writes the network's search list to resolv.conf as it came. The C library has room for 256 bytes of that line, so
-# a longer list is left out. Whole names are looked up as before. ponytail: none of its domains complete a short name then; keeping the ones that fit would.
+# Leave room for the interface comment and terminator in glibc 2.28's 256-byte search buffer.
+# ponytail: short names lose all suffixes on a long list. Keeping whole domains that fit would preserve some.
 DHCP_SCRIPT = 'usr/share/udhcpc/default.script'
 SEARCH_HOOK = (b'\t\t[ -n "$search_list" ] &&\n', b'\t\t[ -n "$search_list" ] && [ ${#search_list} -le 240 ] &&\n')
 # Power for the radio chip's Wi-Fi side alone (docs/internals.md#wi-fi-chip-power). off: its SDIO function, then its slot,
@@ -3658,7 +3658,7 @@ def patch_genre_codes(image):
         patch_word(image, at, old, new, 'ID3v2 genre: codes in 4,096 characters at most')
 
 def patch_id3_frames(raw):
-    """TagLib's tag readers, ten words. ID3v2, six: a zero-size frame is kept and the tag goes on past it (stock returned at
+    """TagLib's tag readers, 17 words. ID3v2, 13: a zero-size frame is kept and the tag goes on past it (stock returned at
     the frame's size check, and again at its size-zero check), and the frames inside a chapter aren't read. A v2.2 PIC converted to APIC keeps its payload size
     less 4, so its 10-byte v2.4 header plus that size is the 6-byte header plus payload on disk. APEv2, four: a tag
     over 30 MB is none, the size over which Shanling's TagLib skips an ID3v2 one, as it is read into RAM whole."""
@@ -3677,9 +3677,13 @@ def patch_id3_frames(raw):
     # nothing asks TagLib for a chapter (chapters.c has ffmpeg's): bnez v0 is b.
     patch_word(image, 0x83ff0, 0x1440ffa3, 0x1000ffa3, 'ID3v2 chapter: no frames inside')
     patch_word(image, 0x87550, 0x1440ff70, 0x1000ff70, 'ID3v2 table of contents: no frames inside')
-    # FrameFactory::prepareFrameHeader gave a frame with the encryption flag as an UnknownFrame, under its own name. Shanling's
-    # libtag_c takes the first APIC for a picture frame without asking, so it is one now, of the bytes as they are.
-    patch_word(image, 0x5d4fc, 0x1440000c, 0, 'ID3v2 frame: an encrypted one is of its own kind')
+    # libtag_c expects an APIC to be a picture even when flagged as encrypted. Keep every other flagged frame unknown.
+    # In prepareFrameHeader, zlib::isAvailable (0xb70f0) always returns 1. Use its check for the frame ID in s3.
+    for at, old, new in ((0x5d4cc, 0x0320f809, 0x8f999360), (0x5d4d0, 0, 0x0320f809),           # Header::encryption
+                         (0x5d4d4, 0x14400006, 0x02002025), (0x5d4dc, 0x8f9993e0, 0x8f85802c),  # move a0,s0 and load the string base
+                         (0x5d4e0, 0x0320f809, 0x10400008), (0x5d4e8, 0x14400011, 0x24a50a58),  # unflagged to 0x5d504, else a1 = "APIC"
+                         (0x5d4f0, 0x8f999360, 0x8f999270), (0x5d4f8, 0x02002025, 0x02602025)): # ByteVector::operator!=, move a0,s3
+        patch_word(image, at, old, new, 'ID3v2 picture flag')
     # APE::Tag::read (0x9d344) goes on when Footer::size(), 32, is under the footer's tagSize, in $v0 here. Now when
     # tagSize - 33 is under 30 MB, unsigned: the call's lw, jalr, delay slot and sltu make room, as 32 is a constant.
     for at, old, new in ((0x9d440, 0x8f998f5c, 0x2442ffdf), (0x9d444, 0x0320f809, 0x3c0301e0),  # addiu v0,v0,-33; lui v1,0x1e0
@@ -5463,10 +5467,9 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
     (out/'bluealsa2').write_bytes(once(cat(BLUEALSA2), *BT_KEEPALIVE, 'Unexpected bluealsa2'))
     (out/'bluetoothd').write_bytes(zero_pdr(once(patch_avrcp(out, cat(BLUETOOTHD)), BT_GRACE[0], BT_GRACE[1], 'Unexpected bluetoothd'), BLUETOOTHD))
     for path, hook in ((SD_MOUNT, SD_MOUNT_HOOK), (USB_MOUNT, USB_MOUNT_HOOK), (WIFI_CONNECT, WPA_HOOK), (THTTPD_CONF, THTTPD_HOOK), (DAC_LOADER, DAC_HOOK),
-                       (PASSWD, PASSWD_HOOK), (GROUP, GROUP_HOOK)):
+                       (PASSWD, PASSWD_HOOK), (GROUP, GROUP_HOOK), (DHCP_SCRIPT, SEARCH_HOOK)):
         (out/path.rsplit('/', 1)[-1]).write_bytes(once(cat(path), *hook, f'Unexpected {path}'))
     logo_data = logo.read_bytes()
-    (out/'default.script').write_bytes(once(cat(DHCP_SCRIPT), *SEARCH_HOOK, 'Unexpected default.script'))
     check(jpeg_size(logo_data) == (320, 375), 'Logo must be 320x375 like the stock splash')
     # Package exactly the validated bytes, even if the input is edited during compression.
     logo = out/'logo.jpg'

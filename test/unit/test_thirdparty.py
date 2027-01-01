@@ -836,7 +836,7 @@ def test_busybox_stops_at_a_dhcp_client_it_does_not_know(env, tmp_path, monkeypa
 
 
 def test_busybox_dhcp_length(tmp_path):
-    """The edit itself: a header's length under a DHCP message's fixed part (20 and 8 bytes of headers, 240 of its own) is refused."""
+    """The 20-byte IP header, 8-byte UDP header and 240 fixed bytes of DHCP must leave room for the end option."""
     source = """
 #include <arpa/inet.h>
 #include <stddef.h>
@@ -853,9 +853,9 @@ int length(int said) {
     so = tmp_path/'dhcp.so'
     subprocess.run(['clang', '-shared', '-fPIC', '-x', 'c', '-', '-o', so], input=source, text=True, check=True)
     length = ctypes.CDLL(str(so)).length
-    for said in 0, 20, 28, 267:
+    for said in 0, 20, 28, 267, 268:
         assert length(said) == -2, said
-    for said in 268, 300, 576:
+    for said in 269, 300, 576:
         assert length(said) == said
 
 

@@ -90,6 +90,10 @@ def tag(v, frames, flags=0, ext=b'', pad=64):
 
 
 def cases():
+    for v, flag in ((3, 0x40), (4, 4)):
+        title = text(v, 'TIT2', 'Hidden')
+        data = tag(v, [title[:9] + bytes([flag]) + title[10:], text(v, 'TPE1', 'Art')])
+        yield f'v2.{v} encrypted title', data, dict(title='', artist='Art', album='', cover=b'')
     rows = [  # the issue's five frame orders, each with a v2.2 PIC among them
         ([('TT2', 'Song'), ('TP1', 'Art'), ('TAL', 'Album'), ('TYE', '2024'), 'PIC', ('TCO', 'Rock')], ('Song', 'Art', 'Album')),
         ([('TT2', 'Song'), ('TAL', 'Album'), ('TYE', '2024'), 'PIC', ('TP1', 'Art'), ('TCO', 'Rock')], ('Song', 'Art', 'Album')),
