@@ -2301,7 +2301,7 @@ def validate_assets(directory):
     assert new == zero_pdr(patch_bluealsa(old), BLUEALSA)
     assert segments(new)[-2][1][2] == BT_DROP_PAYLOAD
     # No library makes a program's stack executable: each this build changes says its own holds no code.
-    for path in (*rebuilt, *FFI, TAG_C, CSTL, DLNA):
+    for path in (*rebuilt, *FFI, *SYNCLINK_LIBRARIES, TAG_C, TAGLIB, LIBMAD, CSTL, DLNA, BTCTL, PTHRES):
         assert [p[6] for _, p in segments(read('rootfs.squashfs', path)) if p[0] == 0x6474e551] == [6], path
     # No program or library with a payload has memory that is both written and run.
     for path in ('release/bin/demo', 'usr/bin/hciplayer', BLUEALSA, BLUEALSA_APLAY, BLUETOOTHD, TAG_C):
