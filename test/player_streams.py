@@ -275,9 +275,9 @@ def check_shapes(old, new):
         assert at == {b'SMV0': [0x575fcc, 0x575f0c], b'XMA2': [0x575b50] * 2}.get(name, [0x575f0c] * 2), name
 
 
-def check_packets(old, new):
-    """A packet with side data at its end through avcodec_decode_audio4, a codec of 4096 samples a packet stood in for, and the
-    object descriptors of an MPEG-TS program map."""
+def check_packets(old, new, ps):
+    """A packet with side data at its end through avcodec_decode_audio4, a codec of 4096 samples a packet stood in for, the
+    object descriptors of an MPEG-TS program map, and a packet of no bytes."""
     MAGIC, (context, internal, codec, packet, frame, data, got) = bytes.fromhex('8c4d9d108e25e9fe'), (HEAP + 0x1000 * i for i in range(7))
     def side(kind, body, last=False):
         return body + struct.pack('>IB', len(body), kind | 0x80 * last)
@@ -342,6 +342,11 @@ def check_packets(old, new):
         return seen
     assert lists(new, 16, 16) == lists(new, 1, 16) == [(0, 16)] and lists(old, 16, 16) == [(0, 16), (16, 16)]
     for counts in (1,), (16,), (0, 3), (0, 0): assert lists(new, *counts) == lists(old, *counts) == [(0, 16)] * len(counts)
+    u, asked = player(new), []  # some_packet: one of some bytes is av_get_packet's, with its answer
+    _, _, _, _, _, call = helpers(u)
+    stub_calls(u, (0x5661cc,), lambda at, *args: asked.append(args[:3]) or 77)
+    for size in (1, 4096, 2**31 - 1): assert call(ps['some_packet'], context, packet, size) == 77 and asked.pop() == (context, packet, size)
+    for size in (0, 0xffffffff, 2**31): assert call(ps['some_packet'], context, packet, size) == 0xbebbb1b7 and not asked, size
 
 
 def check_web(old, new, ps):

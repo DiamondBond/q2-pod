@@ -2584,7 +2584,7 @@ def validate_assets(directory):
     check_registrations(old, new, DECODERS_OUT, FORMATS_OUT)
     check_flac_parser(old, new)
     check_dsd(new, ps)
-    check_packets(old, new)
+    check_packets(old, new, ps)
     from player_streams import check_web
     check_web(old, new, ps)
     differ = [i for i in range(0x3e40, 0x485250) if old[i] != new[i]]
