@@ -72,7 +72,7 @@ def check_registrations(old, new, decoders_out, formats_out):
             u.emu_start(0x4cea6c, 0x4dcea0, count=100000)  # av_register_all, up to its first protocol registration
             assert u.reg_read(UC_MIPS_REG_PC) == 0x4dcea0
         return seen
-    for decoders, edits, count in ((True, decoders_out, 69), (False, formats_out, 20)):
+    for decoders, edits, count in ((True, decoders_out, 69), (False, formats_out, 19)):
         was, now = (registered(image, decoders) for image in (old, new))
         removed = {a for a, _, _ in edits}
         assert len(now) == count and len(was) == count + len(removed)
@@ -81,7 +81,7 @@ def check_registrations(old, new, decoders_out, formats_out):
         if decoders:
             assert set('aac alac ape ac3 dca dsd_lsbf dsd_msbf flac mp2 mp3 opus pcm_s16le tak vorbis wavpack wmav1 wmav2 wmapro wmalossless wmavoice'.split()) <= names
         else:
-            assert names == set('aac ac3 aiff ape asf dsf dts dtshd flac hls,applehttp iff loas mov,mp4,m4a,3gp,3g2,mj2 mp3 mpegts ogg spdif tak wav wv'.split())
+            assert names == set('aac ac3 aiff ape asf dts dtshd flac hls,applehttp iff loas mov,mp4,m4a,3gp,3g2,mj2 mp3 mpegts ogg spdif tak wav wv'.split())
 
 
 def check_mp4(old, new, ps):
