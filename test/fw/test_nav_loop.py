@@ -1868,6 +1868,16 @@ def test_dark_and_playing_the_loop_idles_long_only_mid_track(fw, stock_bytes, se
     assert loop() == [O[idle]] and loop.dark_quiet() == 0  # stock's status sync keeps its pace
 
 
+def test_dark_mid_track_a_player_app_is_answered_every_short_idle(fw, stock_bytes):
+    loop = Loop(fw, stock_bytes, lit=False)
+    playing(fw, 10, 200)
+    from test_addon import ap
+    apps = ap(fw)
+    apps.n, apps.a[0].id, apps.a[0].player = 1, b'foo', 1
+    for apps.a[0].launched, idle in ((1, 'SCREEN_OFF_SLEEP_MS'), (0, 'DARK_PLAY_SLEEP_MS')):
+        assert loop() == [O[idle]]
+
+
 @pytest.mark.parametrize('why', ['input', 'wake', 'airplay'])
 def test_dark_mid_track_the_idle_stays_short(fw, stock_bytes, st, why):
     loop = Loop(fw, stock_bytes, lit=False)
@@ -2131,11 +2141,17 @@ def test_a_lit_idle_pass_sleeps_once_input_has_been_still(fw, stock_bytes, st):
     assert loop(1) == [O['IDLE_SLEEP_MS']]
 
 
-@pytest.mark.parametrize('busy', ['animating', 'marquee'])
+@pytest.mark.parametrize('busy', ['animating', 'marquee', 'visualizer', 'cover'])
 def test_a_lit_pass_stays_awake_while_something_moves(fw, stock_bytes, st, busy):
     loop = Loop(fw, stock_bytes)
     if busy == 'animating':
         loop.ui.animating = 1
+    elif busy == 'visualizer':
+        from test_visualizer import vz
+        loop.ui.window('playing_page')
+        vz(fw).timer, vz(fw).heard = 9, loop.clock.now + O['IDLE_MS']
+    elif busy == 'cover':
+        fw.var('fl', Flip).dir = 1  # a Cover Flow cover turning over
     else:
         loop.ui.window('playing_page')
         st('np_marquee', C.c_uint).value, st('np_off').value, st('np_over').value = 9, 10, 60  # the album scrolling
