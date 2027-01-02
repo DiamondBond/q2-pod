@@ -3607,6 +3607,17 @@ def test_an_install_that_fails_part_way_brings_nothing(fw):
     assert s.toasts[-1] == "Can't write to the card" and not [t for t in s.toasts if t.startswith('Also')]
 
 
+def test_an_update_that_fails_brings_nothing_the_installed_version_needs(fw):
+    s, card = needing(fw, installed=[b'plex'])
+    card.files[b'/mnt/mmc/.plex/q2app'] = b'name=Plex\nneeds=vault\n'
+    card.files[b'/mnt/mmc/.q2/store/apps/plex.tag'] = b'1.0'  # listed at 2.0: an update
+    s.run()
+    card.unpack_fails = 1
+    s.click(1)
+    assert s.run() == 0 and s.sh.job == 0 and s.sh.queued == 0
+    assert s.toasts[-1] == "Can't write to the card" and s.labels() == ['Update', 'Install', 'Install']
+
+
 @pytest.mark.parametrize('url, reply, said', [(b'https://raw', (7, 0, None), "Can't reach GitHub"),
                                               (b'https://api', (0, 403, None, b'{}'), 'GitHub is busy, try later')])
 def test_a_chained_install_without_wifi_or_with_github_busy_doesn_t_start_the_next(fw, url, reply, said):
@@ -4667,6 +4678,26 @@ def test_the_store_does_not_queue_an_index_the_language_pack_will_replace(fw):
     assert len(fw.calls('list_item_create')) > built and s.labels() == ['Install', 'Installed']
 
 
+def test_the_store_keeps_its_apps_when_the_language_pack_gets_no_list(fw):
+    card = Disk(fw, {SOURCES: b'me/q2-bar Bar\nme/q2-foo Foo\n', b'/mnt/mmc/.q2/store/apps/bar.tag': b'1', b'/mnt/mmc/.bar/q2-bar': b'app'})
+    s, stage = languages(fw, card)
+    s.net.replies[b'https://raw'] = (7, 0, None)
+    stage(1)
+    assert s.run() == 0 and s.toasts == ["Can't reach GitHub"]
+    table = fw.var('shelf_apps', ShelfApps)
+    assert [a.id for a in table[:fw.var('shelf_n', C.c_int).value]] == [b'bar', b'foo'] and s.labels() == ['Installed', 'Install']
+
+
+def test_update_all_waits_for_the_language_pack_s_list(fw):
+    card = Disk(fw, {SOURCES: b'me/q2-foo Foo\n', b'/mnt/mmc/.q2/store/apps/foo.tag': b'1.0', FOO_APP: b'app'})
+    s, stage = languages(fw, card)
+    s.click(0)  # Check for Updates
+    assert s.run() == 0 and s.labels()[0] == 'Update'
+    stage(1)
+    s.click_all()
+    assert s.toasts[-1] == 'Wait for the one in progress' and s.sh.waiting == 0
+
+
 @pytest.mark.parametrize('failed', [False, True])
 @pytest.mark.parametrize('first', [False, True], ids=['store open', 'setup first'])
 def test_the_language_pack_keeps_a_dropped_app_removable(fw, failed, first):
@@ -5604,8 +5635,9 @@ def test_a_theme_txt_reads_installed_only_by_its_whole_version_line(fw, text, st
 
 @pytest.mark.parametrize('reply, kept', [((0, 200, None, LISTED_THEMES), True), ((0, 200, None, b'me/q2-foo Foo\n'), False),
                                          ((0, 404, None, b''), False), ((7, 0, None), False),
+                                         ((18, 200, None, LISTED_THEMES[:LISTED_THEMES.index(b'slate')]), False),
                                          ((0, 200, None, LISTED_THEMES + b'#' * (1 << 16)), False)],
-                         ids=['a theme', 'none', '404', 'no network', 'over 64 KB'])
+                         ids=['a theme', 'none', '404', 'no network', 'cut off after a theme', 'over 64 KB'])
 def test_a_check_keeps_the_themes_list_only_with_a_theme_in_it(fw, reply, kept):
     """The check fetches themes.list after a list that came and keeps it as fetched for the tab offline, only when a
     line of it is a theme's and it is under 64 KB: else the card's copy stays. It changes neither the check's result
