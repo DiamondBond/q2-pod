@@ -162,6 +162,9 @@ def test_a_row_action_s_flat_tray_is_the_toast_s_box(fw, st, light, glass):
         assert canvas.px[40, 276] == rgba(0xf0f1f4 if light else 0x191f29)
         assert (37, 276) not in canvas.px and (337, 276) not in canvas.px
         assert all(38 <= x and x + w <= 337 and 248 <= y and y + h <= 304 for x, y, w, h in cells)
+        x, y, w, h = cells[1]
+        assert inks['Delete'] == rgba(0x1c1c1e if light else 0xffffff)  # on the half's own grey, not the dark box's
+        assert all((canvas.px[x + 8, y + h // 2] >> s & 0xff > 0x80) == bool(light) for s in (0, 8, 16))
         return
     ((bx, by, bw, bh), color, radius), = boxes
     assert color == 0xee2b2b2b and radius == 12 and 2 * bx + bw == 375  # navigation.h TOAST_RGBA, centred
