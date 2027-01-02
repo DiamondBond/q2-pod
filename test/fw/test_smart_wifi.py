@@ -481,6 +481,17 @@ def test_a_radio_woken_for_an_automatic_upload_goes_thirty_seconds_after_it(q2):
     assert q2.switched == ['off', 'on', 'off'] and q2.saved == []
 
 
+def test_a_radio_already_on_for_an_automatic_upload_keeps_its_five_minutes(q2):
+    q2.up()
+    auto = Auto(q2)
+    assert auto.wake_fn() == 0
+    auto.upload()
+    q2.pass_(IDLE - POLL)
+    assert q2.switched == []
+    q2.pass_(POLL)
+    assert q2.switched == ['off']
+
+
 def left(name):
     """A page opened for a poll, then left."""
     def use(q):
