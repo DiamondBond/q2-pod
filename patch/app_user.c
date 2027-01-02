@@ -151,10 +151,19 @@ void ringnav_airplay_start(const char *cmd) {
     if (pid > 0) waitpid(pid, &status, 0);
 }
 
-/* airplaySendOutput's entry: demo tells the receiver where to play before it lets it open that. A
- * USB DAC (2) plugged in since the receiver started has nodes of root's alone. */
+/* airplaySendOutput's entry: demo tells the receiver where to play before it lets it open that. As
+ * a session's page opens (flag 2), a source app and a station let go of the output first: stock
+ * stops its own player alone. Its later calls are the output's changes, which stop nothing. A USB
+ * DAC (2) plugged in since the receiver started has nodes of root's alone. */
 extern int stock_airplay_output_trampoline(int way);
 int ringnav_airplay_output(int way) {
+    static int taken;
+    int on = airplayGetFlag() == 2;
+    if (on && !taken) {
+        media_yield();
+        station_stop();
+    }
+    taken = on;
     if (way == 2) snd_group();
     return stock_airplay_output_trampoline(way);
 }

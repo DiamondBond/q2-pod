@@ -997,6 +997,20 @@ def test_two_names_for_one_url_share_a_heart_and_one_log_entry_per_tap(fw, marke
     assert u.world.written[FAVLOG] == b'\nitem\t%d\thttp://a/live\n\nitem\t%d\thttp://a/live\n' % (not marked, marked)
 
 
+@pytest.mark.parametrize('receiver', ['airplay', 'bluetooth'])
+def test_a_receiver_taking_the_output_stops_the_station(fw, receiver):
+    u = url(fw)
+    if receiver == 'airplay':
+        fw.mock('airplayGetFlag', lambda *_: 2)
+        fw.mock('stock_airplay_output_trampoline', lambda *_: 1)
+        fw.fn('ringnav_airplay_output', C.c_int, C.c_int)(0)
+    else:
+        fw.mock('navigator_to', lambda *_: 1)
+        fw.var('bt__recv_pageflag', C.c_byte).value = 1
+        fw.fn('headset_bt_receive', C.c_int, C.c_char_p)(b'bluetoothrecv_page')
+    assert not stn(fw).active and not stn(fw).pid and u.toasts == []
+
+
 @pytest.mark.parametrize('removed', ['usb storage', 'card pulled'])
 def test_the_station_can_play_on_but_its_heart_cannot_write_to_another_card(fw, removed):
     u = url(fw)

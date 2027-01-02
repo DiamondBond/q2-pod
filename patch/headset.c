@@ -169,16 +169,18 @@ int headset_bt_receive(const char *page) {
         return 0;
     }
     receive_phone = 1;
-    if (media_owner() != OWNER_LOCAL || mclGetPlayStatus() != 2 || !qm_local_queue())
-        return navigator_to(page);
-    bt__recv_pageflag = 0;
-    char mac[32] = { 0 }, still[32] = { 0 };
-    if (!receive_ready(mac)) return 0;
-    int answer = confirm_over(tr("Receive Bluetooth audio?"), tr("Accept"), 0);
-    /* A new request belongs to a later pass. Never give it this one's answer. */
-    if (answer != 10 || !receive_phone || bt__recv_pageflag || !receive_ready(still) ||
-        strcmp(mac, still))
-        return 0;
+    if (media_owner() == OWNER_LOCAL && mclGetPlayStatus() == 2 && qm_local_queue()) {
+        bt__recv_pageflag = 0;
+        char mac[32] = { 0 }, still[32] = { 0 };
+        if (!receive_ready(mac)) return 0;
+        int answer = confirm_over(tr("Receive Bluetooth audio?"), tr("Accept"), 0);
+        /* A new request belongs to a later pass. Never give it this one's answer. */
+        if (answer != 10 || !receive_phone || bt__recv_pageflag || !receive_ready(still) ||
+            strcmp(mac, still))
+            return 0;
+    }
+    media_yield(); /* the page's init stops stock's player alone */
+    station_stop();
     return navigator_to(page);
 }
 
@@ -227,8 +229,8 @@ int media_owner(void) {
     return station_status() ? OWNER_STATION : source_status() ? OWNER_SOURCE : OWNER_LOCAL;
 }
 int media_playing(void) { return bar_status() == 2; }
-/* Local music, a station or a game is about to take the output: a card app's source lets it go
- * first. */
+/* Local music, a station, a game or a receiver (AirPlay, Bluetooth) is about to take the output: a
+ * card app's source lets it go first. */
 void media_yield(void) { source_yield(); }
 static unsigned media_session(void) {
     int owner = media_owner();
