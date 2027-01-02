@@ -725,6 +725,19 @@ def test_a_source_update_that_removes_the_key_releases_playback(fw):
     assert not app.source and not app.launched and owner(fw) == 1 and not src.to(b'fm')
 
 
+def test_a_running_app_whose_file_no_longer_says_source_releases_playback_at_the_next_scan(fw):
+    """Its loop goes on (the file replaced over Wi-Fi Transfer), so no poll of a stopped app lets it go."""
+    src = playing(fw)
+    app = ap(fw).a[src.slot[b'fm']]
+    src.world.files[b'/mnt/mmc/.fm/q2app'] = b'name=FM Box\n'
+    scan(fw)
+    holds = len(src.holds())
+    src.poll()
+    key(fw, KEY_PLAY)
+    assert app.launched and not app.source and owner(fw) == 1 and not src.to(b'fm')
+    assert len(fw.calls('player_play_pause')) == 1 and len(src.holds()) == holds
+
+
 def test_two_displaced_apps_cannot_take_turns_reclaiming_the_output(fw):
     src = playing(fw, other=b'name=Other\nsource=1\n', third=b'name=Third\nsource=1\n', pause_after=None)
     third = ap(fw).a[src.slot[b'third']]
