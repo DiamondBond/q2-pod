@@ -1429,12 +1429,12 @@ def test_restore_the_shuffle_buttons_history_pool_and_held_draw(q2, previous):
     assert q.opened[-1] == here
 
 
-@pytest.mark.parametrize('forced', [False, True], ids=['a draw', 'Play Next'])
+@pytest.mark.parametrize('forced', [None, 6, 0], ids=['a draw', 'Play Next', 'Play Next of the first row'])
 def test_only_play_next_takes_precedence_over_previous_after_restoring_shuffle(q2, forced):
     q = q2(*music_card())
-    shuffled(q, 0, 1, 2)
-    if forced:
-        q.fw.fn('queue_force', None, C.c_int)(6)
+    shuffled(q, 3, 1, 2)
+    if forced is not None:
+        q.fw.fn('queue_force', None, C.c_int)(forced)
     held = q.fw.fn('playback_held', C.c_int)()
     assert held >= 0
     q.albums()
@@ -1444,7 +1444,7 @@ def test_only_play_next_takes_precedence_over_previous_after_restoring_shuffle(q
     q.previous_key()
     assert q.mcl.pos == 1
     q.next_key()
-    if not forced:
+    if forced is None:
         assert q.mcl.pos == 2
         q.next_key()
     assert q.mcl.pos == held
