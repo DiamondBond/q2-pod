@@ -1380,6 +1380,17 @@ def test_return_steps_back_and_leaves_from_the_main_screen(fw):
     assert fw.calls('navigator_back')
 
 
+@pytest.mark.parametrize('code', ['KEY_NEXT', 'KEY_PREV', 'KEY_PLAY', 'KEY_CENTER'])
+def test_another_keys_release_steps_back_from_no_screen(fw, code):
+    p = page(fw).advanced()
+    p.click('Presets', 'Stock presets')
+    event = C.create_string_buffer(0x40)
+    struct.pack_into('<i', event, EVENT_KEY, O[code])
+    assert p.handler(p.page, EVT_KEY_UP)(C.addressof(event)) == 0  # stock's to answer
+    p.settle()
+    assert p.ui.screen == STOCKS and not fw.calls('navigator_back')
+
+
 def test_return_on_a_confirm_goes_back_to_the_screen_it_came_from(fw):
     """Cancel on a confirm goes back to the screen it came from, and Return must too: from Save editor preset,
     Return on Update used to land on the Presets menu and drop the save choices made."""
@@ -2974,6 +2985,13 @@ def test_a_preset_that_doesn_t_parse_is_answered_with_its_line_and_changes_nothi
     raw = b'a2\nPreamp: -3 dB\nFilter: ON XX Fc 1000 Hz Gain 6 dB Q 1\n'
     assert ask(fw, card, raw) == b'a2 error line 2: unsupported filter type\n'
     assert card.files[ACTIVE] == before and not fw.calls('stock_eq_trampoline')
+
+
+def test_a_request_numbered_as_the_start_of_the_answered_one_is_new(fw):
+    """An app counting from 1 again after a restart, its .eq.done still saying 12."""
+    card = Card(fw, {ACTIVE: saved(state(fw, EQ_3)), EQ_DONE: b'12 ok\n'})
+    assert ask(fw, card, b'1\nget\n').startswith(b'1 ok\n')
+    assert ask(fw, card, b'12\nget\n').startswith(b'12 ok\n')
 
 
 def test_off_keeps_the_peq_and_on_plays_it(fw):

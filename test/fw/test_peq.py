@@ -1211,6 +1211,12 @@ def test_parse_16_tokens_then_no_more(fw):
     assert parse(fw, b'Channel: ' + b'L ' * 15)[1].line == 1
 
 
+def test_a_colon_after_the_16th_word_is_one_too_many(fw):
+    assert parse(fw, b'Channel: ' + b'L ' * 13 + b'L')[0] is not None  # 16
+    over, colon = (parse(fw, b'Channel: ' + b'L ' * 13 + end)[1] for end in (b'L L', b'L:'))
+    assert (colon.line, colon.reason) == (over.line, over.reason) == (1, over.reason)
+
+
 @pytest.mark.parametrize('text, line, word', (
     (b'Filter 1: ON XX Fc 100 Hz Gain 1 dB Q 1\n', 1, b'type'),
     (b'\n\nnonsense\n', 3, b'command'),
