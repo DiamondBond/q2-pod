@@ -791,6 +791,27 @@ def test_now_playing_buttons_have_an_even_edge_and_keep_their_fill(fw, card, st,
     assert rgb_of(faces[0]) != rgb_of(faces[1])
 
 
+@pytest.mark.parametrize('accent, ink', [((b'color raw', b'accent #F2D64B'), 'l'), ((b'accent #205080',), 'd')], ids=['bright', 'dark'])
+def test_the_heart_and_play_mode_are_lit_while_on_their_glyph_read_on_the_accent(fw, card, st, world, accent, ink):
+    np = Np(fw, card, st, world, (*GLASS[:3], *accent, *GLASS[5:]), files={}, first=False)
+    view = world.add(np.win, 'view_album')
+    mark = world.add(view, 'img_fav', 'image', (0, 0, 50, 50), image='play_unfav')
+    fw.fn('np_marks_page', None, C.c_void_p)(np.win)
+
+    def drawn(image):
+        """The button's face and its glyph."""
+        world[mark].props['image'] = image
+        canvas = Canvas(fw)
+        paint_bg(fw, view, canvas)
+        return cell_ink(canvas, 25, 25), canvas.arts[0][0]
+    rest, lit = drawn('play_unfav')[0], drawn('play_fav')[0]
+    assert rest != lit
+    assert {n: drawn(n) for n in ('play_unfav', 'play_order')} == {n: (rest, f'flat_{g}_d') for n, g in
+                                                                 (('play_unfav', 'np_heart_off'), ('play_order', 'np_order'))}
+    assert {n: drawn(n) for n in ('play_fav', 'play_random', 'play_cycle', 'play_cycle1')} == {n: (lit, f'flat_{g}_{ink}') for n, g in
+           (('play_fav', 'np_heart_on'), ('play_random', 'np_shuffle'), ('play_cycle', 'np_repeat'), ('play_cycle1', 'np_repeat1'))}
+
+
 def test_slider_hint_and_balance_marks_follow_the_live_muted_colour(fw, card, st):
     from test_nav_playing import SliderPage
     card.files[PAIR] = theme_file(b'name Day', b'base compact', b'pair pictures', b'material glass',
