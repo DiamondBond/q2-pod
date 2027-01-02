@@ -61,9 +61,7 @@ void scrobble_auto(void) {
         now - sa.check_at < 60000)
         return;
     sa.check_at = now; /* Wi-Fi at most once a minute; the card's settings only on Wi-Fi */
-    /* not while a computer has the card. ponytail: one already uploading when the cable goes in
-     * still reads and rewrites the log, a window at a time, until it ends; join it in
-     * ringnav_usbmode if that ever bites. */
+    /* not while a computer has the card: scrobble_card_away fails one already uploading */
     if (navigator_window_is_exist("usbmode_page")) return;
     /* The bars can lag the switch. Only Smart Wi-Fi's own sleep permits a wake. */
     int asleep = smart_wifi_off();
