@@ -423,9 +423,9 @@ def test_the_edge_on_turn_parts_the_covers_and_only_glass_keeps_a_blur_in_the_ga
     assert not any(frame[width::pitch])  # never into the stride's padding
 
 
-def test_a_glass_track_panel_opened_before_the_shelf_settles_samples_the_cover_it_turns(fw, card):
-    from test_nav_loop import Flip
-    picked(fw, card, {}, lines=GLASS + (b'coverflow blur on',))
+def unsettled_shelf(fw, card, lines):
+    """Cover Flow just opened on an album with a cover, under a theme of lines: its state, its frame's, the bitmaps."""
+    picked(fw, card, {}, lines=lines)
     cover.Shelf(fw, n=1, index=0, scoped=0)
     c = cover.cf(fw)
     c.page, c.albums = 0x7000, 0x5000
@@ -436,7 +436,12 @@ def test_a_glass_track_panel_opened_before_the_shelf_settles_samples_the_cover_i
     images = cover.Bitmaps(fw, {'file://' + path: (16, 16, cover.rgba(16, 16, lambda x, y: (0, 64, 230, 255)))})
     fw.fn('cf_restyle', None)()
     assert fw.fn('fx_open', C.c_int)()
-    fx = fw.var('fx', cover.Fx)
+    return c, fw.var('fx', cover.Fx), images
+
+
+def test_a_glass_track_panel_opened_before_the_shelf_settles_samples_the_cover_it_turns(fw, card):
+    from test_nav_loop import Flip
+    _, fx, images = unsettled_shelf(fw, card, GLASS + (b'coverflow blur on',))
     fw.var('fl', Flip).panel = 0x6000  # the track panel stands
     assert not fx.blurred
     fw.fn('flip_sides', None)()
@@ -446,6 +451,40 @@ def test_a_glass_track_panel_opened_before_the_shelf_settles_samples_the_cover_i
     for y in (0, 4, 8):  # above the covers
         assert rows[y] == blur[y + bar] != [0xff090b10] * cover.VIEW_W  # the blur, not the page's paper
     fw.fn('fx_close', None)()
+
+
+@pytest.mark.parametrize('glass, on', [(True, True), (True, False), (False, True)], ids=['glass', 'blur off', 'no glass'])
+def test_only_a_glass_track_panel_s_blur_goes_on_behind_the_status_bar(fw, card, glass, on):
+    c, fx, _ = unsettled_shelf(fw, card, (GLASS if glass else NO_GLASS) + (b'coverflow blur on',) * on)
+    from test_nav_loop import Flip
+    fl, c.screen = fw.var('fl', Flip), cover.TRACKS
+    fl.panel = 0x6000  # the track panel stands
+    fw.fn('flip_sides', None)()
+    assert bool(fx.blurred) == (glass and on)
+    if not glass:
+        fx.blurred, fx.blur = 1, 0x9000  # the shelf's own, from before the panel
+    bar = fw.fn('bar_blur', C.c_void_p, C.c_void_p, C.c_void_p)
+    assert bar(c.page, None) == (fx.blur if glass and on else None)
+    fl.panel = 0  # the text list
+    assert bar(c.page, None) is None
+
+
+def test_a_playlist_s_songs_turn_over_in_the_borrowed_panel(fw, card):
+    from test_nav_library_pages import Songs, Ui as PageUi
+    from test_nav_loop import Flip
+    ui, song = PageUi(fw), Songs()
+    picked(fw, card, {}, lines=GLASS + (b'coverflow popup',))
+    bitmap, latin = C.create_string_buffer(0x48), C.create_unicode_buffer('Mix')
+    fw.mock('widget_get_text', lambda *_: C.addressof(latin))
+    fw.mock('bitmap_create_ex', lambda *_: C.addressof(bitmap))
+    songs, staging = [song(title=b'Song %d' % i) for i in range(3)], fw.var('fw_ctx_tools_pdeq_directory', C.c_uint)
+    fw.mock('getMusicByPlayList', lambda *_: ui.deques[staging.value].extend(songs) or len(songs))
+    c, fl, page = cover.cf(fw), fw.var('fl', Flip), ui.new('window_create', 0, 0, 0, 0, 0)
+    c.page, c.body, c.covers = page, page, ui.new('view', page, 0, 0, 0, 0)
+    c.scoped, c.album, fw.var('fx', cover.Fx).frame = cover.PLAYLISTS, 0, 1
+    c.albums = ui.deques.new([song(title=b'Mix', id_=-1)])
+    fw.fn('coverflow__to_tracks', C.c_int, C.c_void_p)(None)
+    assert c.tracks and fl.panel and len(ui.kids[ui.view(fl.panel)]) == 3
 
 
 @pytest.mark.parametrize('borrow', [False, True])
