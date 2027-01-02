@@ -400,7 +400,8 @@ BOOT_HOOK = (b'    /release/bin/demo &\n', f'''    (
             cp $c $l.new && sync || {{ rm -f $l.new; exit; }}
             [ -f $l.1 ] && mv -f $l.1 $l.2
             [ -f $l ] && mv -f $l $l.1
-            mv -f $l.new $l && sync && rm -f $c
+            # a log written since by another crash is the next boot's to copy
+            mv -f $l.new $l && sync && cmp -s $c $l && rm -f $c
         ) &
         portable() {{
             [ -f "$1/$2" ] && [ -f "$1/q2app" ] || return 1
