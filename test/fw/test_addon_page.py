@@ -838,6 +838,17 @@ def test_a_row_without_a_cover_is_plain_unless_a_row_of_its_uri_has_one(fw):
     assert rows == [(0, 0, 375, 78), (0, 78, 375, plain), (0, 78 + plain, 375, 78), (0, 156 + plain, 375, plain)]
 
 
+def test_ten_covers_of_one_uri_leave_an_action_under_them_plain(fw):
+    """addon.c art_tall keeps 8 uris: ten songs of one take one place, so the action's is still told apart."""
+    p = Page(fw)
+    p.world.files.update({art_path(b'play', b'%d' % i): jpeg() for i in range(10)})
+    moved = []
+    fw.mock('widget_move_resize', lambda _, x, y, w, h, *__: moved.append((x, y, w, h)) or 0)
+    p.answer(rows=[(b'action', b'play', b'Song', b'sub', b'%d' % i, b'') for i in range(10)] + [(b'action', b'save', b'Save', b'sub', b'', b'')])
+    plain = fw.fn('page_h', C.c_int, C.c_int)(64)
+    assert [h for x, _, w, h in moved if (x, w) == (0, 375)] == [78] * 10 + [plain] and plain < 78
+
+
 def test_more_is_a_level_of_its_own_at_the_newest_cursor(fw):
     p = answered(fw, rows=[item(1, b'list', b'x')])
     p.click(0)
@@ -2917,6 +2928,14 @@ def test_go_to_artist_with_no_title_is_titled_by_the_app(fw):
     p = Page(fw, b'name=Foo\ngoto=1\n', opens=False)
     assert goto(fw, b'/mnt/mmc/.foo/a.flac', b'', 0) == 1
     assert p.top.args.startswith(b'\tartist\t') and p.top.title == b'Foo'
+
+
+def test_go_to_reads_the_app_when_nothing_has_listed_it_since_start(fw):
+    """A queue restored at start plays an app's song before any Streaming or Apps page has read the card."""
+    p = Page(fw, b'name=Foo\ngoto=1\n', opens=False)
+    C.memset(C.addressof(p.ap), 0, C.sizeof(p.ap))
+    assert goto(fw, b'/mnt/mmc/.foo/a.flac', b'') == 1
+    assert p.top.op == b'goto' and p.top.title == b'Foo' and p.ap.a[0].present == 1
 
 
 def test_go_to_replaces_the_page_already_open(fw):
