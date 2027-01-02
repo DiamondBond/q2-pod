@@ -178,7 +178,7 @@ def pause_flow(raw, steps, profile=1, reverse=False, control_reverse=False):
         word(u, pcm+offset, value)
     word(u, 0x4415ec, main)  # config.main_thread
     word(u, 0x4415f4, 5000)  # --keep-alive=5
-    events, pending, locks = [], [], set()
+    events, pending, locks, fd = [], [], set(), 11
     def stub(at, a, b, c, d):
         if at == 0x430590:  # g_io_channel_read_chars
             u.mem_write(b, step.encode())
@@ -248,10 +248,14 @@ def pause_flow(raw, steps, profile=1, reverse=False, control_reverse=False):
         elif step == 'retry':
             assert read(u, pcm+40) == 0
             continue
+        elif step == 'close':  # the player's end: its socket goes, active stays as it was
+            word(u, pcm+36, fd := -1)
+            pending.append(2)
+            continue
         else:
             args = 0x40dd78, 123, 1, pcm
         call(u, *args, sp=t+0xc000, done=t+0xf000, count=5000)
-        assert not locks and read(u, pcm+36) == 11
+        assert not locks and read(u, pcm+36) == fd % (1 << 32)
     return events
 
 
@@ -266,6 +270,8 @@ def check_pause(stock, patched):
     assert pause_flow(patched, 'Pause retained Resume') == ['OK', 'timeout', 'release', 'start', 'OK']
     assert pause_flow(patched, long_pause + ' retry Resume') == ['OK', 'timeout', 'release', 'acquire',
                                                                'Invalid', 'acquire', 'OK']
+    for raw in (stock, patched):  # a queue's end closes the PCM without a Pause
+        assert pause_flow(raw, 'close expire') == ['timeout', 'release']
     assert pause_flow(patched, long_pause, reverse=True) == ['OK', 'timeout', 'OK']
     assert pause_flow(patched, long_pause, control_reverse=True) == ['OK', 'OK']
     for profile in (2, 8):  # A2DP sink and SCO
