@@ -86,6 +86,7 @@ typedef struct {
     unsigned spots_read, spots_fails, rs_at, rs_key, rs_file, rs_go_key, rs_go_at;
     int rs_long, rs_settle, rs_sec, rs_saved, rs_still, rs_pending, rs_cue, rs_end, rs_total, rs_go,
         rs_go_end, rs_stopped;
+    int rs_kept;   /* the second the ring has the polled track's place at, a card app's aside */
     int rs_spoken; /* under Podcasts or Audiobooks: resumed at any length, never counted */
     /* Play counts by path hash (plays_read once loaded); the playing track's last second, the
      * seconds of it heard, whether this play has counted and been scrobbled, and .scrobble.ini's
