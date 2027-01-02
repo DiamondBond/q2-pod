@@ -703,6 +703,28 @@ def test_a_failed_final_sync_leaves_the_export_due(fw, rollback):
 
 
 @pytest.mark.parametrize('failure', ['sync', 'record'])
+def test_a_failed_export_never_brings_back_a_dot_1_it_did_not_make(fw, failure):
+    """A longer copy from before this pass, with a rating b no longer has. The card's own is shorter than the new one."""
+    a, b = b'/mnt/mmc/a.flac', b'/mnt/mmc/b.flac'
+    old, older = RC_HEADER + RC_END, RC_HEADER + b'song\t4\t' + b + b'\t\n' + b'x\n' * 5 + RC_END
+    lib = Library(fw, {RC_FILE: old, RC_FILE + '.1': older, RC_MINE: fnv_mine(old)})
+    files = lib.card.files
+    lib.song(a), lib.song(b)
+    lib.rate(a, 3)
+    fw.mock('fw_fileno', lambda f, *_: f)
+    if failure == 'sync':
+        fw.mock('fw_fsync', lambda fd, *_: -int(lib.card.open[fd][0] == RC_FILE))
+    else:
+        rename_fails_onto(lib, RC_MINE)
+    new = RC_HEADER + b'song\t3\t' + a + b'\t\n' + RC_END
+    assert lib.run() and (lib.copy(), files[RC_FILE + '.1'], files[RC_MINE]) == (new, older, fnv_mine(old))
+    fw.mock('fw_fsync', lambda *_: 0)
+    rename_fails_onto(lib, None)
+    assert lib.run() and (lib.copy(), files[RC_FILE + '.1'], files[RC_MINE]) == (new, older, fnv_mine(new))
+    assert lib.kept(0, lib.listen_key(record(lib.keep, b))) == 0
+
+
+@pytest.mark.parametrize('failure', ['sync', 'record'])
 def test_an_unrecorded_export_is_not_imported_over_a_later_edit(fw, failure):
     lib = Library(fw)
     path = b'/mnt/mmc/a.flac'
@@ -1683,6 +1705,25 @@ def test_a_full_ratings_table_takes_no_new_song_from_a_copy_and_the_read_goes_on
     saves = lib.saves()  # the stubs' log fills with the copy's key lines, after these
     assert '/mnt/data/ringnav-artist-ratings.tmp' in saves and '/mnt/data/ringnav-ratings.tmp' not in saves
     assert lib.card.files['/mnt/data/ringnav-ratings'] == full
+
+
+def test_a_rating_whose_line_a_page_ends_in_is_read_with_the_next_page(fw, st):
+    """Deep folders: fewer lines than RC_READ fill a page, and its last one goes on in the next."""
+    paths = [b'/mnt/mmc/' + b'/'.join([b'%c' % c * 60] * (4 + c % 7)) + b'.flac' for c in b'abcdefghijklmnopqrst']
+    lib = Library(fw, {RC_FILE: RC_HEADER + b''.join(b'song\t3\t' + p + b'\t\n' for p in paths) + RC_END})
+    for p in paths:
+        lib.song(p)
+    assert lib.run(100)
+    assert [lib.kept(0, lib.listen_key(record(lib.keep, p))) for p in paths] == [3] * len(paths)
+    assert all(b'\t' + p + b'\t' in lib.copy() for p in paths)
+
+
+def test_the_end_of_a_line_longer_than_a_page_is_no_line(fw, st):
+    path, next_one = b'/mnt/mmc/a.flac', b'/mnt/mmc/b.flac'
+    lib = Library(fw, {RC_FILE: RC_HEADER + b'x' * RC_LINE + b'song\t4\t' + path + b'\t\nsong\t3\t' + next_one + b'\t\n' + RC_END})
+    lib.song(path), lib.song(next_one)
+    assert lib.run()
+    assert [lib.kept(0, lib.listen_key(record(lib.keep, p))) for p in (path, next_one)] == [0, 3]
 
 
 @pytest.mark.parametrize('marked', [False, True], ids=['adds', 'wins'])
