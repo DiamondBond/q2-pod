@@ -4973,6 +4973,19 @@ def test_a_clean_end_leaves_a_newer_place_for_a_paused_track(player, recs, fw):
     assert player.places() == [(key_of(LONG), 900)]
 
 
+def test_a_stopped_song_s_newer_place_stays_while_it_is_stopped(player, recs, fw):
+    """A card app's place (ringnav_place) for the song a stop has just saved: the later polls save no stop again."""
+    player.play([recs(path=LONG)])
+    player.poll(600), player.poll(601), player.poll(639)
+    player.total, player.status = 0, 1
+    player.poll()
+    assert player.places() == [(key_of(LONG), 639)]
+    assert fw.fn('ringnav_place', C.c_int, C.c_char_p, C.c_int)(LONG.encode(), 900) == 1
+    player.poll(), player.poll()
+    fw.fn('ringnav_places_save', None)()  # as the app's poll does (addon.c places_read)
+    assert player.places() == [(key_of(LONG), 900)]
+
+
 def test_a_second_clean_end_reads_no_queue(player, recs, fw):
     """A firmware update's reboot is a clean end of its own, on the update's thread; its dialog's, on the UI thread,
     has saved the place."""
@@ -5301,6 +5314,18 @@ def test_resume_return_comes_back_to_this_second(player, recs, fw, st):
     player.total = 0
     fw.fn('resume_return', None)()
     assert st('rs_go').value == 400  # stopped: the place it stopped at
+
+
+def test_resume_return_during_a_seek_comes_back_to_the_last_second_known(player, recs, fw, st):
+    player.play([recs(path=LONG)])
+    player.poll(0), player.poll(1), player.poll(400)
+
+    def seeking(sec, total, *_):
+        C.c_int.from_address(sec).value = 7
+        return -1
+    fw.mock('player_playtime_and_length', seeking)
+    fw.fn('resume_return', None)()
+    assert (st('rs_go').value, st('rs_go_key', C.c_uint).value) == (400, key_of(LONG))
 
 
 BOOK = '/mnt/mmc/Audiobooks/book.m4b'
