@@ -64,7 +64,10 @@ static int library_scan(int (*stock)(void *, void *), void *a, void *b, int drop
         "create index if not exists playlist_cd on playlist(cd_num);"
         "create index if not exists myfav_filename on myfav(filename)");
     /* Scan Song Durations' pass after a whole scan: a stopped one leaves part of the library */
-    if (!toolsGetUserStop()) durations_scanned(), favourites_scanned();
+    if (!toolsGetUserStop())
+        durations_scanned(), favourites_scanned();
+    else
+        favourites_scan_stopped();
     return result;
 }
 int coverflow_scan_all(void *a, void *b) { return library_scan(library_update, a, b, 1); }
