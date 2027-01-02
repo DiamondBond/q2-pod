@@ -335,6 +335,24 @@ def test_panel_taps_keep_width_and_offer_the_slider_only_when_needed(fw):
     assert p.labels(2) == ['Dynamics', 'Auto'] and p.text(p.dialog.children[-1]) == 'Could not save setting'
 
 
+@pytest.mark.parametrize('mode, width, taps', [(1, 5, (2, 3, 1)), (2, 4, (1, 1))], ids=['on at 100%', 'auto over 90%'])
+def test_only_choosing_smart_width_on_opens_the_slider(fw, mode, width, taps):
+    """The first taps are Dynamics, DSE, then Smart Width to Off; the second Auto to Off and back."""
+    p = Panel(fw, STEREOWIDTH=width, WIDTHMODE=mode)
+    opened = len(p.routes)
+    for i in taps:
+        p.click(i)
+        assert len(p.routes) == opened
+    assert p.labels(1)[1] == ('Off' if mode == 1 else 'Auto')
+
+
+@pytest.mark.parametrize('mode, width, lit', [(1, 16, True), (1, 5, False), (2, 4, True), (0, 6, False)],
+                         ids=['on at 105%', 'on at 100%', 'auto over 90%', 'off at 110%'])
+def test_the_smart_width_tile_is_lit_while_it_widens(fw, mode, width, lit):
+    p = Panel(fw, STEREOWIDTH=width, WIDTHMODE=mode)
+    assert (p.faces(p.paint())[1] == rgba(fw.fn('flat_on', C.c_uint)())) == lit
+
+
 @pytest.mark.parametrize('theme', [CLASSIC, MINIMAL, MODERN])
 def test_smart_width_only_shows_bias_in_auto(fw, theme):
     p = Panel(fw, THEME=theme, WIDTHMODE=2, STEREOWIDTH=6, WIDTHBIAS=20)

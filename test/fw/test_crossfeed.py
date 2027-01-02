@@ -238,6 +238,33 @@ def test_a_width_preview_blocks_preset_and_power_changes_until_saved(fw, mode):
     assert ('Q2POD', 'DSEDIRECT', 72) in p.config  # 140%, Smart on, Low
 
 
+def test_a_bias_preview_keeps_smart_width_in_auto(fw):
+    from test_misc import xf
+    p, shared = dsp_page(fw, SURROUND=1, DSEXROOM=4, WIDTHMODE=2, STEREOWIDTH=6)
+    assert pod_value(fw, 'POD_WIDTH_MODE') == 2
+    xf(fw).page, xf(fw).ctx = p.page, 8  # XFADE_WIDTH
+    fw.fn('width_preview', None, C.c_int)(15)
+    heard = shared['/tmp/q2crossfeed']
+    assert not fw.fn('channel_step', C.c_int, C.c_int)(POD['POD_WIDTH_MODE'])
+    apply = fw.fn('eq_preset_output', C.c_char_p, C.POINTER(Preset))
+    assert apply(C.byref(Preset(width_mode=1))) == b'EQ applied. Check output settings'
+    assert not p.config and shared['/tmp/q2crossfeed'] == heard
+    assert fw.fn('width_save', C.c_int)() and p.config == [('Q2POD', 'DSESTBIAS', 15)]
+
+
+@pytest.mark.parametrize('between, mode', [('POD_DYNAMICS', 2), ('POD_CROSSFEED', 2), ('POD_SURROUND', 2), ('percentage', 1)])
+def test_smart_width_goes_back_to_auto_unless_a_percentage_was_saved_since(fw, between, mode):
+    Config(fw, WIDTHMODE=2)
+    step = fw.fn('channel_step', C.c_int, C.c_int)
+    assert step(POD['POD_WIDTH_MODE']) and pod_value(fw, 'POD_WIDTH_MODE') == 0
+    if between == 'percentage':
+        fw.fn('width_preview', None, C.c_int)(7)
+        assert fw.fn('width_save', C.c_int)()
+    else:
+        assert step(POD[between]) and step(POD[between])
+    assert step(POD['POD_WIDTH_MODE']) and pod_value(fw, 'POD_WIDTH_MODE') == mode
+
+
 @pytest.mark.parametrize('mode', [0, 1, 2])
 def test_an_eq_room_choice_alone_keeps_dse_power_and_crossfeed_priority(fw, mode):
     p, shared = dsp_page(fw, SURROUND=mode, CROSSFEED=2, DSEXROOM=3, DYNAMICS=1)
