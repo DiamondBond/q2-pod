@@ -1324,6 +1324,28 @@ def test_glass_panel_caches_only_its_own_area_or_uses_opaque_paper(fw, card, cas
         assert len(fw.calls('bitmap_create_ex')) == (case == 'allocation failed')
 
 
+@pytest.mark.parametrize('hours', [(19, 7), (7, 19)], ids=['day comes', 'night comes'])
+@pytest.mark.parametrize('glass', [True, False])
+def test_a_half_turned_under_a_glass_popup_drops_its_snapshot_until_the_next(fw, card, hours, glass):
+    """Auto over an open dialog: its new ink would sit on the other half's picture. No theme but glass changes."""
+    look = (b'blur on', b'popup blur on', *[b'material glass'] * glass)
+    card.files[PAIR] = theme_file(b'name Day', b'base compact', b'pair pictures', b'color bg #F2F4FA', *look)
+    picked(fw, card, {}, lines=(b'color bg #090B10', b'pair day', *look), LIGHT=2)
+    turn = fw.fn('light_apply', None, C.c_void_p)
+    turn((C.c_int * 11)(0, 0, hours[0]))
+    card.files['/proc/meminfo'] = b'MemAvailable: 64000 kB\n'
+    bitmaps, canvas = Bitmaps(fw), Canvas(fw)
+    fb = screen_pixels(canvas)
+    fw.mock('widget_on', lambda *_: 1)
+    blur, box = fw.fn('popup_blur', C.c_int, C.c_void_p, C.c_void_p, C.c_void_p, C.c_int), (C.c_int * 4)(9, 16, 357, 288)
+    assert blur(1, canvas.p, box, 12) == 1
+    turn((C.c_int * 11)(0, 0, hours[1]))
+    assert blur(1, canvas.p, box, 12) == int(not glass) and len(bitmaps.made) == 1
+    fw.fn('cover_blur__panel_gone', C.c_int, C.c_void_p, C.c_void_p)(1, None)
+    assert blur(2, canvas.p, box, 12) == 1 and len(bitmaps.made) == 2
+    assert not any(fb)
+
+
 PAGE, HOME, SHELF, POPUP = 1, 2, 3, 4  # cover_blur's kinds
 
 
