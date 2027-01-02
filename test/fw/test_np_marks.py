@@ -203,6 +203,25 @@ def test_bad_marks_sheet_leaves_minimal_s_controls_alone(fw, ui, mcl, st, card, 
     assert not pics.loads and not page.opacity.keys() & set(page.marks)
 
 
+@pytest.mark.parametrize('t', [MINIMAL, MODERN], ids=['Minimal', 'Modern'])
+@pytest.mark.parametrize('size, hearts, top', [(32, 1, 21), (32, 4, 11), (48, 1, 31), (48, 2, 27), (48, 4, 16)])
+def test_a_partial_heart_is_the_theme_s_own(fw, ui, mcl, st, card, library, t, size, hearts, top):
+    """The bottom of marks.png's favourite, the third cell, not of stock's heart or the flat look's."""
+    Pictures(fw, card)
+    card.files[PICK + '.marks.png'] = png(8 * size, size, 6)
+    fw.fn('theme_pictures_on', None, C.c_int)(1)
+    page = Page(fw, ui, mcl, st, t)
+    assert fw.fn('theme_pictures_has_marks', C.c_int)()  # read at the page's first paint
+    fill = ui.widget(page.now.win, 'rate_fill', 320, 250, 40, 40)
+    fields, ra = host.offsets(library.parent/'ratings.o', 'ra'), C.addressof(fw.var('ratings__ra', C.c_char))
+    C.c_void_p.from_address(ra + fields['rate_fav']).value = page.marks[2]
+    C.c_void_p.from_address(ra + fields['rate_fill']).value = fill
+    C.c_int.from_address(ra + fields['rate_shown']).value = hearts + 1
+    loads, draws = page.paint(fill=fill)
+    at = (40 - size) // 2
+    assert not loads and page.sources[-1] == (2 * size, top, size, size - top) and draws[-1] == (at, at + top, size, size - top)
+
+
 SLIDE = (b'playing lock centred', b'playing icons keep', b'playing icons slide')
 
 

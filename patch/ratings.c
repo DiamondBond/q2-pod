@@ -244,7 +244,9 @@ static void rate_fill_sync(void) {
 
 /* The fill (rate_bind's overlay, the heart's size and place) is the bottom n/5 of the
  * heart's area, drawn from the image a full heart shows and centred as the heart is: play_fav, or
- * the flat look's np_heart_on as np_marks.c picks it. */
+ * as np_marks.c picks it the flat look's np_heart_on or the third cell of a theme's marks.png.
+ * ponytail: that cell is filled as np_heart_on is, scaled, so a theme's heart drawn higher or lower
+ * in its cell shows a little less or more; measure its rows if that reads wrong. */
 static void fill_at(canvas_t *canvas, int x, int y0) {
     widget_t *w = ra.rate_fill;
     int n = ra.rate_shown - 1;
@@ -256,16 +258,17 @@ static void fill_at(canvas_t *canvas, int x, int y0) {
         tk_snprintf(name, sizeof name, FLAT_ART "np_heart_on_%s", ipod_light() ? "l" : "d");
         image = name, top = FLAT_HEART_TOP;
     }
-    unsigned bitmap[64]; /* bitmap_t: width @0, height @4 */
-    if (widget_load_image(w, image, bitmap)) return;
-    int bw = (int)bitmap[0], bh = (int)bitmap[1];
+    unsigned bitmap[64], *art = theme_pictures_marks(); /* bitmap_t: width @0, height @4 */
+    if (!art && widget_load_image(w, image, art = bitmap)) return;
+    int bh = (int)art[1], bw = art == bitmap ? (int)art[0] : bh;
     /* rows of the heart's 21 per rating, set by eye on the Q2: 1 a sliver over the outline at the
      * tip, then even steps, 4 leaving a gap the eye sees at the top */
     static const unsigned char cut[4] = { 6, 9, 12, 16 };
     int k = cut[n - 1], y = top + FAV_HEART_ROWS - k;
-    int src[4] = { 0, y, bw, k },
+    if (art != bitmap) y = (FLAT_HEART_TOP + FAV_HEART_ROWS - k) * bh / 32, k = bh - y;
+    int src[4] = { art == bitmap ? 0 : 2 * bh, y, bw, k },
         dst[4] = { x + (I(w, W_W) - bw) / 2, y0 + (I(w, W_H) - bh) / 2 + y, bw, k };
-    canvas_draw_image(canvas, bitmap, src, dst);
+    canvas_draw_image(canvas, art, src, dst);
 }
 /* A moving heart is drawn on the window. Its sibling's own clip cannot reach the shifted glyph. */
 void rate_fill_mark(widget_t *m, canvas_t *canvas, int shift) {
