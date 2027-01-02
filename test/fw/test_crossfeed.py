@@ -483,6 +483,14 @@ def test_the_room_follows_surround_through_a_crossfeed_pause_without_losing_the_
     assert value(ui, row(ui, view, 'Dynamics')) == 'Off'
 
 
+@pytest.mark.parametrize('saved', [None, 0, 1, 2])
+def test_the_first_dse_start_keeps_a_saved_spectral_contrast(fw, saved):
+    """2.1.4 saved Studio and Spectral Contrast with DSE off and nothing else, as its settings backup does."""
+    Config(fw, DSEXROOM=4, **({} if saved is None else {'DSECONTRAST': saved}))
+    assert fw.fn('channel_step', C.c_int, C.c_int)(POD['POD_SURROUND'])
+    assert pod_value(fw, 'POD_CONTRAST') == (saved or 0)
+
+
 @pytest.mark.parametrize('saved', [0, 1, 2])
 def test_contrast_follows_power_until_a_preset_is_selected(fw, saved):
     shared = Shared(fw)

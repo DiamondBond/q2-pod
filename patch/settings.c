@@ -690,7 +690,9 @@ static int headphones(int level, int mode, int room, mix_edit edit) {
     }
     /* Disable a paused room first when switching both effects off. A partial save
      * mustn't bring Surround back or apply a preset to the wrong mix. */
-    int set_contrast = speakers || (first_dse && to == ROOM_STUDIO);
+    int set_contrast =
+        speakers || (first_dse && to == ROOM_STUDIO &&
+                     config_value("Q2POD", pod_key(POD_CONTRAST), SPECTRAL_MODES, -1) < 0);
     int ok = (mode || save_channel(POD_SURROUND, 0)) && save_channel(POD_CROSSFEED, level) &&
              ((!mode && !preset) || save_channel(POD_ROOM, room)) &&
              (!mode || save_channel(POD_SURROUND, mode));
