@@ -232,7 +232,7 @@ def test_a_datagram_opens_its_socket_once(fw):
     assert sent == [(9, b'pq', 0x40, 1, b'/tmp/s'), (9, b'r', 0x40, 1, b'/tmp/s')]
 
 
-def exchange(fw, script, connect=0):
+def exchange(fw, script, connect=0, select=lambda *_: 1, send=lambda fd, data, size, *_: size):
     """spot_exchange (q2spot.c) over a socket whose recv hands out script, the reply buffer REPLY_MAX: its result,
     the reply's length and the buffer."""
     buf, n, cancel = block(fw, b'Q2SPOT/1\n1\tcaps\n', REPLY_MAX + 2), C.c_uint(0), C.c_int(0)
@@ -250,8 +250,8 @@ def exchange(fw, script, connect=0):
     fw.mock('fw_clock_gettime', tick)
     fw.mock('fw_socket', lambda *_: 5)
     fw.mock('fw_connect', lambda *_: connect)
-    fw.mock('fw_select', lambda *_: 1)
-    fw.mock('fw_send', lambda fd, data, size, *_: size)
+    fw.mock('fw_select', select)
+    fw.mock('fw_send', send)
     fw.mock('fw_recv', recv)
     run = fw.fn('spot_exchange', C.c_int, C.c_char_p, C.c_uint, C.c_uint, C.c_void_p, C.c_uint, C.POINTER(C.c_uint),
                 C.POINTER(C.c_int))
@@ -280,6 +280,24 @@ def test_a_reply_past_the_limit_fails_and_stays_in_its_buffer(fw):
 
 def test_a_read_error_fails(fw):
     assert exchange(fw, [b'abc', b'FAIL'])[0] == SPOT_FAIL
+
+
+def test_an_app_that_takes_its_time_is_waited_for(fw):
+    """select's 100 ms over with nothing to read (0) is no failure."""
+    ready = iter([0, 1, 0, 0, 0, 1, 0, 1, 1])
+    fail, n, buf = exchange(fw, [b'Q2SPOT/1\n', b'1\tok\t\t\n'], select=lambda *_: next(ready))
+    assert fail == SPOT_OK and C.string_at(buf, n) == b'Q2SPOT/1\n1\tok\t\t\n' and not list(ready)
+
+
+def test_a_request_sent_in_pieces_is_shut_for_writing_after_the_last(fw):
+    sent = []
+
+    def send(fd, data, size, *_):
+        assert not fw.calls('spot_shut')
+        sent.append(C.string_at(data, min(size, 7)))
+        return len(sent[-1])
+    fail, n, buf = exchange(fw, [b'1\tok\n'], send=send)
+    assert fail == SPOT_OK and b''.join(sent) == b'Q2SPOT/1\n1\tcaps\n' and len(fw.calls('spot_shut')) == 1
 
 
 def test_put_appends_a_tab_and_the_escaped_field(fw):
