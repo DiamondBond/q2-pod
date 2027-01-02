@@ -471,6 +471,20 @@ def test_the_class_type_is_put_back_for_genres_own_window_and_good_rows_alone(li
     assert load_class(q, 0xf006) == 2 and q.rows() == genres and len(q.fw.calls('getAllGenre')) == 2
 
 
+@pytest.mark.parametrize('split, cls', [('0', 0xf006), ('1', 0xff03)], ids=['unchanged', 'switched'])
+def test_genres_set_aside_before_split_genres_was_switched_are_left_for_stock_to_read_again(lib, split, cls):
+    """Settings opens over a genre's albums too. With its class type back, stock keeps the rows the other setting made."""
+    q, _ = lib
+    genre_queries(q)
+    stock(q, 'stock_class_front_trampoline')
+    load_class(q, 0xf006)
+    shown = q.showlist
+    load_class(q, 0xff03)
+    q.st('pod_read').value, q.config['SPLITGENRES'] = 0, split
+    assert class_front(q, PAGE) == 5
+    assert class_type(q).value == cls and q.showlist == shown
+
+
 def test_genres_loaded_again_on_show_is_read_afresh(lib):
     """An explicit reload with the kept list still good: the Genres query runs again."""
     q, _ = lib
