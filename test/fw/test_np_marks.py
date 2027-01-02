@@ -118,6 +118,15 @@ def test_another_theme_picked_with_the_page_open_gives_stock_its_images_back(fw,
     assert page.paint() == ([], [])
 
 
+def test_a_theme_tried_and_left_with_the_page_open_has_its_marks_drawn_again(fw, ui, mcl, st):
+    page = Page(fw, ui, mcl, st, MODERN)
+    theme(fw, st, CLASSIC)
+    page.paint()
+    theme(fw, st, MODERN)
+    fw.fn('np_theme', None)()
+    assert [page.opacity[w] for w in page.marks] == [0, 0, 0] and len(page.paint()[1]) == 3
+
+
 def add(fw, *images):
     """np_mark_add on these widgets, as one page's."""
     arr = (C.c_void_p * len(images))(*images)
@@ -266,18 +275,34 @@ def test_leaving_slide_restores_only_touch_it_disabled(fw, ui, mcl, st, card, en
     assert sens[mode] == 0 and sens[fav] == 1
 
 
+def part_filled(page, library, hearts):
+    """A song of 1 to 4 hearts on page: rate_bind's overlay, over its heart."""
+    fill = page.ui.widget(page.now.win, 'rate_fill', 320, 250, 40, 40)
+    fields = host.offsets(library.parent/'ratings.o', 'ra')
+    base = C.addressof(page.fw.var('ratings__ra', C.c_char))
+    C.c_void_p.from_address(base + fields['rate_fav']).value = page.marks[2]
+    C.c_void_p.from_address(base + fields['rate_fill']).value = fill
+    C.c_int.from_address(base + fields['rate_shown']).value = hearts + 1
+    return fill
+
+
+def test_only_the_heart_s_own_overlay_draws_its_part_fill(fw, ui, mcl, st, library):
+    """Every widget painted on the page asks for it (ringnav_paint)."""
+    page = Page(fw, ui, mcl, st, MODERN)
+    fill, title = part_filled(page, library, 2), ui.widget(page.now.win, 'label_title', 20, 200, 300, 30)
+    _, marks = page.paint()
+    for w in (title, page.now.slide, *page.marks):
+        assert page.paint(fill=w)[1] == marks
+    assert page.paint(fill=fill)[1] == marks + [(4, 22, 32, 9)]
+
+
 @pytest.mark.parametrize('hearts, rows', [(1, 6), (2, 9), (3, 12), (4, 16)])
 def test_a_partial_heart_slides_once_on_the_window_outside_its_sibling_clip(fw, ui, mcl, st, card, library, hearts, rows):
     card.files[DST] = theme_file(*SLIDE)
     page = Page(fw, ui, mcl, st, MODERN)
     slide = page.now.slide
     ui.resize(slide, 375, 225)
-    fill = ui.widget(page.now.win, 'rate_fill', 320, 250, 40, 40)
-    fields = host.offsets(library.parent/'ratings.o', 'ra')
-    base = C.addressof(fw.var('ratings__ra', C.c_char))
-    C.c_void_p.from_address(base + fields['rate_fav']).value = page.marks[2]
-    C.c_void_p.from_address(base + fields['rate_fill']).value = fill
-    C.c_int.from_address(base + fields['rate_shown']).value = hearts + 1
+    fill = part_filled(page, library, hearts)
     for value, offset in [(0, 100), (1, -275), (0, 0), (1, 0)]:
         ui.ints[slide, b'value'], ui.ints[slide, b'xoffset'] = value, offset
         loads, draws = page.paint(fill=fill)
