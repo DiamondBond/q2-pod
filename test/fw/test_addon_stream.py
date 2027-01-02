@@ -331,6 +331,31 @@ def test_a_stream_session_plays_its_folder_as_it_fills(fw, mcl, songs):
     assert len(s.world.of('rename')) == renames and s.playing() == later[0] + b'\n' and s.queued() == [first, *later, last]
 
 
+@pytest.mark.parametrize('earlier', [False, True])
+def test_restore_previous_queue_offers_the_queue_a_stream_session_replaced(fw, mcl, songs, earlier):
+    """docs/manual/guide.html: the last queue of local music, not the one before it, nor none."""
+    s = Stream(fw, mcl, songs)
+    mcl.type = LIBRARY
+    fw.mock('mclGetPlayStatus', lambda *_: 2)
+    live = s.deques[s.queue]
+    if earlier:  # a list picked over another
+        live[:] = [songs(b'/mnt/mmc/A/a.flac')]
+        fw.fn('playback_pick_begin', None)()
+        s.loaded.value += 1
+        live[:] = [songs(b'/mnt/mmc/B/b.flac')]
+        fw.fn('playback_pick_end', None)()
+    else:
+        live[:] = [songs(b'/mnt/mmc/B/b.flac')]
+    has = fw.fn('playback_has_previous', C.c_int)
+    assert has() == earlier
+    s.land(SESSION + b'/01 - One [1].flac')
+    s.play(b'1 ' + SESSION + b'\n')
+    s.step(), s.step()
+    assert s.loads == [(LIBRARY, 1)] and has()
+    kept = b''.join(data for name, data in s.world.files.items() if b'previous-queue' in name)
+    assert b'/mnt/mmc/B/b.flac' in kept and b'/mnt/mmc/A/a.flac' not in kept
+
+
 def test_downloads_in_progress_and_hidden_files_list_nothing(fw, mcl, songs):
     s = started(fw, mcl, songs)
     listed = len(fw.calls('toolsLoadDirectory'))
