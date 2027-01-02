@@ -1882,6 +1882,7 @@ void addon_card_away(void) {
         a->launched = a->hold = a->wifi_hold = a->restart = 0;
         a->barword[0] = a->baricon[0] = 0;
         a->relaunch |= running; /* one still waiting from the last USB storage stays marked */
+        if (a->source) source_poll(i, a->id, 0);
     }
     for (unsigned start = time_now_ms(); left && time_now_ms() - start < AWAY_MS;) {
         sleep_ms(50);
