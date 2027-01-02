@@ -805,6 +805,19 @@ def test_the_transfer_page_s_server_has_root_s_rights_only_on_a_card_that_needs_
     assert log == ([(4015, b'/mnt/data/tidal.conf', 0o600)] if owner else []) + [run]
 
 
+def test_the_transfer_page_s_user_is_the_card_s_in_the_image_s_accounts(fw):
+    """thttpd looks the name after -u up in /etc/passwd, and a card app sounds over Bluetooth by that name's groups."""
+    commands = []
+    fw.mock('fw___xstat', lambda _, path, info, *__: C.memmove(info + 28, struct.pack('<I', 1000), 4) and 0)
+    fw.mock('cf_syscall', lambda *_: 0)
+    fw.mock('toolsSystemd', lambda cmd, *_: commands.append(C.string_at(cmd).decode()))
+    fw.fn('ringnav_transfer_open', None, C.c_char_p)(b'thttpd -C /etc/thttpd.conf')
+    user = commands[0].split(' -u ')[1]
+    accounts = {line.split(':')[0]: line.split(':')[2:4] for line in host.tools_build.PASSWD_HOOK[1].decode().splitlines()}
+    groups = {line.split(':')[0]: line.split(':')[3] for line in host.tools_build.GROUP_HOOK[1].decode().split()}
+    assert accounts[user] == ['1000', '1000'] and groups == {'video': user, 'audio': user}
+
+
 def test_the_transfer_page_s_close_ends_its_server_then_its_uploads(fw):
     """In that order: a server still up would start another upload for the browser's next file."""
     log = []
