@@ -526,6 +526,23 @@ def test_the_import_waits_for_the_scan_to_be_over(fw):
     assert lib.imports == [[b'a.m3u']] and lib.answer() == b'7 ok\n'
 
 
+def test_an_import_waits_for_a_scan_the_app_did_not_ask_for(fw):
+    """Update Library's own thread, its dialog closed by Return: no window of it is left to tell."""
+    lib = Library(fw, 'a.m3u')
+    thread, done = (C.c_int.from_address(O[name]) for name in ('SCAN_THREAD', 'SCAN_DONE'))
+    saved = thread.value, done.value
+    try:
+        thread.value, done.value = 1, 0
+        lib.request(f'7\nimport {LIB_DIR}a.m3u\n'.encode())
+        lib.poll()
+        assert lib.imports == [] and libup(fw).state == L_IMPORT
+        done.value = 1
+        lib.poll()
+        assert lib.imports == [[b'a.m3u']] and lib.answer() == b'7 ok\n'
+    finally:
+        thread.value, done.value = saved
+
+
 def test_an_import_reads_its_songs_under_the_watchdog_s_long_span(fw, power):
     from test_nav_library_pages import long_span
     lib, seen = Library(fw, 'a.m3u'), []
