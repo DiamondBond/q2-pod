@@ -1039,6 +1039,38 @@ def test_a_station_the_list_marks_a_favourite_starts_with_its_heart_filled(fw):
     assert seen == [1, 0, 0, 0, 0]  # Alpha 1; Beta tapped off; Gamma 0, Delta 11 and Epsilon none are empty
 
 
+@pytest.mark.parametrize('away, kept', [('slow remount', True), ('usb dac', True), ('swapped in usb dac', False),
+                                        ('gone after standby', False)])
+def test_the_heart_still_saves_after_standby_or_usb_dac_unless_the_card_went(fw, away, kept):
+    u = url(fw)
+    u.world.files |= {b'/tmp/mmc_add': b'', b'/mnt/mmc/.a/q2app': b'source=1\n', b'/proc/mounts': b'/dev/mmcblk0p1 /mnt/mmc vfat rw 0 0\n'}
+    check, status = fw.fn('ringnav_cardmount', C.c_int), C.c_int.from_address(O['CARD_STATUS'])
+    status.value = 1
+    check()
+    if 'usb dac' in away:  # a computer configures the Q2: the link reads as in USB storage
+        link = fw.var('g_usblink_status', C.c_ubyte)
+        link.value = 2
+        fw.var('g_usbmode', C.c_ubyte).value = 1
+        check()
+        if away == 'swapped in usb dac':  # CARD_STATUS stays 1: stock doesn't look
+            del u.world.files[b'/tmp/mmc_add']
+            check()
+            u.world.files[b'/tmp/mmc_add'] = b''
+        link.value = 0
+    else:
+        fw.mock('stock_standby_trampoline', lambda *_: 7)
+        fw.fn('ringnav_standby', C.c_int)()
+        status.value = 0
+        check()
+        if away == 'gone after standby':
+            u.world.ms += O['CARD_QUIET_MS']
+            check()
+        status.value = 1
+    check()
+    tap(u)
+    assert (FAVLOG in u.world.written) == kept and u.toasts == ([] if kept else ['Favourite not saved'])
+
+
 def test_a_tap_the_card_doesn_t_take_says_so_and_leaves_the_heart(fw):
     u = url(fw)
     u.world.fail_write = lambda name: name == FAVLOG
