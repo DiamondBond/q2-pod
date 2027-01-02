@@ -1305,9 +1305,9 @@ def test_a_scrub_needs_a_track_still_open_for_seeking(fw, next_state):
     assert not np.ui.scrub and src.to(b'fm') == []
 
 
-@pytest.mark.parametrize('timeout', [False, True])
+@pytest.mark.parametrize('before_page', [None, 'timeout', 'app paused'])
 @pytest.mark.parametrize('classic', [False, True])
-def test_a_station_s_start_drops_the_scrub(fw, timeout, classic):
+def test_a_station_s_start_drops_the_scrub(fw, before_page, classic):
     from test_station import Stn  # it imports this file
     if classic:
         Config(fw, THEME='1')
@@ -1316,8 +1316,10 @@ def test_a_station_s_start_drops_the_scrub(fw, timeout, classic):
     src.world.files[b'/tmp/q2-fm.stations'] = b'#Q2STATIONS/1\nhttp://one/a\tOne\n'
     fw.mock('fw_fork', lambda *_: 4242)
     assert fw.fn('stations_play', C.c_int, C.c_char_p, C.c_char_p, C.c_char_p)(b'/tmp/q2-fm.stations', b'fm', b'FM')
-    if timeout:
+    if before_page == 'timeout':
         src.world.ms += O['SCRUB_MS']  # the scrub ends before the page has seen the station
+    if before_page == 'app paused':
+        src.heard(b'fm', PAUSED_TRACK)  # its song is still open for seeking
     np.tick()
     assert fw.var('station__stn', Stn).pid == 4242 and np.ui.station and not np.ui.scrub
     assert np.w.text[np.ui.elapsed] != '0:10' and src.to(b'fm') == [b's']
