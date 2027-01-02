@@ -1147,6 +1147,44 @@ def test_usb_storage_between_two_windows_ends_the_upload_and_the_next_one_goes_o
     assert sum(map(len, net.listens())) == len(lines)
 
 
+def test_a_card_gone_between_two_windows_is_not_the_log_s_end(fw):
+    lines = long_lines(3 * (1 << 20) // 2 // len(line('a' * 1000)))  # a window and a half
+    config(fw, LB_ONLY)
+    card, job, left = Card(fw, {LOG: HEADER + b''.join(lines)}), Upload(fw), {}
+    Net(fw)
+
+    def fsync(f, *_):
+        if card.open[f][:3:2] == [LOG, None] and not left:  # the first window's end, the log just replaced
+            fw.fn('scrobble_card_away', None)()
+            left.update(card.files)
+            card.files = {}
+        return 0
+    fw.mock('fw_fsync', fsync)
+    started, result, sent = job.run()
+    assert (started, result) == (1, -1) and 0 < sent < len(lines) and card.files == {}
+    card.files = left
+    assert job.run() == (1, 1, len(lines) - sent) and card.files[LOG] == HEADER
+
+
+def test_a_server_s_answer_after_the_card_left_touches_no_other_card_s_log(fw):
+    """USB storage takes the card (system.c card_away) while the server has its listen, and another card is in by the
+    answer. Its log stays whole, the lock is free for the next listen, and the first card's listen goes up again."""
+    config(fw, LB_ONLY)
+    first, other = HEADER + line(title='One'), HEADER + line(title='Two') + line(title='Three')
+    card, job = Card(fw, {LOG: first}), Upload(fw)
+
+    def swapped(url, body):
+        fw.fn('scrobble_card_away', None)()
+        card.files = {LOG: other}
+        return Net.ok(url, body)
+    net = Net(fw, swapped)
+    assert job.run() == (1, -1, 1)
+    assert card.files == {LOG: other} and not card.open
+    assert len(fw.calls('fw_pthread_mutex_lock')) == len(fw.calls('fw_pthread_mutex_unlock'))
+    card.files, net.reply = {LOG: first}, Net.ok
+    assert job.run() == (1, 1, 1) and card.files == {LOG: HEADER, LOG + '.sent': line(title='One')}
+
+
 def test_a_megabyte_with_no_newline_is_dropped_as_junk(fw):
     log = HEADER + b'x' * (1 << 20) + b'\n' + line()
     (_, result, sent), card, _ = upload(fw, log, values=LB_ONLY)
