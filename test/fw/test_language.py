@@ -386,6 +386,7 @@ def test_sync_writes_the_flash_only_for_a_change_and_only_whole(fw, lang):
     changed table whose write the flash doesn't confirm (fsync fails) leaves the old copy and no .new; once the write
     goes through, the update is in place."""
     Config(fw, LANG='de')
+    statfs_free(fw, 64 * MB)  # room for the font too
     table = lines(('a', 'a', 'neu'))
     lang.pack('langs', {'de': table})
     lang.files['/mnt/mmc/.langs/lang/font.ttf'] = sfnt()
@@ -835,6 +836,7 @@ def test_a_flash_font_with_a_line_of_256_units_reaches_the_loader(fw, lang, line
 @pytest.mark.parametrize('bad', BAD_FONTS, ids=range(len(BAD_FONTS)))
 def test_sync_never_copies_a_font_that_is_cut_short(fw, lang, bad):
     Config(fw)
+    statfs_free(fw, 64 * MB)
     lang.pack('langs', {})
     lang.files['/mnt/mmc/.langs/lang/font.ttf'] = bad
     lang.dirs['/mnt/mmc/.langs/lang'].append('font.ttf')
@@ -843,6 +845,9 @@ def test_sync_never_copies_a_font_that_is_cut_short(fw, lang, bad):
     lang.files['/mnt/data/q2-font.ttf'] = sfnt() + b'1'  # the flash copy stays
     fw.fn('language_sync', None)()
     assert lang.files['/mnt/data/q2-font.ttf'] == sfnt() + b'1'
+    lang.files['/mnt/mmc/.langs/lang/font.ttf'] = sfnt() + b'2'  # whole on the card again
+    fw.fn('language_sync', None)()
+    assert lang.files['/mnt/data/q2-font.ttf'] == sfnt() + b'2'
 
 
 def test_a_cut_face_takes_a_letter_it_lacks_from_stock_s(fw):
