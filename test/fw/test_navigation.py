@@ -1084,11 +1084,23 @@ def test_stock_database_fields_double_quotes_in_place(fw, heap):
 @pytest.mark.parametrize('cap', [150, 300])
 def test_a_name_looked_up_never_leaves_its_field(fw, heap, cap):
     copy = fw.fn(f'ringnav_name_{cap}', None, C.c_void_p, C.c_char_p)
-    for name, kept in ((b'', True), ('周杰倫 "Jay" \'s'.encode(), True), (b'a' * (cap - 1), True), (b'a' * cap, False), (b'a' * 5000, False), (None, False)):
+    for name, left in ((b'', b''), ('周杰倫 "Jay" \'s'.encode(), None), (b'a' * (cap - 1), None), (b'a' * cap, b'\x01'), (b'a' * 5000, b'\x01'), (None, b''),
+                       (b"'" + b'a' * (cap - 3), None), (b"'" + b'a' * (cap - 2), b'\x01')):
         field = heap.string(b'old name', cap)  # an invalid name must clear a reused field too
         copy(field, name)
-        assert C.string_at(field) == (name if kept else b'')
+        assert C.string_at(field) == (name if left is None else left)
         heap.free(field)
+
+
+@pytest.mark.parametrize('name, found', [(b'Band', ['Band']), (b'B' * 400, []), (b"O'" * 120, [])])
+def test_a_name_too_long_to_look_up_finds_nothing_not_the_untagged_songs(fw, heap, name, found):
+    db = sqlite3.connect(':memory:')
+    db.execute('create table songtable(songer text collate nocase)')
+    db.executemany('insert into songtable values(?)', [('',), ('Band',)])
+    field = heap.string(b'', 300)
+    fw.fn('ringnav_name_300', None, C.c_void_p, C.c_char_p)(field, name)
+    fw.fn('ringnav_db_quote', C.c_int, C.c_void_p, C.c_uint)(field, 300)
+    assert [row[0] for row in db.execute(f"select * from songtable where songer like '{C.string_at(field).decode()}'")] == found
 
 
 def scan_quote(fw, heap, value, cap, n=0, prefix=b''):
