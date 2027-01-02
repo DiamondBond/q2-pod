@@ -480,6 +480,25 @@ def test_genres_loaded_again_on_show_is_read_afresh(lib):
     assert load_class(q, 0xf006) == 3 and q.rows() == genres and len(q.fw.calls('getAllGenre')) == 2
 
 
+@pytest.mark.parametrize('change', ['Split Genres', 'library', None])
+def test_genres_on_show_is_loaded_again_once_its_rows_are_stale(lib, change):
+    """Settings opened straight over Genres: no other list took the showlist, and the class type is still Genres'."""
+    q, _ = lib
+    genre_queries(q)
+    stock(q, 'stock_class_front_trampoline')
+    load_class(q, 0xf006)
+    assert class_front(q, PAGE) == 5 and class_type(q).value == 0xf006
+    if change == 'Split Genres':
+        (C.c_int * 2).from_address(C.addressof(q.fw.var('settings__split_on', C.c_int)))[1] = 1
+    elif change:
+        q.fw.var('library_gen', C.c_uint).value += 2
+    class_front(q, PAGE)
+    assert class_type(q).value == (0xff03 if change else 0xf006)
+    load_class(q, 0xf006)  # as stock does for another class
+    class_front(q, PAGE)
+    assert class_type(q).value == 0xf006
+
+
 def test_another_list_loaded_lets_the_genres_list_aside_go(lib):
     q, _ = lib
     genres = genre_queries(q)

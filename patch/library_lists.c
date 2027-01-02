@@ -1109,11 +1109,15 @@ int ringnav_class_row(void *ctx, unsigned index, widget_t *row) {
 }
 
 /* Put Genres back before stock compares the classes (0x4b311c). It then refreshes the live
- * table in place, keeping its scroll and selection instead of rebuilding it after the slide. */
+ * table in place, keeping its scroll and selection instead of rebuilding it after the slide. Rows
+ * gone stale on show (Split Genres switched over them) get another class, so stock loads them. */
 extern int stock_class_front_trampoline(widget_t *win, event_t *event);
 int ringnav_class_front(widget_t *win, event_t *event) {
     if (al.cls == 0xf006 && al.aside && al.page == win && kept_list(0xf006))
         I(g_class_type, 0) = 0xf006;
+    else if (al.cls == 0xf006 && al.n && !al.aside && I(g_class_type, 0) == 0xf006 &&
+             !kept_list(0xf006))
+        I(g_class_type, 0) = 0xff03;
     return stock_class_front_trampoline(win, event);
 }
 
