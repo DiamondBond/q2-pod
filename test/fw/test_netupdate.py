@@ -3332,6 +3332,16 @@ def test_a_theme_as_large_as_one_may_be_still_installs(fw):
     assert s.card.files[b'/mnt/mmc/.q2/themes/chalk/bar.png'] == bar
 
 
+def test_an_app_may_have_more_files_than_any_theme(fw):
+    files = {**FOO, **{f'.foo/lib/{i}': b'x' for i in range(200)}}
+    card = Disk(fw, {SOURCES: b'me/q2-foo Foo\n'})
+    s = Store(fw, card, wifi=0)
+    s.net = store_net(fw, files)
+    s.online_click()
+    assert s.run() == 0 and s.labels() == ['Installed']
+    assert len([k for k in card.files if k.startswith(b'/mnt/mmc/.foo/lib/')]) == 201
+
+
 def test_a_list_past_a_megabyte_stops_there_and_the_card_s_stays(fw):
     card = Disk(fw, {SOURCES: b'me/q2-foo Foo\n'})
     net = store_net(fw, listed=b'me/q2-bar Bar\n' + b'#' * (4 << 20))
@@ -5879,6 +5889,24 @@ def test_a_level_six_update_checks_both_modes_before_replacing_the_old_folder(fw
     s.click(1)
     assert s.run() == 0 and s.labels() == ['Install']
     assert not any(p.startswith(PICK) for p in s.card.files) and s.card.files[partner] == previous[partner]
+
+
+@pytest.mark.parametrize('level, sets', [(5, 17), (6, 19)], ids=['collection', 'bundle'])
+def test_a_collection_as_large_as_one_may_be_installs(fw, level, sets):
+    """16 variants, and a bundle's two modes, each folder with eight files that don't compress and fill a megabyte."""
+    folders = ['', *(f'variants/v{i}/' for i in range(16)), *(['dark/', 'light/'] if level == 6 else [])]
+    files = {f'{d}{i}.png': random.Random(6).randbytes((1 << 17) - 100) for d in folders for i in range(8)}
+    lines = b''.join(b'variant v%d Colour %d\n' % (i, i) for i in range(16)) + (b'bundle chalk\n' if level == 6 else b'')
+    texts = {'': theme_txt().replace(b'end\n', lines + b'end\n'), 'dark/': b'color bg #121212\n', 'light/': b'color bg #ffffff\n'}
+    for d in set(texts) & set(folders):
+        del files[d + '0.png']
+        files[d + 'theme.txt'] = texts[d]
+    assert len(files) == 8 * sets and sum(map(len, files.values())) > sets - 1 << 20
+    s = theme_store(fw, listed=b'chalk  2  %d  Chalk\n' % level, zip_=theme_zip(files={'Q2Pod/themes/chalk/' + k: v for k, v in files.items()}))
+    s.online_click(1)
+    assert s.run() == 0 and s.toasts[-1] == 'Chalk is ready in Appearance' and s.labels() == ['Installed']
+    assert {k: v for k, v in s.card.files.items() if b'/.q2/themes/' in k} == {
+        b'/mnt/mmc/.q2/themes/chalk/' + k.encode(): v for k, v in files.items()}
 
 
 @pytest.mark.parametrize('case', ['no variants', 'missing folder', 'bad overlay', 'too many files', 'too large'])
