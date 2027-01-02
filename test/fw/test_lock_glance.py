@@ -615,6 +615,8 @@ def test_show_time_off_keeps_the_band_only_as_tall_as_the_battery_line(fw, mcl, 
     paper = fw.fn('flat_page', C.c_uint)()
     seen, boxes = ground(fw, g)
     assert len(seen) == 1 and boxes == ([((0, 0, 375, band), rgba(paper, 88), 0)] if band else [])
+    if band == 32:
+        assert g.boxes()['battery'][1::2] == (6, 20)
 
 
 # Slide to unlock: flat in every theme; Classic has a grey slider with a shine over the words.
@@ -737,6 +739,58 @@ def test_the_glass_is_made_once_for_a_ground_and_freed_with_the_window(fw, mcl, 
     assert [channels(rows[y][150])[0] for y in (0, 47)] == [(grey * (255 - a) + 255 * a) // 255 for a in (74, 34)]
     (_, forget), = [h for h in handlers(fw, EVT_DESTROY) if h[0] == g['img_screensaver']][-1:]
     forget()
+    assert pills.destroyed == [pill]
+
+
+@pytest.mark.parametrize('change', ['song', 'clock held'])
+def test_the_glass_is_made_again_for_a_new_ground(fw, mcl, now, change):
+    Cover(fw).ok = False  # the screens below stand for the grounds
+    pills, ms = Pills(fw), Clock(fw, 5000)
+    fw.mock('fw___xstat', lambda *_: -1)
+    url = fw.var('fw_ctx_g_lastcover_url', C.c_char * 1024)
+    url.value = b'/mnt/mmc/a.flac'
+    fw.var('g_playcover_type', C.c_ubyte).value = 1  # an embedded cover
+    g = Glance(fw, mcl, queue=2, LOCKSLIDER='3')
+    g.path(g.records[0], b'/mnt/mmc/a.flac'), g.path(g.records[1], b'/mnt/mmc/b.flac')
+    tick(fw)
+    Screen(fw, 0x444444).paint(fw, g['slider'])
+    pill, = pills.made
+    if change == 'song':
+        mcl.pos, url.value = 1, b'/mnt/mmc/b.flac'
+        tick(fw)
+    else:
+        fronted(fw)
+        flip(fw, g, ms)
+    Screen(fw, 0x202020).paint(fw, g['slider'])
+    assert list(pills.made) == [pill] and channels(pills.pixels(pill)[24][150]) == [(0x20 * 222 + 255 * 33) // 255] * 3
+
+
+def test_the_next_lock_makes_its_own_glass(fw, mcl, now):
+    pills = Pills(fw)
+    g = Glance(fw, mcl, LOCKSLIDER='3')
+    Screen(fw).paint(fw, g['slider'])
+    old, = pills.made
+    (_, forget), = [h for h in handlers(fw, EVT_DESTROY) if h[0] == g['img_screensaver']][-1:]
+    forget()
+    g, seen = Glance(fw, mcl, LOCKSLIDER='3'), draws(fw)
+    Screen(fw).paint(fw, g['slider'])
+    new, = set(pills.made) - {old}
+    assert [s[0] for s in seen] == [new] and pills.destroyed == [old]
+
+
+def test_glass_that_cannot_be_made_again_gives_way_to_the_plain_pill(fw, mcl, now, st):
+    pills = Pills(fw)
+    g, seen = Glance(fw, mcl, picture=WALLS[AURORA], LIGHT='0', LOCKSLIDER='3'), draws(fw)
+    Screen(fw).paint(fw, g['img_screensaver']), Screen(fw).paint(fw, g['slider'])
+    pill, = [b for b, m in pills.made.items() if m[:2] == (303, 48)]
+    st('light').value = 1  # a new ground
+    lcd = Screen(fw)
+    C.c_int.from_address(lcd.lcd + O['LCD_W']).value = 320  # no longer the screen's own pixels
+    for _ in range(2):
+        lcd.paint(fw, g['img_screensaver'])
+        seen.clear(), lcd.boxes.clear()
+        lcd.paint(fw, g['slider'])
+        assert not seen and lcd.boxes[0] == ((0, 0, 303, 48), rgba(0xffffff, 150), 24)
     assert pills.destroyed == [pill]
 
 
@@ -1090,6 +1144,28 @@ def test_the_larger_glass_knob_unlocks_over_its_shorter_travel(fw, mcl, now):
     assert run(fw, g, 'unlock') == RET_OK and len(fw.calls('saver_unlock')) == 1
 
 
+def test_the_glass_knob_and_its_arrow_go_with_the_finger(fw, mcl, now):
+    Pills(fw)
+    g = Glance(fw, mcl, queue=1, LOCKSLIDER='3')
+    fronted(fw)
+
+    def drawn():
+        """The knob's white from left to right inside its soft edge, then its dark arrow's."""
+        ink, rows = [0], []
+        fw.mock('canvas_set_fill_color', lambda c, v, *_: ink.append(v & 0xffffffff))
+        fw.mock('canvas_fill_rect', lambda c, x, y, w, h, *_: rows.append((ink[-1], x, x + w)))
+        Screen(fw).paint(fw, g['slider'])
+        opaque = [r for r in rows if r[0] >> 24 == 255]
+        return [(min(r[1] for r in part), max(r[2] for r in part))
+                for part in ([r for r in opaque if min(channels(r[0])) > 0xc0], [r for r in opaque if max(channels(r[0])) < 0x60])]
+    knob_at, arrow = drawn()
+    assert knob_at == (5, 75) and 5 < arrow[0] < 40 < arrow[1] < 75
+    touch(fw, DOWN, KNOB_X + 36, 258), touch(fw, MOVE, KNOB_X + 36 + 60, 258)
+    assert drawn() == [(65, 135), (arrow[0] + 60, arrow[1] + 60)]
+    touch(fw, UP, KNOB_X + 36 + 60, 258)
+    assert drawn() == [knob_at, arrow]
+
+
 def test_every_touch_taken_holds_the_screen_on(fw, mcl, now):
     """Stock's touch-down resets the screen-off timers; a touch taken here never reaches it."""
     Glance(fw, mcl, queue=1)
@@ -1109,7 +1185,8 @@ def test_a_move_that_changes_nothing_repaints_nothing(fw, mcl, now):
 
 @pytest.mark.parametrize('x, y, grabbed', [(KNOB_X - 26, 250, True), (KNOB_X - 27, 250, False), (60, KNOB_Y - 26, True),
                                            (60, KNOB_Y - 27, False),
-                                           (60, KNOB_Y + 40 + 25, True), (60, KNOB_Y + 40 + 26, False)])  # 40 px high
+                                           (60, KNOB_Y + 40 + 25, True), (60, KNOB_Y + 40 + 26, False),  # 40 px high
+                                           (KNOB_X + 66 + 25, 250, True), (KNOB_X + 66 + 26, 250, False)])  # and 66 wide
 def test_a_finger_may_land_26_px_round_the_knob(fw, mcl, now, x, y, grabbed):
     g = Glance(fw, mcl, queue=1)
     fronted(fw)
