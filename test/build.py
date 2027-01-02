@@ -2162,6 +2162,11 @@ def validate_assets(directory):
     assert read('rootfs.squashfs', 'etc/q2-pod-license.txt') == (ROOT/'LICENSE').read_bytes()
     for name in ('dse-notice.txt', 'studio-notice.txt', 'spatial-notice.txt'):
         assert read('rootfs.squashfs', 'etc/' + name) == (ROOT/'assets/surround'/name).read_bytes(), name
+    # The player opens a room's files by these names, and plays the room dry when one is missing.
+    rooms = re.findall(r'PEQ_ROOT "/(etc/\S+\.wav)"', (ROOT/'patch/surround.c').read_text())
+    assert len(rooms) == 4
+    for rel in rooms:
+        assert read('rootfs.squashfs', rel) == (ROOT/'assets/surround'/rel.split('/')[-1]).read_bytes(), rel
     # Every stock UI asset with Chinese text is given in English (english_ui), the edited ones after their edit.
     ui = 'release/assets/default/raw/ui/'
     stock_listing = run('unsquashfs', '-l', directory/'stock.squashfs').splitlines()
