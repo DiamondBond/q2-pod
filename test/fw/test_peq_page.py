@@ -3141,6 +3141,18 @@ def test_app_dsp_does_not_overwrite_the_open_width_slider(fw):
     assert ask(fw, p.card, b'c\ndsp set width=125').startswith(b'c ok\ndsp width=125 ')
 
 
+def test_app_dsp_turns_smart_on_and_off_under_the_manual_width_slider(fw):
+    from test_misc import xf
+    p, _ = dsp_page(fw, WIDTHMODE=0, STEREOWIDTH=5)
+    fw.fn('pod_settings', None)()
+    xf(fw).page, xf(fw).ctx = p.page, 8  # XFADE_WIDTH
+    fw.fn('width_preview', None, C.c_int)(7)
+    assert ask(fw, p.card, b'a\ndsp set smart=on').startswith(b'a ok\ndsp width=120 smart=on ')
+    assert ask(fw, p.card, b'b\ndsp set smart=off').startswith(b'b ok\ndsp width=120 smart=off ')
+    assert fw.fn('width_save', C.c_int)()
+    assert p.config == [('Q2POD', 'WIDTHMODE', 1), ('Q2POD', 'WIDTHMODE', 0), ('Q2POD', 'STEREOWIDTH', 7)]
+
+
 def test_bias_preview_keeps_auto_and_its_room_while_an_app_changes_dynamics(fw):
     from test_misc import xf
     p, shared = dsp_page(fw, SURROUND=1, DSEXROOM=4, WIDTHMODE=2, STEREOWIDTH=6)
