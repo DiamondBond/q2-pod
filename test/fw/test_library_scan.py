@@ -277,6 +277,15 @@ def test_a_short_stamp_write_discards_the_file(lib, fail_at):
     assert len(lib.rows()) == 65 and not any(p.startswith(STAMPS) for p in lib.files.files)
 
 
+@pytest.mark.parametrize('call', ['fflush', 'fsync', 'fclose'])
+def test_stamps_that_never_reach_the_flash_are_not_put_in_place(lib, call):
+    lib.card = {f'{ROOT}/a.flac': [1, 1, 'Song']}
+    real = getattr(lib.files, call, None)
+    lib.fw.mock('fw_' + call, lambda *args: (real and real(*args), -1)[1])
+    lib.scan()
+    assert len(lib.rows()) == 1 and not any(p.startswith(STAMPS) for p in lib.files.files)
+
+
 def test_only_new_and_changed_files_are_read(lib):
     lib.scan()
     ids = dict(lib.disk.execute('select fileurl,id from songtable'))
@@ -878,6 +887,28 @@ def test_a_quick_scan_interrupted_while_loading_keeps_the_library_for_a_retry(li
     assert lib.rows('id') == [row[0] for row in before] and lib.stamps() == len(before)
     lib.scan()
     assert not lib.read and not lib.wrote()
+
+
+@pytest.mark.parametrize('got', [0, 3, 8 + 7], ids=['nothing', 'part of the header', 'part of a record'])
+def test_a_quick_scan_whose_stamps_the_flash_cannot_read_keeps_the_library(lib, got):
+    """Only the stamps' file fails: the card is mounted, so the scan gets as far as reading it."""
+    lib.scan()
+    before, stamps = list(lib.disk.execute('select * from songtable order by id')), lib.files.files[STAMPS]
+    failed: list = []
+
+    def short(out, size, count, f, *_):
+        if lib.files.open[f][0] != STAMPS:
+            return lib.files.fread(out, size, count, f)
+        failed.append(f)
+        left = got - sum(reads)
+        reads.append(lib.files.fread(out, 1, max(0, min(left, size * count)), f))
+        return reads[-1] // size
+    reads: list = []
+    lib.fw.mock('fw_fread', short)
+    lib.fw.mock('fw_ferror', lambda f, *_: f in failed)
+    lib.scan()
+    assert failed and not lib.drops and not lib.wrote() and not lib.files.open
+    assert list(lib.disk.execute('select * from songtable order by id')) == before and lib.files.files[STAMPS] == stamps
 
 
 def test_a_failed_stamp_rename_discards_the_old_stamps(lib):
