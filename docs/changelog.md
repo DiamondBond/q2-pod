@@ -2,6 +2,9 @@
 
 **Unreleased**
 
+- **Stage** joins Studio and Spatial in **Playback → DSE**. It adds more audible early reflections and opens the stereo image while keeping centred sounds steady. DSE still starts off. New setups start with Stage selected. Upgrading keeps the existing selection.
+- One **Width** slider replaces the separate Smart Width and Auto Width Bias controls. Each preset remembers its width, dynamics and Spectral Contrast. Existing Auto offsets still work. Ordinary stereo keeps its own width and dynamics when DSE is off, paused or bypassed on another output.
+
 - Seeking to a point before the first frame of a clipped FLAC starts playback at that frame. The player handles damaged AIFF, IFF, WMA and Ogg files more reliably.
 - Library scans skip oversized fields in WAV and M4A tags and ignore embedded lists of timed lyrics and events. M4A tags load consistently. A cover marked as encrypted no longer crashes the player.
 - Fixed a crash when **Update Library** reused a previous scan after a restart.

@@ -973,7 +973,7 @@ for boot,row in ((lambda k:k.config.update(THEME='0'),SET['ROW']),(lambda k:k.co
         lay(m,view); assert m.nodes[view]['children'],builder
         if m.config.get('LOCKLAYOUT')=='1': assert any(m.nodes[c].get('text')=='Wheel Unlocks' for c in m.nodes),'At a Glance rows built'
         if builder==playset and sub==PLAY_DSE:
-            contrast=m.nodes[view]['children'][5]
+            contrast=m.nodes[view]['children'][4]
             assert m.nodes[contrast]['visible'] and row_text(m,contrast)=='Spectral Contrast: Presence only'
         for r in m.nodes[view]['children']:
             b=m.nodes[r]['children'][0]; f,ctx=m.nodes[b].get('click',(0,0)); seen=[]

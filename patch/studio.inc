@@ -752,6 +752,26 @@ static void studio_split(spatial *x, pair *front, pair *room, const float *in, i
         if (held > steady) steady = held;
         send *= 1 - steady;
         stable_send += (1 - stable_send) * steady;
+        /* Protected width starts at the requested matrix. Undo only
+         * its extra difference for a coherent source or delayed copy.
+         * A real gain on both side paths leaves the centre, the phase of
+         * the side and the decay of existing reflections untouched. */
+        if (x->protection || b->withheld) {
+            float single = smooth_level((rank - .960f) / .038f);
+            float reversed = smooth_level((-common - .25f) / .58f);
+            float hold = single > reversed ? single : reversed;
+            float copy = .75f * delayed;
+            if (copy > hold) hold = copy;
+            float reduction = x->protection * hold;
+            float speed = reduction > b->withheld ? .45f : .115f;
+            if (!x->protection) speed = .45f;
+            b->withheld = track_power(x, b->withheld, reduction, s->frames ? speed : 1);
+            if (b->withheld < 1e-6f) b->withheld = 0;
+            float keep = 1 - b->withheld;
+            side *= keep;
+            send *= keep;
+            stable_send *= keep;
+        }
         if (!j) prior_send = stable_send;
         four next = { send, mid, applied, side };
         if (!j) last = next, prior = source;

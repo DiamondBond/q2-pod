@@ -5544,7 +5544,8 @@ def build(zip_path, out, logo, dev=False, repo=REPO, stock_flac=False):  # pragm
                                'etc/q2-pod-license.txt': ('etc/hosts', (ROOT/'LICENSE').read_bytes()),
                                **{'etc/' + n: ('etc/hosts', (ROOT/'assets/surround'/n).read_bytes()) for n in
                                   ('dse-notice.txt', 'spatial-48000.wav', 'spatial-room-48000.wav', 'spatial-notice.txt',
-                                   'studio-48000.wav', 'studio-room-48000.wav', 'studio-notice.txt')},
+                                   'studio-48000.wav', 'studio-room-48000.wav', 'studio-notice.txt',
+                                   'stage-48000.wav', 'stage-room-48000.wav', 'stage-notice.txt')},
                                Q2MOUNT: ('etc/init.d/S20urandom', Q2MOUNT_SH),  # an executable script's (wifi_connect.sh's is swapped)
                                Q2WLAN: ('etc/init.d/S20urandom', Q2WLAN_SH),
                                BOOT: (HELPER_LIKE, compile_helper(out, cat, 'boot', 'q2boot', HELPER_LIBS[:1])),

@@ -10,16 +10,16 @@ do not misrepresent their origin.
 https://github.com/DiamondBond/libdse"
 
 These terms apply to the DSE code that carries this notice, including
-the Studio and Spatial renderer, Spectral Contrast, the room loader,
+the Studio, Spatial and Stage renderer, Spectral Contrast, the room loader,
 the room fitting scripts and the DSE 1.0 reference implementation.
 
 For independent implementations, the suggested credit is
 "Based on the Diamond Sound Engine".
 
-Studio and Spatial use Jon Francombe's IoSR Listening Room measurements
+Studio, Spatial and Stage use Jon Francombe's IoSR Listening Room measurements
 from the University of Surrey. CC BY 4.0 covers the measurements and the
-adapted room responses. See studio-notice.txt and spatial-notice.txt for
-the sources and changes to each room.
+adapted room responses. See studio-notice.txt, spatial-notice.txt and
+stage-notice.txt for the sources and changes to each room.
 
 The firmware includes the GNU GPL version 3 in /etc/q2-pod-license.txt.
 https://github.com/DiamondBond/libdse/blob/main/LICENSE

@@ -478,7 +478,9 @@ static void bad_headers(int id, int part) {
 static void missing_room(int id, int recover) {
     const char *file = files[id][recover].path, *saved = PEQ_ROOT "/etc/backup";
     assert(!rename(file, saved));
-    track(recover ? 44100 : 48000, mode(id));
+    int setting = mode(id);
+    if (id == ROOM_STAGE) setting |= WIDTH_PROTECTED | (11 << WIDTH_SHIFT);
+    track(recover ? 44100 : 48000, setting);
     hold = AT_OPEN;
     assert(play(1, .5f) == 1 && fabsf(pcm[0] + .199054f) < .00001f);
     wait_for_loader();
@@ -499,6 +501,7 @@ static void missing_room(int id, int recover) {
             assert(fabsf(pcm[i] - .19905359f * ((i * 37 % 257) - 128) / 128) < .00001f);
         settled(id);
         assert(!ramp_on(&d->fallback));
+        if (id == ROOM_STAGE) assert(d->width.choice == 11 && d->room->spatial->protection > .33f);
     } else {
         assert(__atomic_load_n(&wanted, __ATOMIC_ACQUIRE) == -(d->request | FAILED));
         assert(play(1024, .5f) == 1024 && fabsf(pcm[0] + .199054f) < .00001f);
@@ -506,7 +509,7 @@ static void missing_room(int id, int recover) {
         assert(play(1024, .5f) == 1024 && !feed[FEED_UNAVAILABLE]);
         assert(play(1, .5f) == 1 && pcm[0] == -.5f);
         /* A live request from Off also falls back once retries run out. */
-        *feed = mode(id);
+        *feed = setting;
         for (int i = 0; i < 1000 && !feed[FEED_UNAVAILABLE]; ++i) {
             assert(play(128, .5f) == 128);
             usleep(1000);
@@ -526,6 +529,8 @@ static void missing_room(int id, int recover) {
 static void failures(void) {
     missing_room(ROOM_SPATIAL, 0);
     missing_room(ROOM_STUDIO, 1);
+    missing_room(ROOM_STAGE, 0);
+    missing_room(ROOM_STAGE, 1);
     /* Lose the first allocation in both directions. No further click or new track. */
     for (int id = ROOM_SPATIAL; id < ROOM_LIMIT; ++id) {
         track(48000, mode(id == ROOM_SPATIAL ? ROOM_STUDIO : ROOM_SPATIAL));
@@ -852,7 +857,7 @@ static void spatial_auto(int hz, int id) {
             if (block == 31) {
                 /* L-R power is a third of L and R power combined. Spatial's
                  * slow meter discounts 70% of one note, only 35% of the pair. */
-                float weight = id == ROOM_SPATIAL ? (split ? .65f : .30f) : 1;
+                float weight = (id == ROOM_SPATIAL || id == ROOM_STAGE) ? (split ? .65f : .30f) : 1;
                 assert(x->automatic && x->dynamics == DYNAMICS_AUTO);
                 assert(fabsf(x->stream.meter.share - 1.f / 3) < .001f);
                 assert(fabsf(x->stream.meter.average - weight / 3) < .01f);
@@ -867,7 +872,7 @@ static void spatial_auto(int hz, int id) {
             assert(gain == 1);
         else
             assert(gain >= .945f && gain < .99f);
-        if (id == ROOM_SPATIAL)
+        if (id == ROOM_SPATIAL || id == ROOM_STAGE)
             assert(x->stream.scene.trim > 0 && x->stream.scene.trim <= .20f);
         else
             assert(!x->stream.scene.trim);
@@ -1745,6 +1750,18 @@ static void unsupported_rate(void) {
         assert(fabs(fallback + (room_id(setting) == ROOM_DIRECT ? 6 : 8)) < .01);
         assert(fabs(fallback - tone_level(48000, setting)) < .5);
     }
+    /* A cold fallback has no center protection. Keep the attenuation,
+     * but never apply the plain 150% matrix to a hard pan. */
+    track(32000, mode(ROOM_STAGE) | WIDTH_PROTECTED | (11 << WIDTH_SHIFT));
+    for (int i = 0; i < 4096; ++i) {
+        pcm[2*i] = .25f;
+        pcm[2*i+1] = 0;
+    }
+    stereo_run(d, pcm, 4096, *feed);
+    assert(d->unavailable && !d->room);
+    for (int i = 0; i < 4096; ++i)
+        assert(fabsf(pcm[2*i] - .0995268f) < .00001f && !pcm[2*i+1]);
+    stop();
     track(32000, mode(ROOM_STUDIO));
     assert(play(1, .5f) == 1 && fabsf(pcm[0] + .199054f) < .00001f);
     assert(!d->room && !d->request);
@@ -1859,6 +1876,7 @@ int main(void) {
     for (int part = 0; part < 2; ++part) {
         bad_headers(ROOM_SPATIAL, part);
         bad_headers(ROOM_STUDIO, part);
+        bad_headers(ROOM_STAGE, part);
     }
     loader_start();
     new_controls();

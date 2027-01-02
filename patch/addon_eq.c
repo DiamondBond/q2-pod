@@ -80,7 +80,7 @@ static int eq_text(const peq_preset *p, char *out, unsigned size) {
 /* The "dsp" capability shares the request file and seq with EQ. Its own commands never
  * replace the curve or change the EQ switch. Use the same choices as a saved preset:
  * zero keeps the current value, a choice is its Playback value plus one. */
-static const char *const smart[] = { "off", "on", "auto", 0 };
+static const char *const smart[] = { "off", "on", "auto", "protected", 0 };
 static const char *const dynamics[] = { "off", "low", "high", "auto", 0 };
 static const char *const crossfeed[] = { "off", "low", "medium", "high", 0 };
 static const char *const surround[] = { "off", "on", "paused", 0 };
@@ -122,12 +122,11 @@ static const char *dsp_request(char *body, unsigned len, peq_preset *p) {
         if (next) *next++ = 0;
         if (!dsp_setting(p, key)) return bad;
     }
-    if (p->surround == SURROUND_PAUSED + 1 &&
-        !(p->crossfeed ? p->crossfeed - 1 : pod_value(POD_CROSSFEED)))
-        return bad;
-    if (width_editing() && (p->width || p->width_mode == SMART_AUTO + 1 ||
-                            (p->width_mode && pod_value(POD_WIDTH_MODE) == SMART_AUTO)))
-        return "The Q2 is editing Stereo Width";
+    if (p->surround == SURROUND_PAUSED + 1) {
+        if (!p->crossfeed) p->crossfeed = (unsigned char)(pod_value(POD_CROSSFEED) + 1);
+        if (p->crossfeed < 2) return bad;
+    }
+    if (width_editing() && (p->width || p->width_mode)) return "The Q2 is editing Stereo Width";
     /* The settings save separately. Even a partial save updates the player and panel. */
     const char *error = eq_preset_output(p);
     sound_panel_changed();

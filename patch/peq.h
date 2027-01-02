@@ -228,7 +228,7 @@ unsigned long long now_ms_on(int clock);
 /* The headphone effect in bits 0..2, width ID plus one in 3..7 (zero at 100%, 31 for Auto),
  * Smart widening in bit 8 and Dynamics in 9..10. Only an active room sets
  * the room ID in 11..13 and the Spectral Contrast range in 14..15.
- * Auto alone uses bits 16..20 for its bias. Zero keeps the original word. */
+ * Auto uses bits 16..20 for bias. Bit 21 protects a manual room expansion. */
 enum { SPECTRAL_OFF, SPECTRAL_FULL, SPECTRAL_PRESENCE, SPECTRAL_MODES };
 enum {
     FEED_SURROUND = 4,
@@ -244,6 +244,7 @@ enum {
     CONTRAST_SHIFT = 14,
     CONTRAST_MASK = 3,
     BIAS_SHIFT = 16,
+    WIDTH_PROTECTED = 1 << 21,
     BIAS_MAX = 10,
     BIAS_STEPS = 2 * BIAS_MAX + 1,
     /* Keep DSEXROOM, backup slots and the player word in step. IDs 0–2
@@ -251,6 +252,7 @@ enum {
     ROOM_SPATIAL = 3,
     ROOM_STUDIO,
     ROOM_DIRECT,
+    ROOM_STAGE,
     ROOM_LIMIT
 };
 /* 1..10 add points at half scale, 11..20 subtract them. */
@@ -258,7 +260,9 @@ static inline int bias_points(int id) { return id > BIAS_MAX ? BIAS_MAX - id : i
 static inline int bias_id(int points) { return points < 0 ? BIAS_MAX - points : points; }
 static inline unsigned room_id(unsigned word) {
     unsigned id = (word >> ROOM_SHIFT) & ROOM_MASK;
-    unsigned contrast = (word >> CONTRAST_SHIFT) & CONTRAST_MASK, bias = word >> BIAS_SHIFT;
+    unsigned contrast = (word >> CONTRAST_SHIFT) & CONTRAST_MASK,
+             bias = (word & ~WIDTH_PROTECTED) >> BIAS_SHIFT;
+    if ((word & WIDTH_PROTECTED) && (id < ROOM_SPATIAL || (word & WIDTH_SMART))) return ROOM_LIMIT;
     if (bias && (bias >= BIAS_STEPS || !(word & WIDTH_SMART) ||
                  ((word >> WIDTH_SHIFT) & WIDTH_MASK) != WIDTH_AUTO))
         return ROOM_LIMIT;
@@ -498,6 +502,7 @@ typedef struct {
     struct surround *incoming;
     int selection, request;
     unsigned contrast;
+    float protection;        /* maximum fraction of the widened side to withhold */
     int hold, dip;           /* room change: frames to release, depth in frames */
     unsigned pending_frames; /* settle the current room before switching again */
     int started, unavailable, load_failed;
@@ -839,10 +844,12 @@ enum {
 /* The original ten-percent choices keep their IDs in settings, backups and presets.
  * IDs 11..20 fill the gaps. Only the slider and the picker use consecutive 5% steps. */
 enum { WIDTH_NORMAL = 5, WIDTH_STEPS = 21, SURROUND_ON = 1, SURROUND_PAUSED = 2 };
-enum { SMART_OFF, SMART_ON, SMART_AUTO, SMART_MODES };
+enum { SMART_OFF, SMART_ON, SMART_AUTO, SMART_PROTECTED, SMART_MODES };
 /* A saved preset shares width_mode between Smart Width and the optional Auto bias.
  * Old files have zero in the upper five bits (Keep current), even in Auto. */
-enum { PRESET_BIAS_SHIFT = 3 };
+/* Retired experiments used saved room IDs 5, 6, 8 and 9 and EQ values 7 and 8. */
+enum { SAVED_DIRECT = 7, SAVED_STAGE = 10, PRESET_STAGE = 9, PRESET_BIAS_SHIFT = 3 };
+static inline int preset_room(int code) { return code == PRESET_STAGE ? ROOM_STAGE : code - 1; }
 static inline int preset_smart(const peq_preset *p) {
     return p->width_mode & ((1 << PRESET_BIAS_SHIFT) - 1);
 }
@@ -853,7 +860,13 @@ static inline int preset_auto(const peq_preset *p) {
                  : p->room == ROOM_STUDIO + 1 || p->room == ROOM_SPATIAL + 1;
 }
 enum { ROOM_MIX_COUNT = WIDTH_STEPS * 2 * DYNAMICS_LEVELS };
-extern const char *const room_mix_keys[ROOM_LIMIT];
+typedef struct {
+    int width, smart, dyn, contrast;
+} room_mix;
+enum { TUNING_COUNT = WIDTH_STEPS * SMART_MODES * DYNAMICS_LEVELS * SPECTRAL_MODES };
+room_mix ordinary_mix(void);
+extern const char *const tuning_keys[ROOM_LIMIT + 1];
+extern const char *const room_mix_keys[ROOM_DIRECT + 1];
 extern const char *const width_bias_keys[ROOM_LIMIT + 1];
 static inline int width_step(int id) { return id < 11 ? 2 * id : 2 * (id - 11) + 1; }
 static inline int width_id(int step) { return step / 2 + (step % 2 ? 11 : 0); }
@@ -863,7 +876,10 @@ static inline int surround_active(int level, int mode) {
     return mode == SURROUND_ON || (mode == SURROUND_PAUSED && !level);
 }
 int width_bias(void);
+int ordinary_bias(void);
 void width_preview(int id);
+void width_restore(int width, int smart);
+int width_max(void);
 void width_text(char *text, unsigned size);
 const char *width_title(void);
 int width_save(void);
@@ -1444,7 +1460,10 @@ void language_sync(void);
 int language_pack(const char *dir);
 void language_removed(void);
 static inline const char *dse_preset_name(int room) {
-    return room == ROOM_STUDIO ? "Studio" : room == ROOM_SPATIAL ? "Spatial" : tr("Off");
+    return room == ROOM_STAGE     ? "Stage"
+           : room == ROOM_STUDIO  ? "Studio"
+           : room == ROOM_SPATIAL ? "Spatial"
+                                  : tr("Off");
 }
 static inline const char *smart_width_name(int mode) {
     return mode == SMART_AUTO ? tr("Auto") : mode == SMART_ON ? tr("On") : tr("Off");

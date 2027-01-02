@@ -132,12 +132,12 @@ def test_a_flat_3eq_is_all_identity(fw):
 # peq_valid
 
 GOOD = (('count', 0), ('count', 30), ('bypass', 1), ('preamp', -60), ('preamp', 24), ('balance', -12), ('balance', 12), ('automatic', 2),
-        ('room', 0), ('room', 4), ('room', 5), ('room', 6),
+        ('room', 0), ('room', 4), ('room', 5), ('room', 6), ('room', 9), ('width_mode', 4),
         ('width_mode', 2), ('width_mode', 3), ('dynamics', 3), ('dynamics', 4), ('output_gain', 2), ('crossfeed', 4), ('width', 11), ('width', 21), ('surround', 2))
 BAD = (('count', -1), ('count', 31), ('bypass', 2), ('bypass', -1), ('preamp', -60.001), ('preamp', 24.001), ('preamp', math.nan),
        ('preamp', math.inf), ('balance', -12.001), ('balance', 12.001), ('balance', math.nan), ('automatic', 3), ('automatic', -1),
-       ('room', 1), ('room', 2), ('room', 3), ('room', 7), ('room', 255),
-       ('width_mode', 4), ('dynamics', 5), ('output_gain', 3), ('crossfeed', 5), ('width', 22), ('surround', 3), ('surround', 4))
+       ('room', 1), ('room', 2), ('room', 3), ('room', 7), ('room', 8), ('room', 10), ('room', 255),
+       ('width_mode', 5), ('dynamics', 5), ('output_gain', 3), ('crossfeed', 5), ('width', 22), ('surround', 3), ('surround', 4))
 BAND_GOOD = (('enabled', 0), ('enabled', 3), ('type', 2), ('frequency', 20), ('frequency', 20000), ('gain', -24), ('gain', 24), ('q', 0.1), ('q', 10))
 BAND_BAD = (('enabled', -1), ('enabled', 4), ('type', -1), ('type', 3), ('frequency', 19.99), ('frequency', 20000.1), ('frequency', math.nan),
             ('gain', -24.01), ('gain', 24.01), ('gain', -math.inf), ('q', 0.099), ('q', 10.01), ('q', math.nan))
@@ -175,10 +175,11 @@ def test_peq_valid_null_is_invalid(fw):
 def test_preset_width_byte_only_accepts_bias_when_the_preset_selects_auto(fw):
     g = api(fw)
     p = preset(g, (PK, 1000, 1, 1))
-    for p.room in (0, 4, 5, 6):
-        valid = {0, 1, 2, 3}
+    for p.room in (0, 4, 5, 6, 9):
+        valid = {0, 1, 2, 3, 4}
         for choice in range(1, 22):
-            valid.add(3 | (choice << 3))
+            if p.room != 9:
+                valid.add(3 | (choice << 3))
             if p.room in (4, 5):  # Spatial and Studio default to Auto
                 valid.add(choice << 3)
         for p.width_mode in range(256):
@@ -191,9 +192,9 @@ def oracle_valid(p):
     if not 0 <= p.count <= BANDS or p.bypass not in (0, 1) or not within(p.preamp, -60, 24) or not within(p.balance, -12, 12):
         return False
     bias, mode = divmod(p.width_mode, 8)
-    if mode > 3 or bias > 21 or (bias and mode != 3 and not (mode == 0 and p.room in (4, 5))):
+    if mode > 4 or bias > 21 or (bias and (p.room == 9 or (mode != 3 and not (mode == 0 and p.room in (4, 5))))):
         return False
-    if p.automatic > 2 or p.room not in (0, 4, 5, 6) or p.dynamics > 4 or p.output_gain > 2 or p.crossfeed > 4:
+    if p.automatic > 2 or p.room not in (0, 4, 5, 6, 9) or p.dynamics > 4 or p.output_gain > 2 or p.crossfeed > 4:
         return False
     if p.width > 21 or p.surround > 3 or (p.surround == 3 and p.crossfeed < 2):
         return False

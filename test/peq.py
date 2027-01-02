@@ -1556,7 +1556,7 @@ def night_check(tmp):
 
 def copy_rooms(root):
     (root/'etc').mkdir()
-    for room in ('studio', 'spatial'):
+    for room in ('studio', 'spatial', 'stage'):
         for suffix in ('-48000.wav', '-room-48000.wav'):
             wav = ROOT/'assets/surround'/(room + suffix)
             (root/'etc'/wav.name).write_bytes(wav.read_bytes())

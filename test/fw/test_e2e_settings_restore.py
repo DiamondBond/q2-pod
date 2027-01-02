@@ -43,9 +43,71 @@ def test_imported_hidden_playback_and_cover_choices_take_effect_on_boot(saved):
         q.close()
 
 
+@pytest.mark.parametrize('choice, room, initial', [
+    (b'', 6, (10, 3, 3)),
+    (b'SURROUND=0\n', 4, (17, 1, 1)),
+    (b'DSEXROOM=1\n', 4, (17, 2, 0)),
+    (b'WIDTHMODE=0\n', 3, (8, 0, 3)),
+    (b'STEREOWIDTH=5\n', 3, (5, 2, 3)),
+    (b'STEREOWIDTH=5\nWIDTHMODE=0\n', 3, (5, 0, 3)),
+    (b'DSEXROOM=10\n', 6, (10, 3, 3)),
+])
+def test_restoring_an_explicit_neutral_choice_preserves_the_first_room(saved, choice, room, initial):
+    q, _ = saved
+    files = q.flash.files
+    files[CONFIG] = PREFS.replace(b'[IPOD]', choice + b'[IPOD]')
+    q.tap('Export Settings')
+    files[CONFIG] = PREFS.replace(b'[IPOD]', b'SURROUND=1\nDSEXROOM=7\nDSEPLAIN=0\nDSESTAGE=0\n[IPOD]')
+    q.tap('Import Settings')
+    assert len(q.fw.calls('stock_reboot_trampoline')) == 1
+    assert set(choice.splitlines()) <= set(files[CONFIG].splitlines())
+    try:
+        boot_imported(q)
+        assert pod_value(q.fw, 'POD_ROOM') == room and not pod_value(q.fw, 'POD_SURROUND')
+        assert mix(q.fw) == (5, 0, 0)
+        assert q.fw.fn('channel_step', C.c_int, C.c_int)(POD['POD_SURROUND'])
+        assert mix(q.fw) == initial
+    finally:
+        q.close()
+
+
+def test_all_tunings_and_their_width_labels_survive_a_room_cycle_and_bypass(saved):
+    q, _ = saved
+    files = q.flash.files
+    choices = (b'SURROUND=1\nDSEXROOM=10\nDSEFSET=0\nDSESTSET=311\nDSEDIRSET=425\n'
+               b'DSESTAGE=1007\nDSEPLAIN=847\nDSESTBIAS=5\nBLUR_4_slate=15\n')
+    files[CONFIG] = PREFS.replace(b'[IPOD]', choices + b'[IPOD]')
+    q.tap('Export Settings')
+    files[CONFIG] = PREFS
+    q.tap('Import Settings')
+    assert set(choices.splitlines()) <= set(files[CONFIG].splitlines())
+    try:
+        boot_imported(q)
+        step = q.fw.fn('channel_step', C.c_int, C.c_int)
+        width = q.fw.fn('width_text', None, C.c_char_p, C.c_uint)
+        text = C.create_string_buffer(32)
+        for key, room, tuning, label in [
+            (None, 6, (20, 3, 3, 2), b'145%'),
+            ('POD_ROOM', 5, (5, 0, 1, 1), b'100%'),
+            ('POD_ROOM', 4, (17, 2, 3, 0), b'Auto +5'),
+            ('POD_ROOM', 3, (0, 0, 0, 0), b'50%'),
+            ('POD_ROOM', 6, (20, 3, 3, 2), b'145%'),
+            ('POD_SURROUND', 6, (7, 0, 2, 2), b'120%'),
+            ('POD_SURROUND', 6, (20, 3, 3, 2), b'145%'),
+        ]:
+            if key:
+                assert step(POD[key])
+            assert pod_value(q.fw, 'POD_ROOM') == room
+            assert (*mix(q.fw), pod_value(q.fw, 'POD_CONTRAST')) == tuning
+            width(text, len(text))
+            assert text.value == label
+    finally:
+        q.close()
+
+
 @pytest.mark.parametrize('contrast', [b'', b'DSECONTRAST=0\n', b'DSECONTRAST=2\n'])
 @pytest.mark.parametrize('width, smart', [(9, 0), (9, 2), (21, 1)])
-def test_restored_spatial_dynamics_off_survives_both_preset_changes(saved, contrast, width, smart):
+def test_restored_spatial_dynamics_off_survives_the_preset_cycle(saved, contrast, width, smart):
     q, said = saved
     files = q.flash.files
     choices = (b'SURROUND=1\nDSEXROOM=1\nSTEREOWIDTH=%d\nWIDTHMODE=%d\nDYNAMICS=1\n'
@@ -62,12 +124,14 @@ def test_restored_spatial_dynamics_off_survives_both_preset_changes(saved, contr
         step = q.fw.fn('channel_step', C.c_int, C.c_int)
         studio = 17 if width == 21 else width
         assert pod_value(q.fw, 'POD_ROOM') == 4 and mix(q.fw) == (studio, smart, 2)
-        assert pod_value(q.fw, 'POD_CONTRAST') == (int(contrast.split(b'=')[1]) if contrast else 1)
-        for expected in (3, 5, 4, 3):
+        original = int(contrast.split(b'=')[1]) if contrast else 1
+        assert pod_value(q.fw, 'POD_CONTRAST') == original
+        spatial = (8 if width == 21 else width, 2, 0)
+        for expected, tuning, spectral in [(3, spatial, 1), (6, (10, 3, 3), 1), (5, (studio, 2, 3), 1),
+                                           (4, (studio, smart, 2), original), (3, spatial, 1)]:
             assert step(POD['POD_ROOM']) and pod_value(q.fw, 'POD_ROOM') == expected
-            assert mix(q.fw) == (8 if expected == 3 and width == 21 else studio, 2, 0)
-            assert pod_value(q.fw, 'POD_CONTRAST') == (expected != 4)
-        assert step(POD['POD_SURROUND']) and mix(q.fw) == (studio, 2, 1)
+            assert mix(q.fw) == tuning and pod_value(q.fw, 'POD_CONTRAST') == spectral
+        assert step(POD['POD_SURROUND']) and mix(q.fw) == (5 if width == 21 else width, smart, 1)
     finally:
         q.close()
 
@@ -88,7 +152,7 @@ def test_auto_dynamics_and_width_survive_backup_together(saved, bias):
         assert mix(q.fw) == (8, 2, 3)
         assert q.fw.fn('width_bias', C.c_int)() == (10 if bias else 0)
         assert q.fw.fn('channel_step', C.c_int, C.c_int)(POD['POD_SURROUND'])
-        assert mix(q.fw) == (17, 2, 3)
+        assert mix(q.fw) == (5, 2, 3)
         assert q.fw.fn('width_bias', C.c_int)() == (1 if bias else 0)
     finally:
         q.close()
@@ -108,7 +172,7 @@ def test_importing_room_off_restores_dse_without_a_room(saved):
         assert pod_value(q.fw, 'POD_ROOM') == 5 and pod_value(q.fw, 'POD_SURROUND') == 1
         assert mix(q.fw) == (9, 0, 2) and pod_value(q.fw, 'POD_CONTRAST') == 2
         step = q.fw.fn('channel_step', C.c_int, C.c_int)
-        assert step(POD['POD_SURROUND']) and mix(q.fw) == (9, 0, 0)
+        assert step(POD['POD_SURROUND']) and mix(q.fw) == (5, 0, 0)
         assert step(POD['POD_SURROUND']) and mix(q.fw) == (9, 0, 2)
     finally:
         q.close()

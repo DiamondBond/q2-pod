@@ -40,7 +40,7 @@ typedef struct {
 typedef struct {
     covariance band;
     float energy, mid, side, width, width_power, rise, detail;
-    float side_send, motion, last_phase, turning;
+    float side_send, motion, last_phase, turning, withheld;
     float phase, turn, focus, rebound, falls, onset;
 } spatial_bin;
 typedef struct {
@@ -113,7 +113,7 @@ typedef struct spatial {
     float hop, step[HOP_STEPS + 1];
     int automatic, dynamics;
     float window[WINDOW], taper[FREQ];
-    float width, crest_step;
+    float width, protection, crest_step;
     double power[FREQ + 1][4];
     covariance dc;
     four gain[FREQ];
@@ -523,7 +523,7 @@ static float band_copy(spatial *x, unsigned j, float ms, float relief, float *mo
 
 static void delayed_copy(spatial *x, const float *input) {
     copy_meter *m = &x->stream.copies;
-    if (!x->width) {
+    if (!x->width && !x->protection) {
         if (m->tick) memset(m, 0, sizeof *m);
         return;
     }
@@ -692,6 +692,8 @@ static void spatial_hop(struct surround *s, unsigned at, unsigned start) {
     spatial *x = s->spatial;
     spatial_stream *v = &x->stream;
     int id = s->key % ROOM_LIMIT;
+    /* Stage shares Spatial's routing and timing, with a separate response. */
+    if (id == ROOM_STAGE) id = ROOM_SPATIAL;
     /* With no speaker FIR, take its arrival delay from the input history. */
     unsigned delay = id == ROOM_DIRECT ? x->direct : 0;
     const float *in = v->signal + 2 * (DIRECT + start - delay);

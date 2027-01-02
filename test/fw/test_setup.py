@@ -1402,7 +1402,9 @@ def test_a_sound_backup_with_a_value_no_row_offers_is_refused_whole(saved, key, 
 
 @pytest.mark.parametrize('line', [b'LOCKSLIDER=4', b'MONO=4', b'MONO=3\nMONO=3', b'MONO=', b'MONO=3x', b'MONO=-1', b'MONO=3 3', b'MONO=99999999993',
                                   b'BLUR_0_=16', b'BLUR_4_slate=-1', b'BLUR_4_slate=3\nblur_4_SLATE = 0',
-                                  b'DYNAMICS=4', b'XFADESMOOTH=2', b'DSEXROOM=8', b'DSEDIRECT=168', b'DSECONTRAST=3',
+                                  b'DYNAMICS=4', b'XFADESMOOTH=2', b'DSEXROOM=11',
+                                  b'DSEDIRECT=168', b'DSECONTRAST=3', b'DSEFSET=1008', b'DSESTSET=1008',
+                                  b'DSEDIRSET=1008', b'DSESTAGE=1008', b'DSEPLAIN=1008',
                                   b'DSESTBIAS=21', b'DSEFBIAS=-1', b'DSEDIRBIAS=22', b'WIDTHBIAS=21',
                                   b'CFCARDS=2', b'DSE1DSP=126', b'DSEXDSP=126', b'DSESPDSP=126', b'DSEFDSP=168', b'DSESTDSP=168'])
 def test_a_setting_repeated_or_out_of_range_exports_nothing(saved, line):
@@ -1452,11 +1454,11 @@ def test_an_export_the_card_takes_all_but_the_last_step_of_isn_t_called_saved(sa
     assert said[-1] == 'Settings saved to SD card' and files[BACKUP] != before[BACKUP]
 
 
-def test_default_playback_and_action_cover_choices_keep_the_previous_backup_format(saved):
+def test_default_smooth_crossfade_and_action_cover_choices_keep_the_previous_backup_format(saved):
     q, said = saved
     files = q.flash.files
     previous = files[BACKUP]
-    files[CONFIG] = PREFS.replace(b'[IPOD]', b'XFADESMOOTH=0\nDSEXROOM=1\nCFCARDS=1\n[IPOD]')
+    files[CONFIG] = PREFS.replace(b'[IPOD]', b'XFADESMOOTH=0\nCFCARDS=1\n[IPOD]')
     q.tap('Export Settings')
     assert said[-1] == 'Settings saved to SD card' and files[BACKUP] == previous
     files[CONFIG] = PREFS.replace(b'[IPOD]', b'XFADESMOOTH=1\nDSEXROOM=0\nCFCARDS=0\nBLUR_0_=6\n[IPOD]')
@@ -1520,6 +1522,68 @@ def test_an_invalid_new_choice_with_a_correct_checksum_never_prompts(saved, key)
     q.tap('Import Settings')
     assert said[-1] == 'No valid settings backup' and files == before
     assert q.dialogs.count(CONFIRM) == prompts and not q.fw.calls('stock_reboot_trampoline')
+
+
+@pytest.mark.parametrize('room, header', [(8, '51325331489d6bed'), (9, '5132533107bc2a82')])
+def test_trial_rooms_restore_as_studio_without_reusing_their_tuning(saved, room, header):
+    q, said = saved
+    files = q.flash.files
+    # Build 2143's 130 slots, theme count and one card theme. Its two extra
+    # rooms occupied the four slots after the original width biases.
+    slots = [0] * 130
+    slots[107], slots[111] = 2, room + 1
+    slots[122:] = [5, 0, 0, 7, 156, 11, 115, 9]
+    trial = bytes.fromhex(header) + struct.pack('<131HBB16s', *slots, 1, 4, 15, b'slate')
+    files[CONFIG] = PREFS.replace(b'[IPOD]', b'DSEXROOM=10\nDSESTAGE=661\n[IPOD]')
+    for key, bad in [(b'DSEXROOM', 10), (b'DSE2MIX', 168), (b'DSE2PBIAS', 21)]:
+        files[BACKUP] = trial
+        files[BACKUP] = altered(q, key, bad)
+        q.tap('Import Settings')
+        assert said[-1] == 'No valid settings backup' and CONFIRM not in q.dialogs
+    files[BACKUP] = trial
+    q.tap('Import Settings')
+    assert len(q.fw.calls('stock_reboot_trampoline')) == 1
+    restored = {b'SURROUND=1', b'DSEXROOM=4', b'DSEFBIAS=4', b'WIDTHBIAS=6', b'BLUR_4_slate=15'}
+    assert restored <= set(files[CONFIG].splitlines())
+    assert b'DSESTAGE' not in files[CONFIG] and b'DSE2' not in files[CONFIG]
+
+
+@pytest.mark.parametrize('room', [8, 9])
+def test_an_untouched_trial_configuration_exports_the_room_it_plays(saved, room):
+    q, said = saved
+    files = q.flash.files
+    before = PREFS.replace(b'[IPOD]', b'DSEXROOM=%d\nDSE2MIX=156\nDSE2PMIX=115\n[IPOD]' % room)
+    files[CONFIG] = before
+    q.tap('Export Settings')
+    assert said[-1] == 'Settings saved to SD card' and files[CONFIG] == before
+    files[CONFIG] = PREFS
+    q.tap('Import Settings')
+    assert b'DSEXROOM=4' in files[CONFIG] and b'DSE2' not in files[CONFIG]
+
+
+def test_the_five_room_and_stereo_slots_follow_the_trial_layout(saved):
+    q, said = saved
+    files = q.flash.files
+    keys = [b'DSEFSET', b'DSESTSET', b'DSEDIRSET', b'DSESTAGE', b'DSEPLAIN']
+    layouts, options, _ = backup_options(q)
+    assert layouts[-3:] == [126, 130, 135] and [k.key for k in options[-5:]] == keys
+    choices = b''.join(key + b'=1007\n' for key in keys)
+    files[CONFIG] = PREFS.replace(b'[IPOD]', choices + b'[IPOD]')
+    q.tap('Export Settings')
+    exported = files[BACKUP]
+    assert len(exported) == 8 + 2 * (135 + 1)
+    assert struct.unpack_from('<10H', exported, 8 + 2 * 126) == (0,) * 4 + (1008,) * 5 + (0,)
+    files[CONFIG] = PREFS
+    prompts = q.dialogs.count(CONFIRM)
+    for key, bad in [(key, 1008) for key in keys] + [(b'DSEXROOM', 8), (b'DSEXROOM', 9), (b'DSEXROOM', 11)]:
+        files[BACKUP] = exported
+        files[BACKUP] = altered(q, key, bad)
+        q.tap('Import Settings')
+        assert said[-1] == 'No valid settings backup' and files[CONFIG] == PREFS
+        assert q.dialogs.count(CONFIRM) == prompts and not q.fw.calls('stock_reboot_trampoline')
+    files[BACKUP] = exported
+    q.tap('Import Settings')
+    assert set(choices.splitlines()) <= set(files[CONFIG].splitlines())
 
 
 @pytest.mark.parametrize('slots, rooms', [(113, b''), (115, b'DSE1DSP=0\nDSEXDSP=80\n'),
@@ -1609,7 +1673,8 @@ def test_show_both_ends_round_trips_and_older_backups_restore_the_default(saved,
 
 
 @pytest.mark.parametrize('key', [b'KBRUSSIAN', b'KBFULL', b'KBWHEEL', b'KBLAYOUT', b'STEREOWIDTH', b'SURROUND',
-                                 b'WIDTHMODE', b'DYNAMICS', b'DSE1DSP', b'DSEXDSP', b'DSESPDSP', b'DSEFDSP', b'DSESTDSP'])
+                                 b'WIDTHMODE', b'DYNAMICS', b'DSE1DSP', b'DSEXDSP', b'DSESPDSP', b'DSEFDSP',
+                                 b'DSESTDSP', b'DSEFSET', b'DSESTSET', b'DSEDIRSET', b'DSESTAGE', b'DSEPLAIN'])
 def test_keyboard_and_channel_settings_are_portable_and_older_backups_clear_them(saved, key):
     q, _ = saved
     files = q.flash.files
@@ -1627,10 +1692,12 @@ def test_keyboard_and_channel_settings_are_portable_and_older_backups_clear_them
     assert key not in files[CONFIG] and b'TITLEENDS=1' in files[CONFIG].splitlines()
 
 
-@pytest.mark.parametrize('key, plain, new', [(b'WIDTHMODE', b'0', b'1'), (b'DYNAMICS', b'0', b'1'), (b'STEREOWIDTH', b'5', b'16'),
-                                             (b'SURROUND', b'0', b'1'), (b'KBFULL', b'0', b'1'), (b'KBWHEEL', b'0', b'1'),
+@pytest.mark.parametrize('key, plain, new', [(b'WIDTHMODE', None, b'0'), (b'DYNAMICS', b'0', b'1'),
+                                             (b'STEREOWIDTH', None, b'5'), (b'SURROUND', None, b'0'),
+                                             (b'KBFULL', b'0', b'1'), (b'KBWHEEL', b'0', b'1'),
                                              (b'TITLEENDS', b'0', b'1'), (b'KBLAYOUT', None, b'0'),
-                                             (b'XFADESMOOTH', b'0', b'1'), (b'DSEXROOM', b'1', b'0'),
+                                             (b'XFADESMOOTH', b'0', b'1'), (b'DSEXROOM', None, b'1'),
+                                             (b'DSESTAGE', None, b'0'), (b'DSEPLAIN', None, b'0'),
                                              (b'DSEFBIAS', b'0', b'1'),
                                              (b'CFCARDS', b'1', b'0'), (b'BLUR_4_slate', None, b'0'),
                                              (b'LOCKSLIDER', b'2', b'3')])

@@ -2588,8 +2588,8 @@ def test_now_playing_enlarged_art_is_stocks_switch(fw):
 @pytest.mark.parametrize('group, order', [
     ('Resume & Skip', ['s6', 'Resume Songs', 's12', 'Album Skip']),
     ('Volume', ['playset_maxvol', 'playset_bootvol', 's0', 's9', 'Night Listening']),
-    ('DSE', ['DSE', 'Presets', 'Stereo Width', 'Smart Width', 'Dynamics', 'Spectral Contrast']),
-    ('Channels', ['s10', 'Mono Audio', 'Crossfeed', 'Stereo Width', 'Swap L/R']),
+    ('DSE', ['DSE', 'Presets', 'Width', 'Dynamics', 'Spectral Contrast']),
+    ('Channels', ['s10', 'Mono Audio', 'Crossfeed', 'Width', 'Swap L/R']),
     ('Audio Output', ['s8', 's1', 'DAC Boost (+1 dB)', 's4', 's5']),
     ('Library & Folders', ['Album View', 'Artist View', 'Playlist View', 'Recently Added', 'Show in Library',
                            'Tags & Sorting', 'Folder Root', 'Folder Album Cover']),
@@ -2620,23 +2620,24 @@ def test_playback_group_opens_stocks_page_again_and_keeps_stock_button_ids(fw, g
     assert [r.name or ui.text(label_of(r)).split(': ')[0] or icon(r) for r in rows] == order
     assert all(r.children[0].name == r.name[1:] for r in rows if r.name)
     if group == 'DSE':
-        power, room, width, smart, dynamics, contrast = rows
+        from test_crossfeed import tuning
+        power, room, width, dynamics, contrast = rows
         assert all(r.visible for r in rows)
-        assert value(ui, power) == 'Off' and value(ui, room) == 'Spatial'
+        assert value(ui, power) == 'Off' and value(ui, room) == 'Stage'
         assert value(ui, contrast) == 'Full range' and value(ui, width) == '100%'
-        assert value(ui, smart) == value(ui, dynamics) == 'Off'
-        for choice, on, selected in [(power, True, 'Spatial'), (room, True, 'Off'), (room, True, 'Studio'),
-                                     (power, False, 'Studio')]:
+        assert value(ui, dynamics) == 'Off'
+        for choice, on, selected in [(power, True, 'Stage'), (room, True, 'Off'), (room, True, 'Studio'),
+                                     (room, True, 'Spatial'), (room, True, 'Stage'), (power, False, 'Stage')]:
             click(ui, choice)
             assert value(ui, power) == ('On' if on else 'Off') and value(ui, room) == selected
-            assert value(ui, width) == '0' and value(ui, smart) == 'Auto'
-            assert ui.text(label_of(width)) == 'Auto Width Bias'
-            assert value(ui, dynamics) == ('Off' if selected == 'Studio' else 'Auto')
+            assert value(ui, width) == ('100%' if not on else '150%' if selected == 'Stage' else 'Auto')
+            assert ui.text(label_of(width)) == 'Width'
+            assert value(ui, dynamics) == ('Off' if not on or selected == 'Studio' else 'Auto')
             assert contrast.visible and value(ui, contrast) == ('Off' if selected == 'Studio' else 'Full range')
-        assert settings.written == [('DSEXROOM', 3), ('SURROUND', 1), ('STEREOWIDTH', 21), ('DSEFDSP', 155),
-                                    ('WIDTHMODE', 2), ('DSEDIRECT', 164), ('DSEXROOM', 7),
-                                    ('DSESTDSP', 38), ('DSEXROOM', 4), ('DSECONTRAST', 0),
-                                    ('SURROUND', 0)]
+        assert settings.written == [('DSESTAGE', tuning(10, 3, 3)), ('DSEXROOM', 10), ('SURROUND', 1),
+                                    ('DSEDIRSET', tuning(17, 2, 3)), ('DSEXROOM', 7),
+                                    ('DSESTSET', tuning(17, 2, 0, 0)), ('DSEXROOM', 4),
+                                    ('DSEFSET', tuning(8, 2, 3)), ('DSEXROOM', 3), ('DSEXROOM', 10), ('SURROUND', 0)]
     if group == 'Library & Folders':
         art = rows[-1]
         assert icon(art) == 'playset_foldercover' and C.string_at(fw.calls('widget_set_tr_text')[-1][1][1]) == b'playset_foldercover'
@@ -2667,7 +2668,7 @@ def test_panel_dse_hold_restores_the_original_width_row(fw, group):
     playset(fw, ui, view)
     audioset = fw.fn('ringnav_audioset', C.c_int, C.c_void_p, C.c_void_p)
     audioset(win.addr, None)
-    width = row(ui, view, 'Stereo Width')
+    width = row(ui, view, 'Width')
     assert value(ui, width) == '115%'
 
     def open_page(*_):
@@ -2683,13 +2684,12 @@ def test_panel_dse_hold_restores_the_original_width_row(fw, group):
         ui.fire(child, EVT_DESTROY)
     ui.top = win
     ui.fire(win, O['EVT_WINDOW_FOREGROUND'])
-    assert row(ui, view, 'Auto Width Bias') is width and value(ui, width) == '0'
+    assert row(ui, view, 'Width') is width and value(ui, width) == 'Auto'
     if group == 'PLAY_DSE':
         assert value(ui, row(ui, view, 'Presets')) == 'Spatial'
-        assert value(ui, row(ui, view, 'Smart Width')) == 'Auto'
         assert value(ui, row(ui, view, 'Dynamics')) == 'Auto'
         assert value(ui, row(ui, view, 'Spectral Contrast')) == 'Full range'
-    assert fw.fn('channel_step', C.c_int, C.c_int)(POD['POD_WIDTH_MODE'])
+    fw.fn('width_preview', None, C.c_int)(8)
     assert value(ui, width) == '130%'
 
 
@@ -2779,50 +2779,45 @@ def test_crossfeed_shows_its_level_and_steps_through_off_low_medium_and_high(fw)
     assert settings.written == [('CROSSFEED', 3), ('CROSSFEED', 0), ('CROSSFEED', 1), ('CROSSFEED', 2)]
 
 
-def test_smart_width_and_dynamics_only_change_the_live_sound_if_saved(fw):
+def test_dynamics_changes_only_if_saved_and_leaves_the_width_alone(fw):
     from test_crossfade import Shared
-    ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset', STEREOWIDTH=b'6')
+    from test_crossfeed import tuning
+    ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset', STEREOWIDTH=b'6', WIDTHMODE=b'1')
     shared = Shared(fw)
-    pod_rows(fw, win, 'scroll_view_playset', POD['POD_WIDTH_MODE'], 2)
-    mode, dynamics = view.children
+    pod_rows(fw, win, 'scroll_view_playset', POD['POD_DYNAMICS'], 1)
+    dynamics, = view.children
     fw.mock('stock_locale_tr_trampoline', lambda loc, key, *_: ui.c({b'gain_low': 'Low', b'gain_high': 'High'}[C.string_at(key)]))
-    click(ui, mode)
-    assert value(ui, mode) == 'On'
     width = 256 | (7 << 3)
-    assert shared['/tmp/q2crossfeed'] == width
     for level, name in [(3, 'Auto'), (1, 'Low'), (2, 'High'), (0, 'Off')]:
         click(ui, dynamics)
         assert value(ui, dynamics) == name
         assert shared['/tmp/q2crossfeed'] == width | (level << 9)
-    assert settings.written == [('WIDTHMODE', 1), ('DYNAMICS', 3), ('DYNAMICS', 1), ('DYNAMICS', 2), ('DYNAMICS', 0)]
+    assert settings.written == [('DSEPLAIN', tuning(6, 1, i)) for i in (3, 1, 2, 0)]
     fw.mock('write_int_config', lambda *_: -1)
-    click(ui, mode)
     click(ui, dynamics)
-    assert shared['/tmp/q2crossfeed'] == width
-    assert value(ui, mode) == 'On' and value(ui, dynamics) == 'Off'
+    assert shared['/tmp/q2crossfeed'] == width and value(ui, dynamics) == 'Off'
 
 
-def test_the_smart_width_shortcut_restores_auto_and_replaces_its_notice(fw):
+def test_width_shortcut_opens_the_same_slider_without_changing_auto(fw):
     ui, win, _, settings, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset', WIDTHMODE=b'2')
-    fw.mock('stock_eq_trampoline', lambda *_: 0)
-    fw.mock('timer_add', lambda *_: 1)
     shortcut = fw.fn('channel_shortcut', None, C.c_void_p, C.c_int)
     shortcut(win.addr, POD['POD_WIDTH_MODE'])
-    label = win.children[-1]
-    assert ui.text(label) == 'Smart Width: Off'
-    shortcut(win.addr, POD['POD_WIDTH_MODE'])
-    assert win.children[-1] is label and ui.text(label) == 'DSE → Smart Width: Auto'
-    assert [(k, n) for k, n in settings.written if k == 'WIDTHMODE'] == [('WIDTHMODE', 0), ('WIDTHMODE', 2)]
+    assert C.string_at(fw.calls('navigator_to')[-1][1][0]) == b'playset/bootvol_page'
+    assert not settings.written
 
 
 def test_spectral_contrast_steps_through_each_saved_range(fw):
-    ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset', DSECONTRAST=b'0')
+    ui, win, view, settings, _ = settings_page(fw, MINIMAL, 'playset_page', 'scroll_view_playset', SURROUND=b'0', DSECONTRAST=b'0')
     pod_rows(fw, win, 'scroll_view_playset', POD['POD_CONTRAST'], 1)
     item, = view.children
     assert value(ui, item) == 'Off'
     for mode, text in enumerate(('Full range', 'Presence only', 'Off'), 1):
         click(ui, item)
-        assert value(ui, item) == text and settings.written[-1] == ('DSECONTRAST', mode % 3)
+        from test_crossfeed import tuning
+        assert value(ui, item) == text and settings.written[-1] == ('DSESTSET', tuning(17, 1, 1, mode % 3))
+    click(ui, item)
+    assert fw.fn('channel_step', C.c_int, C.c_int)(POD['POD_SURROUND'])
+    assert value(ui, item) == 'Full range'
 
 
 def test_night_listening_is_off_until_chosen_and_steps_through_low_and_high(fw):

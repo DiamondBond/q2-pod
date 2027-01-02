@@ -56,7 +56,10 @@ static const char *blocked(int i) {
     if (panel.route == OTHER_PLAYER) return tr("Play music on the Q2");
     if (panel.route == DSD) return tr("DSD bypasses sound effects");
     if (panel.route == MONO_AUDIO && i != EQ) return tr("Turn off Mono Audio");
-    if (panel.route == NO_HEADPHONES && i == SURROUND) return tr("Connect headphones");
+    if (panel.route == NO_HEADPHONES &&
+        (i == SURROUND ||
+         (i != EQ && surround_active(pod_value(POD_CROSSFEED), pod_value(POD_SURROUND)))))
+        return tr("Connect headphones");
     return 0;
 }
 
@@ -74,7 +77,10 @@ static void ink(widget_t *w, int on, int quiet) {
 }
 static void show(int i, const char *value, int on) {
     /* The room selection still applies to the next supported track. */
-    int bypass = blocked(i) != 0 || (i == SURROUND && on && panel.route == NO_ROOM);
+    int bypass = blocked(i) != 0 ||
+                 ((i == SURROUND || (i == WIDTH && pod_value(POD_WIDTH_MODE) == SMART_PROTECTED &&
+                                     width_percent(pod_value(POD_WIDTH)) > 100)) &&
+                  on && panel.route == NO_ROOM);
     widget_set_text_utf8(panel.value[i], bypass ? tr("Bypassed") : value);
     panel.active[i] = on && !bypass;
     for (unsigned k = 0; k < widget_count_children(panel.button[i]); ++k) {
@@ -92,16 +98,11 @@ static void refresh(void) {
     show(EQ, panel.eq ? tr("On") : tr("Off"), panel.eq);
     const char *choice = pod_value(POD_ROOM) == ROOM_DIRECT ? tr("On") : room_name();
     show(SURROUND, active ? choice : room ? tr("Paused") : tr("Off"), active);
-    int automatic = width == SMART_AUTO;
-    show(WIDTH, smart_width_name(width), automatic || (width && percent > 100));
+    char text[24];
+    width_text(text, sizeof text);
+    show(WIDTH, text, width == SMART_AUTO || percent != 100);
     show(DYNAMICS, dynamics_name(level), level);
-    char foot[48], bias[16];
-    if (automatic) {
-        width_text(bias, sizeof bias);
-        tk_snprintf(foot, sizeof foot, tr("Hold · Bias %s"), bias);
-    } else
-        tk_snprintf(foot, sizeof foot, tr("Hold · %d%%"), percent);
-    widget_set_text_utf8(panel.percent, foot);
+    widget_set_text_utf8(panel.percent, tr("Adjust"));
     widget_invalidate_force(panel.dialog, 0);
 }
 
@@ -183,9 +184,14 @@ static void open_held(int i) {
     widget_invalidate_force(panel.dialog, 0);
     if (i == EQ)
         peq_presets(panel.dialog);
-    else if (i == WIDTH)
-        width_slider(tr("Close the open slider first"));
-    else
+    else if (i == WIDTH) {
+        panel.route = route(0);
+        const char *reason = blocked(i);
+        if (reason)
+            shortcut_notice(panel.dialog, reason);
+        else
+            width_slider(tr("Close the open slider first"));
+    } else
         playback_dse_open();
 }
 
@@ -253,13 +259,12 @@ static void activate(int i) {
         shortcut_notice(page, reason);
     else if (i == EQ)
         sound_eq_toggle(page);
+    else if (i == WIDTH)
+        width_slider(tr("Close the open slider first"));
     else if (!(i == SURROUND && !resume ? room_step(0) : channel_step(channels[i])))
         shortcut_notice(page, tr("Could not save setting"));
     else if (resume && feed)
         shortcut_notice(page, tr("Crossfeed: Paused"));
-    else if (i == WIDTH && pod_value(POD_WIDTH_MODE) == SMART_ON &&
-             width_percent(pod_value(POD_WIDTH)) <= 100)
-        width_slider(tr("Set Stereo Width above 100%"));
     sound_panel_changed();
 }
 
@@ -357,7 +362,7 @@ void sound_panel_open(widget_t *top) {
     widget_t *card =
         widget_factory_create_widget(widget_factory(), "view", page, box.x, box.y, box.w, box.h);
     if (!card) goto failed;
-    static const char *const titles[] = { N_("EQ"), N_("Smart Width"), N_("Dynamics"), N_("DSE") };
+    static const char *const titles[] = { N_("EQ"), N_("Width"), N_("Dynamics"), N_("DSE") };
     for (int i = 0; i < CELLS; ++i) {
         widget_t *b = button(card, i, &places[i]);
         if (!b) goto failed;

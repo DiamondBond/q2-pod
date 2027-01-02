@@ -7,6 +7,7 @@ from conftest import Config, O, key_event, pod_value, rgba
 from test_card_theme import DST, INDEX, card, start, theme_file  # noqa: F401 a fixture, by name
 from test_coverflow import Bitmaps, screen_pixels
 from test_crossfade import Shared
+from test_crossfeed import tuning
 from test_headset import source, speaker_on
 from test_nav_display_library import Hold, stand_in  # noqa: F401 a fixture, by name
 from test_nav_loop import STOP, Loop, keys, stock_bytes  # noqa: F401 fixtures, by name
@@ -94,7 +95,7 @@ def test_an_unexpected_panel_or_one_without_a_destroy_handler_is_closed(fw, name
 def test_panel_keeps_the_caller_and_visits_four_buttons_clockwise(fw):
     p = Panel(fw, EQ_PEQ, STEREOWIDTH=6, WIDTHMODE=1, DSESTDSP=69, SURROUND=1)
     assert not p.dialog.child('stock').visible and p.caller.visible
-    assert [p.labels(i) for i in range(4)] == [['EQ', 'On', 'Hold for presets'], ['Smart Width', 'On', 'Hold · 110%'],
+    assert [p.labels(i) for i in range(4)] == [['EQ', 'On', 'Hold for presets'], ['Width', '110%', 'Adjust'],
                                               ['Dynamics', 'Low'], ['DSE', 'Studio']]
     x, y = p.view.box[:2]
     assert [b.box for b in p.buttons] == [(104, 12, 135, 76), (196, 96, 135, 76), (104, 180, 135, 76),
@@ -110,14 +111,14 @@ def test_panel_keeps_the_caller_and_visits_four_buttons_clockwise(fw):
         assert p.key('NEXT')
     assert p.key('PREV') and p.key('PREV')
     assert p.key('CENTER') and p.labels(3) == ['DSE', 'Spatial']
-    assert p.key('CENTER') and p.labels(3) == ['DSE', 'Studio']
+    assert p.key('CENTER') and p.labels(3) == ['DSE', 'Stage']
     assert not p.key('PLAY') and not p.key('BACK_BTN') and not p.key('FWD_BTN')
     p.pressed = 1
-    assert p.key('CENTER') and p.labels(3) == ['DSE', 'Studio']
+    assert p.key('CENTER') and p.labels(3) == ['DSE', 'Stage']
     p.pressed = 0
     p.window('equalizer_page')
     p.click(1)
-    assert not p.key('NEXT') and pod_value(fw, 'POD_WIDTH_MODE') == 2
+    assert not p.key('NEXT') and pod_value(fw, 'POD_WIDTH_MODE') == 3
 
 
 @pytest.mark.parametrize('theme', [CLASSIC, MINIMAL, MODERN])
@@ -238,132 +239,119 @@ def test_a_glass_tile_has_quick_settings_edges(fw, card, st):  # noqa: F811
     assert len(tile.px) > 134 * 75 and {at: drawn[at] for at in tile.px} == tile.px
 
 
-def test_auto_compares_with_off_and_opens_the_bias_slider(fw):
+def test_tap_and_hold_open_the_same_width_slider_without_changing_auto(fw):
     p = Panel(fw, STEREOWIDTH=4, WIDTHMODE=2)
-    assert p.labels(1) == ['Smart Width', 'Auto', 'Hold · Bias 0']
+    assert p.labels(1) == ['Width', 'Auto', 'Adjust']
     p.click(1)
-    assert p.labels(1) == ['Smart Width', 'Off', 'Hold · 90%']
-    p.click(1)
-    assert p.labels(1) == ['Smart Width', 'Auto', 'Hold · Bias 0']
     p.touch(1)
     p.poll(O['RATE_HOLD_MS'])
-    assert p.routes[-1] == b'playset/bootvol_page' and pod_value(fw, 'POD_WIDTH') == 4
+    assert p.routes[-2:] == [b'playset/bootvol_page'] * 2
+    assert pod_value(fw, 'POD_WIDTH') == 4 and not fw.calls('write_int_config')
 
 
-@pytest.mark.parametrize('saved, spatial, studio', [({}, 130, 115), ({'STEREOWIDTH': 6}, 110, 110)])
-def test_centre_starts_in_spatial_and_loads_both_presets(fw, saved, spatial, studio):
+@pytest.mark.parametrize('saved, order', [
+    ({}, [('Stage', 150), ('Studio', 115), ('Spatial', 130), ('Stage', 150)]),
+    ({'STEREOWIDTH': 6}, [('Spatial', 110), ('Stage', 150), ('Studio', 110), ('Spatial', 110)]),
+])
+def test_centre_starts_in_the_selected_room_and_loads_all_three_presets(fw, saved, order):
     p = Panel(fw, **saved)
     assert p.labels(3) == ['DSE', 'Off'] and p.key('PREV')
-    for seq, (room, width) in enumerate([('Spatial', spatial), ('Studio', studio), ('Spatial', spatial)]):
+    for seq, (room, width) in enumerate(order):
         assert p.key('CENTER')
         dynamics = 'Off' if room == 'Studio' else 'Auto'
-        assert [p.labels(i)[1] for i in (1, 2, 3)] == ['Auto', dynamics, room]
-        assert pod_value(fw, 'POD_CONTRAST') == (room == 'Spatial')
+        smart = 'protected' if room == 'Stage' else 'auto'
+        assert [p.labels(i)[1] for i in (1, 2, 3)] == ['150%' if room == 'Stage' else 'Auto', dynamics, room]
+        assert pod_value(fw, 'POD_CONTRAST') == (room != 'Studio')
         reply = ask(fw, p.card, f'{seq}\ndsp get'.encode())
-        assert reply == f'{seq} ok\ndsp width={width} smart=auto dynamics={dynamics.lower()} crossfeed=off surround=on\n'.encode()
+        assert reply == f'{seq} ok\ndsp width={width} smart={smart} dynamics={dynamics.lower()} crossfeed=off surround=on\n'.encode()
 
 
 def test_dynamics_off_from_an_app_survives_panel_room_changes_and_resume(fw):
     p = Panel(fw, DYNAMICS=2)
     assert ask(fw, p.card, b'a\ndsp set surround=on dynamics=off') == (
-        b'a ok\ndsp width=130 smart=auto dynamics=off crossfeed=off surround=on\n')
-    for seq, room in enumerate(('Spatial', 'Studio', 'Spatial')):
+        b'a ok\ndsp width=150 smart=protected dynamics=off crossfeed=off surround=on\n')
+    for seq, room in enumerate(('Stage', 'Studio', 'Spatial', 'Stage')):
         if seq:
             p.click(3)
-        assert [p.labels(i)[1] for i in (1, 2, 3)] == ['Auto', 'Off', room]
+        dynamics = 'Auto' if room == 'Spatial' else 'Off'
+        assert [p.labels(i)[1] for i in (1, 2, 3)] == ['150%' if room == 'Stage' else 'Auto', dynamics, room]
         reply = ask(fw, p.card, f'{seq}\ndsp set surround=off'.encode())
         assert reply.endswith(b'dynamics=high crossfeed=off surround=off\n')
         assert p.labels(2) == ['Dynamics', 'High']
         p.click(3)
-        assert p.labels(3) == ['DSE', room] and p.labels(2) == ['Dynamics', 'Off']
+        assert p.labels(3) == ['DSE', room] and p.labels(2) == ['Dynamics', dynamics]
 
 
-def test_auto_compares_at_the_room_default_until_a_percentage_is_saved(fw):
+def test_the_panel_shows_the_width_of_the_selected_room(fw):
     p = Panel(fw)
     p.click(3)
-    assert [p.labels(i) for i in (1, 2, 3)] == [['Smart Width', 'Auto', 'Hold · Bias 0'], ['Dynamics', 'Auto'], ['DSE', 'Spatial']]
+    assert [p.labels(i) for i in (1, 2, 3)] == [['Width', '150%', 'Adjust'], ['Dynamics', 'Auto'], ['DSE', 'Stage']]
     assert p.label_rows(1) == p.label_rows(0)
-    p.click(3)
-    assert p.labels(3) == ['DSE', 'Studio'] and p.labels(1) == ['Smart Width', 'Auto', 'Hold · Bias 0']
-    assert p.label_rows(1) == p.label_rows(0)
-    p.click(1)
-    assert p.labels(1) == ['Smart Width', 'Off', 'Hold · 115%']
-    assert p.label_rows(1) == p.label_rows(0)
-    p.click(3)
-    assert p.labels(3) == ['DSE', 'Spatial'] and p.labels(1) == ['Smart Width', 'Auto', 'Hold · Bias 0']
-    p.click(1)
-    assert p.labels(1) == ['Smart Width', 'Off', 'Hold · 130%']
-    p.click(1)
-    assert p.labels(1) == ['Smart Width', 'Auto', 'Hold · Bias 0']
-    assert p.label_rows(1) == p.label_rows(0)
-    p.click(3)
-    assert p.labels(3) == ['DSE', 'Studio'] and p.labels(1) == ['Smart Width', 'Auto', 'Hold · Bias 0']
-    # Explicitly choosing even the current percentage should pin it across rooms.
-    assert ask(fw, p.card, b'a\ndsp set width=115').startswith(b'a ok\ndsp width=115 smart=auto ')
-    p.click(3)
-    p.click(1)
-    assert p.labels(3) == ['DSE', 'Spatial'] and p.labels(1) == ['Smart Width', 'Off', 'Hold · 115%']
+    assert ask(fw, p.card, b'a\ndsp set width=115').startswith(b'a ok\ndsp width=115 smart=protected ')
+    for room in ('Studio', 'Spatial', 'Stage'):
+        p.click(3)
+        assert p.labels(3) == ['DSE', room]
+        assert p.labels(1) == ['Width', '115%' if room == 'Stage' else 'Auto', 'Adjust']
+        assert p.label_rows(1) == p.label_rows(0)
 
 
 def test_choosing_a_manual_width_and_off_together_cancels_auto_recall(fw):
     p = Panel(fw, STEREOWIDTH=17, WIDTHMODE=2)
     assert ask(fw, p.card, b'a\ndsp set width=140 smart=off').startswith(b'a ok\ndsp width=140 smart=off ')
     p.click(1)
-    assert p.labels(1) == ['Smart Width', 'On', 'Hold · 140%']
+    assert p.labels(1) == ['Width', '140%', 'Adjust'] and pod_value(fw, 'POD_WIDTH_MODE') == 0
 
 
-def test_panel_taps_keep_width_and_offer_the_slider_only_when_needed(fw):
+def test_panel_taps_always_open_width_and_keep_ordinary_stereo_separate(fw):
     p = Panel(fw, CROSSFEED=2)
     p.click(1)
-    assert p.routes[-1] == b'playset/bootvol_page' and p.labels(1) == ['Smart Width', 'On', 'Hold · 100%']
+    assert p.routes[-1] == b'playset/bootvol_page' and p.labels(1) == ['Width', '100%', 'Adjust']
     fw.fn('width_preview', None, C.c_int)(6)
     assert fw.fn('width_save', C.c_int)()
     p.fire(p.dialog, O['EVT_WINDOW_FOREGROUND'])
-    assert p.labels(1) == ['Smart Width', 'On', 'Hold · 110%']
+    assert p.labels(1) == ['Width', '110%', 'Adjust']
     p.click(1)
-    assert p.labels(1) == ['Smart Width', 'Off', 'Hold · 110%']
-    p.click(1)
-    assert len(p.routes) == 2
+    assert p.labels(1) == ['Width', '110%', 'Adjust'] and len(p.routes) == 3
     for level in ('Auto', 'Low', 'High', 'Off'):
         p.click(2)
         assert p.labels(2) == ['Dynamics', level]
     p.click(3)
-    assert p.labels(3) == ['DSE', 'Spatial'] and pod_value(fw, 'POD_CROSSFEED') == 2
-    assert p.labels(1) == ['Smart Width', 'On', 'Hold · 110%'] and p.labels(2) == ['Dynamics', 'Auto']
+    assert p.labels(3) == ['DSE', 'Stage'] and pod_value(fw, 'POD_CROSSFEED') == 2
+    assert p.labels(1) == ['Width', '150%', 'Adjust'] and p.labels(2) == ['Dynamics', 'Auto']
     fw.mock('write_int_config', lambda *_: -1)
     p.click(2)
     assert p.labels(2) == ['Dynamics', 'Auto'] and p.text(p.dialog.children[-1]) == 'Could not save setting'
 
 
 @pytest.mark.parametrize('theme', [CLASSIC, MINIMAL, MODERN])
-def test_smart_width_only_shows_bias_in_auto(fw, theme):
+def test_width_only_shows_a_legacy_bias_in_auto(fw, theme):
     p = Panel(fw, THEME=theme, WIDTHMODE=2, STEREOWIDTH=6, WIDTHBIAS=20)
-    assert p.labels(1)[2] == 'Hold · Bias -10'
+    assert p.labels(1)[1] == 'Auto -10'
     for seq, mode in enumerate(('on', 'off', 'auto')):
         reply = ask(fw, p.card, f'{seq}\ndsp set smart={mode}'.encode())
         assert reply.startswith(f'{seq} ok\ndsp width=110 smart={mode} '.encode())
-        assert p.labels(1)[1] == mode.title()
-        assert p.labels(1)[2] == ('Hold · Bias -10' if mode == 'auto' else 'Hold · 110%')
+        assert p.labels(1) == ['Width', 'Auto -10' if mode == 'auto' else '110%', 'Adjust']
         assert p.label_rows(1) == p.label_rows(0) == [9, 27, 49]
 
 
 def test_panel_follows_a_running_apps_dsp_change(fw):
     p = Panel(fw, EQ_PEQ)
     assert ask(fw, p.card, b'a\ndsp set smart=on dynamics=low surround=on width=125').startswith(b'a ok\n')
-    assert [p.labels(i) for i in (1, 2, 3)] == [['Smart Width', 'On', 'Hold · 125%'], ['Dynamics', 'Low'], ['DSE', 'Spatial']]
-    fw.mock('write_int_config', lambda v, s, k, *_: -int(C.string_at(k) == b'DSEFDSP'))
+    assert [p.labels(i) for i in (1, 2, 3)] == [['Width', '125%', 'Adjust'], ['Dynamics', 'Low'], ['DSE', 'Stage']]
+    fw.mock('write_int_config', lambda v, s, k, *_: -int(C.string_at(k) == b'DSESTAGE'))
     assert ask(fw, p.card, b'b\ndsp set smart=off dynamics=high').startswith(b'b error ')
-    assert [p.labels(i)[:2] for i in (1, 2)] == [['Smart Width', 'On'], ['Dynamics', 'Low']]  # one room write
+    assert [p.labels(i)[:2] for i in (1, 2)] == [['Width', '125%'], ['Dynamics', 'Low']]
+    assert pod_value(fw, 'POD_WIDTH_MODE') == 1
 
 
-def test_smart_explains_the_threshold_when_a_slider_is_already_open(fw):
+def test_width_tap_explains_when_a_slider_is_already_open(fw):
     from test_misc import xf
     p = Panel(fw)
     xf(fw).page = p.caller.addr
     p.click(1)
     assert p.routes == [b'dialog/sortselect_dialog'] and xf(fw).page == p.caller.addr
-    assert p.labels(1) == ['Smart Width', 'On', 'Hold · 100%']
-    assert p.text(p.dialog.children[-1]) == 'Set Stereo Width above 100%'
+    assert p.labels(1) == ['Width', '100%', 'Adjust']
+    assert p.text(p.dialog.children[-1]) == 'Close the open slider first'
 
 
 @pytest.mark.parametrize('mode', [EQ_3, EQ_PEQ])
@@ -468,7 +456,7 @@ def test_touch_and_hold_opens_its_page_once_without_toggling(fw, i, page):
 
 @pytest.mark.parametrize('how', ['centre', 'touch'])
 @pytest.mark.parametrize('settings, before, first, second', [
-    (dict(SURROUND=1, DSEXROOM=7), 'On', 'Off', 'On'), ({}, 'Off', 'Spatial', 'Off'),
+    (dict(SURROUND=1, DSEXROOM=7), 'On', 'Off', 'On'), ({}, 'Off', 'Stage', 'Off'),
     (dict(SURROUND=0), 'Off', 'Studio', 'Off'),
     (dict(SURROUND=2, CROSSFEED=2), 'Paused', 'Studio', 'Off'),
     (dict(SURROUND=1, MONO=1), 'Bypassed', 'Bypassed', 'Studio'),
@@ -516,7 +504,7 @@ def test_holding_dse_opens_its_settings_without_changing_the_effect(fw, keys, ho
 def test_refused_dse_open_leaves_the_panel_ready_for_a_press_or_another_hold(fw, keys, how):
     p = Panel(fw)
     p.key('PREV')
-    for label in ('Spatial', 'Studio'):
+    for label in ('Stage', 'Studio'):
         if how == 'centre':
             assert centre_hold(fw) == STOP and keys(O['KEY_CENTER']) == STOP
         else:
@@ -530,10 +518,10 @@ def test_refused_dse_open_leaves_the_panel_ready_for_a_press_or_another_hold(fw,
 
 @pytest.mark.parametrize('how', ['centre', 'touch'])
 @pytest.mark.parametrize('mode, start, saved, labels', [
-    (1, '110%', (b'STEREOWIDTH', 17), ['Smart Width', 'On', 'Hold · 115%']),
-    (2, '0', (b'DSEFBIAS', 1), ['Smart Width', 'Auto', 'Hold · Bias +1']),
+    (1, '110%', (b'DSEFSET', tuning(17, 3, 1)), ['Width', '115%', 'Adjust']),
+    (2, 'Auto', (b'DSEFSET', tuning(10, 3, 1)), ['Width', '150%', 'Adjust']),
 ])
-def test_holding_smart_width_sets_the_width_and_the_panel_shows_it_on_return(fw, how, mode, start, saved, labels):
+def test_holding_width_sets_the_width_and_the_panel_shows_it_on_return(fw, how, mode, start, saved, labels):
     from test_misc import xf
     p = Panel(fw, STEREOWIDTH=6, WIDTHMODE=mode, SURROUND=1, DSEXROOM=3)
 
@@ -554,7 +542,7 @@ def test_holding_smart_width_sets_the_width_and_the_panel_shows_it_on_return(fw,
         p.pressed = 0
     page = p.top
     assert page.name == 'bootvol_page' and xf(fw).page == page.addr and p.text(page.child('label_vol')) == start
-    assert fw.fn('xfade_key', C.c_int, C.c_void_p, C.c_uint)(page.addr, O['KEY_NEXT'])
+    assert fw.fn('xfade_key', C.c_int, C.c_void_p, C.c_uint)(page.addr, O['KEY_PREV' if mode == 2 else 'KEY_NEXT'])
     p.card.files['/mnt/data/config.ini'] = b''
     p.fire(page, O['EVT_DESTROY'])
     assert [(C.string_at(a[2]), a[0]) for _, a in fw.calls('write_int_config')] == [saved]
@@ -563,13 +551,13 @@ def test_holding_smart_width_sets_the_width_and_the_panel_shows_it_on_return(fw,
     assert p.labels(1) == labels and len(p.dialog.children) == 3  # no notice
 
 
-def test_holding_smart_width_says_so_when_a_slider_is_already_open(fw):
+def test_holding_width_says_so_when_a_slider_is_already_open(fw):
     from test_misc import xf
     p = Panel(fw, STEREOWIDTH=6)
     xf(fw).page = p.caller.addr
     p.key('NEXT')
     assert centre_hold(fw) == 11
-    assert p.routes == [b'dialog/sortselect_dialog'] and p.labels(1) == ['Smart Width', 'Off', 'Hold · 110%']
+    assert p.routes == [b'dialog/sortselect_dialog'] and p.labels(1) == ['Width', '110%', 'Adjust']
     assert p.text(p.dialog.children[-1]) == 'Close the open slider first'
 
 
@@ -781,7 +769,7 @@ def test_the_key_and_paint_hooks_reach_the_panel(fw, keys):
 def test_dse_can_start_from_the_panel_while_mono_is_on(fw):
     p = Panel(fw, MONO=3, NIGHTLISTEN=2)
     p.click(3)
-    assert p.labels(3) == ['DSE', 'Spatial']
+    assert p.labels(3) == ['DSE', 'Stage']
     assert not fw.fn('opt_on', C.c_int, C.c_int)(0) and not pod_value(fw, 'POD_NIGHT_LISTENING')
 
 
@@ -807,7 +795,7 @@ def test_dsd_and_another_players_sound_bypass_every_control(fw, mcl, records, li
     fw.var('bt__recv_pageflag', C.c_ubyte).value = 2 if playing == 'phone' else 0
     speaker_on(fw, library).value = playing == 'speaker'
     p = Panel(fw, EQ_PEQ, STEREOWIDTH=6, WIDTHMODE=1, DYNAMICS=1, SURROUND=1, MONO=int(why is not None))
-    assert [p.labels(i)[1] for i in range(4)] == (['Bypassed'] * 4 if why else ['On', 'On', 'Low', 'Studio'])
+    assert [p.labels(i)[1] for i in range(4)] == (['Bypassed'] * 4 if why else ['On', '110%', 'Low', 'Studio'])
     if why:
         files = dict(p.card.files)
         for i in range(4):
@@ -818,12 +806,12 @@ def test_dsd_and_another_players_sound_bypass_every_control(fw, mcl, records, li
 
 @pytest.mark.parametrize('how', ['centre', 'tap'])
 @pytest.mark.parametrize('crossfeed, mode', [(2, 0), (2, 2), (0, 0)])
-def test_surround_tile_cycles_both_rooms_and_only_announces_crossfeed_changes(fw, crossfeed, mode, how):
+def test_surround_tile_cycles_three_rooms_and_only_announces_crossfeed_changes(fw, crossfeed, mode, how):
     p = Panel(fw, CROSSFEED=crossfeed, SURROUND=mode, DSEXROOM=3, STEREOWIDTH=6, DYNAMICS=2)
     assert p.labels(3) == ['DSE', 'Paused' if mode else 'Off']
     if how == 'centre':
         p.key('PREV')
-    for i, name in enumerate(('Spatial', 'Studio', 'Spatial', 'Studio')):
+    for i, name in enumerate(('Spatial', 'Stage', 'Studio', 'Spatial', 'Stage')):
         timers = len(fw.calls('timer_add'))
         if how == 'centre':
             assert p.key('CENTER')
@@ -839,13 +827,12 @@ def test_surround_tile_cycles_both_rooms_and_only_announces_crossfeed_changes(fw
             assert p.text(p.dialog.children[-1]) == 'Crossfeed: Paused'
         else:
             assert len(fw.calls('timer_add')) == timers
-        if i == 0:  # Resuming keeps the saved controls.
-            assert p.labels(1)[1:] == ['On', 'Hold · 110%'] and p.labels(2)[1] == 'Low'
-        else:
-            assert p.labels(1)[1:] == ['Auto', 'Hold · Bias 0'] and p.labels(2)[1] == ('Off' if name == 'Studio' else 'Auto')
-            assert pod_value(fw, 'POD_CONTRAST') == (name == 'Spatial')
-        assert pod_value(fw, 'POD_WIDTH') == 6
-        assert pod_value(fw, 'POD_ROOM') == (3 if name == 'Spatial' else 4)
+        width, dynamics, room = {'Spatial': ('110%', 'Low', 3), 'Studio': ('Auto', 'Off', 4),
+                                 'Stage': ('150%', 'Auto', 6)}[name]
+        assert p.labels(1)[1:] == [width, 'Adjust'] and p.labels(2)[1] == dynamics
+        assert pod_value(fw, 'POD_CONTRAST') == (name != 'Studio')
+        assert pod_value(fw, 'POD_WIDTH') == (10 if room == 6 else 6)
+        assert pod_value(fw, 'POD_ROOM') == room
         assert pod_value(fw, 'POD_SURROUND') == 1
 
 
@@ -878,30 +865,45 @@ def test_panel_tracks_room_availability_without_changing_the_preset(fw, status, 
     assert not fw.calls('write_int_config')
 
 
+@pytest.mark.parametrize('width, heard', [(4, '90%'), (5, '100%'), (10, 'Bypassed')])
+def test_an_unavailable_room_bypasses_only_the_protected_expansion(fw, width, heard):
+    fw.mock('mclGetPlayStatus', lambda *_: 2)
+    fw.mock('mclGetOutputWay', lambda *_: 1)
+    p = Panel(fw, SURROUND=1, DSEXROOM=10, DSESTAGE=tuning(width, 3, 3))
+    shared = Shared(fw)
+    fw.fn('crossfeed_sync', None)()
+    shared.files['/tmp/q2crossfeed'].unavailable = 1
+    p.poll(500)
+    assert p.labels(3) == ['DSE', 'Bypassed'] and p.labels(1)[1] == heard
+    assert not fw.calls('write_int_config')
+
+
 @pytest.mark.parametrize('mode, label', [(0, 'Off'), (2, 'Paused')])
 def test_panel_resumes_presets_off_before_comparing_rooms(fw, mode, label):
     p = Panel(fw, SURROUND=mode, CROSSFEED=1, DSEXROOM=7, DSEDIRECT=93, DSECONTRAST=2)
     assert p.labels(3) == ['DSE', label]
     p.click(3)
     assert p.labels(3) == ['DSE', 'On'] and pod_value(fw, 'POD_ROOM') == 5
-    assert p.labels(1) == ['Smart Width', 'Off', 'Hold · 140%'] and p.labels(2) == ['Dynamics', 'High']
+    assert p.labels(1) == ['Width', '140%', 'Adjust'] and p.labels(2) == ['Dynamics', 'High']
     assert pod_value(fw, 'POD_CONTRAST') == 2 and pod_value(fw, 'POD_SURROUND') == 1
     assert p.faces(p.paint())[3] == rgba(fw.fn('flat_on', C.c_uint)())
     p.click(3)
     assert [p.labels(i)[1] for i in (1, 2, 3)] == ['Auto', 'Off', 'Studio']
-    assert pod_value(fw, 'POD_WIDTH') == 9 and not pod_value(fw, 'POD_CONTRAST')
+    assert pod_value(fw, 'POD_WIDTH') == 17 and not pod_value(fw, 'POD_CONTRAST')
 
 
 def test_panel_tracks_the_output_and_resumes_surround_without_a_write(fw):
     fw.mock('mclGetPlayStatus', lambda *_: 2)
     fw.mock('mclGetOutputWay', lambda *_: 2)
-    p = Panel(fw, SURROUND=1, DYNAMICS=1)
-    assert p.labels(3) == ['DSE', 'Bypassed'] and p.labels(2) == ['Dynamics', 'Low']
-    p.click(3)
-    assert p.text(p.dialog.children[-1]) == 'Connect headphones'
+    p = Panel(fw, SURROUND=1, DSEXROOM=10)
+    assert [p.labels(i)[1] for i in (1, 2, 3)] == ['Bypassed'] * 3
+    for i in (1, 2, 3):
+        p.click(i)
+        assert p.text(p.dialog.children[-1]) == 'Connect headphones'
     fw.mock('mclGetOutputWay', lambda *_: 1)
     p.poll(500)
-    assert p.labels(3) == ['DSE', 'Studio'] and not fw.calls('write_int_config')
+    assert [p.labels(i)[1] for i in (1, 2, 3)] == ['150%', 'Auto', 'Stage']
+    assert not fw.calls('write_int_config')
 
 
 @pytest.mark.parametrize('result', ['playing', 'home', 'refused', 'unloaded'])

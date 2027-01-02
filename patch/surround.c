@@ -120,7 +120,7 @@ typedef struct {
 } true_peak;
 static const float dse_gain = .5012f; /* 6 dB headroom, including Room Off */
 
-/* Check the interleaved floats too. The two rooms have identical headers. */
+/* Check the interleaved floats too. The rooms have identical headers. */
 typedef struct {
     const char *path;
     unsigned checksum;
@@ -128,6 +128,8 @@ typedef struct {
 static const room_file files[ROOM_LIMIT][2] = {
     [ROOM_SPATIAL] = { { PEQ_ROOT "/etc/spatial-48000.wav", 0x9d428656 },
                        { PEQ_ROOT "/etc/spatial-room-48000.wav", 0x697a9015 } },
+    [ROOM_STAGE] = { { PEQ_ROOT "/etc/stage-48000.wav", 0x119030f2 },
+                     { PEQ_ROOT "/etc/stage-room-48000.wav", 0x295e9434 } },
     [ROOM_STUDIO] = { { PEQ_ROOT "/etc/studio-48000.wav", 0xab176a08 },
                       { PEQ_ROOT "/etc/studio-room-48000.wav", 0x2b9a3645 } },
 };
@@ -1109,7 +1111,7 @@ static unsigned available(const struct surround *s) {
     return n;
 }
 
-static void render(struct surround *s, const float *in, unsigned n, int fade) {
+static void render(struct surround *s, const float *in, unsigned n, int fade, stereo_dsp *matrix) {
     /* Count trailing silence before buffering or downsampling. Even one
      * last frame in a partial partition can restart the entire decay. */
     unsigned end = room_audible(in, n);
@@ -1118,10 +1120,11 @@ static void render(struct surround *s, const float *in, unsigned n, int fade) {
         v->quiet = n - end;
     else if (v->quiet < ROOM_BLOCKS * BLOCK * s->factor)
         v->quiet += n;
-    if (s->soft) {
+    if (s->soft || matrix) {
         int quarter = fade / 4;
         /* A spatial hop can reuse the FFT workspace before this read ends. */
         float *b = memcpy(s->factor == 1 ? (void *)s->samples : (void *)s->work, in, 8 * n);
+        if (matrix) width_run(matrix, b, n);
         for (unsigned i = 0; i < n && s->soft; ++i) {
             float gain = 1 - (float)s->soft-- / quarter;
             b[2 * i] = analysis_sample(b[2 * i]) * gain;
@@ -1231,6 +1234,7 @@ int room_controls(stereo_dsp *d, int on, float width, int automatic, int dynamic
     if (s->key != room_key(d->feed.rate, d->selection)) return 1;
     spatial *x = s->spatial;
     x->width = width;
+    x->protection = d->protection;
     x->automatic = automatic;
     x->dynamics = dynamics;
     x->response = d->contrast == SPECTRAL_FULL       ? x->contour
@@ -1272,8 +1276,11 @@ unsigned surround_run(stereo_dsp *d, float *a, unsigned frames, int level, stere
          * already heard it. Leave the dry frames after the switch to
          * stereo_shape, which detects attacks before the matrix. */
         d->shared_width = d->width.to || (d->shared_width && d->width.left);
-        if (d->shared_width) width_run(d, a, n);
-        render(s, a, n, fade);
+        /* During recovery the fallback is still audible while the delay
+         * fills. Only the renderer can protect a widened input. */
+        int separate = d->shared_width && d->protection && d->fallback.mix && !settled;
+        if (d->shared_width && !separate) width_run(d, a, n);
+        render(s, a, n, fade, separate ? d : 0);
         /* The renderer has taken its input. Only the dry side of the
          * blend should hear the broadband Smart Width and Dynamics ramps. */
         stereo_shape(d, a, n, out);

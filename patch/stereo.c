@@ -415,7 +415,8 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
         setting = 0;
     d->selection = room_id(setting);
     d->contrast = ((unsigned)setting >> CONTRAST_SHIFT) & CONTRAST_MASK;
-    int bias = bias_points((unsigned)setting >> BIAS_SHIFT);
+    int protect = setting & WIDTH_PROTECTED;
+    int bias = bias_points(((unsigned)setting & ~WIDTH_PROTECTED) >> BIAS_SHIFT);
     setting &= (1 << ROOM_SHIFT) - 1;
     int level = setting & ((1 << WIDTH_SHIFT) - 1), width = (setting >> WIDTH_SHIFT) & WIDTH_MASK;
     int dynamics = setting >> DYNAMICS_SHIFT;
@@ -426,6 +427,7 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
     stereo_history *h = &d->history;
     /* At half scale a point of bias moves the reference by one percentage point. */
     int percent = width == WIDTH_AUTO ? 130 + 2 * bias : width ? width_percent(width - 1) : 100;
+    d->protection = protect && percent > 100 ? (percent - 100.f) / percent : 0;
     int smart = (setting & WIDTH_SMART) && percent > 100 ? width : 0;
     if (smart) width = 0;
     int room = level == FEED_SURROUND;
@@ -437,6 +439,9 @@ void stereo_run(stereo_dsp *d, float *a, unsigned frames, int setting) {
     int controls = frames && (d->room || (room && !d->unavailable))
                        ? room_controls(d, room, extra, smart == WIDTH_AUTO, dynamics)
                        : 0;
+    /* The direct matrix alone has no center detector. Wait for the
+     * renderer before widening a protected signal. */
+    if (protect && percent > 100 && !d->room) width = 0;
     if (!room || d->room) d->load_failed = 0;
     /* During recovery surround_run keeps the cut until the room is audible. */
     if (d->unavailable || d->load_failed || ramp_on(&d->fallback)) fallback_level(d, room, id);

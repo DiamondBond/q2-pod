@@ -2280,7 +2280,7 @@ def sound_gesture(fw, stock_bytes, target, **settings):
     def press():
         keys(DOWN, KEY_CENTER, 350), keys(DOWN, KEY_RETURN, 40), keys(UP, KEY_CENTER, 20), keys(UP, KEY_RETURN)
         assert ui.top is top and not fw.calls('navigator_back') and not fw.calls('navigator_to_with_context')
-        return top.children[-1].utf8.decode()
+        return top.children[-1].utf8.decode() if top.children else None
 
     return ui, config, press
 
@@ -2322,28 +2322,24 @@ def test_centre_return_names_dse_alone_while_crossfeed_is_off(fw, stock_bytes):
     assert [press(), press()] == ['DSE: On', 'DSE: Off']
 
 
-def test_centre_return_explains_how_to_hear_smart_at_the_default_width(fw, stock_bytes):
+def test_centre_return_width_opens_the_slider_without_changing_the_sound(fw, stock_bytes):
     _, _, press = sound_gesture(fw, stock_bytes, 20)
-    assert press() == 'Smart Width: On\nSet Stereo Width above 100%'
-    assert press() == 'Smart Width: Off'
+    assert press() is None
+    assert C.string_at(fw.calls('navigator_to')[-1][1][0]) == b'playset/bootvol_page'
+    assert not fw.calls('write_int_config')
 
 
-def test_centre_return_width_and_dynamics_keep_the_percentage_and_each_other(fw, stock_bytes):
+def test_centre_return_dynamics_preserves_the_percentage_and_smart_mode(fw, stock_bytes):
     from test_crossfade import Shared
-    ui, config, press = sound_gesture(fw, stock_bytes, 20, STEREOWIDTH=16)
+    ui, _, press = sound_gesture(fw, stock_bytes, 21, STEREOWIDTH=16, WIDTHMODE=1)
     shared = Shared(fw)
-    assert press() == 'Smart Width: On'
     width = 256 | (17 << 3)
-    assert shared['/tmp/q2crossfeed'] == width
-    config.values[b'CENTRERETURN'] = b'21'
     for level, name in [(3, 'Auto'), (1, 'Low'), (2, 'High'), (0, 'Off'), (3, 'Auto')]:
         assert press() == 'Dynamics: ' + name
         assert shared['/tmp/q2crossfeed'] == width | (level << 9)
-    config.values[b'CENTRERETURN'] = b'20'
-    assert press() == 'Smart Width: Off'
     fw.mock('write_int_config', lambda *_: -1)
     assert press() == 'Could not save setting'
-    assert shared['/tmp/q2crossfeed'] == (17 << 3) | (3 << 9)
+    assert shared['/tmp/q2crossfeed'] == width | (3 << 9)
     assert len(ui.top.children) == 1
 
 

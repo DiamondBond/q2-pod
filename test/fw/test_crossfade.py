@@ -802,8 +802,8 @@ def test_a_drag_plays_each_value_and_saves_once_the_page_closes(fw):
 def test_width_previews_the_wheel_and_touch_and_only_saves_on_close(fw):
     shared = Shared(fw)
     page = opened(fw, 8)
-    assert page.text[page.title] == 'Stereo Width' and page.label() == '100%'
-    assert [fw.doubles(f'slider_set_{k}')[-1] for k in ('min', 'max', 'step', 'value')] == [0, 20, 1, 10]
+    assert page.text[page.title] == 'Width' and page.label() == '100%'
+    assert [fw.doubles(f'slider_set_{k}')[-1] for k in ('min', 'max', 'step', 'value')] == [0, 21, 1, 10]
     before = len(fw.calls('widget_lookup'))
     page.key(NEXT)
     rows = {C.string_at(args[1]) for _, args in fw.calls('widget_lookup')[before:]}
@@ -816,61 +816,68 @@ def test_width_previews_the_wheel_and_touch_and_only_saves_on_close(fw):
         assert page.label() == f'{50 + 5 * pos}%' and shared['/tmp/q2crossfeed'] == (0 if pos == 10 else (saved + 1) << 3)
     assert not page.config.written
     page.fire('page', DESTROY)
-    assert page.config.written == [('STEREOWIDTH', 18)]
+    assert page.config.written == [('DSEPLAIN', 18 + 21 * 16)]
 
 
-@pytest.mark.parametrize('power, room, key', [
-    (1, 3, 'DSEFBIAS'), (1, 4, 'DSESTBIAS'), (1, 7, 'DSEDIRBIAS'), (0, 3, 'WIDTHBIAS'), (2, 4, 'WIDTHBIAS'),
+@pytest.mark.parametrize('power, room, key, slot', [
+    (1, 3, 'DSEFBIAS', 'DSEFSET'), (1, 4, 'DSESTBIAS', 'DSESTSET'), (1, 7, 'DSEDIRBIAS', 'DSEDIRSET'),
+    (0, 3, 'WIDTHBIAS', 'DSEPLAIN'), (2, 4, 'WIDTHBIAS', 'DSEPLAIN'),
 ])
-def test_auto_bias_previews_every_step_and_saves_only_the_active_mix(fw, power, room, key):
+def test_auto_and_every_percentage_preview_without_overwriting_legacy_bias(fw, power, room, key, slot):
     from test_headset import BLUETOOTH
+    from test_crossfeed import AUTO_WIDTH, PROTECTED, FULL_RANGE, tuning
     shared = Shared(fw)
     fw.mock('mclGetOutputWay', lambda *_: BLUETOOTH)
-    page = opened(fw, 8, dict(SURROUND=power, DSEXROOM=room, CROSSFEED=2, WIDTHMODE=2, STEREOWIDTH=9, **{key: 21}))
-    assert page.text[page.title] == 'Auto Width Bias' and page.label() == '0'
-    base = (31 << 3) | 256
-    if power == 1:
-        base |= 4 | (1 << 9) | ((5 if room == 7 else room) << 11) | (1 << 14)
-    else:
-        base |= 2
-    for pos in range(-1, 22):
+    page = opened(fw, 8, dict(SURROUND=power, DSEXROOM=room, CROSSFEED=2, WIDTHMODE=2, STEREOWIDTH=9, **{key: 10}))
+    assert page.text[page.title] == 'Width' and page.label() == 'Auto +10'
+    base = 4 | (1 << 9) | ((5 if room == 7 else room) << 11) | FULL_RANGE if power == 1 else 2
+    for pos in (*range(21), 21, 19):
         page.shows = pos
         page.fire('slider_bootvol', CHANGING)
-        points = max(-10, min(10, pos - 10))
-        assert page.label() == (f'+{points}' if points > 0 else str(points))
-        assert shared['/tmp/q2crossfeed'] == base | ((points if points >= 0 else 10 - points) << 16)
-    assert page.key(NEXT) and page.label() == '+10' and not page.config.written
-    assert page.key(PREV) and page.label() == '+9'
-    assert fw.fn('pod_value', C.c_int, C.c_int)(POD['POD_WIDTH']) == 9
-    fw.fn('xfade_save', None)()
+        width = pos // 2 + (11 if pos % 2 else 0)
+        word = 0 if pos == 10 else (width + 1) << 3
+        if pos == 21:
+            word = AUTO_WIDTH | (10 << 16)
+        elif power == 1 and pos > 10:
+            word |= PROTECTED
+        assert page.label() == ('Auto +10' if pos == 21 else f'{50 + 5 * pos}%')
+        assert shared['/tmp/q2crossfeed'] == base | word
+    assert not page.config.written
     page.fire('page', DESTROY)
-    assert page.config.written == [(key, 9)]
+    assert page.config.written == [(slot, tuning(20, 3, 1) if power == 1 else tuning(20, 0, 0))]
 
 
-def test_failed_bias_save_restores_the_preview_without_changing_manual_width(fw):
+def test_failed_width_save_restores_legacy_auto_and_its_parked_percentage(fw):
     shared = Shared(fw)
     page = opened(fw, 8, dict(WIDTHMODE=2, WIDTHBIAS=11, STEREOWIDTH=3))
-    assert page.label() == '-1' and page.key(NEXT) and page.label() == '0'
-    auto = (31 << 3) | 256
-    assert shared['/tmp/q2crossfeed'] == auto
+    assert page.label() == 'Auto -1'
+    page.shows = 20
+    page.fire('slider_bootvol', CHANGING)
+    assert page.label() == '150%' and shared['/tmp/q2crossfeed'] == 11 << 3
     fw.mock('write_int_config', lambda *_: -1)
     page.fire('page', DESTROY)
-    assert shared['/tmp/q2crossfeed'] == auto | (11 << 16)
+    assert shared['/tmp/q2crossfeed'] == (31 << 3) | 256 | (11 << 16)
     assert fw.fn('pod_value', C.c_int, C.c_int)(POD['POD_WIDTH']) == 3
 
 
 @pytest.mark.parametrize('fail', [False, True])
-def test_room_width_saves_the_shared_setting_and_rolls_back_on_error(fw, fail):
+def test_stage_stops_at_150_and_saves_only_its_own_width(fw, fail):
+    from test_headset import BLUETOOTH
+    from test_crossfeed import STAGE, tuning
     shared = Shared(fw)
-    page = opened(fw, 8, {'SURROUND': 1, 'DSESTDSP': 69, 'STEREOWIDTH': 17})
-    assert page.label() == '115%'
+    fw.mock('mclGetOutputWay', lambda *_: BLUETOOTH)
+    page = opened(fw, 8, {'SURROUND': 1, 'DSEXROOM': 10})
+    assert page.label() == '150%' and fw.doubles('slider_set_max')[-1] == 20
     page.key(NEXT)
+    assert page.label() == '150%'
+    page.shows = 14
+    page.fire('slider_bootvol', CHANGING)
     assert page.label() == '120%' and not page.config.written
     if fail:
         fw.mock('write_int_config', lambda *_: -1)
     page.fire('page', DESTROY)
-    assert page.config.written == ([] if fail else [('STEREOWIDTH', 7)])
-    assert shared['/tmp/q2crossfeed'] == ((18 if fail else 8) << 3) | 256 | 512
+    assert page.config.written == ([] if fail else [('DSESTAGE', tuning(7, 3, 3))])
+    assert shared['/tmp/q2crossfeed'] == (STAGE if fail else (STAGE & ~(11 << 3)) | (8 << 3))
 
 
 @pytest.mark.parametrize('before, mode, word', [(5, 0, 0), (18, 0, 19 << 3), (5, 1, 0), (18, 1, 256 | (19 << 3))])
@@ -881,7 +888,7 @@ def test_a_width_the_flash_refuses_goes_back_to_the_saved_one_and_says_so(fw, be
     fw.mock('write_int_config', lambda *_: -1)
     page.key(NEXT)
     assert shared['/tmp/q2crossfeed'] not in (word, 0)
-    assert shared['/tmp/q2crossfeed'] & 256 == mode << 8
+    assert not shared['/tmp/q2crossfeed'] & 256  # ordinary percentage uses a fixed matrix
     page.fire('page', DESTROY)
     assert toasts == [b'Could not save setting']
     assert shared['/tmp/q2crossfeed'] == word  # heard at once, not after the next start

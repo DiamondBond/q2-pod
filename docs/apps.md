@@ -118,18 +118,18 @@ dsp width=115 smart=on dynamics=low crossfeed=medium surround=off
 | Key | Accepted values |
 | --- | --- |
 | `width` | `50` to `150` in steps of 5. Normal stereo is `100`. |
-| `smart` | `off`, `on`, `auto`. On uses `width` above 100%. Auto follows the music and uses the listener’s Auto Width Bias for the active mix. In Auto, `width` reads and sets the manual percentage for later. |
+| `smart` | `off`, `on`, `auto`, `protected`. On uses `width` as a ceiling above 100%. Auto follows the music and uses any saved Auto offset. In Auto, `width` reads and sets the manual percentage for later. Protected uses the requested percentage with centre protection in DSE. Ordinary stereo uses the fixed percentage and reports `off`. |
 | `dynamics` | `off`, `auto`, `low`, `high` |
 | `crossfeed` | `off`, `low`, `medium`, `high`. The level is remembered while Surround plays. |
 | `surround` | `off`, `on`, `paused`. Paused requires a nonzero Crossfeed level. |
 
 Crossfeed and Realistic Surround take turns. Setting a Crossfeed level pauses Surround if it was on. An explicit `surround=on` wins even if the request also sets a level. Use `surround=paused` to restore a pair with Crossfeed in front. Turning off the selected effect resumes the other if remembered.
 
-All modes share `width` and `smart`. First activation defaults to Spatial with `smart=auto` and `dynamics=auto` unless the listener has saved other choices. Selecting Studio or Spatial sets `smart=auto` and keeps the manual percentage. Selecting Presets → Off keeps the Smart Width and Dynamics settings and still reports `surround=on` while DSE is active. Until a percentage is saved, `width` is 130 in Spatial and 115 elsewhere. Studio selects `dynamics=off`. Spatial selects `auto` unless its own saved level is `off`. When DSE is off or paused, it uses a separate Dynamics level. Explicit values in an app request override the defaults.
+In 2.1.9 the destination mix owns `width`, `smart` and `dynamics`. First activation on a fresh player selects Stage with `width=150 smart=protected dynamics=auto`. Studio starts at 115 with `smart=auto dynamics=off`, Spatial at 130 with `smart=auto dynamics=auto`. Presets → Off has its own mix and still reports `surround=on` while DSE is active. When DSE is off or paused, edits change ordinary stereo. Values sent with a power change apply to the resulting mix. Older releases do not accept `protected`.
 
 Send changes when the listener confirms them in your app. Saving a change rewrites the Q2’s settings file. Changes persist across restarts and apply across outputs, even with EQ per Output enabled. The reply describes the controls. Playback still follows the [output and bypass rules](internals.md#crossfeed), and an app playing its own preview handles its own processing.
 
-An error is one line, `<seq> error <reason>`. An unknown key, duplicate key, invalid value or extra line rejects the whole request. While either width slider is open, the player rejects requests that set `width`, select or leave `smart=auto`, change the active room or switch Surround in or out. Reads show the manual width preview. In Auto the reported percentage remains the saved manual width. A storage error can leave some changes in place. Send a fresh `dsp get` to check before retrying.
+An error is one line, `<seq> error <reason>`. An unknown key, duplicate key, invalid value or extra line rejects the whole request. While the Width slider is open, the player rejects requests that set `width`, set `smart`, change the active room or switch Surround in or out. Reads show the manual width preview. In Auto the reported percentage remains the saved manual width. A storage error can leave some changes in place. Send a fresh `dsp get` to check before retrying.
 
 ## Audio ownership
 

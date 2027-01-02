@@ -85,7 +85,8 @@ def reference(x, rate, room):
     # Sum the two responses independently of the player's FFT partitions.
     assert np.array_equal(x[:, 0], x[:, 1])
     def paths(suffix):
-        wav = ASSETS/f'{ROOMS[room]}{suffix}-48000.wav'
+        name = 'stage' if room == 6 else ROOMS[room]
+        wav = ASSETS/f'{name}{suffix}-48000.wav'
         y = np.fromfile(wav, '<f4', offset=56).astype(float).reshape(-1, 4)
         if base == 44100:
             # Align input frame 20 with output frame 19. The first output
@@ -1422,6 +1423,45 @@ def direct(process, rate, noise, impulse):
         assert np.max(abs(y[:, 1])) < 1e-6
 
 
+def stage(process, rate, impulse, noise, hot):
+    # Check Stage's own filters and delay independently of the width controls.
+    y = process(impulse, rate, 6, check_fp=True)
+    error = np.max(abs(y-reference(impulse, rate, 6)))
+    assert error < 1e-6, (rate, 'stage', error)
+
+    # Keep the probes inside the room's passband even at 384 kHz. Play a
+    # centre, hard left, independent stereo and hard right in one stream.
+    filt = signal.butter(8, 14000, fs=rate, output='sos')
+    pair = signal.sosfilt(filt, noise, axis=0)
+    x = np.vstack((pair[:, [0, 0]], pair*[1, 0], pair, pair*[0, 1]))
+    n = len(pair)
+    effects = (3 << 9) | (1 << 14)  # Auto Dynamics and Full range
+    protect = 1 << 21
+    wide = effects | (11 << 3)
+    default = wide | protect  # 150%, word 0x20765c with Stage selected
+    normal, plain, guarded = (process(x, rate, 6, flags, check_fp=True)
+                              for flags in (effects, wide, default))
+    assert np.array_equal(normal, process(x, rate, 6, effects | (6 << 3) | protect)), rate
+    assert np.max(abs(guarded[:n]-plain[:n])) < 1e-6, rate
+
+    # Measure the side/mid ratio after each change settles. Both isolated
+    # pans should return to 100% while the independent pair still widens.
+    def spread(y):
+        l, r = y.reshape(4, n, 2)[:, n//2:].transpose(2, 0, 1)
+        return 10*np.log10(np.sum((l-r)**2, axis=1)/np.sum((l+r)**2, axis=1))
+
+    base = spread(normal)
+    extra = spread(guarded)-base
+    assert np.min((spread(plain)-base)[1:]) > 3, rate
+    assert np.max(abs(extra[[0, 1, 3]])) < .10, (rate, extra)
+    assert 2.3 < extra[2] < 3.1, (rate, extra)
+
+    limited = process(hot, rate, 6, default, check_fp=True)
+    assert np.array_equal(limited, process(hot, rate, 6, default, block=1024)), rate
+    peak = true_peak_db(limited)
+    assert peak <= -.99, (rate, 'stage', peak)
+
+
 def check(process, old=None):
     rate_match(process)
     treble(process)
@@ -1445,6 +1485,8 @@ def check(process, old=None):
         flags = (11 << 3) | 256 | (2 << 9)
         probe = np.roll(impulse, rate//10, axis=0)
         direct(process, rate, noise, probe)
+        stage(process, rate, impulse, noise, hot)
+        print(rate, 'stage passed', flush=True)
         for room, name in ROOMS.items():
             room_response(process, rate, room)
             if rate in RATES[:2]:

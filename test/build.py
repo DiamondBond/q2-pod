@@ -2160,7 +2160,8 @@ def validate_assets(directory):
     player = read('rootfs.squashfs', 'usr/bin/hciplayer')
     assert zero_pdr(player, 'hciplayer') == player
     assert read('rootfs.squashfs', 'etc/q2-pod-license.txt') == (ROOT/'LICENSE').read_bytes()
-    for name in ('dse-notice.txt', 'studio-notice.txt', 'spatial-notice.txt'):
+    for name in ('dse-notice.txt', 'studio-notice.txt', 'spatial-notice.txt', 'stage-notice.txt',
+                 'stage-48000.wav', 'stage-room-48000.wav'):
         assert read('rootfs.squashfs', 'etc/' + name) == (ROOT/'assets/surround'/name).read_bytes(), name
     # Every stock UI asset with Chinese text is given in English (english_ui), the edited ones after their edit.
     ui = 'release/assets/default/raw/ui/'

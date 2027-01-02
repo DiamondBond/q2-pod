@@ -104,7 +104,9 @@ enum {
     CONTRAST_SLOTS = STUDIO_SLOTS + 1,
     CONTRAST_DEV_SLOTS = CONTRAST_SLOTS + 2,
     DIRECT_SLOTS = CONTRAST_DEV_SLOTS + 1,
-    SLOTS = DIRECT_SLOTS + ROOM_LIMIT + 1 - ROOM_SPATIAL
+    BIAS_SLOTS = DIRECT_SLOTS + ROOM_DIRECT + 2 - ROOM_SPATIAL,
+    TRIAL_SLOTS = BIAS_SLOTS + 4,
+    SLOTS = TRIAL_SLOTS + ROOM_LIMIT + 1 - ROOM_SPATIAL
 };
 /* Each table an export was made with: a new key goes at the end, as a layout of its own. */
 enum {
@@ -128,6 +130,8 @@ enum {
     LAYOUT_CONTRAST_DEV,
     LAYOUT_DIRECT,
     LAYOUT_BIAS,
+    LAYOUT_TRIAL,
+    LAYOUT_STAGE,
     LAYOUTS
 };
 static const unsigned char layouts[LAYOUTS] = { [LAYOUT_OLD] = OLD_SLOTS,
@@ -149,7 +153,9 @@ static const unsigned char layouts[LAYOUTS] = { [LAYOUT_OLD] = OLD_SLOTS,
                                                 [LAYOUT_CONTRAST] = CONTRAST_SLOTS,
                                                 [LAYOUT_CONTRAST_DEV] = CONTRAST_DEV_SLOTS,
                                                 [LAYOUT_DIRECT] = DIRECT_SLOTS,
-                                                [LAYOUT_BIAS] = SLOTS };
+                                                [LAYOUT_BIAS] = BIAS_SLOTS,
+                                                [LAYOUT_TRIAL] = TRIAL_SLOTS,
+                                                [LAYOUT_STAGE] = SLOTS };
 /* Night Listening's reader ignores the final two bytes. Keep its checksum and put "rm" or
  * "RM" there so an older Q2 can still restore every setting it knows. */
 enum { MOTION_OFF = 0x6d72, MOTION_ON = 0x4d52 };
@@ -208,8 +214,16 @@ static void options(option *keys, unsigned *sum) {
     keys[n++] = (option){ "DSEPHASE", POD, 4 };
     keys[n++] = (option){ "DSEDEPTH", POD, 21 };
     keys[n++] = (option){ room_mix_keys[ROOM_DIRECT], POD, ROOM_MIX_COUNT };
-    for (int i = ROOM_SPATIAL; i <= ROOM_LIMIT; ++i)
+    for (int i = ROOM_SPATIAL; i <= ROOM_DIRECT; ++i)
         keys[n++] = (option){ width_bias_keys[i], POD, BIAS_STEPS };
+    keys[n++] = (option){ width_bias_keys[ROOM_LIMIT], POD, BIAS_STEPS };
+    /* Verify experimental backups without assigning their filters to Stage. */
+    keys[n++] = (option){ "DSE2MIX", POD, ROOM_MIX_COUNT };
+    keys[n++] = (option){ "DSE2BIAS", POD, BIAS_STEPS };
+    keys[n++] = (option){ "DSE2PMIX", POD, ROOM_MIX_COUNT };
+    keys[n++] = (option){ "DSE2PBIAS", POD, BIAS_STEPS };
+    for (int i = ROOM_SPATIAL; i <= ROOM_LIMIT; ++i)
+        keys[n++] = (option){ tuning_keys[i], POD, TUNING_COUNT };
     unsigned h = FNV_SEED;
     for (int i = 0; i < n; ++i) {
         h = fnv(h, (const unsigned char *)headers[keys[i].section]);
@@ -218,10 +232,12 @@ static void options(option *keys, unsigned *sum) {
             if (i + 1 == layouts[l]) sum[l] = h;
     }
     keys[CONTRAST_SLOTS].section = keys[CONTRAST_SLOTS + 1].section = SECTIONS;
+    for (int i = BIAS_SLOTS; i < TRIAL_SLOTS; ++i) keys[i].section = SECTIONS;
 }
 
 static int valid(const option *k, int v) {
     if (v < 0 || v >= k->count) return 0;
+    if (!strcmp(k->key, "DSEXROOM") && v > SAVED_DIRECT && v != SAVED_STAGE) return 0;
     if (k->count == 2360) return v % 100 < 60;
     if (!strcmp(k->key, "NIGHTK")) return v >= NS_WARM && !(v % NS_STEP);
     if (!strcmp(k->key, "WHEELSENSITIVITY")) return v >= WHEEL_PCT_MIN && !(v % 10);
@@ -343,6 +359,9 @@ static int transfer(config_reader *r, const option *keys, backup *b, char *out) 
             if (i >= 0) {
                 if (out) continue;
                 int v = option_number(value);
+                /* A trial selector still on disk resolves to Studio at boot.
+                 * Export that choice without modifying config.ini. */
+                if (i == DSP_SLOTS + 1 && (v == 8 || v == 9)) v = ROOM_STUDIO;
                 if (b->value[i] || !valid(&keys[i], v)) return -1;
                 b->value[i] = (unsigned short)(v + 1);
             } else if (i == THEME_CHOICE) {
@@ -440,6 +459,9 @@ static int load_backup(backup *b, const option *keys, const unsigned *sum) {
         if (rooms > ROOM_STUDIO + 1) rooms = ROOM_STUDIO + 1;
         if (b->value[n] > BLUR_MAX || (n < DIRECT_SLOTS && b->value[DSP_SLOTS + 1] > rooms))
             return 0;
+        if (b->value[DSP_SLOTS + 1] > (n == TRIAL_SLOTS ? SAVED_STAGE : SAVED_DIRECT + 1)) return 0;
+        if (n == TRIAL_SLOTS && b->value[DSP_SLOTS + 1] > SAVED_DIRECT + 1)
+            b->value[DSP_SLOTS + 1] = ROOM_STUDIO + 1;
         memmove(&b->themes, b->value + n, bytes - 8 - 2 * n);
     }
     if (b->themes > BLUR_MAX) return 0;
@@ -509,13 +531,12 @@ static void settings_file(backup *b, int restore) {
             if (b->value[i] > 1) layout = LAYOUT_KEYBOARD;
         /* An explicit Off also overrides a Russian switch from an older build. */
         if (b->value[KEYBOARD_SLOTS]) layout = LAYOUT_KB_LAYOUT;
-        if ((b->value[KB_LAYOUT_SLOTS] && b->value[KB_LAYOUT_SLOTS] != WIDTH_NORMAL + 1) ||
-            b->value[KB_LAYOUT_SLOTS + 1] > 1)
-            layout = LAYOUT_CHANNELS;
-        if (b->value[CHANNEL_SLOTS] > 1 || b->value[CHANNEL_SLOTS + 1] > 1) layout = LAYOUT_DSP;
-        /* Older exports omitted room ID 1. Both that ID and a missing key select Studio. */
-        if (b->value[DSP_SLOTS] > 1 || b->value[DSP_SLOTS + 1] == 1 ||
-            b->value[DSP_SLOTS + 2] == 1 || b->themes)
+        /* Even explicit neutral settings distinguish previous installations
+         * from a new one, whose first headphone room is Stage. */
+        if (b->value[KB_LAYOUT_SLOTS] || b->value[KB_LAYOUT_SLOTS + 1]) layout = LAYOUT_CHANNELS;
+        if (b->value[CHANNEL_SLOTS] || b->value[CHANNEL_SLOTS + 1] > 1) layout = LAYOUT_DSP;
+        if (b->value[DSP_SLOTS] > 1 || b->value[DSP_SLOTS + 1] || b->value[DSP_SLOTS + 2] == 1 ||
+            b->themes)
             layout = LAYOUT_THEMES;
         for (int i = THEME_SLOTS; i < ROOM_SLOTS; ++i)
             if (b->value[i]) layout = LAYOUT_ROOMS;
@@ -528,8 +549,11 @@ static void settings_file(backup *b, int restore) {
         if (b->value[STUDIO_SLOTS]) layout = LAYOUT_CONTRAST;
         if (b->value[DSP_SLOTS + 1] > ROOM_STUDIO + 1 || b->value[CONTRAST_DEV_SLOTS])
             layout = LAYOUT_DIRECT;
-        for (int i = DIRECT_SLOTS; i < SLOTS; ++i)
+        for (int i = DIRECT_SLOTS; i < BIAS_SLOTS; ++i)
             if (b->value[i] > 1) layout = LAYOUT_BIAS;
+        if (b->value[DSP_SLOTS + 1] > SAVED_DIRECT + 1) layout = LAYOUT_STAGE;
+        for (int i = TRIAL_SLOTS; i < SLOTS; ++i)
+            if (b->value[i]) layout = LAYOUT_STAGE;
         if (ok && !missing) {
             int glass = 0; /* Older firmware accepts only the first three styles. */
             for (unsigned i = 0; i < sizeof portable; ++i)

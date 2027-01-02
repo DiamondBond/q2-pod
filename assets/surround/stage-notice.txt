@@ -1,0 +1,9 @@
+Stage, a modified version of Spatial. See spatial-notice.txt for the
+original measurement by Jon Francombe, University of Surrey, and its
+Creative Commons Attribution 4.0 licence and source.
+https://creativecommons.org/licenses/by/4.0/
+
+The direct response scales side-to-mid phase by 1.45 before truncation.
+In the reflections the input difference rises by 0.75 dB. The shared
+early return rises by 3 dB, fading in from 2.5 to 4 ms and out from
+60 to 80 ms. Stage uses separate files and leaves Spatial intact.
