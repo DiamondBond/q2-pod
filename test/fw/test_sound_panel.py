@@ -878,6 +878,23 @@ def test_panel_tracks_room_availability_without_changing_the_preset(fw, status, 
     assert not fw.calls('write_int_config')
 
 
+@pytest.mark.parametrize('settings, labels, why', [
+    (dict(SURROUND=0), ['DSE', 'Off'], None), (dict(SURROUND=1, MONO=1), ['DSE', 'Bypassed'], 'Turn off Mono Audio')], ids=['DSE off', 'mono'])
+def test_a_mono_song_bypasses_only_dse_that_is_on_and_mono_audio_is_its_reason(fw, settings, labels, why):
+    """The player says a mono song plays no room whether or not one is chosen (peq_player.c)."""
+    fw.mock('mclGetPlayStatus', lambda *_: 2)
+    fw.mock('mclGetOutputWay', lambda *_: 1)
+    p = Panel(fw, DYNAMICS=1, **settings)
+    shared = Shared(fw)
+    fw.fn('crossfeed_sync', None)()
+    shared.files['/tmp/q2crossfeed'].unavailable = 1
+    p.poll(500)
+    assert p.labels(3) == labels
+    if why:
+        p.click(3)
+        assert p.text(p.dialog.children[-1]) == why
+
+
 @pytest.mark.parametrize('mode, label', [(0, 'Off'), (2, 'Paused')])
 def test_panel_resumes_presets_off_before_comparing_rooms(fw, mode, label):
     p = Panel(fw, SURROUND=mode, CROSSFEED=1, DSEXROOM=7, DSEDIRECT=93, DSECONTRAST=2)
