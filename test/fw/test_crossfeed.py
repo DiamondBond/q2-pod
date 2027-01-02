@@ -251,6 +251,27 @@ def test_an_eq_room_choice_alone_keeps_dse_power_and_crossfeed_priority(fw, mode
     assert shared['/tmp/q2crossfeed'] == STUDIO
 
 
+def test_an_eq_with_the_playing_preset_loads_its_defaults_again(fw):
+    """Studio, its Dynamics, Smart Width and Spectral Contrast changed by hand since."""
+    _, shared = dsp_page(fw, SURROUND=1, DSEXROOM=4, DSESTDSP=101, WIDTHMODE=0, DSECONTRAST=2)
+    assert mix(fw) == (17, 0, 2)
+    assert not fw.fn('eq_preset_output', C.c_char_p, C.POINTER(Preset))(C.byref(Preset(room=5)))
+    assert mix(fw) == (17, 2, 0) and shared['/tmp/q2crossfeed'] == STUDIO
+
+
+def test_an_eq_with_a_new_player_s_own_preset_is_kept_across_restart(fw, library, tmp_path):
+    """Spatial is already on show, and saved nowhere."""
+    Config(fw)
+    assert pod_value(fw, 'POD_ROOM') == 3
+    assert not fw.fn('eq_preset_output', C.c_char_p, C.POINTER(Preset))(C.byref(Preset(room=4)))
+    writes = {C.string_at(a[2]).decode(): a[0] for _, a in fw.calls('write_int_config')}
+    with closing(host.Fw(library, tmp_path)) as reboot:
+        Config(reboot, **writes)
+        assert pod_value(reboot, 'POD_ROOM') == 3
+        for player in (fw, reboot):
+            assert player.fn('channel_step', C.c_int, C.c_int)(POD['POD_SURROUND']) and mix(player) == (8, 2, 3)
+
+
 @pytest.mark.parametrize('mode', [0, 1, 2])
 def test_eq_overrides_apply_to_the_playing_mix_when_selecting_a_room(fw, mode):
     _, shared = dsp_page(fw, SURROUND=mode, CROSSFEED=2, DSEXROOM=3)
