@@ -90,8 +90,8 @@ static void halt(void) {
     tk_snprintf(stn.state, sizeof stn.state, "stopped");
 }
 
-/* Local music, a source app's sound or a game takes the output: the station stops, and
- * the keys are theirs. */
+/* Local music, a source app's sound, a game or a receiver (AirPlay, Bluetooth) takes the output:
+ * the station stops, and the keys are theirs. */
 void station_stop(void) {
     halt();
     stn.active = 0;

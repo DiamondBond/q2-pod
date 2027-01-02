@@ -235,6 +235,63 @@ def test_a_local_track_starting_tells_the_source_to_stop_and_waits_till_it_says_
     assert owner(fw) == 1 and len(fw.calls('player_play_pause')) == 1 and src.to(b'fm') == [b's']
 
 
+def airplay_session(fw):
+    """airplay_page's init, which sends the receiver its output."""
+    fw.mock('airplayGetFlag', lambda *_: 2)
+    fw.mock('stock_airplay_output_trampoline', lambda *_: 1)
+    return fw.fn('ringnav_airplay_output', C.c_int, C.c_int)(0) == 1
+
+
+def bluetooth_receive(fw):
+    fw.mock('navigator_to', lambda *_: 1)
+    fw.var('bt__recv_pageflag', C.c_byte).value = 1
+    return fw.fn('headset_bt_receive', C.c_int, C.c_char_p)(b'bluetoothrecv_page') == 1
+
+
+@pytest.mark.parametrize('receive', [airplay_session, bluetooth_receive])
+def test_a_receiver_waits_for_the_source_to_let_go_of_the_output(fw, receive):
+    src = playing(fw, pause_after=100)
+    before = src.world.ms
+    assert receive(fw)
+    assert src.to(b'fm') == [b's'] and 100 <= src.world.ms - before < 120 and owner(fw) == 1
+
+
+def test_airplay_ending_or_changing_output_leaves_the_source_playing(fw):
+    """The page stays open and its flag at 2 after the phone stops, so a source can start under it."""
+    flag, sent = [2], []
+    fw.mock('airplayGetFlag', lambda *_: flag[0])
+    fw.mock('stock_airplay_output_trampoline', lambda way, *_: sent.append(way))
+    output = fw.fn('ringnav_airplay_output', C.c_int, C.c_int)
+    output(0)  # the session's page opens
+    src = playing(fw)
+    output(1)  # the other socket
+    flag[0] = 1
+    output(0)  # the page closes
+    assert src.to(b'fm') == [] and owner(fw) != 1 and sent == [0, 1, 0]
+    flag[0] = 2
+    output(0)  # the next session's
+    assert src.to(b'fm') == [b's'] and owner(fw) == 1
+
+
+def test_accepting_bluetooth_audio_stops_a_source_that_started_under_the_question(fw, mcl):
+    from test_headset import PHONE, Config, flags, links
+    Config(fw)
+    flags(fw, receiving=1)
+    links(fw, (3, PHONE))
+    mcl.type = 1
+    src, asked = Source(fw, status=PLAYING, pause_after=100), []
+    def accept(*_):
+        asked.append(owner(fw))
+        src.heard(b'fm', TRACK)
+        asked.append(owner(fw))
+        return 10
+    fw.mock('navigator_to', lambda *_: 1)
+    fw.mock('navigator_to_with_context', accept)
+    fw.var('bt__recv_pageflag', C.c_byte).value = 1
+    assert fw.fn('headset_bt_receive', C.c_int, C.c_char_p)(b'bluetoothrecv_page') == 1
+    assert src.to(b'fm') == [b's'] and owner(fw) == 1 and asked == [1, 4]
+
+
 def test_a_local_start_still_pauses_the_owner_that_just_lost_its_pid_file(fw):
     src = playing(fw, sink_after=180)
     del src.world.files[FM]  # between the last poll and the local start

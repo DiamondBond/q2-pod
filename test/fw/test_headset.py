@@ -1930,6 +1930,7 @@ def test_receiving_without_active_local_music_keeps_the_stock_path(fw, mcl, inco
     player.status, mcl.type = status, kind
     if app:
         source(fw)
+        fw.mock('sleep_ms', lambda ms, *_: setattr(player, 'now', player.now + ms))  # it lets go of the output first
     assert timer() == 23 and opened == [RECEIVER] and flag.value == 2
     assert not fw.calls('navigator_to_with_context')
 
