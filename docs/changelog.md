@@ -4,6 +4,7 @@
 
 - Seeking to a point before the first frame of a clipped FLAC starts playback at that frame. The player handles damaged AIFF, IFF, WMA and Ogg files more reliably.
 - Library scans skip oversized fields in WAV and M4A tags and ignore embedded lists of timed lyrics and events. M4A tags load consistently. A cover marked as encrypted no longer crashes the player.
+- **Genres** updates as you return to it from switching **Split Genres**.
 - Fixed a crash when **Update Library** reused a previous scan after a restart.
 - Search history keeps percent signs. Folders skips songs and playlists whose paths are too long to open.
 - On-screen labels and Bluetooth track, player and folder names end on whole characters.
