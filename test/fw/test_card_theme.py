@@ -1548,6 +1548,23 @@ def test_a_failed_light_mode_publish_leaves_no_mixed_pick_and_the_next_pick_reco
         assert picks.files[prefix + '.bar.png'] == b'variant bar'
 
 
+def test_a_failed_light_mode_publish_of_a_new_pick_puts_its_settings_back(fw, picks):
+    picks.files.update(MODES | {PAIR: b'old light'})
+    start(fw, THEME=INDEX['modern'], THEME_ID='ember')
+    saved = Config(fw, THEME=INDEX['modern'], THEME_ID=b'ember').values
+
+    def save(key, value):
+        saved[C.string_at(key)] = value
+        return 0
+
+    fw.mock('write_int_config', lambda value, _, key, *rest: save(key, b'%d' % value))
+    fw.mock('toolsWriteConfig', lambda path, section, key, value, *_: save(key, C.string_at(value)))
+    fw.mock('fw_rename', lambda a, b, *_: -1 if C.string_at(b).decode() == PAIR else picks.rename(a, b))
+    assert fw.fn('theme_pick__pick_copy', C.c_int, C.c_char_p, C.c_char_p, C.c_int)(b'slate', None, 1) == -1
+    assert PICK not in picks.files and PAIR not in picks.files and saved[b'THEME_ID'] == b'ember'
+    assert saved[b'THEME'] == b'%d' % INDEX['modern']
+
+
 def test_a_separate_half_updated_to_a_bundle_takes_both_modes_and_remembers_its_variant(fw, store, scheme_at):
     store.files.update(MODES | {PICK: LIGHT, PAIR: DARK, INK_DIR + 'theme.txt': DARK})
     assert fw.fn('theme_sync', C.c_char_p, C.c_char_p)(b'slate') == b'Theme saved. Restart to apply'

@@ -903,6 +903,8 @@ int theme_id(char *id);
 int restart_confirm(int setting, int value); /* settings.c */
 /* settings.c: restart_confirm's writes, no reboot. Palette index, -1 for none, -2 on failure. */
 int restart_into(int setting, int value, const char *id);
+int restart_save(int setting, int value);
+int theme_preset(const theme_t *T, const theme_t *from, int live, const char *id);
 /* card_rules.c (card_rules_apply: peq.h) */
 int card_words(char *to, const char *s, unsigned n);
 int card_whole(const char *w, unsigned n, int *v);

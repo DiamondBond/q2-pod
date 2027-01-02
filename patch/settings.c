@@ -1741,7 +1741,7 @@ static void setting_put(int *value, int v, const char *key) {
  * is the theme being left. A theme whose settings are another's (its accent key the same: Classic
  * Modern's are Classic's) keeps matching presets, except that both start with square corners
  * and the Left layout. */
-static int theme_preset(const theme_t *T, const theme_t *from, int live, const char *id) {
+int theme_preset(const theme_t *T, const theme_t *from, int live, const char *id) {
     theme_look look;
     int bundle = id && theme_picked_bundle(id);
     int saved = theme_recall(T, id, &look);
@@ -1940,18 +1940,20 @@ int restart_confirm(int setting, int value) {
     ringnav_reboot();
     return 1;
 }
-/* What the restart goes into: value as setting's, a theme with its preset, and Setup's screen
- * (setup_restart); the caller reboots. */
+/* For the next start: value as setting's, then Setup's screen (setup_restart). 0 when one is
+ * refused, the setting put back. */
+int restart_save(int setting, int value) {
+    int was = *option_slot(theme(), setting);
+    const char *key = option_key(theme(), setting);
+    if (was != value && write_int_config(value, "IPOD", key)) return 0;
+    if (setup_restart(0)) return 1;
+    if (was != value) write_int_config(was, "IPOD", key);
+    return 0;
+}
+/* What the restart goes into: restart_save's, and a theme's preset; the caller reboots. */
 int restart_into(int setting, int value, const char *id) {
     const theme_t *T = theme();
-    int was = *option_slot(T, setting);
-    const char *key = option_key(T, setting);
-    if (was != value && write_int_config(value, "IPOD", key)) {
-        toast(tr("Could not save setting"));
-        return -2;
-    }
-    if (!setup_restart(0)) {
-        if (was != value) write_int_config(was, "IPOD", key);
+    if (!restart_save(setting, value)) {
         toast(tr("Could not save setting"));
         return -2;
     }

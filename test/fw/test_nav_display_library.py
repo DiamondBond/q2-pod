@@ -2068,7 +2068,7 @@ def test_a_pick_copies_its_file_names_it_writes_its_base_and_restarts(fw, st, an
     assert len(fw.calls('stock_reboot_trampoline')) == (answer == 10) and st('theme').value == MINIMAL
 
 
-@pytest.mark.parametrize('fail', ['unlink', 'id', 'publish', None])
+@pytest.mark.parametrize('fail', ['aside', 'id', 'publish', None])
 def test_same_base_pick_never_publishes_a_copy_under_another_themes_id(fw, st, fail):
     old, new = theme_txt(b'blur on'), theme_txt(b'popup blur on', name=b'Ember')
     card = ThemeCard(fw, [('slate', old), ('ember', new)], {PICK: old})
@@ -2085,19 +2085,49 @@ def test_same_base_pick_never_publishes_a_copy_under_another_themes_id(fw, st, f
         return 0
 
     fw.mock('toolsWriteConfig', save)
-    if fail == 'unlink':
-        fw.mock('fw_unlink', lambda p, *_: -1 if C.string_at(p).decode() == PICK else card.files.pop(C.string_at(p).decode(), None) and 0)
+    if fail == 'aside':
+        fw.mock('fw_rename', lambda a, b, *_: -1 if C.string_at(a).decode() == PICK else card.rename(a, b))
     if fail == 'publish':
         fw.mock('fw_rename', lambda a, b, *_: -1 if C.string_at(b).decode() == PICK else card.rename(a, b))
     prompts = Prompts(fw, 10, st)
     tap(ui, page, 'Ember')
-    assert during == {'unlink': [], 'id': [None], 'publish': [None, None], None: [None]}[fail]
+    assert during == {'aside': [], 'id': [None], 'publish': [None, None], None: [None]}[fail]
     assert saved[b'THEME_ID'] == (b'slate' if fail else b'ember')
     assert saved[b'BLUR_4_slate'] == b'5' and b'BLUR_4_ember' not in saved
-    assert card.files.get(PICK) == (old if fail == 'unlink' else None if fail else new)
+    assert card.files.get(PICK) == (None if fail == 'publish' else old if fail else new)
     assert bool(fw.calls('stock_reboot_trampoline')) == (fail is None)
     if fail:
         assert prompts.seen[-1][3] == 'Could not save theme'
+
+
+@pytest.mark.parametrize('fail', ['THEME_ID', 'THEME', 'publish', None])
+def test_a_pick_on_another_base_keeps_the_running_theme_until_its_settings_are_saved(fw, st, fail):
+    """A refused setting leaves the running pick whole, its pictures too. A later failure still puts the settings back."""
+    old, new = theme_txt(name=b'Slate'), theme_txt(name=b'Ember', base=b'modern')
+    card = ThemeCard(fw, [('slate', old), ('ember', new)], {PICK: old, PICK + '.bar.png': b'slate bar',
+                                                            THEMES_DIR + '/ember/bar.png': b'ember bar'})
+    ui, page, _ = theme_picker(fw, THEME=COMPACT, THEME_ID=b'slate')
+    # SETUP as setup_restart writes it over Setup's Theme screen
+    saved = Config(fw, THEME=COMPACT, THEME_ID=b'slate', SETUP=b'7').values
+    flash = {name: data for name, data in card.files.items() if name.startswith(PICK)}
+
+    def save(key, value):
+        if C.string_at(key).decode() == fail:
+            return -1
+        saved[C.string_at(key)] = value
+        return 0
+
+    fw.mock('write_int_config', lambda value, _, key, *rest: save(key, b'%d' % value))
+    fw.mock('toolsWriteConfig', lambda path, section, key, value, *_: save(key, C.string_at(value)))
+    if fail == 'publish':
+        fw.mock('fw_rename', lambda a, b, *_: -1 if C.string_at(b).decode() == PICK else card.rename(a, b))
+    prompts = Prompts(fw, 10, st)
+    tap(ui, page, 'Ember')
+    assert (saved[b'THEME'], saved[b'THEME_ID']) == ((b'%d' % COMPACT, b'slate') if fail else (b'%d' % MODERN, b'ember'))
+    assert bool(fw.calls('stock_reboot_trampoline')) == (fail is None) and saved[b'SETUP'] == (b'0' if fail else b'7')
+    if fail in ('THEME_ID', 'THEME'):
+        assert {name: data for name, data in card.files.items() if name.startswith(PICK)} == flash
+    assert [p[3] for p in prompts.seen[1:]] == {'THEME': ['Could not save setting'], None: []}.get(fail, ['Could not save theme'])
 
 
 def test_an_installed_theme_remembers_its_own_choices_over_the_file_defaults(fw, st):
@@ -2215,6 +2245,17 @@ def test_a_pick_that_cant_be_copied_says_so_and_changes_nothing(fw, st):
     assert [p[3] for p in prompts.seen] == ['Restart to apply?', 'Could not save theme']
     assert not {PICK, PICK + '.tmp'} & set(card.files) and not config_writes(fw) and not writes(fw)
     assert not fw.calls('stock_reboot_trampoline')
+
+
+def test_a_failed_pick_while_minimal_stands_in_for_the_stored_base_leaves_that_stored(fw, st):
+    """theme_fallback runs Minimal for one start. THEME is still the running pick's base at the next."""
+    card = ThemeCard(fw, [('ember', theme_txt(base=b'modern'))])
+    card.fail_rename = True
+    ui, page, _ = theme_picker(fw, THEME=COMPACT)
+    st('theme').value = 0
+    prompts = Prompts(fw, 10, st)
+    tap(ui, page, 'Slate')
+    assert prompts.seen[-1][3] == 'Could not save theme' and not config_writes(fw) and not writes(fw)
 
 
 # A pick's home and clock lines (theme_pick.c pick_lines): Home and Time in Title, saved after its base's preset
