@@ -854,6 +854,28 @@ def test_the_link_dropping_pauses_and_ends_the_worker_s_generation(fw):
     assert player.toggles() == 1 and state.generation == generation + 1 and state.known == 0 and state.linked == 0
 
 
+@pytest.mark.parametrize('status', [STOPPED, PAUSED])
+@pytest.mark.parametrize('owner', ['source', 'station'])
+def test_the_link_dropping_pauses_the_app_or_station_it_played_and_starts_no_queue(fw, owner, status):
+    from test_station import stn, url
+    if owner == 'station':
+        radio = url(fw)
+    else:
+        source(fw)
+    player = Player(fw, status)
+    threads(fw)
+    fw.mock('mclGetOutputWay', lambda *_: BLUETOOTH)
+    flags(fw)
+    poll(fw, player)
+    flags(fw, link=0)
+    poll(fw, player)
+    if owner == 'station':
+        assert radio.player.keys() == [b'q'] and stn(fw).active and not stn(fw).pid
+    else:
+        assert sent(fw) == [b's']
+    assert player.toggles() == 0
+
+
 def test_a_link_drop_while_the_jack_plays_pauses_nothing(fw):
     player = Player(fw)
     threads(fw)

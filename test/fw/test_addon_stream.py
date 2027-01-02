@@ -1035,6 +1035,30 @@ def test_a_timer_due_pauses_and_ends(fw):
     assert s.paused() == 1 and sl(fw).at == 0 and s.world.of('unlink') == [(b'/tmp/q2-foo.sleep',)]
 
 
+@pytest.mark.parametrize('read', ['in time', 'just past'])
+@pytest.mark.parametrize('owner', ['source', 'station', 'paused queue'])
+def test_a_timer_pauses_the_app_or_station_playing_and_starts_no_queue(fw, owner, read):
+    from test_headset import sent  # it imports test_addon
+    from test_station import stn, url
+    radio = url(fw) if owner == 'station' else None
+    s = Sleep(fw)
+    fw.mock('mclGetPlayStatus', lambda *_: 3)  # paused: player_play_pause would start it
+    if owner == 'source':
+        playing_source(fw)
+        fw.mock('fw_socket', lambda *_: 7)
+    if read == 'in time':
+        s.read(b'until %d' % (s.world.now + 600))
+        s.boot += 600
+        check(fw)
+    else:
+        s.read(b'until %d' % (s.world.now - 10))
+    if radio:
+        assert radio.player.keys() == [b'q'] and stn(fw).active and not stn(fw).pid
+    else:
+        assert sent(fw) == ([b's'] if owner == 'source' else [])
+    assert s.paused() == 0 and sl(fw).owner == 0 and s.world.of('unlink')[-1] == (b'/tmp/q2-foo.sleep',)
+
+
 def test_a_timer_slept_through_is_let_go(fw):
     s = Sleep(fw)
     s.read(b'until %d' % (s.world.now + 600))
