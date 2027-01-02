@@ -5,6 +5,7 @@
 - Seeking to a point before the first frame of a clipped FLAC starts playback at that frame. The player handles damaged AIFF, IFF, WMA and Ogg files more reliably.
 - Library scans skip oversized fields in WAV and M4A tags and ignore embedded lists of timed lyrics and events. M4A tags load consistently. A cover marked as encrypted no longer crashes the player.
 - Fixed a crash when **Update Library** reused a previous scan after a restart.
+- **Restore Previous Queue** brings back the music you were playing before a card app such as Deezer or Subsonic started its own list.
 - Search history keeps percent signs. Folders skips songs and playlists whose paths are too long to open.
 - On-screen labels and Bluetooth track, player and folder names end on whole characters.
 - Wi-Fi ignores short DHCP replies and overly long lists of search domains.
