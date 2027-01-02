@@ -2347,6 +2347,16 @@ def test_a_refused_builtin_theme_write_keeps_the_installed_theme_and_does_not_re
     assert PICK in card.files and not fw.calls('stock_reboot_trampoline')
 
 
+def test_an_installed_theme_whose_save_is_refused_neither_restarts_nor_writes_its_lines(fw, st):
+    ThemeCard(fw, [('ember', theme_txt(b'home full', b'clock on', name=b'Ember Glow', base=b'modern'))])
+    ui, page, _ = theme_picker(fw, THEME=MINIMAL)
+    prompts = Prompts(fw, 10, st)
+    fw.mock('write_int_config', lambda *_: -1)
+    tap(ui, page, 'Ember Glow')
+    assert [p[3] for p in prompts.seen] == ['Restart to apply?', 'Could not save setting']
+    assert writes(fw) == [('THEME', MODERN)] and not fw.calls('stock_reboot_trampoline')
+
+
 def test_a_restart_for_another_setting_keeps_the_pick(fw, st):
     card, _, _ = picked(fw)
     Prompts(fw, 10, st)
