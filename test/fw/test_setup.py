@@ -1742,15 +1742,32 @@ def test_settings_restore_reduce_motion_and_the_layout_before_it(saved):
     ('51325331c3254860', (0, 0, 0, 0, 2, 0, 0), (b'KBFULL=1',)),
     ('51325331d00910c4', (0, 0, 0, 0, 0, 0, 22), (b'KBLAYOUT=21',)),
     ('5132533196487c67', (0, 0, 0, 0, 0, 0, 0, 8, 2), (b'STEREOWIDTH=7', b'SURROUND=1')),
-    ('51325331449438bb', (0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3), (b'WIDTHMODE=1', b'DYNAMICS=2'))])  # 2.1.0's
+    ('51325331449438bb', (0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3), (b'WIDTHMODE=1', b'DYNAMICS=2')),  # 2.1.0's
+    # 2.1.4 to 2.1.8's, the last 0 their number of themes with a background of their own
+    ('513253314107ceac', (0,) * 11 + (2, 0, 1, 0), (b'XFADESMOOTH=1', b'CFCARDS=0')),
+    ('51325331fe363d40', (0,) * 12 + (4, 0, 0, 0, 0, 156, 0), (b'DSEXROOM=3', b'DSEFDSP=155')),
+    ('5132533131aa102a', (0,) * 12 + (5, 0, 0, 0, 0, 0, 168, 0), (b'DSEXROOM=4', b'DSESTDSP=167')),
+    ('51325331a52d98d7', (0,) * 19 + (3, 0), (b'DSECONTRAST=2',)),
+    ('51325331e399a0c4', (0,) * 12 + (8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 94, 0), (b'DSEXROOM=7', b'DSEDIRECT=93')),
+    ('513253315572a54a', (0,) * 23 + (11, 12, 21, 2, 0), (b'DSEFBIAS=10', b'DSESTBIAS=11', b'DSEDIRBIAS=20', b'WIDTHBIAS=1'))])
 def test_an_export_from_2_0_8_still_opens(saved, header, tail, expected):
     q, _ = saved
     files = q.flash.files
-    # 2.0.8 (2.1.0 in the last) exported only the keys above. The 99 slots before Reduce Motion are empty.
+    # 2.0.8 (later ones as marked) exported only the keys above. The 99 slots before Reduce Motion are empty.
     files[BACKUP] = bytes.fromhex(header) + bytes(99 * 2) + struct.pack(f'<{len(tail)}H', *tail)
     files[CONFIG] = PREFS
     q.tap('Import Settings')
     assert set(expected) <= set(files[CONFIG].splitlines())
+
+
+def test_an_export_of_2_1_8_s_backgrounds_still_opens(saved):
+    q, _ = saved
+    files = q.flash.files
+    files[BACKUP] = (bytes.fromhex('51325331b6a93709') + bytes(113 * 2) + struct.pack('<H', 2)
+                     + struct.pack('<BB16s', 4, 15, b'slate') + struct.pack('<BB16s', 1, 7, b''))
+    files[CONFIG] = PREFS
+    q.tap('Import Settings')
+    assert {b'BLUR_4_slate=15', b'BLUR_1_=7'} <= set(files[CONFIG].splitlines())
 
 
 def test_pre_custom_settings_restore_retired_colours_without_local_channels(saved):
