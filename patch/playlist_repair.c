@@ -80,6 +80,7 @@ static struct {
     unsigned long thread;   /* as the workers' own handles */
     widget_t *owner, *page; /* page: the Playlists list the title is on, 0 once it is gone */
     int fav_due; /* atomic: a scan ended (its thread), so My Fav is repaired once it is over */
+    unsigned fav_tries, fav_at; /* its passes since the scan that failed, and when the last did */
 } rp __attribute__((section(".scratch")));
 
 static const char *rp_table(void) { return rp.cd == RP_FAV ? "myfav" : "playlist"; }
@@ -424,6 +425,15 @@ static void rp_say(void) {
     toast(line);
 }
 
+/* My Fav's pass failed (a card error, no card, a busy database, no thread): RP_TRIES in all
+ * since the scan, RP_WAIT_MS apart, as nothing else asks for another. */
+#define RP_TRIES 3
+#define RP_WAIT_MS 5000
+static void fav_failed(void) {
+    rp.fav_at = (unsigned)time_now_ms();
+    if (++rp.fav_tries < RP_TRIES) __atomic_store_n(&rp.fav_due, 1, __ATOMIC_RELEASE);
+}
+
 static int rp_poll(const void *unused) {
     if (!__atomic_load_n(&rp.done, __ATOMIC_ACQUIRE)) return 8; /* RET_REPEAT */
     rp.timer = 0;
@@ -431,6 +441,10 @@ static int rp_poll(const void *unused) {
     rp.running = 0, rp.owner = 0;
     if (rp.page) pl_title(rp.page, 0);
     rp.page = 0;
+    /* a card pulled in the pass reads as every song missing. One the library stopped goes again at
+     * a whole scan's end or a write's (favourites_again). */
+    if (rp.cd == RP_FAV && !rp_cancelled() && (rp.failed || access("/tmp/mmc_add", 0)))
+        fav_failed();
     if (rp.repaired && rp.cd == RP_FAV)
         ratings_copy_due(); /* the card's copy names the files again */
     else if (rp.repaired)
@@ -483,7 +497,10 @@ void repair_playlist(widget_t *page, int cd_num) {
     if (!rp.timer || pthread_create(&rp.thread, 0, rp_worker, 0)) {
         stop_timer(&rp.timer);
         rp.owner = rp.page = 0;
-        if (cd_num != RP_FAV) toast(tr("Could not save playlist"));
+        if (cd_num != RP_FAV)
+            toast(tr("Could not save playlist"));
+        else
+            fav_failed();
         return;
     }
     rp.running = 1;
@@ -492,7 +509,12 @@ void repair_playlist(widget_t *page, int cd_num) {
 }
 
 /* Update Library's or a folder scan's end, on stock's scan thread (library_scan). */
-void favourites_scanned(void) { __atomic_store_n(&rp.fav_due, 1, __ATOMIC_RELEASE); }
+void favourites_scanned(void) {
+    rp.fav_tries = 0;
+    __atomic_store_n(&rp.fav_due, 1, __ATOMIC_RELEASE);
+}
+/* A stopped scan leaves part of the library: a pass that failed before it isn't tried again. */
+void favourites_scan_stopped(void) { __atomic_store_n(&rp.fav_due, 0, __ATOMIC_RELEASE); }
 /* Before a deleted song or Refresh Cover Flow steps library_gen, which stops My Fav's repair: it
  * goes again after, unless a scan stopped it first (one the user stops leaves half a library). */
 void favourites_again(void) {
@@ -502,7 +524,8 @@ void favourites_again(void) {
  * running; else it waits. */
 void favourites_poll(void) {
     if (!__atomic_load_n(&rp.fav_due, __ATOMIC_ACQUIRE) || rp.running || library_scanning() ||
-        access("/tmp/mmc_add", 0))
+        access("/tmp/mmc_add", 0) ||
+        (rp.fav_tries && ((unsigned)time_now_ms() - rp.fav_at < RP_WAIT_MS || !card_mounted())))
         return;
     rp.fav_due = 0;
     repair_playlist(0, RP_FAV);

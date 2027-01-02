@@ -25,7 +25,7 @@ class Repair(C.Structure):
                 ('failed', C.c_int), ('nhits', C.c_int), ('caphits', C.c_int), ('page_rows', C.c_int),
                 ('page_last', C.c_int), ('last', C.c_int), ('same', C.c_int), ('cancel', C.c_int), ('done', C.c_int), ('gen', C.c_uint),
                 ('running', C.c_int), ('timer', C.c_uint), ('thread', C.c_ulong), ('owner', C.c_void_p), ('page', C.c_void_p),
-                ('fav_due', C.c_int)]
+                ('fav_due', C.c_int), ('fav_tries', C.c_uint), ('fav_at', C.c_uint)]
 
 
 # the card's files
@@ -910,6 +910,92 @@ def test_a_scans_end_repairs_favourites_once_it_is_over_and_says_nothing(fw, pat
     assert run.poll() == 0 and run.said == [] and run.titles() == []
     assert favs_of(path)[1][0] == '/mnt/mmc/New/a.flac'
     assert run.threads[1:] == []  # no playlist art asked for
+
+
+@pytest.mark.parametrize('errors', [1, 99])
+@pytest.mark.parametrize('fault', ['card', 'thread', 'pulled'])
+def test_favourites_are_repaired_again_after_a_failed_pass_three_in_all(fw, path, fault, errors):
+    """docs/manual/guide.html: favourites find their songs after Update Library. One card error is no reason not to."""
+    build_favs(path)
+    run, clock = Run(fw, path), [0]
+    fw.mock('time_now_ms', lambda *_: clock[0])
+    card = Card(fw, files={**{p: b'' for p in CARD}, '/tmp/mmc_add': b'', '/proc/mounts': b'/dev/mmcblk0p1 /mnt/mmc vfat rw 0 0\n'})
+    real, left = run.threads, [errors]
+    real_sqlite(fw, path)
+
+    def access(p, *_):
+        if fault == 'card' and left[0] and card.name(p) == '/mnt/mmc/Old/a.flac':
+            left[0] -= 1
+            card.errno()[0] = errno.EIO
+            return -1
+        return card.access(p)
+
+    def create(t, attr, fn, arg, *_):
+        passes.append(clock[0])
+        if fault == 'thread' and left[0]:
+            left[0] -= 1
+            return 11
+        return real.append(fn) or 0
+
+    passes: list = []
+    fw.mock('fw_access', access)
+    fw.mock('fw_pthread_create', create)
+    fw.fn('favourites_scanned', None)()
+    for clock[0] in range(0, 60000, 500):
+        fw.fn('favourites_poll', None)()
+        if run.rp.running:
+            files = dict(card.files)
+            if fault == 'pulled' and left[0]:
+                left[0] -= 1
+                card.files.clear()
+            THREAD(real[-1])(None)
+            run.poll()
+            card.files.update(files)
+    assert passes == ([0, 5000] if errors == 1 else [0, 5000, 10000]) and run.said == [] and not run.rp.fav_due
+    assert favs_of(path)[1][0] == ('/mnt/mmc/New/a.flac' if errors == 1 else '/mnt/mmc/Old/a.flac')
+
+
+@pytest.mark.parametrize('then', ['remounted', 'stopped scan'])
+def test_a_second_pass_over_favourites_waits_for_the_mount_and_not_past_a_stopped_scan(fw, path, then):
+    """mdev marks a card put back before it mounts it. A stopped scan leaves part of the library."""
+    build_favs(path)
+    run, clock = Run(fw, path), [0]
+    fw.mock('time_now_ms', lambda *_: clock[0])
+    card = Card(fw, files={**{p: b'' for p in CARD}, '/tmp/mmc_add': b'', '/proc/mounts': b'/dev/mmcblk0p1 /mnt/mmc vfat rw 0 0\n'})
+    real_sqlite(fw, path)
+    poll = fw.fn('favourites_poll', None)
+    fw.fn('favourites_scanned', None)()
+    poll()
+    files = dict(card.files)
+    card.files.clear()  # pulled in the pass
+    run.work()
+    run.poll()
+    card.files.update(files)
+    if then == 'remounted':
+        del card.files['/proc/mounts']
+    else:
+        fw.mock('toolsGetUserStop', lambda *_: 1)
+        fw.fn('coverflow_scan_folder', C.c_int, C.c_void_p, C.c_void_p)(None, None)
+    clock[0] = 9000
+    poll()
+    assert len(run.threads) == 1
+    card.files.update(files)
+    poll()
+    assert len(run.threads) == (2 if then == 'remounted' else 1)
+
+
+def test_a_pass_over_favourites_that_a_scan_stopped_asks_for_no_other(fw, path):
+    """It fails as the scan has the database. A whole scan's end asks for the next one."""
+    build_favs(path)
+    run = Run(fw, path)
+    fw.fn('favourites_scanned', None)()
+    fw.fn('favourites_poll', None)()
+    fw.var('library_gen', C.c_uint).value += 1
+    run.rp.failed = 1
+    run.work()
+    run.rp.failed = 1
+    run.poll()
+    assert not run.rp.fav_due and not run.rp.fav_tries
 
 
 @pytest.mark.parametrize('stop', (0, 1, 2))  # Back; /mnt/data full
