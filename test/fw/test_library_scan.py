@@ -1235,7 +1235,8 @@ def test_an_sacd_image_lists_only_the_tracks_the_player_has(fw):
 def test_an_sacd_image_without_contents_or_times_is_closed_again(fw):
     assert [sacd(fw, [0]), sacd(fw, [], stereo=-1), sacd(fw, [3], stereo=-1), sacd(fw, [3], stereo=1), sacd(fw, [3], areas=0),
             sacd(fw, [3, 3], stereo=2, areas=3), sacd(fw, [3], stereo=-2, multichannel=-5), sacd(fw, [0, 3], stereo=1),
-            sacd(fw, [3], missing=[('toc', 0)]), sacd(fw, [3], missing=[('times', 0)]), sacd(fw, [3, 3], stereo=1, missing=[('toc', 1)])] == [None] * 11
+            sacd(fw, [3], missing=[('toc', 0)]), sacd(fw, [3], missing=[('times', 0)]), sacd(fw, [3, 3], stereo=1, missing=[('toc', 1)]),
+            sacd(fw, [3, 3], stereo=1, missing=[('toc', 0)])] == [None] * 12
     assert sacd(fw, [3, 3], missing=[('toc', 1), ('times', 1), ('genres', 1)]) == ([3, None], [2] * 3)  # the second area's, which nothing reads
     fw.mock('scarletbook_open', lambda *_: 0)
     assert fw.fn('ringnav_sacd_open', C.c_void_p, C.c_void_p, C.c_int)(7, 0) is None
