@@ -289,6 +289,11 @@ def boot_check():
         assert not copy.with_name('q2-crash.log.new').exists()
         (r/'bin/cp').unlink()
         boot(True, False, status=0); assert card() == [fifth, fourth, third] and not crash.exists()
+        # demo crashes again while the copy runs: its log waits for the next boot
+        crash.write_text(fifth); exe('bin/cp', '/bin/cp "$@"; for f; do echo newer > "$f"; break; done')
+        boot(True, False, status=0); assert card() == [fifth, fifth, fourth] and crash.read_text() == 'newer\n'
+        (r/'bin/cp').unlink()
+        boot(True, False, status=0); assert card() == ['newer\n', fifth, fifth] and not crash.exists()
         for f in logs: f.unlink()
         # demo starts at once, the log waiting for the card beside it: the card comes only once demo has run
         was, script = script, host(BOOT_HOOK[1].replace(b'usleep 500000', b'later'), q2mpris, 'rm -f $c\n        )')
