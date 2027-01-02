@@ -2275,20 +2275,31 @@ def test_an_output_change_cancels_replacement_of_a_different_draft_without_recal
     assert not p.config and not fw.calls('mclSetGainMode')
 
 
-def test_an_output_change_under_the_width_list_saves_the_new_outputs_eq(fw):
+@pytest.mark.parametrize('path', [['Stereo Width'], ['Presets', 'Presets Off', 'Auto Width Bias']])
+def test_an_output_change_under_the_width_list_saves_the_new_outputs_eq(fw, path):
     """EQ per Output: the editor shows the output that plays, and so does a preset saved from it."""
     p = page(fw, files={f'{OUTPUTS}/usb': saved(state(fw, peq=peak(fw, 2)))}, values={('Q2POD', 'EQOUTPUT'): '1'})
     output = fw.fn('eq_output', None, C.c_char_p)
     output(b'4.4mm')
     p.advanced()
-    p.click('Presets', 'Save editor preset', 'Stereo Width')
-    assert p.title() == 'Stereo Width'
+    p.click('Presets', 'Save editor preset', *path)
+    assert p.title() == path[-1]
     output(b'usb')
     p.settle()
     assert p.ui.screen == SAVES and p.ui.draft.bands[0].gain == 2
     p.click('Stereo Width', '120%', 'Save as Manual 01')
     data = p.card.files[f'{SAVED}/Manual 01.peq']
     assert data.startswith(b'Q2PEQ02\0') and Preset.from_buffer_copy(data, 8).bands[0].gain == 2
+
+
+def test_an_output_change_under_the_preamp_list_leaves_it_open(fw):
+    p = page(fw, files={f'{OUTPUTS}/usb': saved(state(fw, peq=peak(fw, 2)))}, values={('Q2POD', 'EQOUTPUT'): '1'})
+    output = fw.fn('eq_output', None, C.c_char_p)
+    output(b'4.4mm')
+    p.advanced().click('Preamp')
+    output(b'usb')
+    p.settle()
+    assert p.ui.screen == PICK and '-3.0 dB' in p.captions() and p.ui.draft.bands[0].gain == 2
 
 
 def test_a_stock_preset_cannot_update_a_same_named_file_or_recall_its_gain(fw):
