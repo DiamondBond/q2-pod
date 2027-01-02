@@ -2818,6 +2818,22 @@ def test_an_input_ends_the_loops_idle(fw, kind, lit, wakes):
     assert idles() == [25] * (3 - wakes)  # and the pass after idles again
 
 
+@pytest.mark.parametrize('passed, woken, rest', [(25, 0, []), (40, 0, []), (10, 1, []), (10, 0, [15])],
+                         ids=['its time over', 'overslept', 'an input', 'a wait cut short'])
+def test_the_loop_idles_once(fw, passed, woken, rest):
+    """The wait on the input's word is the idle. Only one that ends early without an input leaves a rest to sleep."""
+    clock = iter([100, 100 + passed])
+
+    def now(*_):
+        ms = next(clock)
+        if ms > 100:
+            fw.var('playback__loop_woken', C.c_int).value = woken
+        return ms
+    fw.mock('time_now_ms', now)
+    fw.fn('loop_wait', None, C.c_uint)(25)
+    assert [args[0] for _, args in fw.calls('sleep_ms')] == rest and fw.var('playback__loop_woken', C.c_int).value == 0
+
+
 def test_no_loop_or_poster_is_stocks_bad_params(fw):
     assert Loop(fw, poster=False).send() == 0x10  # RET_BAD_PARAMS
     queue = fw.fn('ringnav_queue_event', C.c_int, C.c_void_p, C.c_void_p)
