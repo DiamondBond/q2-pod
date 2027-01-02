@@ -3766,9 +3766,9 @@ def disc(record):
     return C.c_int.from_address(record + O['REC_DISC'])
 
 
-def playlist_queue(saved, number, advanced=True):
+def playlist_queue(saved, number, advanced=True, n=9):
     """A playlist's own queue, its rows naming it as getMusicByPlayList's do, the library's their tags' discs."""
-    rows = full_queue(saved) if advanced else plain_queue(saved)
+    rows = full_queue(saved, n) if advanced else plain_queue(saved)
     saved.mcl.type = PLAYLIST
     saved.deques[saved.library][:] = [
         saved.song(b'/m/%c/%02d.flac' % (65 + i % 3, i), b'%c' % (65 + i % 3), track=i, cue=(i, i * 2)) if advanced else
@@ -3866,6 +3866,29 @@ def test_a_song_added_to_a_playlist_s_queue_names_none_after_a_restart_either(sa
         rows = saved.deques[saved.handle]
         assert [(p, disc(r).value) for p, r in zip(paths(rows), rows)] == before
         assert (saved.s.seen[:saved.s.n] if advanced else []) == played
+
+
+@pytest.mark.parametrize('lost', [[], [b'/m/A/300.flac']], ids=['all there', 'a song gone'])
+def test_a_song_added_past_a_playlist_s_first_999_rows_names_none_after_a_restart_either(saved, lost):
+    """The restore reads 999 rows at a time, and every row after a song that has gone comes back one earlier."""
+    playlist_queue(saved, 7, n=1010)
+    add, library = ([saved.song(b'/m/N/%d.flac' % i, b'N', track=i) for i in (1, 2)] for _ in range(2))
+    for row in add + library:
+        disc(row).value = 1
+    saved.deques[saved.library].extend(library)
+    queue_insert(saved.fw, saved, add, 0)
+    rows = saved.deques[saved.handle]
+    before = [(p, disc(r).value) for p, r in zip(paths(rows), rows)]
+    assert before[1010:] == [(b'/m/N/1.flac', -1), (b'/m/N/2.flac', -1)] and {d for _, d in before[:1010]} == {7}
+    saved.checkpoint()
+    saved.missing(*lost)
+    for _ in range(2):  # the second from the rows the first gave, the place a skip left in a file of its own
+        assert restore(saved) >= 0
+        rows = saved.deques[saved.handle]
+        assert [(p, disc(r).value) for p, r in zip(paths(rows), rows)] == [b for b in before if b[0] not in lost]
+        saved.run(1)
+        saved.save()
+        assert CHECKPOINT in saved.disk.files
 
 
 @pytest.mark.parametrize('list_, seen', [(0, 2), (8, 4)])
