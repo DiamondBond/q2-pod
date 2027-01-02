@@ -78,9 +78,12 @@ static void spot_keep(unsigned key, int sec, int total) {
 
 /* A card app's place in a song on the card (addon.c places_read), kept as if it had played there:
  * the song starts there, as from its own place. Under RESUME_EDGE_S, 0 among them, it forgets the
- * song's place. A song playing keeps its own: its next save puts it back. */
+ * song's place. A song playing keeps its own: its next save puts it back, as a paused one's does
+ * once it plays on. One waiting at its start for Play looks its place up again. */
 int ringnav_place(const char *path, int sec) {
-    return spot_update(fnv(FNV_SEED, (const unsigned char *)path), sec, 0x7fffffff);
+    unsigned key = fnv(FNV_SEED, (const unsigned char *)path);
+    if (st.rs_long && key == st.rs_file && st.rs_sec < 1) st.rs_stopped = 1;
+    return spot_update(key, sec, 0x7fffffff);
 }
 
 /* Counts key's play and moves it first, so among equal counts the least recently played is the
@@ -147,8 +150,11 @@ static void scrobble(void *r, int total, int heard) {
 
 /* The polled track's place at sec, its file's seconds. A CUE track becomes the book's place only
  * past its own first RESUME_EDGE_S; only the last one (no CUE end) knows the file's end, where the
- * book is finished and forgotten. */
+ * book is finished and forgotten. The second saved last isn't saved again: a card app's newer place
+ * may be there since. */
 static void spot_save(int sec) {
+    if (sec == st.rs_kept) return;
+    st.rs_kept = sec;
     if (!(st.rs_cue || st.rs_end) || sec >= RESUME_EDGE_S)
         spot_keep(st.rs_file, st.rs_cue + sec, st.rs_end ? 0x7fffffff : st.rs_cue + st.rs_total);
 }
@@ -247,16 +253,20 @@ void resume_poll(void) {
             st.rs_long = 0; /* ring unread: no jump, no save over it */
         int saved = st.rs_long ? spot_at(st.rs_file) : 0; /* reads the ring spot_keep writes */
         st.rs_pending = book ? 0 : saved;
-        if (playback_resumed(r)) st.rs_pending = 0;
+        st.rs_kept = saved - st.rs_cue;
+        if (playback_resumed(r)) {
+            st.rs_pending = 0;
+            if (saved) st.rs_kept = sec; /* the ring's, when it has another, is a card app's */
+        }
         st.rs_sec = st.rs_saved = sec;
         st.rs_still = 0;
     }
     /* Started again after a stop, as a list pick or Play does: back to the place it stopped at. */
     if (st.rs_stopped) {
         st.rs_stopped = 0;
-        if (st.rs_long && !st.rs_cue && !st.rs_end && sec < RESUME_START_S &&
-            st.rs_sec >= RESUME_EDGE_S && st.rs_sec < st.rs_total - RESUME_EDGE_S)
-            st.rs_pending = st.rs_sec;
+        if (st.rs_long && !st.rs_cue && !st.rs_end && sec < RESUME_START_S)
+            /* the stop's save, or a card app's since */
+            st.rs_kept = st.rs_pending = spot_at(st.rs_file);
     }
     /* The reported length can settle while waiting for Play. */
     st.rs_pending = resume_target(st.rs_pending, total);

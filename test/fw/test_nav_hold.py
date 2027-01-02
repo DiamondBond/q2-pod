@@ -16,6 +16,7 @@ from test_nav_display_library import Ple  # playlists.c's editor state
 from test_navigation import BUSY, create, directory
 from test_coverflow import PLAYLISTS, Cf  # coverflow.c's state, and its scope for the playlists' covers
 from test_e2e_library import QA  # queue_menu.c's actions by name
+from test_playback import State as Playback  # playback.c's
 from test_playlist_art import real_sqlite
 from test_nav_loop import stock_bytes  # noqa: F401 (fixture)
 from test_nav_playing import rename_row  # noqa: F401
@@ -4983,6 +4984,121 @@ def test_a_second_clean_end_reads_no_queue(player, recs, fw):
     player.sec, reads = 300, len(fw.calls('player_playtime_and_length'))
     fw.fn('ringnav_clean_end', None)()
     assert player.places() == [(key_of(LONG), 120)] and len(fw.calls('player_playtime_and_length')) == reads
+
+
+@pytest.mark.parametrize('place', [900, 0])
+@pytest.mark.parametrize('then', ['play', 'next', 'stop', 'ringnav_clean_end', 'ringnav_standby', 'low battery'])
+@pytest.mark.parametrize('held', ['stopped', 'paused'])
+def test_a_card_app_s_newer_place_for_a_stopped_or_paused_song_is_kept(player, recs, fw, ui, held, then, place):
+    """Stopped, the song starts there. Paused, Play goes on from its own second. 0 forgets the place."""
+    player.play([recs(path=LONG), recs(path='/mnt/mmc/next.flac')])
+    for s in (100, 101, 150, 150, 150):
+        player.poll(s)
+    if held == 'stopped':
+        player.total, player.status = 0, 1
+        player.poll()
+    assert player.places() == [(key_of(LONG), 150)]
+    fw.fn('ringnav_place', C.c_int, C.c_char_p, C.c_int)(LONG.encode(), place)
+    player.poll()
+    if then == 'play':
+        player.total, player.status = 3600, 0
+        for s in (0, 1) if held == 'stopped' else (151, 152):
+            player.poll(s)
+        assert player.seeks == ([place] if held == 'stopped' and place else [])
+    elif then == 'next':
+        player.mcl.pos, player.total, player.status = 1, 3600, 0
+        player.poll(0), player.poll(1)
+    elif then == 'stop':  # a station's start stops a paused song
+        player.total, player.status = 0, 1
+        player.poll()
+    elif then == 'low battery':
+        ctx = C.create_string_buffer(b'\0' * 8 + b'msg_autoshutdown')
+        fw.fn('ringnav_low_battery', C.c_int, C.c_char_p, C.c_void_p)(b'dialog/msginfo_dialog', ctx)
+    else:
+        fw.fn(then, None)()
+    fw.fn('ringnav_places_save', None)()
+    assert player.places() == ([(key_of(LONG), place)] if place else [])
+
+
+@pytest.mark.parametrize('kept', [700, 0])
+def test_a_card_app_s_place_reaches_a_song_waiting_at_its_start_for_play(player, recs, fw, kept):
+    place = fw.fn('ringnav_place', C.c_int, C.c_char_p, C.c_int)
+    player.play([recs(path=LONG)])
+    if kept:
+        place(LONG.encode(), kept)
+    player.poll(0), player.poll(0), player.poll(0)
+    assert place(LONG.encode(), 900) == 1
+    player.poll(0), player.poll(1), player.poll(900)
+    fw.fn('ringnav_places_save', None)()
+    assert player.seeks == [900] and player.places() == [(key_of(LONG), 900)]
+
+
+def test_a_scrub_before_a_waiting_song_plays_is_its_place_even_if_it_stays_there(player, recs, fw):
+    """Scrubbed while paused at 0: the saved place isn't jumped to, and the next song doesn't lose the new one."""
+    fw.fn('ringnav_place', C.c_int, C.c_char_p, C.c_int)(LONG.encode(), 700)
+    player.play([recs(path=LONG), recs(path='/mnt/mmc/next.flac')])
+    player.poll(0), player.poll(0), player.poll(1500)
+    player.mcl.pos = 1
+    player.poll(0), player.poll(1)
+    assert player.seeks == [] and player.places() == [(key_of(LONG), 1500)]
+
+
+def test_a_card_app_s_place_for_a_stopped_book_is_kept_in_the_files_seconds(player, recs, fw):
+    """Stopped at 50 s of the chapter that starts at 600 s."""
+    player.play(book(recs), at=1, total=600)
+    player.poll(0), player.poll(1), player.poll(50)
+    player.total, player.status = 0, 1
+    player.poll()
+    assert player.places() == [(key_of(BOOK), 650)]
+    assert fw.fn('ringnav_place', C.c_int, C.c_char_p, C.c_int)(BOOK.encode(), 900) == 1
+    player.mcl.pos, player.total, player.status = 2, 2400, 0  # another chapter picked
+    player.poll(0), player.poll(1)
+    fw.fn('ringnav_clean_end', None)()
+    assert player.places() == [(key_of(BOOK), 900)]
+
+
+def test_a_card_app_s_place_outlives_a_restart_that_restores_the_paused_song(player, recs, fw):
+    """Memory Playback's snapshot has the second it was paused at. The app's newer place is in the ring."""
+    fw.fn('ringnav_place', C.c_int, C.c_char_p, C.c_int)(LONG.encode(), 900)
+    player.play([recs(path=LONG), recs(path='/mnt/mmc/next.flac')])
+    s = fw.var('playback__s', Playback)
+    s.resume_pending, s.resume_elapsed, s.resume_pos, s.resume_key = 1, 150, 0, key_of(LONG)
+    player.status = 3
+    for _ in range(5):
+        player.poll(150)
+    player.mcl.pos, player.status = 1, 2
+    player.poll(0), player.poll(1)
+    fw.fn('ringnav_clean_end', None)()
+    assert player.seeks == [] and player.places() == [(key_of(LONG), 900)]
+
+
+def test_a_card_app_s_next_place_outlives_the_jump_to_its_first(player, recs, fw):
+    """Paused as it lands there, the song has no second of its own to save over the newer one."""
+    place = fw.fn('ringnav_place', C.c_int, C.c_char_p, C.c_int)
+    player.play([recs(path=LONG), recs(path='/mnt/mmc/next.flac')])
+    player.poll(0), player.poll(1), player.poll(400)
+    player.total, player.status = 0, 1
+    player.poll()
+    place(LONG.encode(), 900)
+    player.total, player.status = 3600, 2
+    player.poll(1)
+    player.status = 3
+    player.poll(900), place(LONG.encode(), 1200), player.poll(900)
+    player.mcl.pos, player.status = 1, 2
+    player.poll(0), player.poll(1)
+    fw.fn('ringnav_places_save', None)()
+    assert player.seeks == [900] and player.places() == [(key_of(LONG), 1200)]
+
+
+def test_a_place_memory_playback_restored_is_kept_though_the_ring_has_none(player, recs, fw):
+    """A crash lost the ring's save, not the queue snapshot's: the next song's start writes it."""
+    player.play([recs(path=LONG), recs(path='/mnt/mmc/next.flac')])
+    s = fw.var('playback__s', Playback)
+    s.resume_pending, s.resume_elapsed, s.resume_pos, s.resume_key = 1, 700, 0, key_of(LONG)
+    player.poll(700), player.poll(700)
+    player.mcl.pos = 1
+    player.poll(0), player.poll(1)
+    assert player.seeks == [] and player.places() == [(key_of(LONG), 700)]
 
 
 def test_a_short_track_leaves_no_place_at_a_clean_end(player, recs, fw):

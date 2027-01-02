@@ -6,6 +6,7 @@
 - Library scans skip oversized fields in WAV and M4A tags and ignore embedded lists of timed lyrics and events. M4A tags load consistently. A cover marked as encrypted no longer crashes the player.
 - Fixed a crash when **Update Library** reused a previous scan after a restart.
 - Search history keeps percent signs. Folders skips songs and playlists whose paths are too long to open.
+- A place that a card app sets for a paused or stopped long song stays when you start another song or turn off the Q2. A stopped song starts there. **Play** on a paused one goes on from where you paused it.
 - On-screen labels and Bluetooth track, player and folder names end on whole characters.
 - Wi-Fi ignores short DHCP replies and overly long lists of search domains.
 - Full Factory Reset also signs out of Tidal and Baidu.
