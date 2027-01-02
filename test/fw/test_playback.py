@@ -4143,9 +4143,25 @@ def test_a_folder_that_opens_empty_has_lost_its_songs(fw, saved):
     assert restore(saved) >= 0 and saved.deques[saved.handle] == rows[:8]
 
 
-def test_interleaved_unindexed_tracks_visit_each_folder_once(saved):
-    a, b = b'/m/049e9bd2', b'/m/87d4148e'
-    assert fnv1a(a) == fnv1a(b)  # both the folders and their image paths collide
+@pytest.mark.parametrize('n', [4, 1000], ids=['by path', 'by id'])
+def test_a_deleted_song_after_one_off_the_library_is_passed_over(fw, saved, n):
+    """The library finds neither. The first is on the card and its folder lists it; the second has no path left to look up."""
+    new, kept, gone = plain_queue(saved)
+    C.c_int.from_address(kept + O['REC_ID']).value = 1  # its place in the library below
+    saved.load([new, gone] + [kept] * n, 3)
+    queue_insert(fw, saved, [kept], 0)
+    saved.save()
+    saved.deques[saved.library][:] = [saved.song(b'/m/other.flac'), kept]
+    folder = saved.deques.new([new])
+    saved.fw.mock('toolsLoadDirectory', lambda path, *_: saved.fill(folder))
+    saved.missing(paths([gone])[0])
+    assert restore(saved) == 2
+    assert saved.deques[saved.handle] == [new] + [kept] * (n + 1)
+
+
+@pytest.mark.parametrize('a, b', [(b'/m/049e9bd2', b'/m/87d4148e'), (b'/m/Live 4', b'/m/Live')])  # the second starts the first
+def test_interleaved_unindexed_tracks_visit_each_folder_once(saved, a, b):
+    assert fnv1a(a) == fnv1a(b) or a.startswith(b) and fnv1a(a) % 6 == fnv1a(b) % 6  # both the folders and their image paths collide, or share a slot of six
     image = lambda folder, end: saved.song(folder + b'/image.flac', cue=(10, end))
     first, other, lost = image(a, 20), image(b, 20), image(a, 30)
     indexed = image(b, 40)
