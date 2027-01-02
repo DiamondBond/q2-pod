@@ -580,6 +580,17 @@ def test_stop_streaming_services_gives_the_keys_back_from_a_source(fw):
     assert np.w.text[np.ui.note] == 'Nothing playing'
 
 
+@pytest.mark.parametrize('raw', [TRACK, PAUSED_TRACK])
+def test_usb_mode_gives_the_keys_back_from_a_source(fw, raw):
+    """It stops the card apps, and addon_poll passes over an app waiting to start again until the card is back."""
+    src = playing(fw)
+    src.heard(b'fm', raw)
+    assert owner(fw) == 4
+    fw.fn('addon_card_away', None)()
+    key(fw, KEY_PLAY)
+    assert owner(fw) == 1 and src.to(b'fm') == [] and len(fw.calls('player_play_pause')) == 1
+
+
 def test_a_source_whose_socket_refuses_is_let_go_at_its_check_and_not_taken_again(fw):
     """Its loop up, the app gone: the socket's check, every SRC_ALIVE_MS while it plays, lets it go; its file saying
     playing takes nothing until it says something else first."""
