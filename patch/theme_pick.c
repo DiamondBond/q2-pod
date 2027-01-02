@@ -248,11 +248,33 @@ static int stage_set(int set, const char *folder, int mode, const char *vid, cha
     return 1;
 }
 
+#define CT_WAS CT_PICK ".was" /* the old CT_PICK while the next pick's settings are saved */
+
+/* A pick's settings, saved while its files are only staged: the outgoing look, THEME_ID (a variant
+ * keeps it), then its base and Setup's screen. -1 when the id is refused, -2 the others. */
+static int pick_save(const char *id, int base, int change) {
+    theme_remember(); /* still the running pick's id */
+    if (change && toolsWriteConfig("/mnt/data/config.ini", "IPOD", "THEME_ID", id)) return -1;
+    return restart_save(SETTING_THEME, base) ? 0 : -2;
+}
+/* A pick that failed: what pick_save saved goes back to old and was. */
+static void pick_undo(const char *old, int was) {
+    char now[256];
+    theme_id(now);
+    if (strcmp(now, old)) toolsWriteConfig("/mnt/data/config.ini", "IPOD", "THEME_ID", old);
+    if (config_value("IPOD", "THEME", THEME_N, st.theme) != was)
+        write_int_config(was, "IPOD", "THEME");
+    if (config_value("Q2POD", "SETUP", 8, 0)) write_int_config(0, "Q2POD", "SETUP");
+}
+
 /* Stage both modes together while the previous pick is still intact. A separate legacy
- * partner (set 2, no fonts) remains optional. Publish pictures first and CT_PICK last,
- * after saving its id: a power cut among the moves leaves no pick with another's pictures. */
-static int copy_set(const char *id, const char *partner, int half, int theme, const char *wanted) {
-    int set = partner ? 2 : 1;
+ * partner (set 2, no fonts) remains optional. selecting saves the pick's settings (pick_save)
+ * before anything moves, with CT_PICK aside for pick_copy to put back: a cut while the id changes
+ * leaves no pick, never the new theme with the old theme's preferences. Publish pictures first and
+ * CT_PICK last: a power cut among the moves leaves no pick with another's pictures. */
+static int copy_set(const char *id, const char *partner, int half, int theme, const char *wanted,
+                    int selecting) {
+    int set = partner ? 2 : 1, change = selecting && !wanted;
     char folder[64], path[128], name[CT_NAME], *text[2] = { 0 };
     for (int i = set; i <= 2; ++i) clear_stage(i);
     if (!card_room("/mnt/data", 1 + TP_KEEP_MB, 0)) return -1;
@@ -285,11 +307,17 @@ static int copy_set(const char *id, const char *partner, int half, int theme, co
              (!bundle || stage_set(2, folder, 2, vid, text[1]));
     free_views(text, root);
     free(root);
-    if (!ok || !card_mounted() || !card_room("/mnt/data", TP_KEEP_MB, 0) ||
-        (!card_absent(copies[0][set]) && unlink(copies[0][set]))) {
+    int err = !ok || !card_mounted() || !card_room("/mnt/data", TP_KEEP_MB, 0) ||
+                      (!card_absent(copies[0][set]) &&
+                       (selecting ? rename(CT_PICK, CT_WAS) : unlink(copies[0][set])))
+                  ? -1
+                  : 0;
+    if (!err && selecting) err = pick_save(id, base, change);
+    if (err) {
         for (int i = set; i <= 2; ++i) clear_stage(i);
-        return -1;
+        return err;
     }
+    if (selecting) unlink(CT_WAS);
     if (!partner && !bundle) discard(2);
     for (int i = set; i <= set + bundle; ++i)
         for (unsigned k = TP_FILES; k-- > (i == 1);)
@@ -319,29 +347,22 @@ static int copy_pair(const char *id, const char *changed, int removing) {
     if (!half || !strcmp(id, other) || (changed && strcmp(changed, other))) return 0;
     if (removing)
         discard(2);
-    else if ((base = copy_set(other, id, half, base, 0)) < 0)
+    else if ((base = copy_set(other, id, half, base, 0, 0)) < 0)
         return base == -2 ? 0 : -1;
     unlink(CT_TRY);
     return half;
 }
 static int pick_copy(const char *id, const char *wanted, int selecting) {
-    int base = copy_set(id, 0, 0, 0, wanted);
-    if (base < 0) return -1;
-    if (selecting) theme_remember(); /* still the running pick's id */
-    /* A cut while changing ids leaves no pick, never the new theme with the old theme's
-     * preferences, even on the same base. Variants and store refreshes keep the id. */
     char old[256];
-    int change = selecting && !wanted;
-    if (change) {
-        theme_id(old);
-        if (toolsWriteConfig("/mnt/data/config.ini", "IPOD", "THEME_ID", id)) {
-            unlink(CT_PICK ".tmp");
-            return -1;
-        }
-    }
-    if (rename(CT_PICK ".tmp", CT_PICK)) {
-        if (change) toolsWriteConfig("/mnt/data/config.ini", "IPOD", "THEME_ID", old);
-        return -1;
+    theme_id(old);
+    if (selecting) unlink(CT_WAS); /* a cut's */
+    /* not st.theme: theme_fallback leaves what is stored */
+    int was = config_value("IPOD", "THEME", THEME_N, st.theme);
+    int base = copy_set(id, 0, 0, 0, wanted, selecting);
+    if (base >= 0 && rename(CT_PICK ".tmp", CT_PICK)) base = -1;
+    if (base < 0) {
+        if (selecting) pick_undo(old, was), rename(CT_WAS, CT_PICK);
+        return base;
     }
     unlink(CT_TRY);
     copy_pair(id, 0, 0);
@@ -442,12 +463,10 @@ static int save_pick(const char *id, const char *vid) {
      * shares pick_copy's files, and a check writes none */
     if (shelf_hold_restart() || !restart_asked()) return 0;
     if ((base = pick_copy(id, vid, 1)) < 0) {
-        toast(tr("Could not save theme"));
+        toast(base == -2 ? tr("Could not save setting") : tr("Could not save theme"));
         return 0;
     }
-    int palette = restart_into(SETTING_THEME, base, id);
-    if (palette < -1) return 0;
-    pick_lines(palette);
+    pick_lines(theme_preset(&themes[base], theme(), 0, id));
     ringnav_reboot();
     return 0;
 }
