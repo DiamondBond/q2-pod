@@ -610,11 +610,11 @@ def test_a_picture_with_no_width_or_height_gives_way_to_the_2x2_without_an_ffmpe
     assert card.files[at + '.jpg'] == card.files[f'{ART}/pl_3_{key:08x}.jpg'] == b''
 
 
-@pytest.mark.parametrize('meanwhile', ['nothing', 'gone unread', 'stopped', 'picture gone', 'folder gone'])
+@pytest.mark.parametrize('meanwhile', ['nothing', 'gone unread', 'stopped', 'stopped as it fails', 'picture gone', 'folder gone'])
 def test_only_a_picture_ffmpeg_refuses_is_marked_not_one_gone_or_stopped_meanwhile(fw, tmp_path, meanwhile):
     """An empty file keeps a picture ffmpeg refuses from being tried at every ask. A picture gone before its header
-    is read or while ffmpeg runs, the art folder gone, or a stop (here just as ffmpeg finishes the picture) says
-    nothing against it: no file of its art is left, so a later ask tries it again."""
+    is read or while ffmpeg runs, the art folder gone, or a stop (just as ffmpeg finishes the picture, or
+    fails) says nothing against it: no file of its art is left, so a later ask tries it again."""
     path = tmp_path / 'database.db'
     playlist_db(path, [(3, '/a')])
     pl, _, card = waiting(fw, 3)
@@ -626,6 +626,8 @@ def test_only_a_picture_ffmpeg_refuses_is_marked_not_one_gone_or_stopped_meanwhi
             pl.cancel = 1
             card.files[at + '.tmp.jpg.ff'] = b'jpg'
             return 0
+        if meanwhile == 'stopped as it fails':
+            pl.cancel = 1
         if meanwhile in gone:
             del card.files[gone[meanwhile]]
         return 1 << 8
