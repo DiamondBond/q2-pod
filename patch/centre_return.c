@@ -1,5 +1,5 @@
 /* Controls → Shortcut Gesture (Centre + Return). Share Shortcut's targets, including card
- * apps by id. Only this picker offers the settings pages and sound controls. */
+ * apps by id. Only this picker offers the settings pages, timer toggle and sound controls. */
 #include "navigation.h"
 
 /* CENTRERETURN stores these numbers. Append new choices. */
@@ -13,6 +13,7 @@ enum {
     WIDTH_MODE,
     DYNAMICS,
     SOUND_PANEL,
+    TOGGLE_SLEEP,
     TARGETS
 };
 static const char *const actions[] = {
@@ -37,8 +38,11 @@ int centre_return_target(void) {
 int centre_return_rows(widget_t *view, int (*press)(void *, event_t *), const char **chosen) {
     int s = centre_return_target();
     for (int i = QUICK; i < SOUND_PANEL; ++i) {
-        /* First among the sound shortcuts, last in config.ini so the IDs stay put. */
-        if (i == PRESETS) pick_row(view, s == SOUND_PANEL, tr("DSP Panel"), press, SOUND_PANEL);
+        /* Keep the stored IDs while grouping settings and sound controls. */
+        if (i == PRESETS) {
+            pick_row(view, s == TOGGLE_SLEEP, tr("Toggle Sleep Timer"), press, TOGGLE_SLEEP);
+            pick_row(view, s == SOUND_PANEL, tr("DSP Panel"), press, SOUND_PANEL);
+        }
         pick_row(view, s == i, tr(actions[i - QUICK]), press, i);
     }
     *chosen = app;
@@ -63,7 +67,9 @@ void centre_return_open(widget_t *top, int target) {
         if (tk_strcmp(page, "sysset_page")) navigator_to("systemset/sysset_page");
     } else if (target == PLAYBACK) {
         if (tk_strcmp(page, "playset_page")) navigator_to("playset/playset_page");
-    } else if (target == SOUND_PANEL)
+    } else if (target == TOGGLE_SLEEP)
+        sleep_toggle(top, page);
+    else if (target == SOUND_PANEL)
         sound_panel_open(top);
     else if (target == PRESETS)
         peq_presets(top);

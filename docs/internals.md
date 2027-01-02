@@ -214,6 +214,8 @@ For other combinations, before `wake_gate`, `chord_gate` drops a whole centre pr
 
 ### Sleep Timer row
 
+`Q2POD CENTRERETURN` 23 selects **Toggle Sleep Timer**. On release, `sleep_toggle` starts the saved duration or cancels a running countdown without writing to flash. It shows the duration or Off on the current page and updates the Power row or timer title if visible. A Custom edit stays in place. Value 13 still opens the duration list.
+
 **System settings → Power → Sleep Timer**, Home's Shortcut and Centre + Return all open `sleepshutdown_page`. Its init (`ringnav_sleeptimer` in `patch/sleep_row.c`) builds a standard `page_list` in the asset's empty navbar. With no timer running, the list opens at the last duration (`Q2POD SLEEPMIN`, 1 to 1439 minutes, default 30). `extra_row` fits a custom time among the eight presets in ascending order. The label and the click handler both use `minutes_at` to read the duration at that row. **Custom** trades the list for the asset's `view_sleep` with its hour and minute selectors. Centre on minutes or a tap on Start accepts a positive duration. Return leaves the running timer untouched. Stock's init would bind Return to the same action as OK and reset the countdown when switching on or off.
 
 A pick sets `g_sleep_time` (`0xa527c4`, seconds) and `g_sleepflag` (`0xa527c8`). Off and `into_poweroff` clear both. Only the duration is saved and a failed write leaves the countdown running. Stock's `check_to_poweroption` (`0x4f44b0`) counts down on the first UI pass of each new second. At zero it clears the flag and opens `poweroff_page`. The count stands still in Standby and slows if the UI stalls.

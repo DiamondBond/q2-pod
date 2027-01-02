@@ -1956,6 +1956,15 @@ def test_power_s_sleep_timer_row_follows_the_timer_when_power_is_back(fw):
     assert tr_texts(fw, title) == [b'powerm_sleep'] * 2  # the open's, then the return's
 
 
+def test_centre_return_updates_the_sleep_timer_row_while_power_is_open(fw):
+    ui, win, title = sleep_power(fw, MINIMAL, 0, 0)
+    gesture = fw.fn('centre_return_open', None, C.c_void_p, C.c_int)
+    gesture(win.addr, 23)
+    assert ui.text(title) == 'Sleep Timer: 30 min'
+    gesture(win.addr, 23)
+    assert tr_texts(fw, title) == [b'powerm_sleep'] * 2
+
+
 def test_a_power_page_without_stock_s_named_row_is_left_alone(fw):
     """No row named "0" (another stock's Power): the timer running, nothing is set, as Power opens or comes back."""
     ui, win, title = sleep_power(fw, MINIMAL, 1, 1800, name=None)
@@ -3349,6 +3358,21 @@ def test_running_sleep_timer_keeps_count_while_browsing_and_off_keeps_the_durati
     assert seconds.value == 36 and g(fw, 'g_sleepflag') and not settings.written
     ui.fire(row(ui, view, 'Off'), EVT_CLICK)
     assert not g(fw, 'g_sleepflag') and seconds.value == 0 and not settings.written
+
+
+def test_centre_return_updates_the_sleep_timer_title_and_leaves_custom_edits_alone(fw):
+    ui, win, view, settings, seconds = sleep_page(fw, left=37, SLEEPMIN=b'45')
+    title = win.child('view_navbar').children[0]
+    gesture = fw.fn('centre_return_open', None, C.c_void_p, C.c_int)
+    gesture(win.addr, 23)
+    assert ui.text(title) == 'Sleep Timer' and seconds.value == 0
+    ui.fire(row(ui, view, 'Custom'), EVT_CLICK)
+    minute = win.child('tselector_min').int_at(O['SELECTOR_INDEX'])
+    minute.value = 9
+    gesture(win.addr, 23)
+    assert ui.text(title) == 'Sleep Timer: 45 min' and seconds.value == 2700
+    assert minute.value == 9 and win.child('view_sleep').visible
+    assert not settings.written and not fw.calls('navigator_back')
 
 
 def test_sleep_timer_start_custom_rejects_zero_and_saves_exact_minutes(fw):

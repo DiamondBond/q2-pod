@@ -1093,6 +1093,7 @@ int ringnav_usb_charge(int on), usb_charge_held(void), usb_charge_wanted(void);
 unsigned usb_unplugs(void);
 void usb_charge_row(widget_t *win, widget_t *view); /* Battery & Charging's USB DAC Charging */
 void sleep_row(widget_t *win); /* sleep_row.c: Power's Sleep Timer row, its time left */
+void sleep_toggle(widget_t *top, const char *page);
 void row_label(widget_t *label, const char *text); /* settings.c: a settings row's "Title: value" */
 int ringnav_usb_config(void), ringnav_usb_detect(void), ringnav_usb_status(void);
 int stock_usb_config_trampoline(void), stock_usb_detect_trampoline(void);

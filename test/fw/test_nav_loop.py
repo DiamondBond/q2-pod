@@ -2270,7 +2270,7 @@ def test_holding_the_shortcut_does_not_swallow_the_next_return_hold(fw, stock_by
     assert keys.stock == [(DOWN, KEY_RETURN)] * 5 + [(UP, KEY_RETURN)]
 
 
-def sound_gesture(fw, stock_bytes, target, **settings):
+def shortcut_gesture(fw, stock_bytes, target, **settings):
     keys = Input(fw, stock_bytes)
     ui = keys.ui
     top: W = ui.wm.add(ui.window('playing_page'))
@@ -2285,8 +2285,24 @@ def sound_gesture(fw, stock_bytes, target, **settings):
     return ui, config, press
 
 
+@pytest.mark.parametrize('settings, minutes, shown', [({}, 30, '30 min'), ({'SLEEPMIN': 94}, 94, '1:34'),
+                                                     ({'SLEEPMIN': 0}, 30, '30 min'), ({'SLEEPMIN': 1440}, 30, '30 min')])
+def test_centre_return_toggles_the_sleep_timer_in_place(fw, stock_bytes, settings, minutes, shown):
+    ui, _, press = shortcut_gesture(fw, stock_bytes, 23, **settings)
+    seconds = fw.var('fw_ctx_g_sleep_time', C.c_int)
+    running = fw.var('g_sleepflag', C.c_ubyte)
+    assert press() == 'Sleep Timer: ' + shown
+    assert running.value and seconds.value == minutes * 60
+    seconds.value = 37
+    assert press() == 'Sleep Timer: Off'
+    assert not running.value and not seconds.value
+    assert press() == 'Sleep Timer: ' + shown
+    assert running.value and seconds.value == minutes * 60
+    assert len(ui.top.children) == 1 and not fw.calls('navigator_to') and not fw.calls('write_int_config')
+
+
 def test_centre_return_cycles_crossfeed_in_place_replacing_one_nonmodal_notice(fw, stock_bytes):
-    ui, _, press = sound_gesture(fw, stock_bytes, 18)
+    ui, _, press = shortcut_gesture(fw, stock_bytes, 18)
     assert [press() for _ in range(4)] == ['Crossfeed: Low', 'Crossfeed: Medium', 'Crossfeed: High', 'Crossfeed: Off']
     assert len(ui.top.children) == 1 and len(ui.due('dialogs__notice_end')) == 1
     label = ui.top.children[0]
@@ -2301,7 +2317,7 @@ def test_centre_return_cycles_crossfeed_in_place_replacing_one_nonmodal_notice(f
 
 
 def test_centre_return_explains_when_the_other_headphone_effect_pauses_or_resumes(fw, stock_bytes):
-    ui, config, press = sound_gesture(fw, stock_bytes, 19, CROSSFEED=2)
+    ui, config, press = shortcut_gesture(fw, stock_bytes, 19, CROSSFEED=2)
     assert press() == 'DSE: On\nCrossfeed: Paused'
     assert press() == 'DSE: Off\nCrossfeed: Medium'
     assert press() == 'DSE: On\nCrossfeed: Paused'
@@ -2318,12 +2334,12 @@ def test_centre_return_explains_when_the_other_headphone_effect_pauses_or_resume
 
 
 def test_centre_return_names_dse_alone_while_crossfeed_is_off(fw, stock_bytes):
-    _, _, press = sound_gesture(fw, stock_bytes, 19)
+    _, _, press = shortcut_gesture(fw, stock_bytes, 19)
     assert [press(), press()] == ['DSE: On', 'DSE: Off']
 
 
 def test_centre_return_width_opens_the_slider_without_changing_the_sound(fw, stock_bytes):
-    _, _, press = sound_gesture(fw, stock_bytes, 20)
+    _, _, press = shortcut_gesture(fw, stock_bytes, 20)
     assert press() is None
     assert C.string_at(fw.calls('navigator_to')[-1][1][0]) == b'playset/bootvol_page'
     assert not fw.calls('write_int_config')
@@ -2331,7 +2347,7 @@ def test_centre_return_width_opens_the_slider_without_changing_the_sound(fw, sto
 
 def test_centre_return_dynamics_preserves_the_percentage_and_smart_mode(fw, stock_bytes):
     from test_crossfade import Shared
-    ui, _, press = sound_gesture(fw, stock_bytes, 21, STEREOWIDTH=16, WIDTHMODE=1)
+    ui, _, press = shortcut_gesture(fw, stock_bytes, 21, STEREOWIDTH=16, WIDTHMODE=1)
     shared = Shared(fw)
     width = 256 | (17 << 3)
     for level, name in [(3, 'Auto'), (1, 'Low'), (2, 'High'), (0, 'Off'), (3, 'Auto')]:

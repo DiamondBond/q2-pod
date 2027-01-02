@@ -2,6 +2,7 @@
 
 **Unreleased**
 
+- Choose **Toggle Sleep Timer** in **System settings → Controls → Shortcut Gesture** to start your last timer with **Centre + Return**. Press both again to cancel it.
 - **Stage** joins Studio and Spatial in **Playback → DSE**. It adds more audible early reflections and opens the stereo image while keeping centred sounds steady. DSE still starts off. New setups start with Stage selected. Upgrading keeps the existing selection.
 - One **Width** slider replaces the separate Smart Width and Auto Width Bias controls. Each preset remembers its width, dynamics and Spectral Contrast. Existing Auto offsets still work. Ordinary stereo keeps its own width and dynamics when DSE is off, paused or bypassed on another output.
 

@@ -605,6 +605,7 @@ FIXED = ['Favourites', 'Shuffle', 'Rated Albums', 'Rated Artists', 'Playlists', 
 
 @pytest.mark.parametrize('saved, app, picked', [(None, b'', 'None'), (14, b'', 'Quick Settings'),
                                               (15, b'', 'System Settings'),
+                                              (13, b'', 'Sleep Timer'), (23, b'', 'Toggle Sleep Timer'),
                                               (22, b'', 'DSP Panel'), (17, b'', 'EQ Presets'), (18, b'', 'Cycle Crossfeed'),
                                               (19, b'', 'Toggle DSE'), (20, b'', 'Width'), (21, b'', 'Cycle Dynamics'),
                                               (16, b'', 'Playback Settings'), (7, b'', 'Playlists'),
@@ -617,8 +618,8 @@ def test_centre_return_shares_shortcut_choices_and_keeps_its_own_selection(fw, s
     settings, page = Settings(fw, ui), Display(fw, ui)
     ui.click(button_of(settings.view, 'Controls'))
     ui.click(button_of(page.view(), 'Shortcut Gesture'))
-    names = ['Quick Settings', 'System Settings', 'Playback Settings', 'DSP Panel', 'EQ Presets', 'Cycle Crossfeed',
-             'Toggle DSE', 'Width', 'Cycle Dynamics'] + FIXED + ['alpha', 'Snake']
+    names = ['Quick Settings', 'System Settings', 'Playback Settings', 'Toggle Sleep Timer', 'DSP Panel',
+             'EQ Presets', 'Cycle Crossfeed', 'Toggle DSE', 'Width', 'Cycle Dynamics'] + FIXED + ['alpha', 'Snake']
     assert page.title() == 'Centre+Return'
     assert picks(page.view()) == [(n, 'select' if n == picked else 'unselect') for n in names]
     assert fw.fn('shortcut', C.c_int)() == 2
@@ -628,6 +629,7 @@ def test_centre_return_shares_shortcut_choices_and_keeps_its_own_selection(fw, s
                                                ('DSP Panel', 22, None), ('EQ Presets', 17, None), ('Cycle Crossfeed', 18, None),
                                                ('Toggle DSE', 19, None), ('Width', 20, None), ('Cycle Dynamics', 21, None),
                                                ('Playback Settings', 16, None), ('Sleep Timer', 13, None),
+                                               ('Toggle Sleep Timer', 23, None),
                                                ('None', 11, None), ('Snake', 0, b'snake')])
 def test_centre_return_saves_the_chosen_destination_or_app_id(fw, pick, value, app):
     ui = Ui(fw)

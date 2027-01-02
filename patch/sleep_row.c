@@ -1,11 +1,23 @@
-/* System settings → Power → Sleep Timer and the shortcuts to the same page. */
+/* System settings → Power → Sleep Timer and the shortcuts to open or toggle it. */
 #include "navigation.h"
+
+static int last_minutes(void) {
+    int last = config_value("Q2POD", "SLEEPMIN", 24 * 60, 30);
+    return last ? last : 30;
+}
+
+static void set_timer(int minutes) {
+    I(g_sleep_time, 0) = minutes * 60;
+    g_sleepflag = minutes != 0;
+}
 
 /* Stock's check_to_poweroption counts down g_sleep_time once per second while g_sleepflag is on,
  * then clears the flag and powers off. Round up so a minute still reads 1 min a second later. */
+static int seconds_left(void) { return g_sleepflag ? I(g_sleep_time, 0) : 0; }
+
 static int time_left(char *t, unsigned size) {
-    int s = I(g_sleep_time, 0);
-    if (!g_sleepflag || s <= 0) return 0;
+    int s = seconds_left();
+    if (s <= 0) return 0;
     int left = (s + 59) / 60;
     if (left < 60)
         tk_snprintf(t, size, tr("Sleep Timer: %d min"), left);
@@ -44,6 +56,21 @@ void sleep_row(widget_t *win) {
 enum { STEP = 15, PRESETS = 8 };
 #define LAST "_sleep_minutes"
 
+/* Centre + Return leaves the current page and any unfinished Custom edit in place. */
+void sleep_toggle(widget_t *top, const char *page) {
+    set_timer(seconds_left() > 0 ? 0 : last_minutes());
+    char t[96];
+    int running = time_left(t, sizeof t);
+    if (!tk_strcmp(page, "powermanager_page"))
+        sleep_text(top, 0);
+    else if (widget_get_prop_int(top, LAST, 0)) {
+        widget_t *body = widget_lookup(top, "view_navbar", 1),
+                 *title = body ? widget_get_child(body, 0) : 0;
+        if (title) page_retitle(top, title, running ? t : tr("Sleep Timer"));
+    }
+    shortcut_notice(top, running ? t : tr("Sleep Timer: Off"));
+}
+
 /* Insert the saved duration before the next longer preset. Zero means it is a preset. */
 static int extra_row(int last) {
     if (last > PRESETS * STEP) return PRESETS + 1;
@@ -59,8 +86,7 @@ static int minutes_at(int row, int last) {
 /* Only an explicit choice changes the countdown. Off leaves the last duration to start again. */
 static int start(widget_t *win, int minutes) {
     int save = minutes && minutes != widget_get_prop_int(win, LAST, 0);
-    I(g_sleep_time, 0) = minutes * 60;
-    g_sleepflag = minutes != 0;
+    set_timer(minutes);
     navigator_back();
     if (save && write_int_config(minutes, "Q2POD", "SLEEPMIN"))
         toast(tr("Timer started. Could not save duration"));
@@ -115,8 +141,7 @@ int ringnav_sleeptimer(widget_t *win, void *ctx) {
     if (!body || !button || !widget_lookup(panel, "tselector_hour", 1) ||
         !widget_lookup(panel, "tselector_min", 1))
         return stock_sleeptimer_trampoline(win, ctx);
-    int last = config_value("Q2POD", "SLEEPMIN", 24 * 60, 30);
-    if (!last) last = 30;
+    int last = last_minutes();
     prop(win, LAST, last);
     widget_on(win, EVT_KEY_UP, back, win);
     widget_set_visible(panel, 0, 0);
