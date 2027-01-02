@@ -81,6 +81,19 @@ def test_starting_or_resuming_dse_turns_off_mono_and_night_listening(fw, mode, c
     assert (b'MONO', 0) in writes and (b'NIGHTLISTEN', 0) in writes
 
 
+@pytest.mark.parametrize('change', ['POD_CROSSFEED', 'POD_WIDTH_MODE', 'POD_DYNAMICS', 'POD_ROOM', Preset(crossfeed=3), Preset(room=5)],
+                         ids=['crossfeed', 'smart width', 'dynamics', 'preset', 'an EQ with crossfeed', 'an EQ with a preset'])
+def test_a_change_with_dse_off_keeps_mono_and_night_listening(fw, change):
+    Config(fw, SURROUND=0, MONO=1, NIGHTLISTEN=2)
+    if isinstance(change, Preset):
+        assert not fw.fn('eq_preset_output', C.c_char_p, C.POINTER(Preset))(C.byref(change))
+    else:
+        assert fw.fn('channel_step', C.c_int, C.c_int)(POD[change])
+    assert fw.fn('opt_on', C.c_int, C.c_int)(0) == 1 and pod_value(fw, 'POD_NIGHT_LISTENING') == 2
+    keys = [C.string_at(a[2]) for _, a in fw.calls('write_int_config')]
+    assert keys and b'MONO' not in keys and b'NIGHTLISTEN' not in keys
+
+
 def test_changing_rooms_keeps_mono_and_night_listening_if_enabled_again(fw):
     Config(fw, SURROUND=1, MONO=1, NIGHTLISTEN=1)
     assert fw.fn('channel_step', C.c_int, C.c_int)(POD['POD_ROOM'])
@@ -376,6 +389,27 @@ def test_a_crossfeed_pause_preserves_the_selected_preset(fw):
     assert shared['/tmp/q2crossfeed'] == STUDIO
 
 
+def test_crossfeed_from_off_takes_over_from_dse_until_it_is_off_again(fw):
+    Config(fw, SURROUND=1, DSEXROOM=4, DSESTDSP=38, DSECONTRAST=0, WIDTHMODE=2)
+    shared = Shared(fw)
+    fw.mock('mclGetOutputWay', lambda *_: BLUETOOTH)
+    step = fw.fn('channel_step', C.c_int, C.c_int)
+    for level in (1, 2, 3):  # Low, Medium, High, with DSE Paused
+        assert step(POD['POD_CROSSFEED'])
+        assert (pod_value(fw, 'POD_CROSSFEED'), pod_value(fw, 'POD_SURROUND')) == (level, 2)
+        assert shared['/tmp/q2crossfeed'] == level | AUTO_WIDTH
+    assert step(POD['POD_CROSSFEED']) and shared['/tmp/q2crossfeed'] == STUDIO
+
+
+@pytest.mark.parametrize('leave', ['POD_SURROUND', 'POD_CROSSFEED'])
+def test_dynamics_chosen_before_dse_is_back_when_dse_stops(fw, leave):
+    Config(fw, WIDTHMODE=0)  # Dynamics Off at start-up
+    step = fw.fn('channel_step', C.c_int, C.c_int)
+    assert step(POD['POD_DYNAMICS']) and step(POD['POD_DYNAMICS']) and mix(fw)[2] == 1  # Auto, then Low
+    assert step(POD['POD_SURROUND']) and mix(fw)[2] == 3
+    assert step(POD[leave]) and mix(fw)[2] == 1
+
+
 @pytest.mark.parametrize('leave', ['POD_SURROUND', 'POD_CROSSFEED'])
 @pytest.mark.parametrize('room, first, second', [(4, 17, 8), (3, 8, 17)])
 @pytest.mark.parametrize('dyn', [0, 1, 2, 3])
@@ -496,6 +530,21 @@ def test_contrast_follows_power_until_a_preset_is_selected(fw, saved):
         assert step(POD['POD_ROOM']) and mapped.value == word
         assert step(POD['POD_SURROUND']) and mapped.value == AUTO_WIDTH
         assert step(POD['POD_SURROUND']) and mapped.value == word
+
+
+@pytest.mark.parametrize('room, presets, contrast', [(3, 0, 2), (4, 2, 1)], ids=['Spatial', 'Studio'])
+def test_contrast_set_before_dse_was_ever_on_is_what_dse_starts_with(fw, room, presets, contrast):
+    """From Full on a new player, or from Studio's Off once it is picked, a press of Spectral Contrast."""
+    Config(fw)
+    shared = Shared(fw)
+    fw.mock('mclGetOutputWay', lambda *_: BLUETOOTH)
+    step = fw.fn('channel_step', C.c_int, C.c_int)
+    for _ in range(presets):
+        assert step(POD['POD_ROOM'])
+    fw.fn('pod_click', C.c_int, C.c_void_p, C.c_void_p)(POD['POD_CONTRAST'], None)
+    assert (pod_value(fw, 'POD_ROOM'), pod_value(fw, 'POD_CONTRAST')) == (room, contrast)
+    assert step(POD['POD_SURROUND']) and pod_value(fw, 'POD_CONTRAST') == contrast
+    assert shared['/tmp/q2crossfeed'] >> 11 & 31 == contrast << 3 | room
 
 
 @pytest.mark.parametrize('width, dynamics, word', [(5, 0, 0), (5, 1, 512), (4, 0, 5 << 3), (5, 3, 1536), (5, 4, 0)])
