@@ -7,6 +7,7 @@
 - Fixed a crash when **Update Library** reused a previous scan after a restart.
 - Search history keeps percent signs. Folders skips songs and playlists whose paths are too long to open.
 - On-screen labels and Bluetooth track, player and folder names end on whole characters.
+- **Finish Paused Downloads** keeps its list if it stops without Wi-Fi, without a Tidal sign-in or on a full card.
 - Wi-Fi ignores short DHCP replies and overly long lists of search domains.
 - Full Factory Reset also signs out of Tidal and Baidu.
 - If the card can't read the log, **Upload Scrobbles** reports the failure and keeps your listens for the next try. A new listen gets its own line even if the player can't read the end of the previous one.

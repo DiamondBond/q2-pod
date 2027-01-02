@@ -1622,6 +1622,38 @@ def test_usb_storage_ending_finish_paused_downloads_leaves_the_list_to_finish(fw
     assert card.listing() == ['11-0.flac', '22-0.flac'] and PAUSED_IDS not in card.files
 
 
+@pytest.mark.parametrize('why', ['offline', 'signed out', 'card full'])
+@pytest.mark.parametrize('ids', [b'11\n', b'11\n22\n33\n44\n'], ids=['one song', 'four'])
+def test_finish_paused_downloads_that_gives_up_leaves_the_list_to_finish(fw, queue, mcl, why, ids):
+    card = Card(fw, {PAUSED_IDS: ids})
+    a = All(fw, queue, mcl, card, ['99'])
+    copied(fw, queue)
+    a.net = why != 'offline'
+    a.row(press=1)
+    if why == 'card full':
+        card.free_mb = 8
+    for tidal_id in ids.split()[:3] if why == 'signed out' else ():
+        a.poll()
+        a.answer(None, tidal_id.decode())
+    a.poll(123)
+    assert not a.busy() and a.row() == 'Finish Paused Downloads' and card.files[PAUSED_IDS] == ids
+    assert a.toasts == [f'Downloaded 0 of {len(ids.split())} song' + 's' * (len(ids.split()) > 1)]
+
+
+@pytest.mark.parametrize('ids', [b'11\n22\n', b'11\n22\n33\n44\n'], ids=['its last song', 'its last three'])
+def test_a_paused_list_with_a_song_saved_stays_when_its_last_ones_are_not(fw, queue, mcl, ids):
+    card = Card(fw, {PAUSED_IDS: ids, cached('11-0.flac'): b'fLaC'})
+    a = All(fw, queue, mcl, card, ['99'])
+    copied(fw, queue)
+    a.row(press=1)
+    for tidal_id in ids.split()[1:]:
+        a.poll()
+        a.answer(None, tidal_id.decode())
+    a.poll(2)
+    assert not a.busy() and a.row() == 'Finish Paused Downloads' and card.files[PAUSED_IDS] == ids
+    assert a.toasts == [f'Downloaded 1 of {len(ids.split())} songs']
+
+
 def test_a_press_that_stops_finish_paused_downloads_discards_the_list(fw, queue, mcl):
     card = Card(fw, {PAUSED_IDS: b'11\n22\n'})
     a = All(fw, queue, mcl, card, ['33'])
