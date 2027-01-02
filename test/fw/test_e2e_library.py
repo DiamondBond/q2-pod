@@ -1045,6 +1045,28 @@ def test_gapless_takes_over_the_next_opened_ahead_and_a_play_next_closes_a_stale
     assert q.gapless == q.preloads[1:] == [ALPHA + '02 Noon.flac', ALPHA + '03 Dusk.flac']  # the rest seamless
 
 
+@pytest.mark.parametrize('playing, row, ahead', [('Dawn', 1, '02 Noon'), ('Noon', 0, '03 Dusk')], ids=['next', 'earlier'])
+def test_an_app_s_remove_lets_go_of_the_song_opened_ahead(q2, playing, row, ahead):
+    """A card app's remove= in a song's last seconds: the decoder holds the song by its old row."""
+    files, tags = music_card()
+    q = q2(files, tags)
+    C.c_ubyte.from_address(O['MCL_GAPLESS']).value = 1
+    q.mcl.fd = 7  # the player's socket
+    q.update()
+    q.albums()
+    q.open_album('First', 'Alpha')
+    q.pick(playing)
+    q.play_for(SONG - 6)
+    assert q.preloads == [f'{ALPHA}{ahead}.flac']
+    assert q.fw.fn('playback_queue_remove', C.c_int, C.c_uint)(row)
+    assert q.sent == [rb'{mcl-closegapless\null}']
+    q.play_for(6)
+    assert [title_of(q, p) for p in q.opened] == [playing, 'Dusk'] and q.gapless == []  # from a cold start
+    assert q.now_playing() == ('2 of 2', 'First')
+    q.play_for(SONG)
+    assert len(q.opened) == 2 and q.status == STOPPED
+
+
 @pytest.mark.parametrize('retry', [False, True])
 def test_a_folder_speed_change_with_a_gapless_track_open_only_replaces_it_after_a_save(q2, restart, retry):
     q = q2(*music_card())
