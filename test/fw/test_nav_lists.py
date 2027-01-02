@@ -755,6 +755,23 @@ def test_recently_addeds_albums_and_albums_each_remember_their_own_row(fw, ui):
     assert [opened(r).selected for r in (0, 1, 0)] == [25, 8, 25]
 
 
+def test_artists_genres_and_composers_each_remember_their_own_row(fw, ui):
+    """One page for the three, by g_class_type."""
+    cls = fw.var('fw_ctx_g_class_type', C.c_int)
+
+    def opened(c):
+        cls.value = c
+        page = Page(ui, titles(40), name='localclass_page')
+        paint(fw, page)
+        return page
+    artists, composers, genres = 0xf004, 0xf005, 0xf006
+    chosen(fw, ui, opened(artists), 25)
+    page = opened(genres)
+    assert page.selected == 0
+    chosen(fw, ui, page, 8)
+    assert [opened(c).selected for c in (composers, artists, genres, artists)] == [0, 25, 8, 25]
+
+
 def folder(fw, path):
     data = path.encode() + b'\0'
     C.memmove(C.addressof(fw.var('fw_ctx_g_folder_path', C.c_char)), data, len(data))
