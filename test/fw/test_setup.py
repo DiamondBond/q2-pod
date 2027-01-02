@@ -657,6 +657,28 @@ def test_a_restart_from_appearance_over_another_setup_screen_leaves_the_key_at_0
     assert q2.flash.get('IPOD', 'THEME') == str(THEMES.index('Classic')) and at_restart == ['0']
 
 
+def test_a_language_pick_whose_second_save_and_undo_are_refused_still_retries(q2):
+    """One save accepted, then two refused: the same row picks the language again, not "the one in use"."""
+    on_card(q2, de='Deutsch')
+    lit(q2)
+    reach(q2, 'Language')
+    q2.confirm = 10
+    said, saves = toasts(q2), []
+
+    def write(path, group, name, value, *_):
+        saves.append(C.string_at(name))
+        return 1 if len(saves) in (2, 3) else q2.put(group, name, C.string_at(value))
+
+    q2.fw.mock('toolsWriteConfig', write)
+    q2.fw.mock('stock_write_config_trampoline', lambda value, group, name, *_: write(0, group, name, b'%d' % value))
+    q2.tapped('Deutsch')
+    assert len(saves) == 3 and said == ['Could not save setting'] and not q2.fw.calls('stock_reboot_trampoline')
+    assert not q2.flash.get('Q2POD', 'LANG') and '/mnt/data/q2-lang-de.tsv' not in q2.flash.files
+    q2.tap('Deutsch')
+    assert len(q2.fw.calls('stock_reboot_trampoline')) == 1
+    assert (q2.flash.get('Q2POD', 'LANG'), q2.flash.get('Q2POD', 'SETUP')) == ('de', '3')
+
+
 def test_a_theme_pick_that_restarts_is_accepted_and_setup_comes_back_at_tips(q2):
     """Tips' number is in the key as the restart begins; the next start opens Setup on Tips and writes 0."""
     lit(q2)

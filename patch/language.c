@@ -459,7 +459,8 @@ static int copy_buf(const char *dst, void *b, unsigned n) {
 }
 
 /* Pick i (-1 English): the new table's copy, then LANG, then the old copy gone, so a cut keeps the
- * old language, or English. 1 once LANG names it (a restart applies it); 0 for the language in use;
+ * old language, or English. Setup's next screen is saved before LANG: once LANG names the language,
+ * the same pick is the one in use. 1 once it does (a restart applies it); 0 for the one in use;
  * -1 when the restart is held for an App Store job (shelf_hold_restart), ask's Restart to apply? is
  * refused, the copy fails or LANG can't be saved, which keeps the old copy and frees the new one's
  * flash. Setup's pick asks nothing (setup.c). */
@@ -479,14 +480,11 @@ int language_pick(int i, int ask) {
             return -1;
         }
     }
-    if (toolsWriteConfig("/mnt/data/config.ini", "Q2POD", "LANG", i < 0 ? "" : lg.code[i])) {
+    int next = ask || setup_restart(1);
+    if (!next ||
+        toolsWriteConfig("/mnt/data/config.ini", "Q2POD", "LANG", i < 0 ? "" : lg.code[i])) {
+        if (next && !ask) write_int_config(0, "Q2POD", "SETUP"); /* Setup stays on this screen */
         if (i >= 0) unlink(copy);
-        toast(tr("Could not save setting"));
-        return -1;
-    }
-    if (!ask && !setup_restart(1)) {
-        /* Keep the old copy until Setup has saved Playback. Undo LANG so the same pick retries. */
-        if (!toolsWriteConfig("/mnt/data/config.ini", "Q2POD", "LANG", was) && i >= 0) unlink(copy);
         toast(tr("Could not save setting"));
         return -1;
     }
