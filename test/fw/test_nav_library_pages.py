@@ -4430,12 +4430,12 @@ def spots(*places, slots=RESUME_SLOTS):
     return data + b'\0' * (slots * 8 - len(data))
 
 
-def book_place(fw, song, files, path=b'/mnt/mmc/Audiobooks/b.flac'):
+def book_place(fw, song, files, path=b'/mnt/mmc/Audiobooks/b.flac', others=1000):
     Files(fw, files)
     fw.mock('tk_str_start_with', lambda s, prefix, *_: C.string_at(s).startswith(C.string_at(prefix)))
     deques = Deques(fw)
     tracks = [song(path, b'A', cue=0, end=600), song(path, b'B', cue=600, end=1200), song(path, b'C', cue=1200)]
-    other = song(b'/mnt/mmc/Audiobooks/other.flac', cue=1000, end=2000)
+    other = song(b'/mnt/mmc/Audiobooks/other.flac', cue=others, end=2000)
     folder = song(b'/mnt/mmc/Audiobooks/x', kind=4)
     listing = deques.new([folder, tracks[0], other, tracks[1], tracks[2]])
     at, off = C.c_int(-1), C.c_int(-1)
@@ -4447,6 +4447,11 @@ def book_place(fw, song, files, path=b'/mnt/mmc/Audiobooks/b.flac'):
 def test_a_book_resumes_in_the_chapter_holding_its_place(fw, song):
     key = file_key(b'/mnt/mmc/Audiobooks/b.flac')
     assert book_place(fw, song, {RESUME_FILE: spots((0x77, 5), (key, 1500))}) == (b'C', 3, 300)  # 3: the folder row isn't a song
+
+
+def test_another_book_s_later_chapter_over_the_same_second_is_not_this_one_s_place(fw, song):
+    key = file_key(b'/mnt/mmc/Audiobooks/b.flac')
+    assert book_place(fw, song, {RESUME_FILE: spots((key, 1500))}, others=1300) == (b'C', 3, 300)
 
 
 def test_a_book_s_place_from_an_earlier_release_s_file(fw, song):
