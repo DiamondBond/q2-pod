@@ -1021,7 +1021,7 @@ def test_a_copy_goes_through_a_part_file(fw):
 
 
 def test_a_copy_that_fails_leaves_no_part_file(fw):
-    for kind in (dict(opens=1), dict(writes=False), dict(close=-1)):
+    for kind in (dict(opens=1), dict(opens=4, writes=False), dict(opens=4, close=-1)):  # 4: the .part's sync would work
         copy = Copy(fw, b'x', **kind)
         assert copy.fn(b'/tmp/t', b'/a/1.lrc') == 0
         assert copy.card.log == [('unlink', b'/a/1.lrc.part')] * 2, kind  # cleared, then gone
@@ -1036,7 +1036,7 @@ def test_a_copy_the_card_can_t_take_never_replaces_the_lyrics_already_there(fw):
 
 
 def test_a_copy_cut_short_by_a_read_error_leaves_no_file(fw):
-    copy = Copy(fw, b'x' * 5000)
+    copy = Copy(fw, b'x' * 5000, opens=4)
     fw.mock('fw_ferror', lambda f, *_: f == 1)  # the source's
     assert copy.fn(b'/mnt/mmc/a.lrc', b'/a/1.lrc') == 0
     assert copy.card.log == [('unlink', b'/a/1.lrc.part')] * 2  # cleared, then gone: never renamed
