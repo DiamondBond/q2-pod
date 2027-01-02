@@ -432,6 +432,7 @@ def test_left_bars_and_times_keep_their_boxes_across_duration_changes(fw, page, 
     (COMPACT, (18, 235, 339, 5), (226, 23), (235, 5)),  # Carbon
     (MODERN, (28, 238, 319, 3), (226, 28), (238, 4)),  # After, held to four pixels
     (MODERN, (20, 228, 335, 13), (226, 17), (230, 8)),  # Marquee, just below the slide
+    (MODERN, (20, 226, 335, 13), (226, 13), (228, 8)),  # right under it
     (COMPACT, (89, 238, 197, 52), (238, 52), (260, 8)),  # Monodeck already has a tall target
 ])
 def test_a_thin_track_keeps_room_to_seek_without_taking_the_slide(fw, page, t, box, touch, track):
@@ -575,6 +576,26 @@ def test_playing_icons_slide_moves_centred_labels_inside_art_page(fw, card, st, 
     assert ui.parent(now.title) == target and ui.box(now.title) == (124 - x, 77 - y, 196, 30)
     assert ui.parent(artist) == target and ui.box(artist) == (124 - x, 109 - y, 196, 18)
     assert ui.parent(now.album) == now.win and ui.box(now.album) == (124, 230, 196, 18)
+
+
+@pytest.mark.parametrize('artist_y, inside', [(207, True), (208, False)])
+def test_under_the_status_bar_only_a_title_or_artist_wholly_on_the_slide_moves_with_it(fw, card, st, ui, mcl, parents, artist_y, inside):
+    """The window 30 px down the screen; the slide's foot at 225, where an 18 px artist at 207 ends."""
+    card.files[DST] = rules(b'playing lock centred', b'playing icons keep', b'playing icons slide',
+                            b'move scrlabel_title 124 77', b'size scrlabel_title 196 30',
+                            b'move scrlabel_artist 124 %d' % artist_y, b'size scrlabel_artist 196 18',
+                            b'move label_playtime 20 150')
+    theme(fw, st, MINIMAL, NPCENTRED=1)
+    now = Now(fw, ui, mcl, st, opened=False)
+    ui.place(now.win, 0, 30, 375, 290)
+    ui.place(now.col, 0, 0, 375, 225)
+    ui.place(now.slide, 0, 0, 375, 225)
+    parents(now.cover, now.art_page)
+    artist = ui.widget(now.win, 'scrlabel_artist', 0, 0, 196, 18)
+    assert now.open() == 41
+    assert ui.parent(now.title) == now.art_page and ui.box(now.title) == (124, 77, 196, 30)
+    assert ui.parent(artist) == (now.art_page if inside else now.win) and ui.box(artist) == (124, artist_y, 196, 18)
+    assert ui.parent(now.elapsed) == now.win and ui.box(now.elapsed)[:2] == (20, 150)
 
 
 @pytest.mark.parametrize('t', [MINIMAL, MODERN], ids=['minimal', 'modern'])
