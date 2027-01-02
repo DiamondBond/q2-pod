@@ -9,6 +9,7 @@
 - On-screen labels and Bluetooth track, player and folder names end on whole characters.
 - Wi-Fi ignores short DHCP replies and overly long lists of search domains.
 - Full Factory Reset also signs out of Tidal and Baidu.
+- **Mono Audio** and **Night Listening** stay on if the Q2 can’t save **DSE** as you turn it on.
 - If the card can't read the log, **Upload Scrobbles** reports the failure and keeps your listens for the next try. A new listen gets its own line even if the player can't read the end of the previous one.
 - The **App Store** adds [News Wheel](https://github.com/causeburn/q2-news-wheel). Update RSS feeds over Wi-Fi and read articles offline.
 

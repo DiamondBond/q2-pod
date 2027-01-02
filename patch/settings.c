@@ -684,8 +684,14 @@ static int headphones(int level, int mode, int room, mix_edit edit) {
         else if (!save_mix(room, packed))
             return 0;
     }
-    if (from == ROOM_LIMIT && to != ROOM_LIMIT) {
-        if (!mono_off() || !save_channel(POD_NIGHT_LISTENING, 0)) return 0;
+    int start = from == ROOM_LIMIT && to != ROOM_LIMIT;
+    int mono = opt_on(0), night = pod_value(POD_NIGHT_LISTENING);
+    if (start) {
+        if (!mono_save(0)) return 0;
+        if (!save_channel(POD_NIGHT_LISTENING, 0)) {
+            mono_save(mono);
+            return 0;
+        }
         night_listening_sync();
     }
     /* Disable a paused room first when switching both effects off. A partial save
@@ -709,8 +715,14 @@ static int headphones(int level, int mode, int room, mix_edit edit) {
         }
         if (edit.width && saved_width == width) resume_auto = 0;
     }
-    /* A partial save can still change the active room. */
+    /* A partial save can still change the active room. A start that failed gives back what it
+     * turned off. */
     int now = active_room();
+    if (start && now == from) {
+        mono_save(mono);
+        save_channel(POD_NIGHT_LISTENING, night);
+        night_listening_sync();
+    }
     if (now != from || preset || (now != ROOM_LIMIT && edit.dyn)) {
         int mix = remembered_mix(now);
         dynamics = mix / (2 * WIDTH_STEPS);

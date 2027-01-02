@@ -87,6 +87,28 @@ def test_changing_rooms_keeps_mono_and_night_listening_if_enabled_again(fw):
     assert fw.fn('opt_on', C.c_int, C.c_int)(0) == pod_value(fw, 'POD_NIGHT_LISTENING') == 1
 
 
+@pytest.mark.parametrize('failed', ['MONO', 'NIGHTLISTEN', 'DSEXROOM', 'SURROUND'])
+def test_dse_that_cannot_start_gives_mono_and_night_listening_back(fw, failed):
+    """config.ini and the player hold what they held before the press."""
+    config = Config(fw, MONO=3, NIGHTLISTEN=2)
+    shared = Shared(fw)
+    fw.mock('mclGetOutputWay', lambda *_: BLUETOOTH)
+    fw.fn('mono_sync', None)()
+    fw.fn('night_listening_sync', None)()
+
+    def save(value, _, key, *rest):
+        if C.string_at(key).decode() == failed:
+            return -1
+        config.values[C.string_at(key)] = value
+        return 0
+    fw.mock('write_int_config', save)
+    assert not fw.fn('channel_step', C.c_int, C.c_int)(POD['POD_SURROUND'])
+    assert pod_value(fw, 'POD_SURROUND') == 0
+    assert fw.fn('opt_on', C.c_int, C.c_int)(0) == 3 and pod_value(fw, 'POD_NIGHT_LISTENING') == 2
+    assert (int(config.values[b'MONO']), int(config.values[b'NIGHTLISTEN'])) == (3, 2)
+    assert (shared['/tmp/q2mono'], shared['/tmp/q2nightlisten']) == (3, 2)
+
+
 @pytest.mark.parametrize('key', [b'MONO', b'NIGHTLISTEN'])
 def test_dse_stays_off_if_mono_or_night_listening_cannot_be_cleared(fw, key):
     Config(fw, SURROUND=0, MONO=1, NIGHTLISTEN=1)

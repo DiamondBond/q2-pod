@@ -890,7 +890,7 @@ void peq_chain(void);   /* crossfade.c: peq_attach once a connect (ringnav_mode)
 int dsd_path(const char *p); /* crossfade.c: a DSD song's file, by its name */
 /* crossfade.c: Mono Audio (0) and Swap L/R (1), as set */
 int opt_on(int k);
-int mono_off(void);
+int mono_save(int mode);
 #define NS_WARM 2000 /* nightshift.c: Night Shift's temperatures, K */
 #define NS_COOL 5000
 #define NS_STEP 100
