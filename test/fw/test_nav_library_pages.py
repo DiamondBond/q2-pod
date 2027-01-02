@@ -2668,7 +2668,7 @@ def test_a_completed_save_waits_for_whatever_holds_the_list_then_replaces_it(fw,
 
 
 class TestDownloadRefresh(faults.NoRoom):
-    @pytest.mark.parametrize('failure', ['allocation', 'stat', 'missing folder'])
+    @pytest.mark.parametrize('failure', ['allocation', 'stat', 'half a folder', 'missing folder'])
     def test_a_failed_refresh_keeps_the_rows_until_a_retry_of_the_same_save(self, fw, ui, song, failure):
         card = Card(fw, ui, song, TIDAL_SONGS)
         newest = '/mnt/mmc/.tidal/222-HI_RES New One.flac'
@@ -2685,6 +2685,8 @@ class TestDownloadRefresh(faults.NoRoom):
             faults.arm(fw, calloc_from=1)
         elif failure == 'stat':
             fw.mock('fw___xstat', lambda v, p, info, *_: -1 if C.string_at(p).endswith(b'Middle.m4a') else card.stat(v, p, info))
+        elif failure == 'half a folder':
+            fw.mock('toolsLoadDirectory', lambda *args: (card.listing(*args), -1)[1])  # rows, then an error
         else:
             fw.mock('toolsLoadDirectory', lambda *_: 0)  # no rows and the folder itself is missing
         refresh()
