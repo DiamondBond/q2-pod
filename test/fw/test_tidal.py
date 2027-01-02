@@ -599,6 +599,19 @@ def test_a_running_app_s_song_plays_at_once(fw, queue, mcl):
     assert w.ran == [] and w.tries == 0 and w.slept == 0 and w.played == [LOCAL]
 
 
+@pytest.mark.parametrize('waiting', [0, 1])
+@in_fork
+def test_an_apps_song_gives_up_a_tidal_url_still_to_be_fetched(fw, queue, mcl, waiting):
+    """Stock's stream thread fetches while tidalfurlstart is set: its answer would start over the app's song."""
+    w, flag = Wake(fw, queue, mcl, running=True), fw.var('tidalfurlstart', C.c_ubyte)
+    stop = (C.c_ulonglong * 3)(*[~0 & (1 << 64) - 1] * 3)  # stock's curl_stop_httpget writes its arguments here once called
+    stock_stub(int(re.findall(r'#define curl_stop_httpget \(\(.*\)(0x[0-9a-f]+)u\)', (host.ROOT/'patch/tidal.c').read_text())[0], 16), 0, stop)
+    before = list(stop)
+    flag.value = waiting
+    w.run(w.start(0))
+    assert not flag.value and (list(stop) != before) == waiting and w.played == [LOCAL]
+
+
 @in_fork
 def test_a_song_from_another_server_starts_nothing(fw, queue, mcl):
     w = Wake(fw, queue, mcl, running=False)
@@ -1739,6 +1752,25 @@ def test_an_answer_after_download_all_ended_starts_nothing_and_a_new_one_goes_on
     a.t.run()
     a.poll()
     assert a.asked() == '22' and card.listing() == ['11-0.flac']
+
+
+def test_a_late_answer_for_the_last_list_saves_nothing_in_the_new_one(fw, queue, mcl):
+    """Download All pressed again on another queue, stock's thread still fetching the first one's song."""
+    card = Card(fw)
+    Cdn(fw, {URL: b'fLaC', NEXT: b'fLaC-2'})
+    a = All(fw, queue, mcl, card, ['11', '22'])
+    a.press()
+    a.row(press=1)  # ended
+    queue.deques[queue.handle].clear()
+    queue.row('33')
+    assert a.row(press=1) == 'Downloading 1 of 1. Press to stop'
+    a.answer(URL, '11')
+    assert not a.t.threads and a.t.played == []
+    a.poll()
+    assert a.asked() == '33'
+    a.answer(NEXT, '33')
+    a.t.run()
+    assert card.listing() == ['33-0.flac']
 
 
 def test_stop_streaming_services_ends_download_all(fw, queue, mcl):
