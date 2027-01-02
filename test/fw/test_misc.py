@@ -1117,6 +1117,14 @@ def test_attach_turns_a_saved_eq_off_for_the_stock_flag_s_sake(fw):
     assert (s.mode, s.hold) == (0, 0) and fw.calls('stock_eq_trampoline')
 
 
+def test_attach_leaves_the_filter_out_when_the_off_cannot_be_saved(fw):
+    data = saved_state(fw, 2, 1)
+    card = Card(fw, {ACTIVE: data})
+    fw.mock('fw_rename', lambda *_: -1)
+    fw.fn('peq_attach', None)()
+    assert card.files[ACTIVE] == data and not fw.calls('stock_eq_trampoline')  # or the saved EQ would sound
+
+
 def test_attach_with_the_eq_off_saves_nothing(fw):
     data = saved_state(fw, 0)
     card = Card(fw, {ACTIVE: data})

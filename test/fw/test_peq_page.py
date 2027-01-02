@@ -2752,6 +2752,27 @@ def test_power_loss_at_each_rename_of_an_output_change(fw, cut):
     assert set(card.files) == {ACTIVE, *(f'{OUTPUTS}/{name}' for name in ('owner', '3.5mm', 'usb'))}
 
 
+def test_an_owner_that_cannot_be_read_waits_with_every_outputs_eq_kept(fw):
+    card, output = two_outputs(fw)
+    before = dict(card.files)
+    fw.var('peq_ui__eq_owner', C.c_char * 20).value = b''  # a restart
+    opened = card.fopen
+
+    def unreadable(path, mode, *_):
+        if C.string_at(path) != f'{OUTPUTS}/owner'.encode():
+            return opened(path, mode)
+        card.errno()[0] = 5  # EIO
+        return 0
+    fw.mock('fw_fopen', unreadable)
+    output(b'usb')
+    assert card.files == before
+    fw.mock('fw_fopen', card.fopen)
+    output(b'usb')
+    assert owner(card) == 'usb' and card.state().eq3.bands[0].gain == -4
+    output(b'3.5mm')
+    assert card.state().eq3.bands[0].gain == 3
+
+
 @pytest.mark.parametrize('on', [0, 1])
 @pytest.mark.parametrize('restart', [False, True])
 def test_a_failed_output_switch_setting_is_recovered_with_the_curve(fw, on, restart):
