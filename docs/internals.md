@@ -2083,7 +2083,7 @@ Four more of FFmpeg 3.0's readers made tables, or read samples, as a song's own 
 
 ## Mono Audio
 
-Starting DSE from Off or resuming it after Crossfeed saves Mono Audio and Night Listening as Off. This applies to presets too. Changing rooms, reconnecting headphones and restarting the player leave both settings as the listener last set them.
+Starting DSE from Off or resuming it after Crossfeed saves Mono Audio and Night Listening as Off. This applies to presets too. If DSE doesn't turn on because a setting can't be saved, both go back to what they were, unless that can't be saved either. A power cut between the writes can also leave them off. Changing rooms, reconnecting headphones and restarting the player leave both settings as the listener last set them.
 
 **Playback → Channels → Mono Audio** (`ringnav_audioset`, stock's `playset_balance` icon, below Balance; `mono_row` and `mono_click` in `patch/crossfade.c`) cycles `Q2POD MONO` in `config.ini` through Off (0, stereo), Both (1, the original mix), Left (2) and Right (3). `mono_sync`, from `playback_poll` each UI pass and on each toggle, writes it to `/tmp/q2mono`, an `int` made under `.tmp`, renamed and mapped shared, as `/tmp/q2xfade` is. At boot, `xfade_boot` removes any old `/tmp/q2mono` and `/tmp/q2swap` files so a player returning from a takeover maps the new files. Nothing is created until Mono Audio is first turned on, and a missing file reads as off. Every reader maps the file and picks up a change within one block:
 

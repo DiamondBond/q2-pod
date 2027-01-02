@@ -332,7 +332,7 @@ static int opt_set(int k, int next) {
     opt_text(k);
     return 1;
 }
-int mono_off(void) { return !opt_on(0) || opt_set(0, 0); }
+int mono_save(int mode) { return opt_on(0) == mode || opt_set(0, mode); }
 static int opt_click(int k) {
     if (!opt_set(k, (opt_on(k) + 1) % opt_count[k])) toast(tr("Could not save setting"));
     return 0;
