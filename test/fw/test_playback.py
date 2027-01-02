@@ -3272,6 +3272,31 @@ def test_a_snapshot_larger_than_the_path_buffer_is_read_and_written_in_pieces(fw
     assert restore(saved) == -7 and not saved.disk.open
 
 
+@pytest.mark.parametrize('piece', [0, 1, -1], ids=['the rows', 'the first paths', 'the last paths'])
+def test_a_piece_of_a_large_snapshot_that_is_not_written_keeps_the_last_one(fw, saved, piece):
+    song = saved.song(b'/m/' + b'x' * 1020)
+    saved.load([song] * 1000, 1)
+    saved.mcl.type, saved.s.added = LIBRARY, 1
+    writes, bad = [], 0
+
+    def write(data, size, count, f, *_):  # flash full for one piece; the flush and close after it go well
+        if saved.disk.open[f][0] == QUEUE_FILE + '.tmp':
+            writes.append(size)
+            if len(writes) == bad:
+                return 0
+        return saved.disk.fwrite(data, size, count, f)
+    fw.mock('fw_fwrite', write)
+    saved.checkpoint()
+    body, bad = saved.queue_file(), range(1, len(writes) + 1)[piece]
+    assert len(writes) > 3
+    writes.clear()
+    saved.checkpoint(50)
+    assert len(writes) == bad and saved.queue_file() == body and saved.s.save_failed and saved.s.dirty
+    fw.mock('fw_fwrite', saved.disk.fwrite)
+    saved.save()
+    assert saved.queue_file() != body and not saved.s.save_failed
+
+
 def test_a_short_read_after_rewinding_discards_the_first_batch(fw, saved):
     song = saved.song(b'/m/' + b'x' * 1020)
     saved.load([song] * 1000, 1)
