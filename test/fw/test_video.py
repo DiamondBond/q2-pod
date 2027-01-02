@@ -286,10 +286,11 @@ class Q2:
         self.keys: list[tuple] = []
         self.listening = False
         self.bound: list[str] = []
+        self.owned: list[tuple] = []
         self.sockets: list[tuple] = []
         mocks = {'setenv': self.setenv, 'close': self.close, 'signal': self.signal, 'open': self.open, 'read': self.read,
                  'write': self.write, 'ioctl': self.ioctl, 'mmap': self.mmap,
-                 'socket': self.socket, 'bind': self.bind, 'recv': self.recv, 'unlink': self.unlink,
+                 'socket': self.socket, 'bind': self.bind, 'recv': self.recv, 'unlink': self.unlink, 'lchown': self.lchown,
                  'rename': self.rename, 'pipe2': self.pipe2, 'fcntl': self.fcntl, 'fork': self.fork, 'dup2': self.dup2,
                  'setgroups': self.drop('groups'), 'setgid': self.drop('gid'), 'setuid': self.drop('uid'),
                  'execv': self.execv, '_exit': self.exit, 'kill': self.kill, 'waitpid': self.waitpid, 'poll': self.poll,
@@ -454,6 +455,11 @@ class Q2:
         path = C.string_at(path).decode()
         self.unlinked.append((self.now, path))
         return 0 if self.files.pop(path, None) is not None else -1
+
+    def lchown(self, path, uid, gid, *_):
+        path = C.string_at(path).decode()
+        self.owned.append((path, path in self.files, uid, gid))
+        return 0
 
     def rename(self, old, new, *_):
         old, new = C.string_at(old).decode(), C.string_at(new).decode()
@@ -769,7 +775,7 @@ def sink(q2, device=BT, volume='h50'):
 # The build
 def test_everything_q2video_reaches_outside_itself_is_a_stub(q2video):
     types = json.loads((q2video.parent/'stubs.json').read_text())
-    effects = {'fork', 'setgroups', 'setgid', 'setuid', 'execv', 'kill', 'unlink', 'rename', 'open', 'write', 'ioctl', 'mmap', 'socket', 'bind',
+    effects = {'fork', 'setgroups', 'setgid', 'setuid', 'execv', 'kill', 'unlink', 'rename', 'open', 'write', 'ioctl', 'mmap', 'socket', 'bind', 'lchown',
                'setenv', '_exit', 'snd_pcm_open', 'snd_pcm_writei', 'pthread_create'}
     assert {f'fw_{name}' for name in effects} <= set(types)
     assert not {name[3:] for name in types} & host.PURE
@@ -1162,6 +1168,12 @@ def test_a_draining_sink_leaves_the_next_sinks_control_socket_in_place(q2):
     q2.v.mock('fw_snd_pcm_drain', drain)
     assert sink(q2, BT, '80') == 0
     assert q2.files[SINK_SOCK] == b'successor' and not q2.listening
+
+
+def test_a_root_app_s_sink_leaves_a_socket_the_next_app_s_can_replace(q2):
+    """Sticky /tmp: APP_UID's sink can unlink its own user's socket alone, and without one it takes no volume or stop."""
+    q2.stdin(sound=plan(q2.t0, end=q2.t0 + 600))
+    assert sink(q2) == 0 and q2.owned == [(SINK_SOCK, True, 1000, 1000)]
 
 
 def test_a_source_s_sink_without_a_device_exits_1(q2):

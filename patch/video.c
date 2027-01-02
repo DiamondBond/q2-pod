@@ -116,6 +116,7 @@ int open(const char *, int, ...), close(int), read(int, void *, unsigned),
 int fork(void), execv(const char *, const char *const *), waitpid(int, int *, int), kill(int, int);
 int dup2(int, int), pipe2(int *, int), fcntl(int, int, ...), poll(struct pollfd *, unsigned, int);
 int setgroups(unsigned, const unsigned *), setgid(unsigned), setuid(unsigned);
+int lchown(const char *, unsigned, unsigned);
 int socket(int, int, int), bind(int, const void *, unsigned), recv(int, void *, unsigned, int);
 int atoi(const char *), unlink(const char *), rename(const char *, const char *),
     write(int, const void *, unsigned), usleep(unsigned), clock_gettime(int, struct timespec *),
@@ -450,9 +451,11 @@ static int radio(int argc, char **argv) {
 
 /* -s DEVICE VOLUME: a source app's sink (source.c): its
  * 44.1 kHz S16 stereo from stdin until it ends or the device fails, at the soft volume, with v and
- * q on SINK_SOCK as radio's. */
+ * q on SINK_SOCK as radio's. The socket is the card apps' user's, a root app's too: /tmp is sticky,
+ * and the next sink must be able to replace it. */
 static int sink(char **argv) {
     int soft = argv[2][0] != 'h', quit = 0, sock = dgram_listen(SINK_SOCK);
+    lchown(SINK_SOCK, APP_UID, APP_UID);
     unsigned long thread = 0;
     sound_open(argv[1], argv[2], 44100);
     if (au.pcm && !pthread_create(&thread, 0, writer, 0)) /* au.fd 0: stdin */
