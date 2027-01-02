@@ -114,6 +114,23 @@ def test_importing_room_off_restores_dse_without_a_room(saved):
         q.close()
 
 
+@pytest.mark.parametrize('blur', [b'', b'BLUR_4_slate=15\n'])
+def test_importing_a_room_off_picked_while_dse_was_off_restores_it(saved, blur):
+    """2.1.4 saved a mix for a room only once DSE played it."""
+    q, said = saved
+    files = q.flash.files
+    files[CONFIG] = PREFS.replace(b'[IPOD]', b'DSEXROOM=7\n' + blur + b'[IPOD]')
+    q.tap('Export Settings')
+    assert said[-1] == 'Settings saved to SD card'
+    files[CONFIG] = PREFS
+    q.tap('Import Settings')
+    try:
+        boot_imported(q)
+        assert pod_value(q.fw, 'POD_ROOM') == 5
+    finally:
+        q.close()
+
+
 def test_a_changed_motion_tag_keeps_the_old_backup_until_a_clean_export_and_import(saved):
     q, said = saved
     files = q.flash.files
