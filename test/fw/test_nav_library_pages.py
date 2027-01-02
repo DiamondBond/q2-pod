@@ -2503,6 +2503,20 @@ def test_a_chapter_pick_before_the_first_poll_keeps_the_previous_tracks_pending_
     assert st('rs_sec').value == 0 and st('rs_pending').value == 900
 
 
+@pytest.mark.parametrize('waiting', [b'/mnt/mmc/Audiobooks/other.m4b', None], ids=['another book', 'this book'])
+def test_a_chapter_pick_ends_only_its_own_book_s_waiting_jump(fw, ui, song, mcl, st, waiting):
+    book = Book(fw, ui, song, mcl, output=ffmetadata((0, b'One'), (95, b'Two')))
+    key = file_key(field(book.track, 'path'))
+    st('rs_key', C.c_uint).value = file_key(waiting) if waiting else key
+    st('rs_long').value, st('rs_sec').value, st('rs_pending').value = 1, 30, 900
+    st('rs_go_key', C.c_uint).value, st('rs_go').value = key, 900  # picked from another list, not yet playing there
+    page = book.open()
+    ui.fire('chapter_poll')
+    ui.click(page, 1)
+    assert [c[1][0] for c in fw.calls('player_seek_time')] == [95] and st('rs_go_key').value == 0
+    assert (st('rs_sec').value, st('rs_pending').value) == ((30, 900) if waiting else (95, 0))
+
+
 @pytest.mark.parametrize('change', ['stopped', 'track', 'first chapter', 'later chapter'])
 def test_a_chapter_row_only_goes_back_once_the_book_is_not_playing(fw, ui, song, mcl, change):
     book = Book(fw, ui, song, mcl, output=ffmetadata((0, b'One'), (95, b'Two')))
