@@ -643,6 +643,34 @@ def test_a_refused_pick_or_checkpoint_stays_on_its_screen_and_retries(q2, choice
         assert q2.flash.get('IPOD', 'THEME') == str(THEMES.index('Classic'))
 
 
+@pytest.mark.parametrize('choice, code', [('Français', 'fr'), ('English', '')])
+def test_a_refused_checkpoint_keeps_the_language_in_use_until_the_retry(fw, library, tmp_path, choice, code):
+    """Setup again on a Q2 in German, whose table on flash is the only one it has."""
+    q = Page(fw, library, tmp_path, keyless(Q2POD_LANG='de'))
+    q.flash.files[CONFIG] = b''
+    kept, new = '/mnt/data/q2-lang-de.tsv', '/mnt/data/q2-lang-fr.tsv'
+    q.flash.files[kept] = b'# Deutsch\n'
+    q.home()
+    on_card(q, de='Deutsch', fr='Français')
+    lit(q)
+    reach(q, 'Language')
+    refused = []
+
+    def write(value, group, name, *_):
+        if not refused and C.string_at(name) == b'SETUP':
+            refused.append(value)
+            return 1
+        return q.put(group, name, b'%d' % value)
+
+    q.fw.mock('stock_write_config_trampoline', write)
+    q.tapped(choice)
+    assert refused and q.flash.get('Q2POD', 'LANG') == 'de' and not q.fw.calls('stock_reboot_trampoline')
+    assert kept in q.flash.files and new not in q.flash.files
+    q.tap(choice)
+    assert q.flash.get('Q2POD', 'LANG') == code and len(q.fw.calls('stock_reboot_trampoline')) == 1
+    assert kept not in q.flash.files
+
+
 def test_a_restart_from_appearance_over_another_setup_screen_leaves_the_key_at_0(q2):
     """Only Theme's screen sends a restart back to Tips: a theme picked in System → Appearance, opened over Playback,
     restarts with the key Setup wrote as it opened."""
