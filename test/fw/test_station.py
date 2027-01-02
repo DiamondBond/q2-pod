@@ -1020,6 +1020,17 @@ def test_the_station_can_play_on_but_its_heart_cannot_write_to_another_card(fw, 
     assert u.world.written[FAVLOG] == b'\nitem\t1\thttps://b.example/128.mp3\n'
 
 
+def test_usb_dac_mode_leaves_the_card_so_the_station_s_heart_still_saves(fw):
+    u = url(fw)
+    u.world.files[b'/mnt/mmc/.a/q2app'] = b'source=1\n'
+    fw.var('g_usbmode', C.c_ubyte).value = 1
+    fw.fn('card_away', None)()
+    tap(u)
+    u.tick()
+    assert u.world.written[FAVLOG] == b'\nitem\t1\thttps://b.example/128.mp3\n'
+    assert hearts(u)[-1] == 'play_fav' and u.toasts == []
+
+
 def test_a_station_the_list_marks_a_favourite_starts_with_its_heart_filled(fw):
     """The app's favourites reach the heart through the list: <TAB>1 after the name fills it, anything else there
     or nothing leaves it empty, and a tap goes on from what it showed."""
