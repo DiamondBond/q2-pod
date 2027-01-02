@@ -2502,7 +2502,7 @@ DRI, COM, APP14 = segment(0xdd, bytes(2)), segment(0xfe, b'made by hand'), segme
 
 @pytest.mark.parametrize('head, big', (
     (png(4000, 4000), 1), (png(1025, 16), 1), (png(16, 1025), 1), (png(70000, 1), 1), (png(1, 70000), 1),
-    (png(1024, 1024), 0), (png(4000, 4000)[:20], 0),
+    (png(1024, 1024), 0), (png(4000, 4000)[:20], 0), (png(65552, 16), 1), (png(16, 65552), 1),
     (jpeg(0xc2, 3000, 3000, APP0, EXIF, DQT, DHT, DAC), 1), (jpeg(0xc2, 1025, 16), 1), (jpeg(0xc2, 16, 1025), 1),
     (jpeg(0xc6, 2000, 2000), 1), (jpeg(0xca, 2000, 2000), 1), (jpeg(0xce, 2000, 2000), 1), (jpeg(0xc9, 2000, 2000), 1),
     (jpeg(0xc0, 4000, 4000, scan=1), 1), (jpeg(0xc1, 16, 1025, scan=2), 1), (jpeg(0xc0, 1024, 1024, scan=1), 0),
@@ -2582,6 +2582,7 @@ def probe(fw):
 @pytest.mark.parametrize('head, refused', (
     (png(1024, 1024), 0), (jpeg(0xc0, 4000, 4000, APP0, EXIF), 0), (jpeg(0xc2, 1024, 1024), 0),
     (b'RIFF\0\0\0\0WEBPVP8 ' + bytes(16), 0), (png(4000, 4000), 1), (late(png(4000, 4000)), 1),
+    (png(65552, 16), 1), (png(16, 65552), 1),
     (jpeg(0xc2, 3000, 3000, APP0, EXIF), 1), (UNSIZED, 1),
     (jpeg(0xc0, 4000, 4000, scan=1), 1), (jpeg(0xc0, 4000, 4000, parts=1), 1), (jpeg(0xca, 2000, 2000), 1)))
 def test_a_picture_stock_s_finder_reads_is_checked_before_stock_reads_it(fw, hook, n, head, refused):
