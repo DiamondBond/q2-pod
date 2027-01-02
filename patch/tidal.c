@@ -1009,7 +1009,8 @@ static void all_end(void) {
     pthread_mutex_unlock(td.lock);
 }
 
-/* A run over, or Stop Streaming Services (settings.c sc_click): no list left to finish. */
+/* A run that saved its last song, a press to stop it, or Stop Streaming Services (settings.c
+ * sc_click): no list left to finish. */
 void tidal_all_stop(void) {
     if (td.all) all_end();
     unlink(PAUSED_IDS);
@@ -1129,8 +1130,12 @@ void tidal_poll(void) {
         ++td.at, td.tried = tried = 0, td.idle = 0;
     }
     if (td.at >= n || td.misses >= 3 || (td.full && id) || ++td.idle > TIDAL_ALL_IDLE ||
-        !card_space(TIDAL_DIR))
-        tidal_all_stop();
+        !card_space(TIDAL_DIR)) {
+        if (td.at >= n && !td.misses)
+            tidal_all_stop();
+        else
+            all_end(); /* given up, or its last song missed: a paused list stays, for later */
+    }
     if (!td.all || td.at != was) tidal_all_show();
     if (!td.all || *td.asked || !id) return;
     pthread_mutex_lock(td.lock);
