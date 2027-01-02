@@ -36,6 +36,33 @@ def test_a_card_theme_can_take_the_timings_and_the_panel_independently(fw, card,
     assert fw.fn('theme', C.c_void_p)() == base and base != modern
 
 
+@pytest.mark.parametrize('motion, popup, reduced', [(1, 1, 0), (1, 0, 0), (0, 1, 0), (1, 1, 1)])
+def test_a_card_theme_s_cover_turns_into_now_playing_and_back_with_both_lines(fw, card, world, st, motion, popup, reduced):
+    """land_start gets as far as the memory check, refused here before any cover is read."""
+    from test_nav_loop import Flip
+    from test_nav_paint import ui_load
+    picked(fw, card, {}, lines=GLASS + (b'transitions classic',) * motion + (b'coverflow popup',) * popup, REDUCEMOTION=reduced)
+    fw.var('fl', Flip).panel = world.window('coverflow_page')
+    card.files['/proc/meminfo'] = b'MemAvailable: 0 kB\n'
+    asked = len(fw.calls('fw_fopen'))
+    assert not fw.fn('land_start', C.c_int, C.c_void_p, C.c_int, C.c_uint)(None, 0, 100)
+    assert (b'/proc/meminfo' in [C.string_at(a[0]) for _, a in fw.calls('fw_fopen')[asked:]]) == bool(motion and popup and not reduced)
+    if not reduced:
+        win = world.window('playing_page')
+        ui_load(fw, st, b'playing_page', win)
+        fw.fn('back_arm', None)()
+        assert (world[win].props.get('close_anim_hint') == '') == bool(motion and popup)
+
+
+@pytest.mark.parametrize('moves', [True, False])
+def test_classic_transitions_slide_a_card_theme_s_lists(fw, card, moves):
+    picked(fw, card, {}, lines=GLASS + (b'transitions classic' if moves else b'transitions classic extra',))
+    ui, t = cover.Ui(fw), cover.THEMES[INDEX['classic-modern']]
+    page = ui.make(0, 'list_view', 0, 48, 375, 200)
+    assert fw.fn('page_push', C.c_int, C.c_void_p, C.c_int)(ui.make(page, 'scroll_view'), 1) == moves
+    assert ui.animators == ([(page, t['motion.inplace.ms'], t['motion.inplace.easing'], 'x')] if moves else [])
+
+
 @pytest.mark.parametrize('nl', [b'\n', b'\r\n'])
 def test_material_is_a_whole_line_and_reset_with_the_file(fw, nl):
     raised = fw.fn('card_theme_raised', C.c_int)
