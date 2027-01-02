@@ -1322,6 +1322,19 @@ def test_a_played_row_deleted_leaves_the_rest_to_play_once_each(player):
     assert tracks(player, player.run(9)) == [4, 5, 6]
 
 
+def test_a_shorter_queue_in_another_order_starts_a_new_order(fw, player):
+    """Not a delete: what was played, and Play Next's row, name other songs now."""
+    album(player, 6)
+    player.run(2)
+    player.s.pend[0], player.s.npend = 5, 1
+    rows = player.deques[player.handle]
+    rows[:] = [rows[i] for i in (4, 3, 2, 0)]
+    player.mcl.pos = 2
+    fw.fn('playback_poll', None)()
+    assert player.s.active == 1 and player.s.n == 4 and player.pending() == [] and player.history() == [2]
+    assert tracks(player, player.run(9)) == [4, 5]  # on from track 3
+
+
 def test_the_song_opened_ahead_and_then_deleted_does_not_play(fw, player):
     """Gapless has track 2 open when View Queue deletes it: its index names track 3 now, so the decoder left open would
     play the deleted song in track 3's place."""
@@ -5444,6 +5457,20 @@ def test_previous_in_a_one_song_shuffle_still_uses_stock_s_restart(fw, player, m
     fw.fn('playback__heard_step', None)()
     fw.mock('stock_prev_trampoline', lambda *_: 33)
     assert player.prev() == 33
+
+
+@pytest.mark.parametrize('songs, seen', [(1, (2, 1)), (2, (3, 0))])
+def test_previous_under_shuffle_keeps_folder_skip_only_for_a_folder_of_one_song(fw, player, mcl, songs, seen):
+    """Stock leaves for the folder before it. With more songs Previous walks what was heard, so Folder Skip waits."""
+    player.load(player.albums(songs), 0)
+    mcl.type, mcl.mode = FOLDER, 2
+    skip = C.c_ubyte.from_address(O['MCL_JUMPFOLDER'])
+    skip.value = 1
+    fw.fn('playback__heard_step', None)()
+    got = []
+    fw.mock('stock_change_trampoline', lambda *_: got.append((mcl.mode, skip.value)) or 6)
+    assert fw.fn('ringnav_change', C.c_int, C.c_int)(0) == 6
+    assert got == [seen] and (mcl.mode, skip.value) == (2, 1)
 
 
 def test_in_advanced_play_next_asks_when_it_comes_round_to_itself(held, player):
