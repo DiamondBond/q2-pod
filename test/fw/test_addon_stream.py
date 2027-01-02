@@ -354,6 +354,20 @@ def test_a_song_landing_after_the_app_deleted_every_one_queued_still_joins(fw, m
     assert s.queued() == [first, later]
 
 
+def test_a_cover_or_lyrics_file_beside_the_songs_joins_nothing(fw, mcl, songs):
+    """Named after the last song queued, so the folder has something new, but stock's listing has no new song."""
+    s = started(fw, mcl, songs)
+    first, later = SESSION + b'/01 - One [1].flac', SESSION + b'/03 - Three [3].flac'
+    for name in (b'02 - Two [2].lrc', b'cover.jpg'):
+        s.world.dirs[SESSION].append(name)
+        s.world.mtime[SESSION] += 1
+        s.step()
+        assert s.queued() == [first]
+    s.land(later)
+    s.step()
+    assert s.queued() == [first, later]
+
+
 PLAY_READ = 192 - 2  # stream_poll's raw[192] less state_read's leading newline and NUL: .play's bytes read
 
 
@@ -402,11 +416,13 @@ def test_a_folder_named_by_159_bytes_plays(fw, mcl, songs):
     assert s.loads == [(LIBRARY, 1)]
 
 
-def test_a_session_is_left_once_something_else_plays(fw, mcl, songs):
+@pytest.mark.parametrize('other', [
+    SESSION + b'2/x.flac',  # a folder whose name only starts with the session's
+    b'/mnt/mmc/Artists/x.flac'])  # one as long as it
+def test_a_session_is_left_once_something_else_plays(fw, mcl, songs, other):
     s = started(fw, mcl, songs)
     first = s.queued()[0]
     s.step()
-    other = SESSION + b'2/x.flac'  # a folder whose name only starts with the session's
     s.deques[s.queue][:] = [songs(other)]
     s.step()
     s.land(SESSION + b'/02.flac')
